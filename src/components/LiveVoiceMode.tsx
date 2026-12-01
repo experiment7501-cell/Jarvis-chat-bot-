@@ -8,6 +8,7 @@ import { connectDirectLiveSession, type DirectLiveController } from '../lib/dire
 import { JarvisMark } from './JarvisMark';
 
 interface LiveVoiceModeProps {
+  memoryContext?: string;
   onClose: () => void;
   onSwitchToCamera?: () => void;
 }
@@ -16,7 +17,11 @@ type ConnectionState = 'connecting' | 'connected' | 'reconnecting' | 'error' | '
 
 const MAX_RECONNECT_ATTEMPTS = 3;
 
-export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({ onClose, onSwitchToCamera }) => {
+export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
+  memoryContext,
+  onClose,
+  onSwitchToCamera,
+}) => {
   const [status, setStatus] = useState<ConnectionState>('connecting');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isMuted, setIsMuted] = useState(false);
@@ -121,6 +126,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({ onClose, onSwitchT
         void connectDirectLiveSession({
           apiKey: savedApiKey,
           mode: 'voice',
+          memoryContext,
           callbacks: {
             onConnected: () => {
               if (!mountedRef.current || intentionalCloseRef.current) return;
@@ -202,7 +208,10 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({ onClose, onSwitchT
       }
 
       // Default path when no custom key is saved: use server /api/live WebSocket bridge
-      const ws = new WebSocket(resolveWsUrl('/api/live?mode=voice'));
+      const memParam = memoryContext?.trim()
+        ? `&memory=${encodeURIComponent(memoryContext.trim().slice(0, 1200))}`
+        : '';
+      const ws = new WebSocket(resolveWsUrl(`/api/live?mode=voice${memParam}`));
       wsRef.current = ws;
 
       const connectTimeout = window.setTimeout(() => {
@@ -272,7 +281,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({ onClose, onSwitchT
         );
       };
     },
-    [clearReconnectTimer, closeTransportOnly]
+    [clearReconnectTimer, closeTransportOnly, memoryContext]
   );
 
   const startSession = useCallback(async () => {

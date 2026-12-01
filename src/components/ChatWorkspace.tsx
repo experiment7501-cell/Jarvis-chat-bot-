@@ -13,11 +13,16 @@ import {
   Copy,
   Check,
   ArrowDown,
+  Zap,
+  CheckCircle2,
+  XCircle,
+  ShieldAlert,
+  Loader2,
 } from 'lucide-react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeHighlight from 'rehype-highlight';
-import type { Message } from '../types';
+import type { AutomationLogEntry, Message } from '../types';
 import { haptics } from '../lib/haptics';
 import { JarvisMark } from './JarvisMark';
 
@@ -36,6 +41,8 @@ interface ChatWorkspaceProps {
   onClearChat: () => void;
   onOpenCamera: () => void;
   onRemoveAttachment: () => void;
+  onConfirmAutomation?: (messageId: string, logEntry: AutomationLogEntry) => void;
+  onCancelAutomation?: (messageId: string, logId: string) => void;
 }
 
 function extractTextFromNode(node: React.ReactNode): string {
@@ -99,6 +106,8 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
   onClearChat,
   onOpenCamera,
   onRemoveAttachment,
+  onConfirmAutomation,
+  onCancelAutomation,
 }) => {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
@@ -292,6 +301,105 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                                 </a>
                               ))}
                             </div>
+                          </div>
+                        )}
+
+                        {msg.automationLogs && msg.automationLogs.length > 0 && (
+                          <div className="mt-3.5 pt-3 border-t border-[#1F1B18]/[0.08] space-y-2">
+                            <div className="text-[11px] font-medium text-[#6B6259] flex items-center gap-1.5">
+                              <Zap size={12} className="text-[#C94B30]" />
+                              <span>Automation Log</span>
+                            </div>
+                            {msg.automationLogs.map((log) => {
+                              const tierLabel =
+                                log.tier === 'pc_bridge'
+                                  ? 'PC Bridge'
+                                  : log.tier === 'android'
+                                    ? 'Android OS'
+                                    : 'Web Action';
+                              const statusLabel =
+                                log.status === 'success'
+                                  ? 'Completed'
+                                  : log.status === 'running'
+                                    ? 'Running'
+                                    : log.status === 'pending_confirm'
+                                      ? 'Confirmation Required'
+                                      : log.status === 'cancelled'
+                                        ? 'Cancelled'
+                                        : 'Failed';
+
+                              return (
+                                <div
+                                  key={log.id}
+                                  className="rounded-2xl clay-surface-soft px-3.5 py-2.5 space-y-2"
+                                >
+                                  <div className="flex items-start justify-between gap-2">
+                                    <div className="min-w-0">
+                                      <p className="text-[11px] text-[#6B6259] font-medium">
+                                        <span>{tierLabel}</span>
+                                        <span aria-hidden="true"> · </span>
+                                        <span className="font-mono">{log.action}</span>
+                                        <span aria-hidden="true"> · </span>
+                                        <span
+                                          className={
+                                            log.status === 'success'
+                                              ? 'text-[#2C6E63] font-semibold'
+                                              : log.status === 'error'
+                                                ? 'text-[#B93232] font-semibold'
+                                                : log.status === 'pending_confirm'
+                                                  ? 'text-[#B94B2A] font-semibold'
+                                                  : 'text-[#6B6259]'
+                                          }
+                                        >
+                                          {statusLabel}
+                                        </span>
+                                      </p>
+                                      <p className="text-xs text-[#1F1B18] mt-0.5 leading-relaxed">
+                                        {log.summary}
+                                      </p>
+                                    </div>
+                                    <div className="shrink-0 mt-0.5">
+                                      {log.status === 'success' ? (
+                                        <CheckCircle2 size={15} className="text-[#2C6E63]" />
+                                      ) : log.status === 'running' ? (
+                                        <Loader2 size={15} className="text-[#2C6769] animate-spin" />
+                                      ) : log.status === 'pending_confirm' ? (
+                                        <ShieldAlert size={15} className="text-[#C94B30]" />
+                                      ) : (
+                                        <XCircle size={15} className="text-[#B93232]" />
+                                      )}
+                                    </div>
+                                  </div>
+
+                                  {log.status === 'pending_confirm' &&
+                                    onConfirmAutomation &&
+                                    onCancelAutomation && (
+                                      <div className="flex items-center gap-2 pt-0.5">
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            haptics.medium();
+                                            onConfirmAutomation(msg.id, log);
+                                          }}
+                                          className="min-h-[38px] px-3.5 rounded-xl clay-btn-primary text-xs font-semibold"
+                                        >
+                                          Confirm &amp; Run
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            haptics.light();
+                                            onCancelAutomation(msg.id, log.id);
+                                          }}
+                                          className="min-h-[38px] px-3.5 rounded-xl clay-btn-soft text-xs font-semibold text-[#5A5148]"
+                                        >
+                                          Cancel
+                                        </button>
+                                      </div>
+                                    )}
+                                </div>
+                              );
+                            })}
                           </div>
                         )}
                       </div>

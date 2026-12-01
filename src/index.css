@@ -316,6 +316,88 @@
   .pb-safe {
     padding-bottom: env(safe-area-inset-bottom, 0px);
   }
+
+  /* Liquid Water-Morphism Settings Sheet */
+  .water-backdrop {
+    background: radial-gradient(
+      circle at 86% 6%,
+      rgba(255, 246, 232, 0.22) 0%,
+      rgba(31, 27, 24, 0.36) 46%,
+      rgba(26, 22, 19, 0.46) 100%
+    );
+    backdrop-filter: blur(12px) saturate(135%);
+    -webkit-backdrop-filter: blur(12px) saturate(135%);
+  }
+
+  .water-glass-sheet {
+    position: relative;
+    background: linear-gradient(
+      158deg,
+      rgba(255, 253, 249, 0.88) 0%,
+      rgba(247, 241, 231, 0.8) 50%,
+      rgba(241, 233, 221, 0.88) 100%
+    );
+    backdrop-filter: blur(26px) saturate(170%);
+    -webkit-backdrop-filter: blur(26px) saturate(170%);
+    box-shadow:
+      0 28px 64px -16px rgba(78, 56, 38, 0.28),
+      0 10px 26px -8px rgba(78, 56, 38, 0.14),
+      inset 0 2.5px 5px rgba(255, 255, 255, 0.96),
+      inset 0 -4px 10px rgba(158, 134, 106, 0.18),
+      inset 1.5px 0 3px rgba(255, 255, 255, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.85);
+    will-change: transform, opacity, border-radius, filter;
+  }
+
+  .water-glass-sheen {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(
+      118deg,
+      rgba(255, 255, 255, 0) 22%,
+      rgba(255, 255, 255, 0.56) 46%,
+      rgba(255, 248, 238, 0.22) 54%,
+      rgba(255, 255, 255, 0) 74%
+    );
+    transform: translateX(-120%);
+    animation: waterSheenSweep 950ms cubic-bezier(0.22, 1, 0.36, 1) 120ms forwards;
+  }
+
+  .water-ripple-ring {
+    position: absolute;
+    inset: -2px;
+    border-radius: 9999px;
+    border: 2px solid rgba(220, 85, 55, 0.42);
+    background: radial-gradient(circle, rgba(255, 253, 249, 0.5) 0%, rgba(220, 85, 55, 0) 70%);
+    pointer-events: none;
+    animation: waterRippleExpand 620ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+}
+
+@keyframes waterSheenSweep {
+  0% {
+    transform: translateX(-115%);
+    opacity: 0;
+  }
+  28% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translateX(120%);
+    opacity: 0;
+  }
+}
+
+@keyframes waterRippleExpand {
+  0% {
+    transform: scale(0.82);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(2.15);
+    opacity: 0;
+  }
 }
 
 /* Warm editorial syntax highlighting for code blocks */

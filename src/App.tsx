@@ -1,34 +1,79 @@
-import React, { useState, useEffect, useRef, useCallback, Component, type ReactNode } from 'react';
+import React, {
+  useState,
+  useEffect,
+  useRef,
+  useCallback,
+  useMemo,
+  Component,
+  type ReactNode,
+} from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   Settings,
   History,
   Trash2,
   RefreshCw,
   AlertTriangle,
+  Brain,
+  Timer,
+  X,
 } from 'lucide-react';
 import type {
+  ActiveTimerItem,
   AppSettings,
+  AutomationLogEntry,
   ChatContentPart,
   ChatContentTurn,
   GroundingSource,
+  MemoryCategory,
+  MemoryItem,
   Message,
   ToolCallItem,
 } from './types';
 import { haptics, isHapticsEnabled, setHapticsEnabled } from './lib/haptics';
-import { executeHardwareTool } from './lib/deviceTools';
-import { streamChat, speakReply, stopSpokenReply } from './services/jarvisApi';
+import {
+  executeAutomationAction,
+  executeBridgeCommand,
+  formatActionDisplayLabel,
+  getAutomationTier,
+  isSensitiveBridgeAction,
+} from './lib/automationBridge';
+import {
+  addManualMemory,
+  buildMemoryPromptBlock,
+  clearMemoryBank,
+  deleteMemoryById,
+  loadMemories,
+  mergeLearnedMemories,
+  shouldTriggerSmartLearning,
+} from './lib/memoryBank';
+import { playTimerAlarmChime } from './lib/soundEffects';
+import {
+  extractLearnedMemories,
+  streamChat,
+  speakReply,
+  stopSpokenReply,
+} from './services/jarvisApi';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import { useSpeechDictation } from './hooks/useSpeechDictation';
 import { useNativeAndroid } from './hooks/useNativeAndroid';
+import { useWakeWord } from './hooks/useWakeWord';
 import { JarvisMark } from './components/JarvisMark';
 import { VoiceHub, type SuggestionItem } from './components/VoiceHub';
 import { ChatWorkspace } from './components/ChatWorkspace';
 import { LiveVoiceMode } from './components/LiveVoiceMode';
 import { LiveVisionMode } from './components/LiveVisionMode';
-import { MobileBottomSheet } from './components/MobileBottomSheet';
+import {
+  MobileBottomSheet,
+  WaterStaggerGroup,
+  WaterStaggerItem,
+  type OriginRect,
+} from './components/MobileBottomSheet';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { ServerConnectionCard } from './components/ServerConnectionCard';
+import { MemoryBankCard } from './components/MemoryBankCard';
+import { LocalBridgeCard } from './components/LocalBridgeCard';
 import { GlassCottonDock, type DockTabId } from './components/GlassCottonDock';
 
 const STORAGE_MESSAGES_KEY = 'jarvis_messages_v2';
@@ -40,12 +85,13 @@ const DEFAULT_SETTINGS: AppSettings = {
   hardwareTools: true,
   spokenReplies: false,
   haptics: true,
+  wakeWord: false,
 };
 
 const QUICK_SUGGESTIONS: SuggestionItem[] = [
   { label: 'Today’s top tech headlines', prompt: 'Summarize today’s top 3 technology news stories concisely.' },
   { label: 'Check my current location', prompt: 'Where am I right now? Use my device location.' },
-  { label: 'Help me plan my day', prompt: 'Help me structure a focused, realistic daily schedule in 4 blocks.' },
+  { label: 'Set a 5 minute focus timer', prompt: 'Set a 5 minute timer labeled Focus Session.' },
 ];
 
 type ActivePane = 'hub' | 'chat';
@@ -95,17 +141,15 @@ function loadSavedSettings(): AppSettings {
   }
 }
 
-function toolDisplayLabel(toolName?: string): string {
-  switch (toolName) {
-    case 'take_photo':
-      return 'Capturing camera photo...';
-    case 'get_location':
-      return 'Reading device location...';
-    case 'get_sensor_data':
-      return 'Reading motion sensors...';
-    default:
-      return 'Running device tool...';
+function formatRemainingCountdown(ms: number): string {
+  const totalSec = Math.max(0, Math.ceil(ms / 1000));
+  const hrs = Math.floor(totalSec / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  const secs = totalSec % 60;
+  if (hrs > 0) {
+    return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   }
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
 interface ErrorBoundaryState {
@@ -191,16 +235,26 @@ function JarvisShell() {
 
   const [messages, setMessages] = useState<Message[]>(loadSavedMessages);
   const [settings, setSettings] = useState<AppSettings>(loadSavedSettings);
+  const [memories, setMemories] = useState<MemoryItem[]>(loadMemories);
+  const [memoryToast, setMemoryToast] = useState<string | null>(null);
+  const [activeTimers, setActiveTimers] = useState<ActiveTimerItem[]>([]);
+  const [nowTick, setNowTick] = useState(() => Date.now());
   const [activePane, setActivePane] = useState<ActivePane>('hub');
   const [overlay, setOverlay] = useState<ActiveOverlay>('none');
+  const [settingsOriginRect, setSettingsOriginRect] = useState<OriginRect | null>(null);
+  const [settingsRippleKey, setSettingsRippleKey] = useState(0);
   const [input, setInput] = useState('');
   const [liveTranscript, setLiveTranscript] = useState('');
   const [attachedImageBase64, setAttachedImageBase64] = useState<string | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [isSpeakingTts, setIsSpeakingTts] = useState(false);
   const [activeToolLabel, setActiveToolLabel] = useState<string | null>(null);
 
   const messagesRef = useRef(messages);
   const settingsRef = useRef(settings);
+  const memoriesRef = useRef(memories);
+  const settingsBtnRef = useRef<HTMLButtonElement | null>(null);
+  const memoryToastTimerRef = useRef<number | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
@@ -217,6 +271,35 @@ function JarvisShell() {
       // Ignore storage quota errors
     }
   }, [settings]);
+
+  useEffect(() => {
+    memoriesRef.current = memories;
+  }, [memories]);
+
+  // Countdown tick & chime alert for in-app timers
+  useEffect(() => {
+    if (activeTimers.length === 0) return;
+    const interval = window.setInterval(() => {
+      const now = Date.now();
+      setNowTick(now);
+      setActiveTimers((prev) => {
+        let chimeNeeded = false;
+        const next = prev.map((t) => {
+          if (!t.completed && t.endsAt <= now) {
+            chimeNeeded = true;
+            return { ...t, completed: true };
+          }
+          return t;
+        });
+        if (chimeNeeded) {
+          haptics.success();
+          playTimerAlarmChime();
+        }
+        return next;
+      });
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [activeTimers.length]);
 
   // Handle PWA Home-Screen Quick-Launch Shortcuts (?shortcut=voice | ?shortcut=camera)
   useEffect(() => {
@@ -242,7 +325,53 @@ function JarvisShell() {
     return () => {
       abortControllerRef.current?.abort();
       stopSpokenReply();
+      if (memoryToastTimerRef.current !== null) {
+        window.clearTimeout(memoryToastTimerRef.current);
+      }
     };
+  }, []);
+
+  const showMemoryToast = useCallback((label: string) => {
+    setMemoryToast(label);
+    if (memoryToastTimerRef.current !== null) {
+      window.clearTimeout(memoryToastTimerRef.current);
+    }
+    memoryToastTimerRef.current = window.setTimeout(() => {
+      setMemoryToast(null);
+      memoryToastTimerRef.current = null;
+    }, 2800);
+  }, []);
+
+  const handleScheduleTimer = useCallback((durationSeconds: number, label: string) => {
+    const now = Date.now();
+    const safeSec = Math.max(5, Math.round(durationSeconds));
+    setNowTick(now);
+    setActiveTimers((prev) => [
+      {
+        id: createId(),
+        label: label || 'JARVIS Timer',
+        endsAt: now + safeSec * 1000,
+        durationSeconds: safeSec,
+        completed: false,
+      },
+      ...prev.slice(0, 3),
+    ]);
+  }, []);
+
+  const handleAddMemory = useCallback(
+    (category: MemoryCategory, content: string, importance: number) => {
+      setMemories((prev) => addManualMemory(prev, category, content, importance));
+      showMemoryToast('Memory saved');
+    },
+    [showMemoryToast]
+  );
+
+  const handleDeleteMemory = useCallback((id: string) => {
+    setMemories((prev) => deleteMemoryById(prev, id));
+  }, []);
+
+  const handleClearMemories = useCallback(() => {
+    setMemories(clearMemoryBank());
   }, []);
 
   const updateSetting = useCallback(<K extends keyof AppSettings>(key: K, value: AppSettings[K]) => {
@@ -251,6 +380,7 @@ function JarvisShell() {
     }
     if (key === 'spokenReplies' && !value) {
       stopSpokenReply();
+      setIsSpeakingTts(false);
     }
     setSettings((prev) => ({ ...prev, [key]: value }));
   }, []);
@@ -266,6 +396,7 @@ function JarvisShell() {
     abortControllerRef.current?.abort();
     abortControllerRef.current = null;
     stopSpokenReply();
+    setIsSpeakingTts(false);
     setIsProcessing(false);
     setActiveToolLabel(null);
   }, []);
@@ -287,54 +418,154 @@ function JarvisShell() {
       if (next === 'voice' || next === 'camera') {
         handleStopGeneration();
       }
+      if (next === 'settings' && settingsBtnRef.current) {
+        const rect = settingsBtnRef.current.getBoundingClientRect();
+        setSettingsOriginRect({
+          x: rect.x,
+          y: rect.y,
+          width: rect.width,
+          height: rect.height,
+        });
+        setSettingsRippleKey((k) => k + 1);
+      }
       setOverlay(next);
     },
     [handleStopGeneration]
   );
 
-  const recallRelevantMemory = useCallback((queryText: string): string => {
-    if (!settingsRef.current.memory || !queryText.trim()) return '';
-    // Only search older messages not already included in the recent 8-message context window
-    const valid = messagesRef.current.filter(
-      (m) => m.role !== 'system' && !m.isError && m.text.trim()
-    );
-    if (valid.length <= 8) return '';
-
-    const olderCandidates = valid.slice(0, -8);
-    const tokenize = (s: string) =>
-      new Set(
-        s
-          .toLowerCase()
-          .replace(/[^a-z0-9\u0900-\u097f\s]/g, ' ')
-          .split(/\s+/)
-          .filter((w) => w.length > 2)
-      );
-
-    const queryTokens = tokenize(queryText);
-    if (queryTokens.size === 0) return '';
-
-    const ranked = olderCandidates
-      .map((msg) => {
-        const msgTokens = tokenize(msg.text);
-        let overlap = 0;
-        for (const t of queryTokens) {
-          if (msgTokens.has(t)) overlap += 1;
-        }
-        const score = overlap / Math.sqrt(queryTokens.size * Math.max(1, msgTokens.size));
-        return { msg, score };
-      })
-      .filter((item) => item.score >= 0.25)
-      .sort((a, b) => b.score - a.score)
-      .slice(0, 3);
-
-    if (ranked.length === 0) return '';
-    return ranked
-      .map((item) => `${item.msg.role === 'user' ? 'User' : 'JARVIS'}: ${item.msg.text.slice(0, 260)}`)
-      .join('\n');
+  const speakAndTrack = useCallback(async (text: string) => {
+    setIsSpeakingTts(true);
+    try {
+      await speakReply(text);
+    } finally {
+      setIsSpeakingTts(false);
+    }
   }, []);
 
+  const recallRelevantMemory = useCallback((queryText: string): string => {
+    const sections: string[] = [];
+
+    // 1. Always inject top persistent Memory Bank records (Profile, Preferences, Habits, Facts, Corrections)
+    const bankBlock = buildMemoryPromptBlock(memoriesRef.current, queryText, 12);
+    if (bankBlock) {
+      sections.push(bankBlock);
+    }
+
+    // 2. Also recall older conversation snippets if Conversation Memory is enabled
+    if (settingsRef.current.memory && queryText.trim()) {
+      const valid = messagesRef.current.filter(
+        (m) => m.role !== 'system' && !m.isError && m.text.trim()
+      );
+      if (valid.length > 8) {
+        const olderCandidates = valid.slice(0, -8);
+        const tokenize = (s: string) =>
+          new Set(
+            s
+              .toLowerCase()
+              .replace(/[^a-z0-9\u0900-\u097f\s]/g, ' ')
+              .split(/\s+/)
+              .filter((w) => w.length > 2)
+          );
+
+        const queryTokens = tokenize(queryText);
+        if (queryTokens.size > 0) {
+          const ranked = olderCandidates
+            .map((msg) => {
+              const msgTokens = tokenize(msg.text);
+              let overlap = 0;
+              for (const t of queryTokens) {
+                if (msgTokens.has(t)) overlap += 1;
+              }
+              const score = overlap / Math.sqrt(queryTokens.size * Math.max(1, msgTokens.size));
+              return { msg, score };
+            })
+            .filter((item) => item.score >= 0.25)
+            .sort((a, b) => b.score - a.score)
+            .slice(0, 3);
+
+          if (ranked.length > 0) {
+            sections.push(
+              'Relevant earlier conversation:\n' +
+                ranked
+                  .map(
+                    (item) =>
+                      `${item.msg.role === 'user' ? 'User' : 'JARVIS'}: ${item.msg.text.slice(0, 240)}`
+                  )
+                  .join('\n')
+            );
+          }
+        }
+      }
+    }
+
+    return sections.join('\n\n');
+  }, []);
+
+  const updateMessageAutomationLog = useCallback(
+    (messageId: string, entry: AutomationLogEntry) => {
+      setMessages((prev) =>
+        prev.map((m) => {
+          if (m.id !== messageId) return m;
+          const existing = m.automationLogs || [];
+          const idx = existing.findIndex((item) => item.id === entry.id);
+          const nextLogs =
+            idx === -1
+              ? [...existing, entry]
+              : existing.map((item, i) => (i === idx ? entry : item));
+          return { ...m, automationLogs: nextLogs };
+        })
+      );
+    },
+    []
+  );
+
+  const handleConfirmAutomation = useCallback(
+    async (messageId: string, logEntry: AutomationLogEntry) => {
+      const runningEntry: AutomationLogEntry = {
+        ...logEntry,
+        status: 'running',
+        summary: `Running ${logEntry.action} on local PC...`,
+      };
+      updateMessageAutomationLog(messageId, runningEntry);
+
+      const res = await executeBridgeCommand(logEntry.action, logEntry.params || {});
+      updateMessageAutomationLog(messageId, {
+        ...logEntry,
+        status: res.ok ? 'success' : 'error',
+        summary: res.summary,
+        timestamp: Date.now(),
+      });
+      if (res.ok) haptics.success();
+      else haptics.error();
+    },
+    [updateMessageAutomationLog]
+  );
+
+  const handleCancelAutomation = useCallback(
+    (messageId: string, logId: string) => {
+      setMessages((prev) =>
+        prev.map((m) => {
+          if (m.id !== messageId || !m.automationLogs) return m;
+          return {
+            ...m,
+            automationLogs: m.automationLogs.map((log) =>
+              log.id === logId
+                ? { ...log, status: 'cancelled', summary: 'Cancelled by Rupam Sir.' }
+                : log
+            ),
+          };
+        })
+      );
+    },
+    []
+  );
+
   const sendMessage = useCallback(
-    async (overrideText?: string, overrideImageBase64?: string | null) => {
+    async (
+      overrideText?: string,
+      overrideImageBase64?: string | null,
+      options?: { forceSpeakReply?: boolean }
+    ) => {
       const promptText = (overrideText ?? input).trim();
       const imageBase64 =
         overrideImageBase64 !== undefined ? overrideImageBase64 : attachedImageBase64;
@@ -349,6 +580,7 @@ function JarvisShell() {
       }
 
       stopSpokenReply();
+      setIsSpeakingTts(false);
       abortControllerRef.current?.abort();
       const controller = new AbortController();
       abortControllerRef.current = controller;
@@ -441,12 +673,71 @@ function JarvisShell() {
 
           const responseParts: ChatContentPart[] = [];
           for (const call of pendingToolCalls) {
-            setActiveToolLabel(toolDisplayLabel(call.name));
-            const result = await executeHardwareTool(call.name);
+            const callName = call.name || 'unknown_tool';
+            const callArgs = call.args || {};
+            const logId = createId();
+            const tier = getAutomationTier(callName);
+
+            // Pause sensitive PC commands behind inline user confirmation card
+            if (isSensitiveBridgeAction(callName, callArgs)) {
+              const detail =
+                callName === 'run_custom_script'
+                  ? `Confirm running PC command: ${String(callArgs.command || '')}`
+                  : `Confirm sensitive PC action: ${String(callArgs.command || callName)}`;
+
+              updateMessageAutomationLog(aiMessageId, {
+                id: logId,
+                action: callName,
+                tier,
+                status: 'pending_confirm',
+                summary: detail,
+                params: callArgs,
+                timestamp: Date.now(),
+              });
+
+              responseParts.push({
+                functionResponse: {
+                  ...(call.id ? { id: call.id } : {}),
+                  name: callName,
+                  response: {
+                    status: 'awaiting_user_confirmation',
+                    message:
+                      'A confirmation card has been displayed in chat. Ask Rupam Sir to tap Confirm & Run to execute this sensitive PC command.',
+                  },
+                },
+              });
+              continue;
+            }
+
+            setActiveToolLabel(formatActionDisplayLabel(callName));
+            updateMessageAutomationLog(aiMessageId, {
+              id: logId,
+              action: callName,
+              tier,
+              status: 'running',
+              summary: formatActionDisplayLabel(callName),
+              params: callArgs,
+              timestamp: Date.now(),
+            });
+
+            const result = await executeAutomationAction(callName, callArgs, {
+              onScheduleTimer: handleScheduleTimer,
+            });
+
+            updateMessageAutomationLog(aiMessageId, {
+              id: logId,
+              action: callName,
+              tier,
+              status: result.ok ? 'success' : 'error',
+              summary: result.summary,
+              params: callArgs,
+              timestamp: Date.now(),
+            });
+
             responseParts.push({
               functionResponse: {
                 ...(call.id ? { id: call.id } : {}),
-                name: call.name || 'unknown_tool',
+                name: callName,
                 response: result.response,
               },
             });
@@ -485,8 +776,31 @@ function JarvisShell() {
         }
 
         if (!controller.signal.aborted) {
-          if (settingsRef.current.spokenReplies && accumulatedText.trim()) {
-            void speakReply(accumulatedText);
+          // Quota-smart autonomous self-learning loop in background
+          if (settingsRef.current.memory && shouldTriggerSmartLearning(displayUserText)) {
+            const snapshotMemories = memoriesRef.current.slice(0, 20).map((m) => m.content);
+            void extractLearnedMemories({
+              userText: displayUserText,
+              aiText: accumulatedText,
+              existingMemories: snapshotMemories,
+            }).then((candidates) => {
+              if (!candidates.length) return;
+              const { memories: updated, changedCount } = mergeLearnedMemories(
+                memoriesRef.current,
+                candidates
+              );
+              if (changedCount > 0) {
+                setMemories(updated);
+                showMemoryToast('Memory updated');
+              }
+            });
+          }
+
+          if (
+            (options?.forceSpeakReply || settingsRef.current.spokenReplies) &&
+            accumulatedText.trim()
+          ) {
+            void speakAndTrack(accumulatedText);
           }
         }
       } catch (err) {
@@ -518,11 +832,20 @@ function JarvisShell() {
         setActiveToolLabel(null);
       }
     },
-    [input, attachedImageBase64, appendSystemNote, recallRelevantMemory]
+    [
+      input,
+      attachedImageBase64,
+      appendSystemNote,
+      recallRelevantMemory,
+      updateMessageAutomationLog,
+      handleScheduleTimer,
+      showMemoryToast,
+      speakAndTrack,
+    ]
   );
 
-  const handleVoiceFinal = useCallback(
-    (transcript: string) => {
+  const dispatchSpokenCommand = useCallback(
+    (transcript: string, fromWakeWord = false) => {
       const normalized = transcript.trim().toLowerCase();
       setLiveTranscript('');
 
@@ -552,9 +875,19 @@ function JarvisShell() {
         return;
       }
 
-      void sendMessage(transcript);
+      void sendMessage(transcript, undefined, { forceSpeakReply: fromWakeWord });
     },
     [openOverlay, handleClearChat, updateSetting, appendSystemNote, sendMessage]
+  );
+
+  const handleVoiceFinal = useCallback(
+    (transcript: string) => dispatchSpokenCommand(transcript, false),
+    [dispatchSpokenCommand]
+  );
+
+  const handleWakeCommand = useCallback(
+    (command: string) => dispatchSpokenCommand(command, true),
+    [dispatchSpokenCommand]
   );
 
   const dictation = useSpeechDictation({
@@ -567,8 +900,20 @@ function JarvisShell() {
     },
   });
 
+  const wakeWord = useWakeWord({
+    enabled: settings.wakeWord,
+    isPaused:
+      isProcessing ||
+      isSpeakingTts ||
+      dictation.isListening ||
+      overlay === 'voice' ||
+      overlay === 'camera',
+    onCommand: handleWakeCommand,
+  });
+
   const handleToggleDictation = useCallback(() => {
     stopSpokenReply();
+    setIsSpeakingTts(false);
     if (!dictation.isSupported) {
       haptics.medium();
       openOverlay('voice');
@@ -603,6 +948,8 @@ function JarvisShell() {
       }
     }
   };
+
+  const liveMemoryContext = useMemo(() => buildMemoryPromptBlock(memories, '', 10), [memories]);
 
   const latestAiMessage = [...messages]
     .reverse()
@@ -643,21 +990,90 @@ function JarvisShell() {
               <History size={17} />
             </button>
             <button
+              ref={settingsBtnRef}
               type="button"
               onClick={() => {
                 haptics.light();
-                openOverlay('settings');
+                if (overlay === 'settings') {
+                  setOverlay('none');
+                } else {
+                  openOverlay('settings');
+                }
               }}
               aria-label="Settings"
-              className="min-h-[40px] min-w-[40px] rounded-xl clay-btn-soft flex items-center justify-center text-[#5A5148] hover:text-[#1F1B18]"
+              aria-expanded={overlay === 'settings'}
+              className="relative min-h-[40px] min-w-[40px] rounded-xl clay-btn-soft flex items-center justify-center text-[#5A5148] hover:text-[#1F1B18] overflow-visible"
             >
-              <Settings size={17} />
+              {settingsRippleKey > 0 && (
+                <span key={settingsRippleKey} className="water-ripple-ring" aria-hidden="true" />
+              )}
+              <motion.span
+                animate={{ rotate: overlay === 'settings' ? 68 : 0, scale: overlay === 'settings' ? 1.06 : 1 }}
+                transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
+                className="flex items-center justify-center"
+              >
+                <Settings size={17} />
+              </motion.span>
             </button>
           </div>
         </div>
       </header>
 
       <OfflineIndicator />
+
+      {/* Subtle Floating Memory Updated Toast */}
+      <AnimatePresence>
+        {memoryToast && (
+          <motion.div
+            initial={{ opacity: 0, y: -12, scale: 0.94 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -10, scale: 0.94 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            className="fixed top-16 left-1/2 -translate-x-1/2 z-[80] pointer-events-none"
+          >
+            <div className="rounded-2xl clay-card px-3.5 py-2 flex items-center gap-2 text-xs font-semibold text-[#2C6769]">
+              <Brain size={14} className="text-[#C94B30]" />
+              <span>{memoryToast}</span>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Active In-App Countdown Timer Bar */}
+      {activeTimers.length > 0 && (
+        <div className="shrink-0 px-3 sm:px-6 py-2 bg-[#F6F2EA]/95 border-b border-[#1F1B18]/[0.07]">
+          <div className="max-w-7xl mx-auto flex flex-wrap items-center gap-2">
+            {activeTimers.map((t) => {
+              const remaining = t.endsAt - nowTick;
+              return (
+                <div
+                  key={t.id}
+                  className={`rounded-2xl px-3 py-1.5 flex items-center gap-2 text-xs font-medium ${
+                    t.completed ? 'clay-btn-primary text-white' : 'clay-card text-[#1F1B18]'
+                  }`}
+                >
+                  <Timer size={13} />
+                  <span className="truncate max-w-[140px]">{t.label}</span>
+                  <span className="font-mono tabular-nums font-semibold">
+                    {t.completed ? 'Done!' : formatRemainingCountdown(remaining)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      haptics.light();
+                      setActiveTimers((prev) => prev.filter((item) => item.id !== t.id));
+                    }}
+                    aria-label={`Dismiss ${t.label}`}
+                    className="ml-0.5 p-1 rounded-lg hover:bg-black/10"
+                  >
+                    <X size={12} />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Main Responsive Stage: Swipeable 2-pane on Mobile, 2-column split on Desktop */}
       <main
@@ -679,6 +1095,12 @@ function JarvisShell() {
             hasConversation={messages.length > 0}
             isOnline={isOnline}
             suggestions={QUICK_SUGGESTIONS}
+            wakeWordEnabled={settings.wakeWord}
+            wakeWordArmed={wakeWord.isArmed}
+            wakeWordSupported={wakeWord.isSupported}
+            isWakeActivated={wakeWord.isWakeActivated}
+            wakePreview={wakeWord.heardCommandPreview}
+            onToggleWakeWord={() => updateSetting('wakeWord', !settings.wakeWord)}
             onToggleListening={handleToggleDictation}
             onOpenLiveVoice={() => openOverlay('voice')}
             onOpenLiveVision={() => openOverlay('camera')}
@@ -708,6 +1130,8 @@ function JarvisShell() {
             onClearChat={handleClearChat}
             onOpenCamera={() => openOverlay('camera')}
             onRemoveAttachment={() => setAttachedImageBase64(null)}
+            onConfirmAutomation={(msgId, entry) => void handleConfirmAutomation(msgId, entry)}
+            onCancelAutomation={handleCancelAutomation}
           />
         </section>
       </main>
@@ -730,9 +1154,10 @@ function JarvisShell() {
         }}
       />
 
-      {/* Mutually Exclusive Fullscreen Modes */}
+      {/* Mutually Exclusive Fullscreen Modes (Memory Bank injected) */}
       {overlay === 'voice' && (
         <LiveVoiceMode
+          memoryContext={liveMemoryContext}
           onClose={() => setOverlay('none')}
           onSwitchToCamera={() => setOverlay('camera')}
         />
@@ -740,6 +1165,7 @@ function JarvisShell() {
 
       {overlay === 'camera' && (
         <LiveVisionMode
+          memoryContext={liveMemoryContext}
           onClose={() => setOverlay('none')}
           onCaptureToChat={(base64) => {
             setOverlay('none');
@@ -749,61 +1175,104 @@ function JarvisShell() {
         />
       )}
 
-      {/* Settings Bottom Sheet */}
+      {/* Liquid Water-Morphism Settings Sheet with Smooth Staggered Delay Open & Reverse Close */}
       <MobileBottomSheet
         isOpen={overlay === 'settings'}
         onClose={() => setOverlay('none')}
         title="Settings"
-        subtitle="Assistant capabilities and device preferences"
+        subtitle="Assistant capabilities, memory, and device automation"
+        variant="water"
+        originRect={settingsOriginRect}
       >
-        <div className="space-y-4">
+        <WaterStaggerItem>
           <PWAInstallButton variant="card" />
+        </WaterStaggerItem>
 
-          <div className="rounded-3xl clay-card divide-y divide-[#1F1B18]/[0.06] overflow-hidden">
+        <WaterStaggerGroup className="rounded-3xl clay-card divide-y divide-[#1F1B18]/[0.06] overflow-hidden">
+          <WaterStaggerItem>
+            <SettingToggleRow
+              title="Wake Word Mode (“Jarvis”)"
+              description={
+                wakeWord.isSupported
+                  ? wakeWord.permissionDenied
+                    ? 'Microphone permission blocked — allow mic access to use hands-free mode'
+                    : 'Listen continuously for “Jarvis” or “Hey Jarvis” hands-free'
+                  : 'Web Speech API is not supported in this browser'
+              }
+              checked={settings.wakeWord}
+              onChange={(val) => updateSetting('wakeWord', val)}
+            />
+          </WaterStaggerItem>
+          <WaterStaggerItem>
             <SettingToggleRow
               title="Web Search Grounding"
               description="Use live Google Search for up-to-date answers"
               checked={settings.webSearch}
               onChange={(val) => updateSetting('webSearch', val)}
             />
+          </WaterStaggerItem>
+          <WaterStaggerItem>
             <SettingToggleRow
-              title="Device Hardware Tools"
-              description="Allow camera snapshots, GPS location, and motion sensors"
+              title="Device Hardware & OS Automation"
+              description="Allow browser, Android mobile, camera, GPS, and PC bridge actions"
               checked={settings.hardwareTools}
               onChange={(val) => updateSetting('hardwareTools', val)}
             />
+          </WaterStaggerItem>
+          <WaterStaggerItem>
             <SettingToggleRow
-              title="Conversation Memory"
-              description="Recall relevant context from earlier messages"
+              title="Conversation Memory & Self-Learning"
+              description="Auto-learn personal facts & preferences into Memory Bank"
               checked={settings.memory}
               onChange={(val) => updateSetting('memory', val)}
             />
+          </WaterStaggerItem>
+          <WaterStaggerItem>
             <SettingToggleRow
               title="Spoken Replies"
               description="Read chat responses aloud automatically"
               checked={settings.spokenReplies}
               onChange={(val) => updateSetting('spokenReplies', val)}
             />
+          </WaterStaggerItem>
+          <WaterStaggerItem>
             <SettingToggleRow
               title="Haptic Feedback"
               description="Subtle vibration on mobile taps and actions"
               checked={settings.haptics}
               onChange={(val) => updateSetting('haptics', val)}
             />
-          </div>
+          </WaterStaggerItem>
+        </WaterStaggerGroup>
 
+        <WaterStaggerItem>
+          <MemoryBankCard
+            memories={memories}
+            onAddMemory={handleAddMemory}
+            onDeleteMemory={handleDeleteMemory}
+            onClearAll={handleClearMemories}
+          />
+        </WaterStaggerItem>
+
+        <WaterStaggerItem>
           <ServerConnectionCard />
+        </WaterStaggerItem>
 
+        <WaterStaggerItem>
+          <LocalBridgeCard />
+        </WaterStaggerItem>
+
+        <WaterStaggerItem>
           <div className="rounded-3xl clay-card p-4 space-y-2.5">
             <p className="text-xs font-semibold text-[#1F1B18]">Voice Quick Commands</p>
             <div className="grid grid-cols-2 gap-2 text-xs text-[#5E544B] font-medium">
+              <div className="rounded-2xl clay-inset px-3 py-2">&ldquo;Hey Jarvis&rdquo;</div>
               <div className="rounded-2xl clay-inset px-3 py-2">&ldquo;Open camera&rdquo;</div>
               <div className="rounded-2xl clay-inset px-3 py-2">&ldquo;Voice call&rdquo;</div>
-              <div className="rounded-2xl clay-inset px-3 py-2">&ldquo;Clear chat&rdquo;</div>
               <div className="rounded-2xl clay-inset px-3 py-2">&ldquo;Awaaz band karo&rdquo;</div>
             </div>
           </div>
-        </div>
+        </WaterStaggerItem>
       </MobileBottomSheet>
 
       {/* History Bottom Sheet */}

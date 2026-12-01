@@ -3,6 +3,49 @@ export interface GroundingSource {
   title: string;
 }
 
+export type MemoryCategory =
+  | 'user_profile'
+  | 'preferences'
+  | 'habits_routines'
+  | 'facts'
+  | 'corrections';
+
+export interface MemoryItem {
+  id: string;
+  category: MemoryCategory;
+  content: string;
+  importance: number; // 1 (low) to 5 (critical)
+  createdAt: number;
+  updatedAt: number;
+}
+
+export type AutomationTier = 'web' | 'android' | 'pc_bridge';
+
+export type AutomationStatus =
+  | 'pending_confirm'
+  | 'running'
+  | 'success'
+  | 'error'
+  | 'cancelled';
+
+export interface AutomationLogEntry {
+  id: string;
+  action: string;
+  tier: AutomationTier;
+  params: Record<string, unknown>;
+  status: AutomationStatus;
+  summary: string;
+  timestamp: number;
+}
+
+export interface ActiveTimerItem {
+  id: string;
+  label: string;
+  endsAt: number;
+  durationSeconds: number;
+  completed?: boolean;
+}
+
 export interface Message {
   id: string;
   role: 'user' | 'ai' | 'system';
@@ -11,6 +54,7 @@ export interface Message {
   imagePreview?: string;
   embedding?: number[];
   groundingUrls?: GroundingSource[];
+  automationLogs?: AutomationLogEntry[];
   isError?: boolean;
 }
 
@@ -20,6 +64,7 @@ export interface AppSettings {
   hardwareTools: boolean;
   spokenReplies: boolean;
   haptics: boolean;
+  wakeWord: boolean;
 }
 
 export interface ToolCallItem {

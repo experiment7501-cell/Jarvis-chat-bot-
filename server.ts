@@ -8,6 +8,7 @@ import {
   GoogleGenAI,
   Modality,
   ThinkingLevel,
+  Type,
   type FunctionDeclaration,
   type LiveServerMessage,
 } from '@google/genai';
@@ -74,22 +75,23 @@ function buildSystemInstruction(localTime?: string, memoryContext?: string): str
     '- Default language is natural Hinglish (Hindi grammar and verbs with natural English technical/everyday terms), or Benglish if requested. Avoid robotic pure-English replies unless asked.',
     '- Be concise, accurate, and cleanly formatted in Markdown. Never announce internal modes or use cheesy sci-fi filler.',
     '- When asked for entertainment (songs, shayari, jokes), share real, culturally grounded Bollywood/classic/popular content unless explicitly asked to compose something original.',
-    '- When using hardware tools (`take_photo`, `get_location`, `get_sensor_data`), invoke them directly without asking for extra confirmation, then synthesize the result clearly.',
-    '- If asked to scroll or tap inside external third-party mobile apps after launching them, clearly explain that web browser sandboxing restricts physical touch control inside other apps.',
-    memoryContext ? `\nRelevant saved memory context:\n${memoryContext}` : '',
+    '- Always respect and personalize replies using the Persistent Memory Bank below whenever relevant.',
+    '- You have real browser, Android mobile, and Local PC OS automation tools. Whenever Rupam Sir asks to open a site/app, search YouTube, send WhatsApp/SMS, place a call, navigate Maps, set a timer/alarm, copy text, control Android flashlight/volume/settings, or run PC actions, invoke the matching tool directly without asking redundant permission. (Sensitive PC commands like shutdown/scripts automatically prompt an inline confirmation button in the UI.)',
+    '- If the Local PC Bridge responds offline, politely tell Rupam Sir to start `jarvis_os_bridge.py` on his PC (downloadable from Settings -> Local OS Bridge).',
+    memoryContext ? `\nPersistent Memory Bank & Relevant Context:\n${memoryContext}` : '',
   ]
     .filter(Boolean)
     .join('\n');
 }
 
-const hardwareToolDeclarations: FunctionDeclaration[] = [
+const automationToolDeclarations: FunctionDeclaration[] = [
   {
-    name: 'take_photo',
+    name: 'take_camera_snapshot',
     description:
-      'Captures a photo using the device camera to read text, scan QR codes, or inspect what is in front of the user.',
+      'Captures a live photo using the device camera to read text, scan QR codes, or inspect what is in front of the user.',
   },
   {
-    name: 'get_location',
+    name: 'get_gps_location',
     description:
       'Retrieves the user’s current GPS latitude, longitude, and accuracy from the device.',
   },
@@ -97,6 +99,195 @@ const hardwareToolDeclarations: FunctionDeclaration[] = [
     name: 'get_sensor_data',
     description:
       'Reads current accelerometer and gyroscope motion readings from the device.',
+  },
+  {
+    name: 'open_url',
+    description: 'Opens an https:// or http:// website URL in the browser or Android OS.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        url: { type: Type.STRING, description: 'Full website URL or domain to open.' },
+      },
+      required: ['url'],
+    },
+  },
+  {
+    name: 'search_youtube',
+    description: 'Opens YouTube and searches for a song, video, tutorial, or channel.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        query: { type: Type.STRING, description: 'YouTube search query.' },
+      },
+      required: ['query'],
+    },
+  },
+  {
+    name: 'send_whatsapp',
+    description: 'Opens WhatsApp to message a phone number or pre-fill a WhatsApp message.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        phone: { type: Type.STRING, description: 'Optional phone number with country code.' },
+        message: { type: Type.STRING, description: 'Message text to pre-fill in WhatsApp.' },
+      },
+      required: ['message'],
+    },
+  },
+  {
+    name: 'make_call',
+    description: 'Launches the phone dialer with a specified phone number.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        phoneNumber: { type: Type.STRING, description: 'Phone number to dial.' },
+      },
+      required: ['phoneNumber'],
+    },
+  },
+  {
+    name: 'send_sms',
+    description: 'Opens the SMS app on Android/mobile with recipient number and optional message.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        phoneNumber: { type: Type.STRING, description: 'Recipient phone number.' },
+        message: { type: Type.STRING, description: 'Optional SMS message body.' },
+      },
+      required: ['phoneNumber'],
+    },
+  },
+  {
+    name: 'navigate_maps',
+    description: 'Starts Google Maps directions or Android turn-by-turn navigation to a place.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        destination: { type: Type.STRING, description: 'Destination address or landmark.' },
+      },
+      required: ['destination'],
+    },
+  },
+  {
+    name: 'copy_to_clipboard',
+    description: 'Copies text directly to the user’s system clipboard.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        text: { type: Type.STRING, description: 'Text to copy.' },
+      },
+      required: ['text'],
+    },
+  },
+  {
+    name: 'set_timer_alarm',
+    description: 'Sets a countdown timer or alarm (native Android Clock + in-app live timer).',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        mode: { type: Type.STRING, description: 'Either "timer" or "alarm".' },
+        durationSeconds: { type: Type.INTEGER, description: 'Timer duration in seconds.' },
+        durationMinutes: { type: Type.NUMBER, description: 'Timer duration in minutes.' },
+        hour: { type: Type.INTEGER, description: 'Alarm hour (0-23).' },
+        minute: { type: Type.INTEGER, description: 'Alarm minute (0-59).' },
+        label: { type: Type.STRING, description: 'Short label for the timer or alarm.' },
+      },
+      required: ['mode'],
+    },
+  },
+  {
+    name: 'open_android_app',
+    description: 'Launches an installed Android mobile application by app name (e.g., WhatsApp, YouTube, Spotify, Instagram, Camera, Settings, Maps).',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        appName: { type: Type.STRING, description: 'Human-readable Android app name.' },
+        packageName: { type: Type.STRING, description: 'Optional Android package name.' },
+      },
+      required: ['appName'],
+    },
+  },
+  {
+    name: 'android_system_control',
+    description: 'Controls Android mobile hardware or opens Android settings panels (flashlight_on, flashlight_off, volume_up, volume_down, mute, wifi_settings, bluetooth_settings, display_settings, sound_settings, location_settings, battery_settings, settings).',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        command: {
+          type: Type.STRING,
+          description:
+            'One of: flashlight_on, flashlight_off, volume_up, volume_down, mute, wifi_settings, bluetooth_settings, display_settings, sound_settings, location_settings, battery_settings, settings.',
+        },
+        value: { type: Type.STRING, description: 'Optional extra setting value.' },
+      },
+      required: ['command'],
+    },
+  },
+  {
+    name: 'open_pc_app',
+    description: 'Launches a desktop application on the user’s PC via the Local OS Bridge (e.g., Chrome, VS Code, Notepad, Calculator, Spotify, Terminal).',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        appName: { type: Type.STRING, description: 'Desktop application name to launch.' },
+      },
+      required: ['appName'],
+    },
+  },
+  {
+    name: 'system_control',
+    description: 'Runs a PC OS control command via the Local OS Bridge: volume_up, volume_down, mute, screenshot, lock, shutdown, restart.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        command: {
+          type: Type.STRING,
+          description: 'One of: volume_up, volume_down, mute, screenshot, lock, shutdown, restart.',
+        },
+      },
+      required: ['command'],
+    },
+  },
+  {
+    name: 'type_text',
+    description: 'Types text into the currently focused desktop window via the Local OS Bridge.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        text: { type: Type.STRING, description: 'Text to type on the PC.' },
+      },
+      required: ['text'],
+    },
+  },
+  {
+    name: 'press_hotkey',
+    description: 'Presses a desktop keyboard shortcut via the Local OS Bridge (e.g., ["ctrl", "c"] or ["alt", "tab"]).',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        keys: {
+          type: Type.ARRAY,
+          items: { type: Type.STRING },
+          description: 'List of keys to press simultaneously.',
+        },
+      },
+      required: ['keys'],
+    },
+  },
+  {
+    name: 'run_custom_script',
+    description: 'Runs a custom terminal/shell command on the user’s PC via the Local OS Bridge (the UI will require explicit user confirmation first).',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        command: { type: Type.STRING, description: 'Shell command to execute on the PC.' },
+      },
+      required: ['command'],
+    },
+  },
+  {
+    name: 'get_system_stats',
+    description: 'Reads desktop CPU, RAM, OS, and battery statistics via the Local OS Bridge.',
   },
 ];
 
@@ -417,7 +608,7 @@ async function startServer() {
           tools.push({ googleSearch: {} });
         }
         if (enableHardwareTools) {
-          tools.push({ functionDeclarations: hardwareToolDeclarations });
+          tools.push({ functionDeclarations: automationToolDeclarations });
         }
 
         const cfg: Record<string, unknown> = {
@@ -744,6 +935,102 @@ async function startServer() {
     }
   });
 
+  // Autonomous Self-Learning memory extraction endpoint (gemini-3.1-flash-lite structured JSON)
+  app.post('/api/learn', async (req, res) => {
+    const headerKey = extractHeaderApiKey(req);
+    const effectiveKey = headerKey || (process.env.GEMINI_API_KEY || '').trim();
+    if (!effectiveKey) {
+      res.status(401).json({
+        error:
+          'No Gemini API key configured. Add your key in Settings or set GEMINI_API_KEY in environment variables.',
+      });
+      return;
+    }
+
+    const userText =
+      typeof req.body?.userText === 'string' ? req.body.userText.trim().slice(0, 1500) : '';
+    const aiText =
+      typeof req.body?.aiText === 'string' ? req.body.aiText.trim().slice(0, 1000) : '';
+    const existingMemories = Array.isArray(req.body?.existingMemories)
+      ? req.body.existingMemories
+          .filter((m: unknown): m is string => typeof m === 'string' && m.trim().length > 0)
+          .slice(0, 25)
+      : [];
+
+    if (!userText) {
+      res.json({ memories: [] });
+      return;
+    }
+
+    try {
+      const ai = createGeminiClient(headerKey);
+      const prompt = [
+        'Analyze this interaction between Rupam Sir (the user) and JARVIS (the assistant).',
+        'Extract ONLY durable, genuinely useful long-term personal memories: user profile details, explicit preferences, recurring habits/routines, personal facts, or behavioral corrections for JARVIS.',
+        'Rules:',
+        '- Ignore one-off questions, generic chit-chat, greetings, or temporary queries.',
+        '- Do NOT repeat information already stored verbatim in Existing Memories unless the user changed their preference or corrected it (in which case set replacesTopic to a short 2-4 word topic phrase).',
+        '- Write each memory concisely in clear English (max 160 chars).',
+        '- Return an empty memories array if nothing durable was learned.',
+        existingMemories.length > 0 ? `\nExisting Memories:\n${existingMemories.join('\n')}` : '',
+        `\nUser message: ${userText}`,
+        aiText ? `Assistant reply: ${aiText}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n');
+
+      const response = await ai.models.generateContent({
+        model: 'gemini-3.1-flash-lite',
+        contents: prompt,
+        config: {
+          thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              memories: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    category: {
+                      type: Type.STRING,
+                      description:
+                        'One of: user_profile, preferences, habits_routines, facts, corrections',
+                    },
+                    content: {
+                      type: Type.STRING,
+                      description: 'Concise factual memory sentence.',
+                    },
+                    importance: {
+                      type: Type.INTEGER,
+                      description: 'Importance score from 1 (minor) to 5 (core identity/correction).',
+                    },
+                    replacesTopic: {
+                      type: Type.STRING,
+                      description:
+                        'Optional short topic phrase if this updates or replaces an older preference.',
+                    },
+                  },
+                  required: ['category', 'content', 'importance'],
+                },
+              },
+            },
+            required: ['memories'],
+          },
+        },
+      });
+
+      const rawText = (response.text || '{"memories":[]}').trim();
+      const parsed = JSON.parse(rawText) as { memories?: unknown[] };
+      const memories = Array.isArray(parsed.memories) ? parsed.memories.slice(0, 4) : [];
+      res.json({ memories });
+    } catch (err) {
+      const formatted = formatApiError(err);
+      res.status(formatted.status).json({ error: formatted.message, memories: [] });
+    }
+  });
+
   const server = http.createServer(app);
 
   // Live API WebSocket Bridge (/api/live) using gemini-3.8-live with keepalive heartbeat
@@ -830,10 +1117,14 @@ async function startServer() {
 
     try {
       const ai = createGeminiClient();
-      const systemInstruction =
+      const rawMemoryParam = (url.searchParams.get('memory') || '').trim().slice(0, 1600);
+      const baseInstruction =
         mode === 'camera'
           ? 'You are JARVIS in live camera vision mode for Rupam Sir. Speak in natural, concise Hinglish. Observe the live camera feed accurately and answer questions directly without sci-fi filler or fabricated telemetry.'
           : 'You are JARVIS on a live voice call with Rupam Sir. Speak in warm, natural, crisp Hinglish—conversational, fast, and helpful, like a real voice call with a sharp assistant.';
+      const systemInstruction = rawMemoryParam
+        ? `${baseInstruction}\n\nPersistent Memory Bank (remember these about Rupam Sir):\n${rawMemoryParam}`
+        : baseInstruction;
 
       const connectedSession = await ai.live.connect({
         model: 'gemini-3.8-live',

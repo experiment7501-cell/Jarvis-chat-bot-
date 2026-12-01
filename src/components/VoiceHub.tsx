@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion } from 'motion/react';
-import { Mic, Phone, Camera, MessageSquare, ChevronRight, Volume2 } from 'lucide-react';
+import { Mic, MicOff, Phone, Camera, MessageSquare, ChevronRight, Volume2, Radio } from 'lucide-react';
 import { haptics } from '../lib/haptics';
 
 export interface SuggestionItem {
@@ -16,6 +16,12 @@ interface VoiceHubProps {
   hasConversation: boolean;
   isOnline: boolean;
   suggestions: SuggestionItem[];
+  wakeWordEnabled?: boolean;
+  wakeWordArmed?: boolean;
+  wakeWordSupported?: boolean;
+  isWakeActivated?: boolean;
+  wakePreview?: string;
+  onToggleWakeWord?: () => void;
   onToggleListening: () => void;
   onOpenLiveVoice: () => void;
   onOpenLiveVision: () => void;
@@ -31,6 +37,12 @@ export const VoiceHub: React.FC<VoiceHubProps> = ({
   hasConversation,
   isOnline,
   suggestions,
+  wakeWordEnabled = false,
+  wakeWordArmed = false,
+  wakeWordSupported = false,
+  isWakeActivated = false,
+  wakePreview = '',
+  onToggleWakeWord,
   onToggleListening,
   onOpenLiveVoice,
   onOpenLiveVision,
@@ -39,14 +51,50 @@ export const VoiceHub: React.FC<VoiceHubProps> = ({
 }) => {
   const statusLabel = !isOnline
     ? 'Offline · Cached history ready'
-    : isListening
-      ? 'Listening to your voice'
-      : isProcessing
-        ? 'Preparing your response'
-        : 'Ready when you are';
+    : isWakeActivated
+      ? 'Wake word heard · Listening for command'
+      : isListening
+        ? 'Listening to your voice'
+        : isProcessing
+          ? 'Preparing your response'
+          : wakeWordEnabled && wakeWordArmed
+            ? 'Hands-free ready · Say “Hey Jarvis”'
+            : 'Ready when you are';
+
+  const activeCaption = liveTranscript || wakePreview;
 
   return (
-    <div className="h-full w-full flex flex-col justify-between px-4 sm:px-6 pt-5 pb-4 overflow-y-auto custom-scrollbar">
+    <div className="h-full w-full flex flex-col justify-between px-4 sm:px-6 pt-4 pb-4 overflow-y-auto custom-scrollbar">
+      {/* Top Quick-Toggle Wake-Word Control */}
+      {wakeWordSupported && onToggleWakeWord && (
+        <div className="flex justify-center">
+          <button
+            type="button"
+            onClick={() => {
+              haptics.light();
+              onToggleWakeWord();
+            }}
+            aria-pressed={wakeWordEnabled}
+            className={`min-h-[40px] px-3.5 rounded-2xl text-xs font-semibold flex items-center gap-2 transition-all whitespace-nowrap shrink-0 ${
+              isWakeActivated
+                ? 'clay-btn-primary text-white'
+                : wakeWordEnabled
+                  ? 'clay-btn-teal text-white'
+                  : 'clay-btn-soft text-[#5A5148]'
+            }`}
+          >
+            {wakeWordEnabled ? <Radio size={14} /> : <MicOff size={14} />}
+            <span>
+              {isWakeActivated
+                ? 'Jarvis Awake'
+                : wakeWordEnabled
+                  ? '“Hey Jarvis” Active'
+                  : 'Enable “Hey Jarvis”'}
+            </span>
+          </button>
+        </div>
+      )}
+
       {/* Center Focus: Sculpted Tactile Clay Voice Orb */}
       <div className="flex-1 flex flex-col items-center justify-center py-3">
         <div className="text-center mb-7">
@@ -58,19 +106,30 @@ export const VoiceHub: React.FC<VoiceHubProps> = ({
 
         {/* Sculpted Clay Recessed Well + Plush 3D Voice Trigger */}
         <div className="relative flex items-center justify-center">
+          {/* Wake-Word Activation Halo Pulse */}
+          {isWakeActivated && (
+            <motion.div
+              aria-hidden="true"
+              initial={{ scale: 0.92, opacity: 0.7 }}
+              animate={{ scale: [0.96, 1.18, 0.96], opacity: [0.7, 0.15, 0.7] }}
+              transition={{ duration: 1.1, repeat: Infinity, ease: 'easeInOut' }}
+              className="absolute w-52 h-52 rounded-full border-2 border-[#DC5537]/50 bg-[#DC5537]/10 pointer-events-none"
+            />
+          )}
+
           {/* Outer Sculpted Clay Halo Cradle */}
-          <div className="w-44 h-44 rounded-full clay-inset flex items-center justify-center p-4">
+          <div className="w-44 h-44 rounded-full clay-inset flex items-center justify-center p-4 relative z-10">
             <motion.div
               animate={
-                isListening
-                  ? { scale: [1, 1.05, 1] }
+                isListening || isWakeActivated
+                  ? { scale: [1, 1.06, 1] }
                   : isProcessing
                     ? { scale: [1, 1.03, 1] }
                     : { scale: 1 }
               }
               transition={{
-                duration: isListening ? 1.2 : 1.8,
-                repeat: isListening || isProcessing ? Infinity : 0,
+                duration: isListening || isWakeActivated ? 1.1 : 1.8,
+                repeat: isListening || isProcessing || isWakeActivated ? Infinity : 0,
                 ease: 'easeInOut',
               }}
               className="w-full h-full rounded-full flex items-center justify-center"
@@ -85,14 +144,14 @@ export const VoiceHub: React.FC<VoiceHubProps> = ({
                 }}
                 aria-label={isListening ? 'Stop listening' : 'Tap to speak'}
                 className={`w-32 h-32 rounded-full flex flex-col items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D95336] focus-visible:ring-offset-4 focus-visible:ring-offset-[#F6F2EA] ${
-                  isListening
+                  isListening || isWakeActivated
                     ? 'clay-btn-danger clay-orb'
                     : isProcessing
                       ? 'clay-btn-teal clay-orb-teal'
                       : 'clay-btn-primary clay-orb'
                 }`}
               >
-                {isListening ? (
+                {isListening || isWakeActivated ? (
                   <div className="flex items-center gap-1.5 h-7">
                     {[0, 1, 2, 3, 4].map((bar) => (
                       <motion.span
@@ -112,7 +171,13 @@ export const VoiceHub: React.FC<VoiceHubProps> = ({
                   <Mic size={30} strokeWidth={1.9} />
                 )}
                 <span className="mt-1.5 text-xs font-semibold tracking-tight text-white/95">
-                  {isListening ? 'Listening' : isProcessing ? 'Thinking' : 'Tap to Speak'}
+                  {isWakeActivated
+                    ? 'Go Ahead'
+                    : isListening
+                      ? 'Listening'
+                      : isProcessing
+                        ? 'Thinking'
+                        : 'Tap to Speak'}
                 </span>
               </motion.button>
             </motion.div>
@@ -121,10 +186,10 @@ export const VoiceHub: React.FC<VoiceHubProps> = ({
 
         {/* Live Transcript or Latest Reply Preview */}
         <div className="w-full max-w-md mt-7 min-h-[64px] flex items-center justify-center">
-          {liveTranscript ? (
+          {activeCaption ? (
             <div className="w-full rounded-2xl clay-card px-4 py-3 text-center">
               <p className="text-sm font-medium text-[#1F1B18] leading-relaxed">
-                &ldquo;{liveTranscript}&rdquo;
+                &ldquo;{activeCaption}&rdquo;
               </p>
             </div>
           ) : hasConversation && latestAiMessage ? (

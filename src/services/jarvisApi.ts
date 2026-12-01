@@ -4,7 +4,8 @@ import {
   getCustomApiKey,
   resolveApiUrl,
 } from '../lib/apiConfig';
-import { streamChatDirect } from '../lib/directGemini';
+import { extractLearnedMemoriesDirect, streamChatDirect } from '../lib/directGemini';
+import type { LearnedMemoryCandidate } from '../lib/memoryBank';
 
 export interface StreamChatOptions {
   contents: ChatContentTurn[];
@@ -183,9 +184,52 @@ export async function fetchEmbedding(text: string): Promise<number[] | null> {
   }
 }
 
-// Clean WAV Audio TTS player with instant cancellation and browser fallback
+export async function extractLearnedMemories(params: {
+  userText: string;
+  aiText?: string;
+  existingMemories?: string[];
+}): Promise<LearnedMemoryCandidate[]> {
+  if (!params.userText.trim()) return [];
+
+  try {
+    const res = await fetch(resolveApiUrl('/api/learn'), {
+      method: 'POST',
+      headers: getApiRequestHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({
+        userText: params.userText,
+        aiText: params.aiText || '',
+        existingMemories: params.existingMemories || [],
+      }),
+    });
+
+    const contentType = (res.headers.get('content-type') || '').toLowerCase();
+    if ((res.status === 404 || contentType.includes('text/html')) && getCustomApiKey()) {
+      return extractLearnedMemoriesDirect(getCustomApiKey(), params);
+    }
+    if (!res.ok) return [];
+    const data = (await res.json()) as { memories?: LearnedMemoryCandidate[] };
+    return Array.isArray(data.memories) ? data.memories : [];
+  } catch {
+    const customKey = getCustomApiKey();
+    if (customKey) {
+      return extractLearnedMemoriesDirect(customKey, params);
+    }
+    return [];
+  }
+}
+
+// Clean WAV Audio TTS player with instant cancellation, playback-end Promise, and browser fallback
 let activeAudioElement: HTMLAudioElement | null = null;
 let activeTtsAbort: AbortController | null = null;
+let activePlaybackResolver: (() => void) | null = null;
+
+function resolveActivePlayback(): void {
+  if (activePlaybackResolver) {
+    const fn = activePlaybackResolver;
+    activePlaybackResolver = null;
+    fn();
+  }
+}
 
 export function stopSpokenReply(): void {
   if (activeTtsAbort) {
@@ -193,6 +237,8 @@ export function stopSpokenReply(): void {
     activeTtsAbort = null;
   }
   if (activeAudioElement) {
+    activeAudioElement.onended = null;
+    activeAudioElement.onerror = null;
     activeAudioElement.pause();
     activeAudioElement.src = '';
     activeAudioElement = null;
@@ -200,6 +246,7 @@ export function stopSpokenReply(): void {
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     window.speechSynthesis.cancel();
   }
+  resolveActivePlayback();
 }
 
 export async function speakReply(text: string): Promise<void> {
@@ -223,26 +270,39 @@ export async function speakReply(text: string): Promise<void> {
     if (controller.signal.aborted) return;
 
     if (data?.audio) {
-      const audio = new Audio(`data:${data.mimeType || 'audio/wav'};base64,${data.audio}`);
-      activeAudioElement = audio;
-      audio.onended = () => {
-        if (activeAudioElement === audio) activeAudioElement = null;
-      };
-      audio.onerror = () => {
-        if (activeAudioElement === audio) activeAudioElement = null;
-      };
-      await audio.play();
+      await new Promise<void>((resolve) => {
+        const audio = new Audio(`data:${data.mimeType || 'audio/wav'};base64,${data.audio}`);
+        activeAudioElement = audio;
+        const done = () => {
+          if (activeAudioElement === audio) activeAudioElement = null;
+          if (activePlaybackResolver === done) activePlaybackResolver = null;
+          resolve();
+        };
+        activePlaybackResolver = done;
+        audio.onended = done;
+        audio.onerror = done;
+        audio.play().catch(done);
+      });
       return;
     }
   } catch (err) {
     if ((err as Error)?.name === 'AbortError') return;
     // Graceful fallback to browser speech synthesis when offline or TTS unavailable
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      const utterance = new SpeechSynthesisUtterance(
-        cleanText.replace(/[#*_`]/g, '').slice(0, 350)
-      );
-      utterance.lang = 'en-IN';
-      window.speechSynthesis.speak(utterance);
+      await new Promise<void>((resolve) => {
+        const utterance = new SpeechSynthesisUtterance(
+          cleanText.replace(/[#*_`]/g, '').slice(0, 350)
+        );
+        utterance.lang = 'en-IN';
+        const done = () => {
+          if (activePlaybackResolver === done) activePlaybackResolver = null;
+          resolve();
+        };
+        activePlaybackResolver = done;
+        utterance.onend = done;
+        utterance.onerror = done;
+        window.speechSynthesis.speak(utterance);
+      });
     }
   }
 }

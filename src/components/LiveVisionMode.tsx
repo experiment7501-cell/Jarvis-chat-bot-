@@ -7,6 +7,7 @@ import { getCustomApiKey, resolveWsUrl } from '../lib/apiConfig';
 import { connectDirectLiveSession, type DirectLiveController } from '../lib/directGemini';
 
 interface LiveVisionModeProps {
+  memoryContext?: string;
   onClose: () => void;
   onCaptureToChat?: (base64Jpeg: string) => void;
 }
@@ -15,7 +16,11 @@ type SessionState = 'connecting' | 'connected' | 'reconnecting' | 'error';
 
 const MAX_RECONNECT_ATTEMPTS = 3;
 
-export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({ onClose, onCaptureToChat }) => {
+export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({
+  memoryContext,
+  onClose,
+  onCaptureToChat,
+}) => {
   const [status, setStatus] = useState<SessionState>('connecting');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isMuted, setIsMuted] = useState(false);
@@ -185,6 +190,7 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({ onClose, onCaptu
         void connectDirectLiveSession({
           apiKey: savedApiKey,
           mode: 'camera',
+          memoryContext,
           callbacks: {
             onConnected: () => {
               if (!mountedRef.current || intentionalCloseRef.current) return;
@@ -255,7 +261,10 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({ onClose, onCaptu
       }
 
       // Default path when no custom key is saved: use server /api/live WebSocket bridge
-      const ws = new WebSocket(resolveWsUrl('/api/live?mode=camera'));
+      const memParam = memoryContext?.trim()
+        ? `&memory=${encodeURIComponent(memoryContext.trim().slice(0, 1200))}`
+        : '';
+      const ws = new WebSocket(resolveWsUrl(`/api/live?mode=camera${memParam}`));
       wsRef.current = ws;
 
       const connectTimeout = window.setTimeout(() => {
@@ -318,7 +327,7 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({ onClose, onCaptu
         );
       };
     },
-    [clearReconnectTimer, closeTransportOnly]
+    [clearReconnectTimer, closeTransportOnly, memoryContext]
   );
 
   const startSession = useCallback(async () => {
