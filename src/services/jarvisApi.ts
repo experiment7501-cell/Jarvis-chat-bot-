@@ -13,84 +13,131 @@ export interface StreamChatOptions {
 }
 
 export async function streamChat(options: StreamChatOptions): Promise<void> {
-  const response = await fetch(resolveApiUrl('/api/chat'), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    signal: options.signal,
-    body: JSON.stringify({
-      contents: options.contents,
-      enableSearch: options.enableSearch,
-      enableHardwareTools: options.enableHardwareTools,
-      memoryContext: options.memoryContext || '',
-      localTime: new Date().toLocaleString(),
-    }),
-  });
+  const localController = new AbortController();
+  let timedOut = false;
+  let inactivityTimer: ReturnType<typeof setTimeout> | null = null;
 
-  if (!response.ok || !response.body) {
-    let message = `Request failed (${response.status})`;
-    try {
-      const json = await response.json();
-      if (json?.error || json?.message) message = json.error || json.message;
-    } catch {
-      // keep default message
-    }
-    throw new Error(message);
-  }
+  const resetWatchdog = (ms: number) => {
+    if (inactivityTimer) clearTimeout(inactivityTimer);
+    inactivityTimer = setTimeout(() => {
+      timedOut = true;
+      localController.abort();
+    }, ms);
+  };
 
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = '';
-
-  const dispatchEvent = (rawEvent: string) => {
-    const lines = rawEvent.split('\n');
-    let eventName = 'message';
-    const dataLines: string[] = [];
-
-    for (const line of lines) {
-      if (line.startsWith('event:')) {
-        eventName = line.slice(6).trim();
-      } else if (line.startsWith('data:')) {
-        dataLines.push(line.slice(5).trim());
-      }
-    }
-
-    if (dataLines.length === 0) return;
-    const payloadStr = dataLines.join('\n');
-
-    let payload: any;
-    try {
-      payload = JSON.parse(payloadStr);
-    } catch {
-      return;
-    }
-
-    if (eventName === 'delta' && typeof payload.text === 'string') {
-      options.onDelta(payload.text);
-    } else if (eventName === 'grounding' && Array.isArray(payload.urls)) {
-      options.onGrounding?.(payload.urls);
-    } else if (eventName === 'tool_call' && Array.isArray(payload.calls)) {
-      options.onToolCall?.(payload.calls, payload.modelContent || null);
-    } else if (eventName === 'error') {
-      throw new Error(payload.message || 'Streaming response failed.');
+  const clearWatchdog = () => {
+    if (inactivityTimer) {
+      clearTimeout(inactivityTimer);
+      inactivityTimer = null;
     }
   };
 
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
-
-    let separatorIdx = buffer.indexOf('\n\n');
-    while (separatorIdx !== -1) {
-      const chunk = buffer.slice(0, separatorIdx).trim();
-      buffer = buffer.slice(separatorIdx + 2);
-      if (chunk) dispatchEvent(chunk);
-      separatorIdx = buffer.indexOf('\n\n');
+  const onExternalAbort = () => localController.abort();
+  if (options.signal) {
+    if (options.signal.aborted) {
+      localController.abort();
+    } else {
+      options.signal.addEventListener('abort', onExternalAbort, { once: true });
     }
   }
 
-  if (buffer.trim()) {
-    dispatchEvent(buffer.trim());
+  resetWatchdog(30000);
+
+  try {
+    const response = await fetch(resolveApiUrl('/api/chat'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: localController.signal,
+      body: JSON.stringify({
+        contents: options.contents,
+        enableSearch: options.enableSearch,
+        enableHardwareTools: options.enableHardwareTools,
+        memoryContext: options.memoryContext || '',
+        localTime: new Date().toLocaleString(),
+      }),
+    });
+
+    if (!response.ok || !response.body) {
+      let message = `Request failed (${response.status})`;
+      try {
+        const json = await response.json();
+        if (json?.error || json?.message) message = json.error || json.message;
+      } catch {
+        // keep default message
+      }
+      throw new Error(message);
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+
+    const dispatchEvent = (rawEvent: string) => {
+      const lines = rawEvent.split('\n');
+      let eventName = 'message';
+      const dataLines: string[] = [];
+
+      for (const line of lines) {
+        if (line.startsWith('event:')) {
+          eventName = line.slice(6).trim();
+        } else if (line.startsWith('data:')) {
+          dataLines.push(line.slice(5).trim());
+        }
+      }
+
+      if (dataLines.length === 0) return;
+      const payloadStr = dataLines.join('\n');
+
+      let payload: any;
+      try {
+        payload = JSON.parse(payloadStr);
+      } catch {
+        return;
+      }
+
+      if (eventName === 'delta' && typeof payload.text === 'string') {
+        options.onDelta(payload.text);
+      } else if (eventName === 'grounding' && Array.isArray(payload.urls)) {
+        options.onGrounding?.(payload.urls);
+      } else if (eventName === 'tool_call' && Array.isArray(payload.calls)) {
+        options.onToolCall?.(payload.calls, payload.modelContent || null);
+      } else if (eventName === 'error') {
+        throw new Error(payload.message || 'Streaming response failed.');
+      }
+    };
+
+    try {
+      while (true) {
+        resetWatchdog(30000);
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
+
+        let separatorIdx = buffer.indexOf('\n\n');
+        while (separatorIdx !== -1) {
+          const chunk = buffer.slice(0, separatorIdx).trim();
+          buffer = buffer.slice(separatorIdx + 2);
+          if (chunk) dispatchEvent(chunk);
+          separatorIdx = buffer.indexOf('\n\n');
+        }
+      }
+
+      if (buffer.trim()) {
+        dispatchEvent(buffer.trim());
+      }
+    } finally {
+      reader.releaseLock();
+    }
+  } catch (err) {
+    if (timedOut && !options.signal?.aborted) {
+      throw new Error('Connection timed out. Please try again.');
+    }
+    throw err;
+  } finally {
+    clearWatchdog();
+    if (options.signal) {
+      options.signal.removeEventListener('abort', onExternalAbort);
+    }
   }
 }
 

@@ -1,4 +1,4 @@
-import { W as WebPlugin } from "./index-3GLn4Pge.js";
+import { W as WebPlugin } from "./index-CXsz3Cz_.js";
 class SplashScreenWeb extends WebPlugin {
   async show(_options) {
     return void 0;

@@ -13839,7 +13839,7 @@ registerPlugin("CapacitorHttp", {
   web: () => new CapacitorHttpPluginWeb()
 });
 const STORAGE_BACKEND_URL_KEY = "jarvis_backend_url_v1";
-const DEFAULT_NATIVE_BACKEND_URL = "https://ais-pre-z3zzxe47pyl5yji66pavqz-638226836144.asia-southeast1.run.app";
+const DEFAULT_NATIVE_BACKEND_URL = ("https://jarvis-chat-bot-seven.vercel.app" == null ? void 0 : "https://jarvis-chat-bot-seven.vercel.app".trim().replace(/\/+$/, "")) || "https://ais-pre-z3zzxe47pyl5yji66pavqz-638226836144.asia-southeast1.run.app";
 function isNativeApp() {
   try {
     return Capacitor.isNativePlatform();
@@ -13975,74 +13975,117 @@ async function checkBackendHealth(overrideBaseUrl) {
   }
 }
 async function streamChat(options) {
-  const response = await fetch(resolveApiUrl("/api/chat"), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    signal: options.signal,
-    body: JSON.stringify({
-      contents: options.contents,
-      enableSearch: options.enableSearch,
-      enableHardwareTools: options.enableHardwareTools,
-      memoryContext: options.memoryContext || "",
-      localTime: (/* @__PURE__ */ new Date()).toLocaleString()
-    })
-  });
-  if (!response.ok || !response.body) {
-    let message = `Request failed (${response.status})`;
-    try {
-      const json2 = await response.json();
-      if ((json2 == null ? void 0 : json2.error) || (json2 == null ? void 0 : json2.message)) message = json2.error || json2.message;
-    } catch {
-    }
-    throw new Error(message);
-  }
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  const dispatchEvent = (rawEvent) => {
-    var _a, _b;
-    const lines = rawEvent.split("\n");
-    let eventName = "message";
-    const dataLines = [];
-    for (const line of lines) {
-      if (line.startsWith("event:")) {
-        eventName = line.slice(6).trim();
-      } else if (line.startsWith("data:")) {
-        dataLines.push(line.slice(5).trim());
-      }
-    }
-    if (dataLines.length === 0) return;
-    const payloadStr = dataLines.join("\n");
-    let payload;
-    try {
-      payload = JSON.parse(payloadStr);
-    } catch {
-      return;
-    }
-    if (eventName === "delta" && typeof payload.text === "string") {
-      options.onDelta(payload.text);
-    } else if (eventName === "grounding" && Array.isArray(payload.urls)) {
-      (_a = options.onGrounding) == null ? void 0 : _a.call(options, payload.urls);
-    } else if (eventName === "tool_call" && Array.isArray(payload.calls)) {
-      (_b = options.onToolCall) == null ? void 0 : _b.call(options, payload.calls, payload.modelContent || null);
-    } else if (eventName === "error") {
-      throw new Error(payload.message || "Streaming response failed.");
+  var _a;
+  const localController = new AbortController();
+  let timedOut = false;
+  let inactivityTimer = null;
+  const resetWatchdog = (ms) => {
+    if (inactivityTimer) clearTimeout(inactivityTimer);
+    inactivityTimer = setTimeout(() => {
+      timedOut = true;
+      localController.abort();
+    }, ms);
+  };
+  const clearWatchdog = () => {
+    if (inactivityTimer) {
+      clearTimeout(inactivityTimer);
+      inactivityTimer = null;
     }
   };
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
-    let separatorIdx = buffer.indexOf("\n\n");
-    while (separatorIdx !== -1) {
-      const chunk = buffer.slice(0, separatorIdx).trim();
-      buffer = buffer.slice(separatorIdx + 2);
-      if (chunk) dispatchEvent(chunk);
-      separatorIdx = buffer.indexOf("\n\n");
+  const onExternalAbort = () => localController.abort();
+  if (options.signal) {
+    if (options.signal.aborted) {
+      localController.abort();
+    } else {
+      options.signal.addEventListener("abort", onExternalAbort, { once: true });
     }
   }
-  if (buffer.trim()) {
-    dispatchEvent(buffer.trim());
+  resetWatchdog(3e4);
+  try {
+    const response = await fetch(resolveApiUrl("/api/chat"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: localController.signal,
+      body: JSON.stringify({
+        contents: options.contents,
+        enableSearch: options.enableSearch,
+        enableHardwareTools: options.enableHardwareTools,
+        memoryContext: options.memoryContext || "",
+        localTime: (/* @__PURE__ */ new Date()).toLocaleString()
+      })
+    });
+    if (!response.ok || !response.body) {
+      let message = `Request failed (${response.status})`;
+      try {
+        const json2 = await response.json();
+        if ((json2 == null ? void 0 : json2.error) || (json2 == null ? void 0 : json2.message)) message = json2.error || json2.message;
+      } catch {
+      }
+      throw new Error(message);
+    }
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    const dispatchEvent = (rawEvent) => {
+      var _a2, _b;
+      const lines = rawEvent.split("\n");
+      let eventName = "message";
+      const dataLines = [];
+      for (const line of lines) {
+        if (line.startsWith("event:")) {
+          eventName = line.slice(6).trim();
+        } else if (line.startsWith("data:")) {
+          dataLines.push(line.slice(5).trim());
+        }
+      }
+      if (dataLines.length === 0) return;
+      const payloadStr = dataLines.join("\n");
+      let payload;
+      try {
+        payload = JSON.parse(payloadStr);
+      } catch {
+        return;
+      }
+      if (eventName === "delta" && typeof payload.text === "string") {
+        options.onDelta(payload.text);
+      } else if (eventName === "grounding" && Array.isArray(payload.urls)) {
+        (_a2 = options.onGrounding) == null ? void 0 : _a2.call(options, payload.urls);
+      } else if (eventName === "tool_call" && Array.isArray(payload.calls)) {
+        (_b = options.onToolCall) == null ? void 0 : _b.call(options, payload.calls, payload.modelContent || null);
+      } else if (eventName === "error") {
+        throw new Error(payload.message || "Streaming response failed.");
+      }
+    };
+    try {
+      while (true) {
+        resetWatchdog(3e4);
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
+        let separatorIdx = buffer.indexOf("\n\n");
+        while (separatorIdx !== -1) {
+          const chunk = buffer.slice(0, separatorIdx).trim();
+          buffer = buffer.slice(separatorIdx + 2);
+          if (chunk) dispatchEvent(chunk);
+          separatorIdx = buffer.indexOf("\n\n");
+        }
+      }
+      if (buffer.trim()) {
+        dispatchEvent(buffer.trim());
+      }
+    } finally {
+      reader.releaseLock();
+    }
+  } catch (err) {
+    if (timedOut && !((_a = options.signal) == null ? void 0 : _a.aborted)) {
+      throw new Error("Connection timed out. Please try again.");
+    }
+    throw err;
+  } finally {
+    clearWatchdog();
+    if (options.signal) {
+      options.signal.removeEventListener("abort", onExternalAbort);
+    }
   }
 }
 let activeAudioElement = null;
@@ -14197,7 +14240,7 @@ function useSpeechDictation({ onInterim, onFinal, onError }) {
   return { isListening, isSupported, start, stop, toggle };
 }
 const App$1 = registerPlugin("App", {
-  web: () => __vitePreload(() => import("./web-Cs7mmaaN.js"), true ? [] : void 0).then((m) => new m.AppWeb())
+  web: () => __vitePreload(() => import("./web-B_fqlzNN.js"), true ? [] : void 0).then((m) => new m.AppWeb())
 });
 var Style;
 (function(Style2) {
@@ -14213,7 +14256,7 @@ var Animation;
 })(Animation || (Animation = {}));
 const StatusBar = registerPlugin("StatusBar");
 const SplashScreen = registerPlugin("SplashScreen", {
-  web: () => __vitePreload(() => import("./web-BY-KxgTQ.js"), true ? [] : void 0).then((m) => new m.SplashScreenWeb())
+  web: () => __vitePreload(() => import("./web-kwoBpiVb.js"), true ? [] : void 0).then((m) => new m.SplashScreenWeb())
 });
 function useNativeAndroid({
   overlay,

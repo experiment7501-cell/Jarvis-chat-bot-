@@ -18,6 +18,9 @@ const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT) || 3000;
 const isProd = process.env.NODE_ENV === 'production';
 
+let cachedAiClient: GoogleGenAI | null = null;
+let cachedAiKey = '';
+
 function createGeminiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
@@ -25,15 +28,19 @@ function createGeminiClient(): GoogleGenAI {
       'GEMINI_API_KEY is not configured. Please check your API key in Settings > Secrets.'
     );
   }
-  return new GoogleGenAI({
-    apiKey,
-    apiVersion: 'v1beta',
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
+  if (!cachedAiClient || cachedAiKey !== apiKey) {
+    cachedAiClient = new GoogleGenAI({
+      apiKey,
+      apiVersion: 'v1beta',
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
       },
-    },
-  });
+    });
+    cachedAiKey = apiKey;
+  }
+  return cachedAiClient;
 }
 
 function buildSystemInstruction(localTime?: string, memoryContext?: string): string {
@@ -169,8 +176,8 @@ function parseRetryDelayMs(err: unknown, fallbackMs = 45000): number {
 }
 
 const CHAT_MODEL_CHAIN = [
-  'gemini-3.1-flash-lite',
   'gemini-4-hydrogen',
+  'gemini-3.1-flash-lite',
 ] as const;
 
 // Per-model cooldown timestamps prevent repeatedly hammering a rate-limited model
@@ -195,6 +202,11 @@ function getOrderedChatModels(): string[] {
   }
 
   cooling.sort((a, b) => a.until - b.until);
+  // If all models are cooling down from 429, only probe the single earliest-recovering model
+  // instead of firing multiple redundant requests that prolong quota throttling.
+  if (ready.length === 0 && cooling.length > 0) {
+    return [cooling[0].model];
+  }
   return [...ready, ...cooling.map((c) => c.model)];
 }
 
@@ -297,6 +309,7 @@ async function startServer() {
     res.setHeader('Connection', 'keep-alive');
     res.setHeader('X-Accel-Buffering', 'no');
     res.flushHeaders?.();
+    res.write(': open\n\n');
 
     let clientDisconnected = false;
     res.on('close', () => {
@@ -397,7 +410,7 @@ async function startServer() {
               contents,
               config: cfg,
             }),
-            12000,
+            15000,
             `${model} connect`
           );
 
@@ -408,7 +421,7 @@ async function startServer() {
               return { completed: true };
             }
 
-            const timeoutMs = emittedAnyDelta ? 18000 : 12000;
+            const timeoutMs = emittedAnyDelta ? 20000 : 15000;
             const nextResult = await raceWithTimeout(
               iterator.next(),
               timeoutMs,
@@ -522,9 +535,9 @@ async function startServer() {
               continue;
             }
 
-            // Rate limit / quota hit on this model -> cool it down and fail over immediately (no retry storm)
+            // Rate limit / quota hit on this model -> cool it down briefly and fail over immediately
             if (isQuotaError(err)) {
-              markModelCooldown(model, parseRetryDelayMs(err, 30000));
+              markModelCooldown(model, Math.min(20000, parseRetryDelayMs(err, 12000)));
               continue;
             }
 
@@ -536,7 +549,7 @@ async function startServer() {
 
             // Transient 503 / high demand -> fail over immediately to next model
             if (isTransientDemandError(err)) {
-              markModelCooldown(model, 12000);
+              markModelCooldown(model, 10000);
               continue;
             }
 
@@ -544,9 +557,13 @@ async function startServer() {
           }
         }
 
-        // Single gentle retry on transient burst before surfacing a clean error (avoids 26s wait & quota amplification)
-        if (allowOneRetry && isTransientDemandError(lastErr) && !clientDisconnected) {
-          await sleep(800);
+        // Single gentle retry (1.2s) on transient 429/503 burst recovers automatically without a retry storm
+        if (
+          allowOneRetry &&
+          (isTransientDemandError(lastErr) || isQuotaError(lastErr)) &&
+          !clientDisconnected
+        ) {
+          await sleep(1200);
           await executeStreamAttempt(CHAT_MODEL_CHAIN[0], false);
           modelCooldownUntil.delete(CHAT_MODEL_CHAIN[0]);
           return;
