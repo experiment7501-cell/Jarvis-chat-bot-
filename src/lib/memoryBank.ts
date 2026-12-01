@@ -262,6 +262,38 @@ export function buildMemoryPromptBlock(
     .join('\n');
 }
 
+const STORAGE_LEARNING_THROTTLE_KEY = 'jarvis_learning_throttle_v1';
+const LEARNING_MIN_TURN_INTERVAL = 5;
+
+interface LearningThrottleState {
+  turnCount: number;
+  lastLearnedTurn: number;
+}
+
+function loadThrottleState(): LearningThrottleState {
+  if (typeof window === 'undefined') return { turnCount: 0, lastLearnedTurn: 0 };
+  try {
+    const raw = localStorage.getItem(STORAGE_LEARNING_THROTTLE_KEY);
+    if (!raw) return { turnCount: 0, lastLearnedTurn: 0 };
+    const parsed = JSON.parse(raw) as Partial<LearningThrottleState>;
+    return {
+      turnCount: Math.max(0, Number(parsed.turnCount) || 0),
+      lastLearnedTurn: Math.max(0, Number(parsed.lastLearnedTurn) || 0),
+    };
+  } catch {
+    return { turnCount: 0, lastLearnedTurn: 0 };
+  }
+}
+
+function saveThrottleState(state: LearningThrottleState): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(STORAGE_LEARNING_THROTTLE_KEY, JSON.stringify(state));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 /**
  * Quota-smart trigger deciding when to run the lightweight background Gemini
  * self-learning extraction loop after a conversation turn.
@@ -275,4 +307,29 @@ export function shouldTriggerSmartLearning(userText: string): boolean {
     /\b(remember|yaad rakh|yaad rakhna|note kar|save this|don'?t forget|bhoolna mat|i prefer|prefer|pasand|like to|love to|hate|dislike|my name|mera naam|call me|mujhe .* bol|i am a|i work|my job|my birthday|i live|my city|every day|every morning|every night|routine|habit|roz|hamesha|always|never|actually|no,|wrong|galat|nahi,|stop doing|don'?t say|from now on|aaj se|ab se|correct yourself|bhai|benglish|hinglish|english only|hindi only)\b/i;
 
   return triggerPattern.test(text);
+}
+
+/**
+ * Increments the user turn counter and returns whether background self-learning
+ * is permitted on this turn (explicit personal fact/correction cue AND at most
+ * once every 5 user turns).
+ */
+export function evaluateThrottledLearningTurn(userText: string): boolean {
+  const state = loadThrottleState();
+  const nextTurn = state.turnCount + 1;
+  saveThrottleState({ ...state, turnCount: nextTurn });
+
+  if (!shouldTriggerSmartLearning(userText)) {
+    return false;
+  }
+
+  const turnsSinceLastLearn =
+    state.lastLearnedTurn === 0 ? LEARNING_MIN_TURN_INTERVAL : nextTurn - state.lastLearnedTurn;
+
+  if (turnsSinceLastLearn < LEARNING_MIN_TURN_INTERVAL) {
+    return false;
+  }
+
+  saveThrottleState({ turnCount: nextTurn, lastLearnedTurn: nextTurn });
+  return true;
 }

@@ -10,9 +10,34 @@ import type { ChatContentTurn, GroundingSource, ToolCallItem } from '../types';
 import type { LearnedMemoryCandidate } from './memoryBank';
 
 const CHAT_MODEL_CHAIN = [
-  'gemini-4-hydrogen',
+  'gemini-3.5-flash-lite',
   'gemini-3.1-flash-lite',
+  'gemini-4-hydrogen',
 ] as const;
+
+const directModelCooldownUntil = new Map<string, number>();
+
+function getOrderedDirectModels(): string[] {
+  const now = Date.now();
+  const ready: string[] = [];
+  const cooling: string[] = [];
+  for (const model of CHAT_MODEL_CHAIN) {
+    const until = directModelCooldownUntil.get(model) ?? 0;
+    if (until > now) cooling.push(model);
+    else ready.push(model);
+  }
+  return [...ready, ...cooling];
+}
+
+function markDirectModelFailure(model: string, rawErr: string): void {
+  if (rawErr.includes('404') || rawErr.includes('NOT_FOUND')) {
+    directModelCooldownUntil.set(model, Date.now() + 10 * 60_000);
+  } else if (rawErr.includes('429') || rawErr.includes('RESOURCE_EXHAUSTED')) {
+    directModelCooldownUntil.set(model, Date.now() + parseDirectRetrySeconds(rawErr, 20) * 1000);
+  } else if (rawErr.includes('503') || rawErr.includes('UNAVAILABLE')) {
+    directModelCooldownUntil.set(model, Date.now() + 20_000);
+  }
+}
 
 const automationToolDeclarations: FunctionDeclaration[] = [
   {
@@ -238,18 +263,47 @@ function buildChatSystemInstruction(memoryContext?: string): string {
     .join('\n');
 }
 
-function formatDirectError(err: unknown): string {
+function parseDirectRetrySeconds(err: unknown, fallback = 15): number {
   const raw = err instanceof Error ? err.message : String(err);
+  const match = raw.match(/retryDelay["']?\s*[:=]\s*["']?(\d+(?:\.\d+)?)s/i);
+  if (match) {
+    const secs = Number(match[1]);
+    if (Number.isFinite(secs) && secs > 0) {
+      return Math.min(90, Math.max(5, Math.ceil(secs)));
+    }
+  }
+  return fallback;
+}
+
+function createDirectError(err: unknown): Error & { status?: number; retryAfterSeconds?: number } {
+  const raw = err instanceof Error ? err.message : String(err);
+  let message = raw || 'Unable to reach Gemini right now.';
+  let status: number | undefined;
+  let retryAfterSeconds: number | undefined;
+
   if (raw.includes('API_KEY_INVALID') || raw.includes('PERMISSION_DENIED') || raw.includes('403')) {
-    return 'Invalid Gemini API key. Please check your saved key in Settings.';
+    status = 403;
+    message = 'Invalid Gemini API key. Please check your saved key in Settings.';
+  } else if (raw.includes('RESOURCE_EXHAUSTED') || raw.includes('429')) {
+    status = 429;
+    retryAfterSeconds = parseDirectRetrySeconds(err, 15);
+    message = 'Rate limit reached. Please wait a moment and try again.';
+  } else if (raw.includes('UNAVAILABLE') || raw.includes('503') || raw.includes('high demand')) {
+    status = 503;
+    message = 'Gemini is experiencing temporary high demand. Please try again in a moment.';
   }
-  if (raw.includes('RESOURCE_EXHAUSTED') || raw.includes('429')) {
-    return 'Rate limit reached. Please wait a moment and try again.';
-  }
-  if (raw.includes('UNAVAILABLE') || raw.includes('503') || raw.includes('high demand')) {
-    return 'Gemini is experiencing temporary high demand. Please try again in a moment.';
-  }
-  return raw || 'Unable to reach Gemini right now.';
+
+  const typedErr = new Error(message) as Error & {
+    status?: number;
+    retryAfterSeconds?: number;
+  };
+  if (status !== undefined) typedErr.status = status;
+  if (retryAfterSeconds !== undefined) typedErr.retryAfterSeconds = retryAfterSeconds;
+  return typedErr;
+}
+
+function formatDirectError(err: unknown): string {
+  return createDirectError(err).message;
 }
 
 export interface DirectStreamChatOptions {
@@ -274,124 +328,261 @@ export async function streamChatDirect(
   const ai = new GoogleGenAI({ apiKey, apiVersion: 'v1beta' });
 
   let lastErr: unknown;
-  for (const model of CHAT_MODEL_CHAIN) {
-    if (options.signal?.aborted) {
-      throw new DOMException('Aborted', 'AbortError');
-    }
+  const orderedModels = getOrderedDirectModels();
 
-    const isHydrogen = model === 'gemini-4-hydrogen';
-    const isFlashLite = model === 'gemini-3.1-flash-lite';
-    const tools: Array<Record<string, unknown>> = [];
-    if (options.enableSearch) tools.push({ googleSearch: {} });
-    if (options.enableHardwareTools) tools.push({ functionDeclarations: automationToolDeclarations });
+  for (const model of orderedModels) {
+    const searchAttempts: boolean[] =
+      options.enableSearch && options.enableHardwareTools ? [true, false] : [options.enableSearch];
 
-    const cfg: Record<string, unknown> = {
-      systemInstruction: buildChatSystemInstruction(options.memoryContext),
-      ...(options.signal ? { abortSignal: options.signal } : {}),
-    };
-    if (isFlashLite) {
-      cfg.thinkingConfig = { thinkingLevel: ThinkingLevel.MINIMAL };
-    } else if (isHydrogen) {
-      cfg.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
-    }
-    if (tools.length > 0) cfg.tools = tools;
-    if (options.enableSearch && options.enableHardwareTools) {
-      cfg.toolConfig = { includeServerSideToolInvocations: true };
-    }
+    for (const attemptSearch of searchAttempts) {
+      if (options.signal?.aborted) {
+        throw new DOMException('Aborted', 'AbortError');
+      }
 
-    let emittedAnyDelta = false;
-    const groundingUrls: GroundingSource[] = [];
-    const seenUris = new Set<string>();
-    const pendingCalls: ToolCallItem[] = [];
-    const seenCallKeys = new Set<string>();
-    const accumulatedModelParts: unknown[] = [];
+      const isHydrogen = model === 'gemini-4-hydrogen';
+      const isFlashLite = model === 'gemini-3.1-flash-lite';
+      const tools: Array<Record<string, unknown>> = [];
+      if (attemptSearch) tools.push({ googleSearch: {} });
+      if (options.enableHardwareTools) {
+        tools.push({ functionDeclarations: automationToolDeclarations });
+      }
 
-    try {
-      const responseStream = await ai.models.generateContentStream({
-        model,
-        contents: options.contents as any,
-        config: cfg,
-      });
+      const cfg: Record<string, unknown> = {
+        systemInstruction: buildChatSystemInstruction(options.memoryContext),
+        ...(options.signal ? { abortSignal: options.signal } : {}),
+      };
+      if (isFlashLite) {
+        cfg.thinkingConfig = { thinkingLevel: ThinkingLevel.MINIMAL };
+      } else if (isHydrogen) {
+        cfg.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
+      }
+      if (tools.length > 0) cfg.tools = tools;
+      if (attemptSearch && options.enableHardwareTools) {
+        cfg.toolConfig = { includeServerSideToolInvocations: true };
+      }
 
-      for await (const chunk of responseStream) {
-        if (options.signal?.aborted) {
-          throw new DOMException('Aborted', 'AbortError');
-        }
+      let emittedAnyDelta = false;
+      const groundingUrls: GroundingSource[] = [];
+      const seenUris = new Set<string>();
+      const pendingCalls: ToolCallItem[] = [];
+      const seenCallKeys = new Set<string>();
+      const accumulatedModelParts: unknown[] = [];
 
-        if (chunk.text) {
-          emittedAnyDelta = true;
-          options.onDelta(chunk.text);
-        }
+      try {
+        const responseStream = await ai.models.generateContentStream({
+          model,
+          contents: options.contents as any,
+          config: cfg,
+        });
 
-        const candidateParts = chunk.candidates?.[0]?.content?.parts;
-        if (Array.isArray(candidateParts) && candidateParts.length > 0) {
-          for (const part of candidateParts) {
-            accumulatedModelParts.push(part);
+        for await (const chunk of responseStream) {
+          if (options.signal?.aborted) {
+            throw new DOMException('Aborted', 'AbortError');
           }
-        }
 
-        const calls = chunk.functionCalls;
-        if (calls && calls.length > 0) {
-          for (const c of calls) {
-            const key = c.id || `${c.name}:${JSON.stringify(c.args || {})}`;
-            if (!seenCallKeys.has(key)) {
-              seenCallKeys.add(key);
-              pendingCalls.push({
-                id: c.id,
-                name: c.name,
-                args: (c.args as Record<string, unknown>) || {},
-              });
+          if (chunk.text) {
+            emittedAnyDelta = true;
+            options.onDelta(chunk.text);
+          }
+
+          const candidateParts = chunk.candidates?.[0]?.content?.parts;
+          if (Array.isArray(candidateParts) && candidateParts.length > 0) {
+            for (const part of candidateParts) {
+              const p = part as Record<string, unknown>;
+              const hasPayload =
+                (typeof p.text === 'string' && p.text.length > 0) ||
+                Boolean(p.functionCall) ||
+                Boolean(p.thoughtSignature) ||
+                Boolean(p.inlineData) ||
+                Boolean(p.executableCode) ||
+                Boolean(p.codeExecutionResult);
+              if (hasPayload) {
+                accumulatedModelParts.push(part);
+              }
+            }
+          }
+
+          const calls = chunk.functionCalls;
+          if (calls && calls.length > 0) {
+            for (const c of calls) {
+              const key = c.id || `${c.name}:${JSON.stringify(c.args || {})}`;
+              if (!seenCallKeys.has(key)) {
+                seenCallKeys.add(key);
+                pendingCalls.push({
+                  id: c.id,
+                  name: c.name,
+                  args: (c.args as Record<string, unknown>) || {},
+                });
+              }
+            }
+          }
+
+          const chunks = chunk.candidates?.[0]?.groundingMetadata?.groundingChunks;
+          if (Array.isArray(chunks)) {
+            for (const c of chunks) {
+              const web = (c as { web?: { uri?: string; title?: string } }).web;
+              if (web?.uri && !seenUris.has(web.uri)) {
+                seenUris.add(web.uri);
+                groundingUrls.push({ uri: web.uri, title: web.title || web.uri });
+              }
             }
           }
         }
 
-        const chunks = chunk.candidates?.[0]?.groundingMetadata?.groundingChunks;
-        if (Array.isArray(chunks)) {
-          for (const c of chunks) {
-            const web = (c as { web?: { uri?: string; title?: string } }).web;
-            if (web?.uri && !seenUris.has(web.uri)) {
-              seenUris.add(web.uri);
-              groundingUrls.push({ uri: web.uri, title: web.title || web.uri });
-            }
-          }
+        if (groundingUrls.length > 0) {
+          options.onGrounding?.(groundingUrls);
         }
+        if (pendingCalls.length > 0) {
+          options.onToolCall?.(
+            pendingCalls,
+            accumulatedModelParts.length > 0
+              ? ({ role: 'model', parts: accumulatedModelParts } as ChatContentTurn)
+              : null
+          );
+        }
+        return;
+      } catch (err) {
+        if ((err as Error)?.name === 'AbortError' || options.signal?.aborted) {
+          throw err;
+        }
+        if (emittedAnyDelta) {
+          throw createDirectError(err);
+        }
+        lastErr = err;
+        const raw = err instanceof Error ? err.message : String(err);
+        const isInvalidArg = raw.includes('400') || raw.includes('INVALID_ARGUMENT');
+        if (isInvalidArg && attemptSearch && options.enableHardwareTools) {
+          // Retry same model without combined Google Search + custom functionDeclarations
+          continue;
+        }
+        if (
+          isInvalidArg ||
+          raw.includes('429') ||
+          raw.includes('RESOURCE_EXHAUSTED') ||
+          raw.includes('503') ||
+          raw.includes('UNAVAILABLE') ||
+          raw.includes('404') ||
+          raw.includes('NOT_FOUND')
+        ) {
+          markDirectModelFailure(model, raw);
+          break;
+        }
+        throw createDirectError(err);
       }
-
-      if (groundingUrls.length > 0) {
-        options.onGrounding?.(groundingUrls);
-      }
-      if (pendingCalls.length > 0) {
-        options.onToolCall?.(
-          pendingCalls,
-          accumulatedModelParts.length > 0
-            ? ({ role: 'model', parts: accumulatedModelParts } as ChatContentTurn)
-            : null
-        );
-      }
-      return;
-    } catch (err) {
-      if ((err as Error)?.name === 'AbortError' || options.signal?.aborted) {
-        throw err;
-      }
-      if (emittedAnyDelta) {
-        throw new Error(formatDirectError(err));
-      }
-      lastErr = err;
-      const raw = err instanceof Error ? err.message : String(err);
-      if (
-        raw.includes('429') ||
-        raw.includes('RESOURCE_EXHAUSTED') ||
-        raw.includes('503') ||
-        raw.includes('UNAVAILABLE') ||
-        raw.includes('404')
-      ) {
-        continue;
-      }
-      throw new Error(formatDirectError(err));
     }
   }
 
-  throw new Error(formatDirectError(lastErr));
+  throw createDirectError(lastErr);
+}
+
+/**
+ * Uploads videos larger than Vercel's serverless body limit directly to the
+ * Gemini Files API using the user's saved Gemini API key, then polls until ACTIVE.
+ */
+export async function uploadVideoToGeminiFiles(
+  apiKey: string,
+  file: File,
+  onStatus?: (label: string) => void,
+  signal?: AbortSignal
+): Promise<{ fileUri: string; mimeType: string }> {
+  const mimeType = file.type || 'video/mp4';
+  const safeName = file.name || 'jarvis-video.mp4';
+
+  onStatus?.('Uploading video to Gemini...');
+
+  const startRes = await fetch(
+    `https://generativelanguage.googleapis.com/upload/v1beta/files?key=${encodeURIComponent(apiKey)}`,
+    {
+      method: 'POST',
+      signal,
+      headers: {
+        'X-Goog-Upload-Protocol': 'resumable',
+        'X-Goog-Upload-Command': 'start',
+        'X-Goog-Upload-Header-Content-Length': String(file.size),
+        'X-Goog-Upload-Header-Content-Type': mimeType,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        file: { display_name: safeName },
+      }),
+    }
+  );
+
+  if (!startRes.ok) {
+    const errText = await startRes.text().catch(() => '');
+    throw createDirectError(new Error(`${startRes.status}: ${errText || 'Video upload init failed.'}`));
+  }
+
+  const uploadUrl = startRes.headers.get('x-goog-upload-url');
+  if (!uploadUrl) {
+    throw new Error('Gemini Files API did not return an upload URL.');
+  }
+
+  const uploadRes = await fetch(uploadUrl, {
+    method: 'POST',
+    signal,
+    headers: {
+      'X-Goog-Upload-Offset': '0',
+      'X-Goog-Upload-Command': 'upload, finalize',
+      'Content-Type': mimeType,
+    },
+    body: file,
+  });
+
+  if (!uploadRes.ok) {
+    const errText = await uploadRes.text().catch(() => '');
+    throw createDirectError(new Error(`${uploadRes.status}: ${errText || 'Video upload failed.'}`));
+  }
+
+  const uploadJson = (await uploadRes.json()) as {
+    file?: { name?: string; uri?: string; state?: string; mimeType?: string };
+  };
+  let fileInfo = uploadJson.file;
+  if (!fileInfo?.uri || !fileInfo?.name) {
+    throw new Error('Gemini Files API returned an incomplete file response.');
+  }
+
+  // Wait for Gemini to finish indexing the video (state === 'ACTIVE')
+  const deadline = Date.now() + 50_000;
+  while (fileInfo.state === 'PROCESSING') {
+    if (signal?.aborted) {
+      throw new DOMException('Aborted', 'AbortError');
+    }
+    if (Date.now() > deadline) {
+      throw new Error('Video processing took too long on Gemini. Please try a shorter clip.');
+    }
+    onStatus?.('Processing video on Gemini...');
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+
+    const pollRes = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/${fileInfo.name}?key=${encodeURIComponent(apiKey)}`,
+      { signal }
+    );
+    if (!pollRes.ok) {
+      break;
+    }
+    const polled = (await pollRes.json()) as {
+      name?: string;
+      uri?: string;
+      state?: string;
+      mimeType?: string;
+    };
+    fileInfo = {
+      name: polled.name || fileInfo.name,
+      uri: polled.uri || fileInfo.uri,
+      state: polled.state || fileInfo.state,
+      mimeType: polled.mimeType || fileInfo.mimeType,
+    };
+  }
+
+  if (fileInfo.state === 'FAILED') {
+    throw new Error('Gemini could not process this video format. Try MP4 or WebM.');
+  }
+
+  return {
+    fileUri: fileInfo.uri!,
+    mimeType: fileInfo.mimeType || mimeType,
+  };
 }
 
 export interface DirectLiveCallbacks {
@@ -435,38 +626,73 @@ export async function extractLearnedMemoriesDirect(
       .filter(Boolean)
       .join('\n');
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-3.1-flash-lite',
-      contents: prompt,
-      config: {
-        thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            memories: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  category: { type: Type.STRING },
-                  content: { type: Type.STRING },
-                  importance: { type: Type.INTEGER },
-                  replacesTopic: { type: Type.STRING },
+    for (const model of getOrderedDirectModels()) {
+      try {
+        const cfg: Record<string, unknown> = {
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              memories: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    category: { type: Type.STRING },
+                    content: { type: Type.STRING },
+                    importance: { type: Type.INTEGER },
+                    replacesTopic: { type: Type.STRING },
+                  },
+                  required: ['category', 'content', 'importance'],
                 },
-                required: ['category', 'content', 'importance'],
               },
             },
+            required: ['memories'],
           },
-          required: ['memories'],
-        },
-      },
-    });
+        };
+        if (model === 'gemini-3.1-flash-lite') {
+          cfg.thinkingConfig = { thinkingLevel: ThinkingLevel.MINIMAL };
+        } else if (model === 'gemini-4-hydrogen') {
+          cfg.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
+        }
 
-    const parsed = JSON.parse((response.text || '{"memories":[]}').trim()) as {
-      memories?: LearnedMemoryCandidate[];
-    };
-    return Array.isArray(parsed.memories) ? parsed.memories.slice(0, 4) : [];
+        const response = await ai.models.generateContent({
+          model,
+          contents: prompt,
+          config: cfg,
+        });
+
+        const cleanedJson = (response.text || '{"memories":[]}')
+          .trim()
+          .replace(/^```(?:json)?\s*/i, '')
+          .replace(/\s*```$/i, '')
+          .trim();
+        let parsed: { memories?: LearnedMemoryCandidate[] } = { memories: [] };
+        try {
+          parsed = JSON.parse(cleanedJson) as { memories?: LearnedMemoryCandidate[] };
+        } catch {
+          return [];
+        }
+        return Array.isArray(parsed.memories) ? parsed.memories.slice(0, 4) : [];
+      } catch (modelErr) {
+        const msg = modelErr instanceof Error ? modelErr.message : String(modelErr);
+        if (
+          msg.includes('400') ||
+          msg.includes('INVALID_ARGUMENT') ||
+          msg.includes('404') ||
+          msg.includes('NOT_FOUND') ||
+          msg.includes('429') ||
+          msg.includes('RESOURCE_EXHAUSTED') ||
+          msg.includes('503') ||
+          msg.includes('UNAVAILABLE')
+        ) {
+          markDirectModelFailure(model, msg);
+          continue;
+        }
+        return [];
+      }
+    }
+    return [];
   } catch {
     return [];
   }

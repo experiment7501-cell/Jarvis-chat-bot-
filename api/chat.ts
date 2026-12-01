@@ -15,9 +15,32 @@ const NATIVE_CAPACITOR_ORIGINS = new Set([
 ]);
 
 const CHAT_MODEL_CHAIN = [
-  'gemini-4-hydrogen',
+  'gemini-3.5-flash-lite',
   'gemini-3.1-flash-lite',
+  'gemini-4-hydrogen',
 ] as const;
+
+const modelCooldownUntil = new Map<string, number>();
+
+function getOrderedChatModels(): string[] {
+  const now = Date.now();
+  const ready: string[] = [];
+  const cooling: Array<{ model: string; until: number }> = [];
+  for (const model of CHAT_MODEL_CHAIN) {
+    const until = modelCooldownUntil.get(model) ?? 0;
+    if (until <= now) ready.push(model);
+    else cooling.push({ model, until });
+  }
+  cooling.sort((a, b) => a.until - b.until);
+  if (ready.length === 0 && cooling.length > 0) {
+    return [cooling[0].model];
+  }
+  return [...ready, ...cooling.map((c) => c.model)];
+}
+
+function markModelCooldown(model: string, durationMs: number): void {
+  modelCooldownUntil.set(model, Date.now() + durationMs);
+}
 
 const automationToolDeclarations: FunctionDeclaration[] = [
   {
@@ -369,6 +392,18 @@ function isModelNotFoundError(err: unknown): boolean {
   return raw.includes('404') || raw.includes('NOT_FOUND') || raw.includes('is not found');
 }
 
+function parseRetryDelaySeconds(err: unknown, fallbackSeconds = 15): number {
+  const raw = err instanceof Error ? err.message : String(err);
+  const match = raw.match(/retryDelay["']?\s*[:=]\s*["']?(\d+(?:\.\d+)?)s/i);
+  if (match) {
+    const seconds = Number(match[1]);
+    if (Number.isFinite(seconds) && seconds > 0) {
+      return Math.min(90, Math.max(5, Math.ceil(seconds)));
+    }
+  }
+  return fallbackSeconds;
+}
+
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -613,7 +648,11 @@ export async function POST(request: Request): Promise<Response> {
             const candidateParts = chunk.candidates?.[0]?.content?.parts;
             if (Array.isArray(candidateParts) && candidateParts.length > 0) {
               for (const part of candidateParts) {
-                accumulatedModelParts.push(part);
+                const p = part as Record<string, unknown>;
+                const hasText = typeof p.text === 'string' && p.text.length > 0;
+                if (hasText || p.functionCall || p.thoughtSignature || p.inlineData) {
+                  accumulatedModelParts.push(part);
+                }
               }
             }
 
@@ -670,13 +709,16 @@ export async function POST(request: Request): Promise<Response> {
       };
 
       const runWithResilience = async (useSearch: boolean, allowOneRetry = true) => {
+        const modelsToTry = getOrderedChatModels();
         let lastErr: unknown;
         let searchDisabledFallbackTried = false;
+        let lastViableModel: string | null = null;
 
-        for (const model of CHAT_MODEL_CHAIN) {
+        for (const model of modelsToTry) {
           if (request.signal.aborted) return;
           try {
             await executeStreamAttempt(model, useSearch);
+            modelCooldownUntil.delete(model);
             return;
           } catch (err) {
             lastErr = err;
@@ -685,13 +727,34 @@ export async function POST(request: Request): Promise<Response> {
             }
             const errMsg = err instanceof Error ? err.message : String(err);
             const isTimeout = errMsg.includes('STREAM_TIMEOUT');
+            const isInvalidArg = errMsg.includes('400') || errMsg.includes('INVALID_ARGUMENT');
 
-            if (useSearch && !searchDisabledFallbackTried && isQuotaError(err)) {
+            if (!isModelNotFoundError(err)) {
+              lastViableModel = lastViableModel ?? model;
+            }
+
+            if (useSearch && !searchDisabledFallbackTried && (isQuotaError(err) || isInvalidArg)) {
               searchDisabledFallbackTried = true;
               return await runWithResilience(false, allowOneRetry);
             }
 
-            if (isTimeout || isQuotaError(err) || isModelNotFoundError(err) || isTransientDemandError(err)) {
+            if (isModelNotFoundError(err)) {
+              markModelCooldown(model, 5 * 60 * 1000);
+              continue;
+            }
+            if (isQuotaError(err)) {
+              markModelCooldown(model, Math.min(20000, parseRetryDelaySeconds(err, 12) * 1000));
+              continue;
+            }
+            if (isTimeout) {
+              markModelCooldown(model, 15000);
+              continue;
+            }
+            if (isTransientDemandError(err)) {
+              markModelCooldown(model, 10000);
+              continue;
+            }
+            if (isInvalidArg) {
               continue;
             }
 
@@ -701,11 +764,13 @@ export async function POST(request: Request): Promise<Response> {
 
         if (
           allowOneRetry &&
+          lastViableModel &&
           (isTransientDemandError(lastErr) || isQuotaError(lastErr)) &&
           !request.signal.aborted
         ) {
           await sleep(1200);
-          await executeStreamAttempt(CHAT_MODEL_CHAIN[0], false);
+          await executeStreamAttempt(lastViableModel, false);
+          modelCooldownUntil.delete(lastViableModel);
           return;
         }
 
@@ -720,7 +785,13 @@ export async function POST(request: Request): Promise<Response> {
       } catch (err) {
         if (!request.signal.aborted) {
           const formatted = formatApiError(err);
-          writeEvent('error', { message: formatted.message, status: formatted.status });
+          writeEvent('error', {
+            message: formatted.message,
+            status: formatted.status,
+            ...(formatted.status === 429
+              ? { retryAfterSeconds: parseRetryDelaySeconds(err, 15) }
+              : {}),
+          });
         }
       } finally {
         finish();

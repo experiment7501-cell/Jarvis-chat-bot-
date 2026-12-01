@@ -130,50 +130,98 @@ export async function POST(request: Request): Promise<Response> {
       .filter(Boolean)
       .join('\n');
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-3.1-flash-lite',
-      contents: prompt,
-      config: {
-        thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            memories: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  category: {
-                    type: Type.STRING,
-                    description:
-                      'One of: user_profile, preferences, habits_routines, facts, corrections',
+    const learnModels = [
+      'gemini-3.5-flash-lite',
+      'gemini-3.1-flash-lite',
+      'gemini-4-hydrogen',
+    ] as const;
+
+    let response: Awaited<ReturnType<GoogleGenAI['models']['generateContent']>> | null = null;
+    let lastLearnErr: unknown = null;
+
+    for (const model of learnModels) {
+      try {
+        const cfg: Record<string, unknown> = {
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              memories: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    category: {
+                      type: Type.STRING,
+                      description:
+                        'One of: user_profile, preferences, habits_routines, facts, corrections',
+                    },
+                    content: {
+                      type: Type.STRING,
+                      description: 'Concise factual memory sentence.',
+                    },
+                    importance: {
+                      type: Type.INTEGER,
+                      description: 'Importance score from 1 (minor) to 5 (core identity/correction).',
+                    },
+                    replacesTopic: {
+                      type: Type.STRING,
+                      description:
+                        'Optional short topic phrase if this updates or replaces an older preference.',
+                    },
                   },
-                  content: {
-                    type: Type.STRING,
-                    description: 'Concise factual memory sentence.',
-                  },
-                  importance: {
-                    type: Type.INTEGER,
-                    description: 'Importance score from 1 (minor) to 5 (core identity/correction).',
-                  },
-                  replacesTopic: {
-                    type: Type.STRING,
-                    description:
-                      'Optional short topic phrase if this updates or replaces an older preference.',
-                  },
+                  required: ['category', 'content', 'importance'],
                 },
-                required: ['category', 'content', 'importance'],
               },
             },
+            required: ['memories'],
           },
-          required: ['memories'],
-        },
-      },
-    });
+        };
+        if (model === 'gemini-3.1-flash-lite') {
+          cfg.thinkingConfig = { thinkingLevel: ThinkingLevel.MINIMAL };
+        } else if (model === 'gemini-4-hydrogen') {
+          cfg.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
+        }
 
-    const rawText = (response.text || '{"memories":[]}').trim();
-    const parsed = JSON.parse(rawText) as { memories?: unknown[] };
+        response = await ai.models.generateContent({
+          model,
+          contents: prompt,
+          config: cfg,
+        });
+        break;
+      } catch (modelErr) {
+        lastLearnErr = modelErr;
+        const msg = modelErr instanceof Error ? modelErr.message : String(modelErr);
+        if (
+          msg.includes('400') ||
+          msg.includes('INVALID_ARGUMENT') ||
+          msg.includes('404') ||
+          msg.includes('NOT_FOUND') ||
+          msg.includes('429') ||
+          msg.includes('RESOURCE_EXHAUSTED') ||
+          msg.includes('503') ||
+          msg.includes('UNAVAILABLE')
+        ) {
+          continue;
+        }
+        throw modelErr;
+      }
+    }
+
+    if (!response) {
+      throw lastLearnErr || new Error('Unable to extract memories right now.');
+    }
+
+    const rawText = (response.text || '{"memories":[]}')
+      .trim()
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/\s*```$/i, '');
+    let parsed: { memories?: unknown[] } = { memories: [] };
+    try {
+      parsed = JSON.parse(rawText) as { memories?: unknown[] };
+    } catch {
+      parsed = { memories: [] };
+    }
     const memories = Array.isArray(parsed.memories) ? parsed.memories.slice(0, 4) : [];
 
     return new Response(JSON.stringify({ memories }), {

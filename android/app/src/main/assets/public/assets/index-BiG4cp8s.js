@@ -20912,7 +20912,7 @@ const createLucideIcon = (iconName, iconNode) => {
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
-const __iconNode$J = [
+const __iconNode$N = [
   ["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }],
   ["path", { d: "m14.31 8 5.74 9.94", key: "1y6ab4" }],
   ["path", { d: "M9.69 8h11.48", key: "1wxppr" }],
@@ -20921,25 +20921,25 @@ const __iconNode$J = [
   ["path", { d: "M14.31 16H2.83", key: "x5fava" }],
   ["path", { d: "m16.62 12-5.74 9.94", key: "1vwawt" }]
 ];
-const Aperture = createLucideIcon("aperture", __iconNode$J);
+const Aperture = createLucideIcon("aperture", __iconNode$N);
 /**
  * @license lucide-react v0.546.0 - ISC
  *
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
-const __iconNode$I = [
+const __iconNode$M = [
   ["path", { d: "M12 5v14", key: "s699le" }],
   ["path", { d: "m19 12-7 7-7-7", key: "1idqje" }]
 ];
-const ArrowDown = createLucideIcon("arrow-down", __iconNode$I);
+const ArrowDown = createLucideIcon("arrow-down", __iconNode$M);
 /**
  * @license lucide-react v0.546.0 - ISC
  *
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
-const __iconNode$H = [
+const __iconNode$L = [
   ["path", { d: "M12 18V5", key: "adv99a" }],
   ["path", { d: "M15 13a4.17 4.17 0 0 1-3-4 4.17 4.17 0 0 1-3 4", key: "1e3is1" }],
   ["path", { d: "M17.598 6.5A3 3 0 1 0 12 5a3 3 0 1 0-5.598 1.5", key: "1gqd8o" }],
@@ -20949,14 +20949,14 @@ const __iconNode$H = [
   ["path", { d: "M6 18a4 4 0 0 1-2-7.464", key: "k1g0md" }],
   ["path", { d: "M6.003 5.125a4 4 0 0 0-2.526 5.77", key: "q97ue3" }]
 ];
-const Brain = createLucideIcon("brain", __iconNode$H);
+const Brain = createLucideIcon("brain", __iconNode$L);
 /**
  * @license lucide-react v0.546.0 - ISC
  *
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
-const __iconNode$G = [
+const __iconNode$K = [
   [
     "path",
     {
@@ -20966,50 +20966,96 @@ const __iconNode$G = [
   ],
   ["circle", { cx: "12", cy: "13", r: "3", key: "1vg3eu" }]
 ];
-const Camera = createLucideIcon("camera", __iconNode$G);
+const Camera = createLucideIcon("camera", __iconNode$K);
 /**
  * @license lucide-react v0.546.0 - ISC
  *
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
-const __iconNode$F = [
+const __iconNode$J = [
   ["rect", { width: "18", height: "14", x: "3", y: "5", rx: "2", ry: "2", key: "12ruh7" }],
   ["path", { d: "M7 15h4M15 15h2M7 11h2M13 11h4", key: "1ueiar" }]
 ];
-const Captions = createLucideIcon("captions", __iconNode$F);
+const Captions = createLucideIcon("captions", __iconNode$J);
 /**
  * @license lucide-react v0.546.0 - ISC
  *
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
-const __iconNode$E = [["path", { d: "M20 6 9 17l-5-5", key: "1gmf2c" }]];
-const Check = createLucideIcon("check", __iconNode$E);
+const __iconNode$I = [["path", { d: "M20 6 9 17l-5-5", key: "1gmf2c" }]];
+const Check = createLucideIcon("check", __iconNode$I);
 /**
  * @license lucide-react v0.546.0 - ISC
  *
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
-const __iconNode$D = [["path", { d: "m6 9 6 6 6-6", key: "qrunsl" }]];
-const ChevronDown = createLucideIcon("chevron-down", __iconNode$D);
+const __iconNode$H = [["path", { d: "m6 9 6 6 6-6", key: "qrunsl" }]];
+const ChevronDown = createLucideIcon("chevron-down", __iconNode$H);
 /**
  * @license lucide-react v0.546.0 - ISC
  *
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
-const __iconNode$C = [["path", { d: "m9 18 6-6-6-6", key: "mthhwq" }]];
-const ChevronRight = createLucideIcon("chevron-right", __iconNode$C);
+const __iconNode$G = [["path", { d: "m9 18 6-6-6-6", key: "mthhwq" }]];
+const ChevronRight = createLucideIcon("chevron-right", __iconNode$G);
 /**
  * @license lucide-react v0.546.0 - ISC
  *
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
-const __iconNode$B = [["path", { d: "m18 15-6-6-6 6", key: "153udz" }]];
-const ChevronUp = createLucideIcon("chevron-up", __iconNode$B);
+const __iconNode$F = [["path", { d: "m18 15-6-6-6 6", key: "153udz" }]];
+const ChevronUp = createLucideIcon("chevron-up", __iconNode$F);
+/**
+ * @license lucide-react v0.546.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const __iconNode$E = [
+  ["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }],
+  ["line", { x1: "12", x2: "12", y1: "8", y2: "12", key: "1pkeuh" }],
+  ["line", { x1: "12", x2: "12.01", y1: "16", y2: "16", key: "4dfq90" }]
+];
+const CircleAlert = createLucideIcon("circle-alert", __iconNode$E);
+/**
+ * @license lucide-react v0.546.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const __iconNode$D = [
+  ["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }],
+  ["path", { d: "m9 12 2 2 4-4", key: "dzmm74" }]
+];
+const CircleCheck = createLucideIcon("circle-check", __iconNode$D);
+/**
+ * @license lucide-react v0.546.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const __iconNode$C = [
+  ["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }],
+  ["path", { d: "m15 9-6 6", key: "1uzhvr" }],
+  ["path", { d: "m9 9 6 6", key: "z0biqf" }]
+];
+const CircleX = createLucideIcon("circle-x", __iconNode$C);
+/**
+ * @license lucide-react v0.546.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const __iconNode$B = [
+  ["path", { d: "M12 6v6l4 2", key: "mmk7yg" }],
+  ["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }]
+];
+const Clock = createLucideIcon("clock", __iconNode$B);
 /**
  * @license lucide-react v0.546.0 - ISC
  *
@@ -21017,11 +21063,10 @@ const ChevronUp = createLucideIcon("chevron-up", __iconNode$B);
  * See the LICENSE file in the root directory of this source tree.
  */
 const __iconNode$A = [
-  ["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }],
-  ["line", { x1: "12", x2: "12", y1: "8", y2: "12", key: "1pkeuh" }],
-  ["line", { x1: "12", x2: "12.01", y1: "16", y2: "16", key: "4dfq90" }]
+  ["rect", { width: "14", height: "14", x: "8", y: "8", rx: "2", ry: "2", key: "17jyea" }],
+  ["path", { d: "M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2", key: "zix9uf" }]
 ];
-const CircleAlert = createLucideIcon("circle-alert", __iconNode$A);
+const Copy = createLucideIcon("copy", __iconNode$A);
 /**
  * @license lucide-react v0.546.0 - ISC
  *
@@ -21029,10 +21074,11 @@ const CircleAlert = createLucideIcon("circle-alert", __iconNode$A);
  * See the LICENSE file in the root directory of this source tree.
  */
 const __iconNode$z = [
-  ["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }],
-  ["path", { d: "m9 12 2 2 4-4", key: "dzmm74" }]
+  ["path", { d: "M12 15V3", key: "m9g1x1" }],
+  ["path", { d: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4", key: "ih7n3h" }],
+  ["path", { d: "m7 10 5 5 5-5", key: "brsn70" }]
 ];
-const CircleCheck = createLucideIcon("circle-check", __iconNode$z);
+const Download = createLucideIcon("download", __iconNode$z);
 /**
  * @license lucide-react v0.546.0 - ISC
  *
@@ -21040,41 +21086,6 @@ const CircleCheck = createLucideIcon("circle-check", __iconNode$z);
  * See the LICENSE file in the root directory of this source tree.
  */
 const __iconNode$y = [
-  ["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }],
-  ["path", { d: "m15 9-6 6", key: "1uzhvr" }],
-  ["path", { d: "m9 9 6 6", key: "z0biqf" }]
-];
-const CircleX = createLucideIcon("circle-x", __iconNode$y);
-/**
- * @license lucide-react v0.546.0 - ISC
- *
- * This source code is licensed under the ISC license.
- * See the LICENSE file in the root directory of this source tree.
- */
-const __iconNode$x = [
-  ["rect", { width: "14", height: "14", x: "8", y: "8", rx: "2", ry: "2", key: "17jyea" }],
-  ["path", { d: "M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2", key: "zix9uf" }]
-];
-const Copy = createLucideIcon("copy", __iconNode$x);
-/**
- * @license lucide-react v0.546.0 - ISC
- *
- * This source code is licensed under the ISC license.
- * See the LICENSE file in the root directory of this source tree.
- */
-const __iconNode$w = [
-  ["path", { d: "M12 15V3", key: "m9g1x1" }],
-  ["path", { d: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4", key: "ih7n3h" }],
-  ["path", { d: "m7 10 5 5 5-5", key: "brsn70" }]
-];
-const Download = createLucideIcon("download", __iconNode$w);
-/**
- * @license lucide-react v0.546.0 - ISC
- *
- * This source code is licensed under the ISC license.
- * See the LICENSE file in the root directory of this source tree.
- */
-const __iconNode$v = [
   [
     "path",
     {
@@ -21092,14 +21103,14 @@ const __iconNode$v = [
   ],
   ["path", { d: "m2 2 20 20", key: "1ooewy" }]
 ];
-const EyeOff = createLucideIcon("eye-off", __iconNode$v);
+const EyeOff = createLucideIcon("eye-off", __iconNode$y);
 /**
  * @license lucide-react v0.546.0 - ISC
  *
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
-const __iconNode$u = [
+const __iconNode$x = [
   [
     "path",
     {
@@ -21109,7 +21120,48 @@ const __iconNode$u = [
   ],
   ["circle", { cx: "12", cy: "12", r: "3", key: "1v7zrd" }]
 ];
-const Eye = createLucideIcon("eye", __iconNode$u);
+const Eye = createLucideIcon("eye", __iconNode$x);
+/**
+ * @license lucide-react v0.546.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const __iconNode$w = [
+  ["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2", key: "afitv7" }],
+  ["path", { d: "M7 3v18", key: "bbkbws" }],
+  ["path", { d: "M3 7.5h4", key: "zfgn84" }],
+  ["path", { d: "M3 12h18", key: "1i2n21" }],
+  ["path", { d: "M3 16.5h4", key: "1230mu" }],
+  ["path", { d: "M17 3v18", key: "in4fa5" }],
+  ["path", { d: "M17 7.5h4", key: "myr1c1" }],
+  ["path", { d: "M17 16.5h4", key: "go4c1d" }]
+];
+const Film = createLucideIcon("film", __iconNode$w);
+/**
+ * @license lucide-react v0.546.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const __iconNode$v = [
+  ["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }],
+  ["path", { d: "M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20", key: "13o1zl" }],
+  ["path", { d: "M2 12h20", key: "9i4pu4" }]
+];
+const Globe = createLucideIcon("globe", __iconNode$v);
+/**
+ * @license lucide-react v0.546.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const __iconNode$u = [
+  ["path", { d: "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8", key: "1357e3" }],
+  ["path", { d: "M3 3v5h5", key: "1xhq8a" }],
+  ["path", { d: "M12 7v5l4 2", key: "1fdv2h" }]
+];
+const History = createLucideIcon("history", __iconNode$u);
 /**
  * @license lucide-react v0.546.0 - ISC
  *
@@ -21117,23 +21169,24 @@ const Eye = createLucideIcon("eye", __iconNode$u);
  * See the LICENSE file in the root directory of this source tree.
  */
 const __iconNode$t = [
-  ["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }],
-  ["path", { d: "M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20", key: "13o1zl" }],
-  ["path", { d: "M2 12h20", key: "9i4pu4" }]
+  [
+    "path",
+    {
+      d: "M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z",
+      key: "1s6t7t"
+    }
+  ],
+  ["circle", { cx: "16.5", cy: "7.5", r: ".5", fill: "currentColor", key: "w0ekpg" }]
 ];
-const Globe = createLucideIcon("globe", __iconNode$t);
+const KeyRound = createLucideIcon("key-round", __iconNode$t);
 /**
  * @license lucide-react v0.546.0 - ISC
  *
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
-const __iconNode$s = [
-  ["path", { d: "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8", key: "1357e3" }],
-  ["path", { d: "M3 3v5h5", key: "1xhq8a" }],
-  ["path", { d: "M12 7v5l4 2", key: "1fdv2h" }]
-];
-const History = createLucideIcon("history", __iconNode$s);
+const __iconNode$s = [["path", { d: "M21 12a9 9 0 1 1-6.219-8.56", key: "13zald" }]];
+const LoaderCircle = createLucideIcon("loader-circle", __iconNode$s);
 /**
  * @license lucide-react v0.546.0 - ISC
  *
@@ -21144,44 +21197,19 @@ const __iconNode$r = [
   [
     "path",
     {
-      d: "M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z",
-      key: "1s6t7t"
-    }
-  ],
-  ["circle", { cx: "16.5", cy: "7.5", r: ".5", fill: "currentColor", key: "w0ekpg" }]
-];
-const KeyRound = createLucideIcon("key-round", __iconNode$r);
-/**
- * @license lucide-react v0.546.0 - ISC
- *
- * This source code is licensed under the ISC license.
- * See the LICENSE file in the root directory of this source tree.
- */
-const __iconNode$q = [["path", { d: "M21 12a9 9 0 1 1-6.219-8.56", key: "13zald" }]];
-const LoaderCircle = createLucideIcon("loader-circle", __iconNode$q);
-/**
- * @license lucide-react v0.546.0 - ISC
- *
- * This source code is licensed under the ISC license.
- * See the LICENSE file in the root directory of this source tree.
- */
-const __iconNode$p = [
-  [
-    "path",
-    {
       d: "M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z",
       key: "18887p"
     }
   ]
 ];
-const MessageSquare = createLucideIcon("message-square", __iconNode$p);
+const MessageSquare = createLucideIcon("message-square", __iconNode$r);
 /**
  * @license lucide-react v0.546.0 - ISC
  *
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
  */
-const __iconNode$o = [
+const __iconNode$q = [
   ["path", { d: "M12 19v3", key: "npa21l" }],
   ["path", { d: "M15 9.34V5a3 3 0 0 0-5.68-1.33", key: "1gzdoj" }],
   ["path", { d: "M16.95 16.95A7 7 0 0 1 5 12v-2", key: "cqa7eg" }],
@@ -21189,7 +21217,35 @@ const __iconNode$o = [
   ["path", { d: "m2 2 20 20", key: "1ooewy" }],
   ["path", { d: "M9 9v3a3 3 0 0 0 5.12 2.12", key: "r2i35w" }]
 ];
-const MicOff = createLucideIcon("mic-off", __iconNode$o);
+const MicOff = createLucideIcon("mic-off", __iconNode$q);
+/**
+ * @license lucide-react v0.546.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const __iconNode$p = [
+  ["path", { d: "M12 19v3", key: "npa21l" }],
+  ["path", { d: "M19 10v2a7 7 0 0 1-14 0v-2", key: "1vc78b" }],
+  ["rect", { x: "9", y: "2", width: "6", height: "13", rx: "3", key: "s6n7sd" }]
+];
+const Mic = createLucideIcon("mic", __iconNode$p);
+/**
+ * @license lucide-react v0.546.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+const __iconNode$o = [
+  [
+    "path",
+    {
+      d: "m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551",
+      key: "1miecu"
+    }
+  ]
+];
+const Paperclip = createLucideIcon("paperclip", __iconNode$o);
 /**
  * @license lucide-react v0.546.0 - ISC
  *
@@ -21197,11 +21253,16 @@ const MicOff = createLucideIcon("mic-off", __iconNode$o);
  * See the LICENSE file in the root directory of this source tree.
  */
 const __iconNode$n = [
-  ["path", { d: "M12 19v3", key: "npa21l" }],
-  ["path", { d: "M19 10v2a7 7 0 0 1-14 0v-2", key: "1vc78b" }],
-  ["rect", { x: "9", y: "2", width: "6", height: "13", rx: "3", key: "s6n7sd" }]
+  [
+    "path",
+    {
+      d: "M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z",
+      key: "1a8usu"
+    }
+  ],
+  ["path", { d: "m15 5 4 4", key: "1mk7zo" }]
 ];
-const Mic = createLucideIcon("mic", __iconNode$n);
+const Pencil = createLucideIcon("pencil", __iconNode$n);
 /**
  * @license lucide-react v0.546.0 - ISC
  *
@@ -22250,1179 +22311,6 @@ async function checkBackendHealth(overrideBaseUrl) {
     };
   } finally {
     window.clearTimeout(timer);
-  }
-}
-async function captureCameraSnapshot() {
-  var _a2;
-  if (typeof navigator === "undefined" || !((_a2 = navigator.mediaDevices) == null ? void 0 : _a2.getUserMedia)) {
-    return null;
-  }
-  let stream = null;
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 } },
-      audio: false
-    });
-    const video = document.createElement("video");
-    video.srcObject = stream;
-    video.muted = true;
-    video.playsInline = true;
-    await new Promise((resolve, reject) => {
-      video.onloadedmetadata = () => {
-        video.play().then(resolve).catch(reject);
-      };
-      video.onerror = () => reject(new Error("Camera stream failed to load"));
-    });
-    await new Promise((r2) => setTimeout(r2, 350));
-    const canvas = document.createElement("canvas");
-    canvas.width = video.videoWidth || 640;
-    canvas.height = video.videoHeight || 480;
-    const ctx = canvas.getContext("2d");
-    ctx == null ? void 0 : ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL("image/jpeg", 0.82).split(",")[1] || null;
-  } catch {
-    return null;
-  } finally {
-    stream == null ? void 0 : stream.getTracks().forEach((t) => t.stop());
-  }
-}
-async function getDeviceLocation() {
-  if (typeof navigator === "undefined" || !navigator.geolocation) {
-    return { error: "Geolocation is not supported on this device." };
-  }
-  return new Promise((resolve) => {
-    navigator.geolocation.getCurrentPosition(
-      (pos) => resolve({
-        latitude: pos.coords.latitude,
-        longitude: pos.coords.longitude,
-        accuracyMeters: Math.round(pos.coords.accuracy)
-      }),
-      (err) => resolve({ error: err.message || "Location permission denied." }),
-      { enableHighAccuracy: true, timeout: 8e3 }
-    );
-  });
-}
-async function getDeviceSensors() {
-  if (typeof window === "undefined") {
-    return { error: "Sensors unavailable." };
-  }
-  const MotionCtor = window.DeviceMotionEvent;
-  if (MotionCtor && typeof MotionCtor.requestPermission === "function") {
-    try {
-      const state = await MotionCtor.requestPermission();
-      if (state !== "granted") {
-        return { error: "Motion sensor permission was denied." };
-      }
-    } catch {
-      return { error: "Motion sensors require an explicit user gesture on iOS." };
-    }
-  }
-  return new Promise((resolve) => {
-    let settled = false;
-    const handler = (e) => {
-      var _a2, _b, _c, _d, _e, _f;
-      if (settled) return;
-      settled = true;
-      window.removeEventListener("devicemotion", handler);
-      resolve({
-        acceleration: {
-          x: ((_a2 = e.acceleration) == null ? void 0 : _a2.x) ?? 0,
-          y: ((_b = e.acceleration) == null ? void 0 : _b.y) ?? 0,
-          z: ((_c = e.acceleration) == null ? void 0 : _c.z) ?? 0
-        },
-        rotationRate: {
-          alpha: ((_d = e.rotationRate) == null ? void 0 : _d.alpha) ?? 0,
-          beta: ((_e = e.rotationRate) == null ? void 0 : _e.beta) ?? 0,
-          gamma: ((_f = e.rotationRate) == null ? void 0 : _f.gamma) ?? 0
-        }
-      });
-    };
-    window.addEventListener("devicemotion", handler);
-    setTimeout(() => {
-      if (!settled) {
-        settled = true;
-        window.removeEventListener("devicemotion", handler);
-        resolve({ error: "Motion sensors unavailable or permission required." });
-      }
-    }, 900);
-  });
-}
-const STORAGE_BRIDGE_URL_KEY = "jarvis_os_bridge_url_v1";
-const STORAGE_BRIDGE_TOKEN_KEY = "jarvis_os_bridge_token_v1";
-const DEFAULT_LOCAL_BRIDGE_URL = "http://localhost:8765";
-const AndroidAutomation = registerPlugin(
-  "JarvisAndroidAutomation"
-);
-function getBridgeUrl() {
-  if (typeof window === "undefined") return DEFAULT_LOCAL_BRIDGE_URL;
-  try {
-    const raw = localStorage.getItem(STORAGE_BRIDGE_URL_KEY) || "";
-    const norm = normalizeBackendUrl(raw);
-    return norm || DEFAULT_LOCAL_BRIDGE_URL;
-  } catch {
-    return DEFAULT_LOCAL_BRIDGE_URL;
-  }
-}
-function setBridgeUrl(rawUrl) {
-  const trimmed = rawUrl.trim();
-  if (!trimmed) {
-    try {
-      localStorage.removeItem(STORAGE_BRIDGE_URL_KEY);
-    } catch {
-    }
-    return { ok: true, value: DEFAULT_LOCAL_BRIDGE_URL };
-  }
-  const normalized = normalizeBackendUrl(trimmed);
-  if (!normalized) {
-    return { ok: false, value: "", error: "Enter a valid http:// or https:// Local OS Bridge URL." };
-  }
-  try {
-    localStorage.setItem(STORAGE_BRIDGE_URL_KEY, normalized);
-  } catch {
-  }
-  return { ok: true, value: normalized };
-}
-function getBridgeToken() {
-  if (typeof window === "undefined") return "";
-  try {
-    return (localStorage.getItem(STORAGE_BRIDGE_TOKEN_KEY) || "").trim();
-  } catch {
-    return "";
-  }
-}
-function setBridgeToken(rawToken) {
-  if (typeof window === "undefined") return;
-  try {
-    const clean = rawToken.trim();
-    if (!clean) localStorage.removeItem(STORAGE_BRIDGE_TOKEN_KEY);
-    else localStorage.setItem(STORAGE_BRIDGE_TOKEN_KEY, clean);
-  } catch {
-  }
-}
-async function testLocalBridgeHealth(overrideUrl, overrideToken) {
-  const base = (overrideUrl == null ? void 0 : overrideUrl.trim()) ? normalizeBackendUrl(overrideUrl) || "" : getBridgeUrl();
-  if (!base) {
-    return {
-      online: false,
-      latencyMs: 0,
-      targetUrl: overrideUrl || DEFAULT_LOCAL_BRIDGE_URL,
-      error: "Invalid bridge URL."
-    };
-  }
-  const startedAt = performance.now();
-  const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), 4e3);
-  const token = overrideToken !== void 0 ? overrideToken.trim() : getBridgeToken();
-  try {
-    const headers = {};
-    if (token) headers["X-Bridge-Token"] = token;
-    const res = await fetch(`${base}/health`, {
-      method: "GET",
-      cache: "no-store",
-      headers,
-      signal: controller.signal
-    });
-    const latencyMs = Math.round(performance.now() - startedAt);
-    if (!res.ok) {
-      return {
-        online: false,
-        latencyMs,
-        targetUrl: base,
-        error: `Bridge responded with HTTP ${res.status}.`
-      };
-    }
-    const data = await res.json().catch(() => ({}));
-    return {
-      online: true,
-      latencyMs,
-      platform: data.platform,
-      targetUrl: base
-    };
-  } catch (err) {
-    const latencyMs = Math.round(performance.now() - startedAt);
-    const isTimeout = err instanceof Error && err.name === "AbortError";
-    return {
-      online: false,
-      latencyMs,
-      targetUrl: base,
-      error: isTimeout ? "Bridge timed out. Make sure jarvis_os_bridge.py is running on your PC." : "Local OS Bridge is offline. Start jarvis_os_bridge.py on your PC."
-    };
-  } finally {
-    window.clearTimeout(timer);
-  }
-}
-const PC_BRIDGE_ACTIONS = /* @__PURE__ */ new Set([
-  "open_pc_app",
-  "system_control",
-  "type_text",
-  "press_hotkey",
-  "run_custom_script",
-  "get_system_stats"
-]);
-const ANDROID_NATIVE_ACTIONS = /* @__PURE__ */ new Set([
-  "open_android_app",
-  "android_system_control",
-  "send_sms",
-  "navigate_maps"
-]);
-function getAutomationTier(actionName) {
-  if (PC_BRIDGE_ACTIONS.has(actionName)) return "pc_bridge";
-  if (ANDROID_NATIVE_ACTIONS.has(actionName) || isNativeApp()) return "android";
-  return "web";
-}
-function isSensitiveBridgeAction(actionName, args = {}) {
-  if (actionName === "run_custom_script") return true;
-  if (actionName === "system_control") {
-    const cmd = String(args.command || args.action || "").toLowerCase();
-    return ["shutdown", "restart", "reboot", "lock", "sleep", "logoff"].some(
-      (k) => cmd.includes(k)
-    );
-  }
-  return false;
-}
-function formatActionDisplayLabel(actionName) {
-  switch (actionName) {
-    case "take_photo":
-    case "take_camera_snapshot":
-      return "Capturing camera photo...";
-    case "get_location":
-    case "get_gps_location":
-      return "Reading GPS location...";
-    case "get_sensor_data":
-      return "Reading motion sensors...";
-    case "open_url":
-      return "Opening website...";
-    case "search_youtube":
-      return "Searching YouTube...";
-    case "send_whatsapp":
-      return "Opening WhatsApp message...";
-    case "make_call":
-      return "Launching phone dialer...";
-    case "send_sms":
-      return "Opening SMS composer...";
-    case "navigate_maps":
-      return "Starting Google Maps navigation...";
-    case "copy_to_clipboard":
-      return "Copying to clipboard...";
-    case "set_timer_alarm":
-      return "Setting timer / alarm...";
-    case "open_android_app":
-      return "Launching Android app...";
-    case "android_system_control":
-      return "Controlling Android device...";
-    case "open_pc_app":
-      return "Opening PC application...";
-    case "system_control":
-      return "Sending PC system command...";
-    case "type_text":
-      return "Typing text on PC...";
-    case "press_hotkey":
-      return "Pressing keyboard shortcut...";
-    case "run_custom_script":
-      return "Running custom PC script...";
-    case "get_system_stats":
-      return "Reading PC system stats...";
-    default:
-      return "Executing automation action...";
-  }
-}
-function sanitizeSafeWebUrl(raw) {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
-  try {
-    const parsed = new URL(withScheme);
-    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
-    return parsed.toString();
-  } catch {
-    return null;
-  }
-}
-function sanitizePhoneDigits(raw) {
-  return raw.replace(/[^\d+]/g, "").slice(0, 20);
-}
-function openUriSafely(uri) {
-  if (typeof document === "undefined") return;
-  const anchor = document.createElement("a");
-  anchor.href = uri;
-  if (/^https?:\/\//i.test(uri)) {
-    anchor.target = "_blank";
-    anchor.rel = "noopener noreferrer";
-  }
-  anchor.style.display = "none";
-  document.body.appendChild(anchor);
-  anchor.click();
-  document.body.removeChild(anchor);
-}
-const MOBILE_APP_WEB_FALLBACKS = {
-  youtube: "https://m.youtube.com",
-  whatsapp: "https://wa.me/",
-  instagram: "https://www.instagram.com",
-  spotify: "https://open.spotify.com",
-  maps: "https://maps.google.com",
-  "google maps": "https://maps.google.com",
-  gmail: "https://mail.google.com",
-  chrome: "https://www.google.com",
-  telegram: "https://web.telegram.org",
-  twitter: "https://x.com",
-  x: "https://x.com",
-  calendar: "https://calendar.google.com"
-};
-async function executeBridgeCommand(action, params) {
-  const baseUrl = getBridgeUrl();
-  const token = getBridgeToken();
-  const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), 1e4);
-  try {
-    const headers = { "Content-Type": "application/json" };
-    if (token) headers["X-Bridge-Token"] = token;
-    const res = await fetch(`${baseUrl}/execute`, {
-      method: "POST",
-      headers,
-      signal: controller.signal,
-      body: JSON.stringify({ action, params })
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      const errMsg = typeof data.error === "string" ? data.error : `Local OS Bridge rejected command (${res.status}).`;
-      return { ok: false, summary: errMsg, response: { ok: false, error: errMsg } };
-    }
-    const summary = typeof data.message === "string" && data.message.trim() ? data.message.trim() : `Executed ${action} on local PC.`;
-    return {
-      ok: true,
-      summary,
-      response: { ok: true, ...data }
-    };
-  } catch {
-    const offlineMsg = `Local OS Bridge at ${baseUrl} is offline. Start jarvis_os_bridge.py on your PC to run ${action}.`;
-    return {
-      ok: false,
-      summary: offlineMsg,
-      response: { ok: false, offline: true, error: offlineMsg }
-    };
-  } finally {
-    window.clearTimeout(timer);
-  }
-}
-async function executeAutomationAction(name2, args = {}, callbacks) {
-  var _a2, _b, _c, _d;
-  const native = isNativeApp();
-  if (PC_BRIDGE_ACTIONS.has(name2)) {
-    return executeBridgeCommand(name2, args);
-  }
-  switch (name2) {
-    case "take_photo":
-    case "take_camera_snapshot": {
-      const base64 = await captureCameraSnapshot();
-      if (!base64) {
-        return {
-          ok: false,
-          summary: "Unable to access camera or capture snapshot.",
-          response: { error: "Unable to access camera or capture snapshot." }
-        };
-      }
-      return {
-        ok: true,
-        summary: "Captured live camera snapshot.",
-        response: { status: "Photo captured successfully." },
-        inlineImageBase64: base64
-      };
-    }
-    case "get_location":
-    case "get_gps_location": {
-      const loc = await getDeviceLocation();
-      const ok2 = !("error" in loc);
-      return {
-        ok: ok2,
-        summary: ok2 ? `GPS: ${Number(loc.latitude).toFixed(4)}, ${Number(loc.longitude).toFixed(4)} (±${loc.accuracyMeters}m)` : String(loc.error || "Location unavailable."),
-        response: loc
-      };
-    }
-    case "get_sensor_data": {
-      const data = await getDeviceSensors();
-      const ok2 = !("error" in data);
-      return {
-        ok: ok2,
-        summary: ok2 ? "Motion sensor readings captured." : String(data.error),
-        response: data
-      };
-    }
-    case "open_url": {
-      const safeUrl = sanitizeSafeWebUrl(String(args.url || ""));
-      if (!safeUrl) {
-        return {
-          ok: false,
-          summary: "Blocked invalid or unsafe URL.",
-          response: { error: "Only valid http:// and https:// URLs are allowed." }
-        };
-      }
-      if (native) {
-        try {
-          const res = await AndroidAutomation.openExternalUri({ uri: safeUrl });
-          return { ok: res.ok, summary: res.message, response: res };
-        } catch {
-          openUriSafely(safeUrl);
-        }
-      } else {
-        openUriSafely(safeUrl);
-      }
-      return {
-        ok: true,
-        summary: `Opened ${safeUrl}`,
-        response: { status: "opened", url: safeUrl }
-      };
-    }
-    case "search_youtube": {
-      const query = String(args.query || "").trim();
-      if (!query) {
-        return { ok: false, summary: "YouTube search query was empty.", response: { error: "Query required." } };
-      }
-      const ytUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`;
-      if (native) {
-        try {
-          const res = await AndroidAutomation.openExternalUri({ uri: ytUrl });
-          return { ok: res.ok, summary: `Searching YouTube for "${query}"`, response: { status: "opened", url: ytUrl } };
-        } catch {
-          openUriSafely(ytUrl);
-        }
-      } else {
-        openUriSafely(ytUrl);
-      }
-      return {
-        ok: true,
-        summary: `Opened YouTube search for "${query}"`,
-        response: { status: "opened", query, url: ytUrl }
-      };
-    }
-    case "send_whatsapp": {
-      const phone = sanitizePhoneDigits(String(args.phone || args.phoneNumber || "")).replace(/^\+/, "");
-      const message = String(args.message || args.text || "").trim();
-      const waUrl = phone ? `https://wa.me/${phone}${message ? `?text=${encodeURIComponent(message)}` : ""}` : `https://wa.me/?text=${encodeURIComponent(message)}`;
-      if (native) {
-        try {
-          await AndroidAutomation.openExternalUri({ uri: waUrl });
-        } catch {
-          openUriSafely(waUrl);
-        }
-      } else {
-        openUriSafely(waUrl);
-      }
-      return {
-        ok: true,
-        summary: phone ? `Opened WhatsApp chat for +${phone}` : "Opened WhatsApp message composer",
-        response: { status: "opened", url: waUrl }
-      };
-    }
-    case "make_call": {
-      const phone = sanitizePhoneDigits(String(args.phone || args.phoneNumber || ""));
-      if (!phone) {
-        return {
-          ok: false,
-          summary: "Phone number is required to place a call.",
-          response: { error: "Valid phone number required." }
-        };
-      }
-      if (native) {
-        try {
-          const res = await AndroidAutomation.makeCall({ phoneNumber: phone });
-          return { ok: res.ok, summary: res.message, response: res };
-        } catch {
-          openUriSafely(`tel:${phone}`);
-        }
-      } else {
-        openUriSafely(`tel:${phone}`);
-      }
-      return {
-        ok: true,
-        summary: `Opened phone dialer for ${phone}`,
-        response: { status: "dialer_opened", phoneNumber: phone }
-      };
-    }
-    case "send_sms": {
-      const phone = sanitizePhoneDigits(String(args.phone || args.phoneNumber || ""));
-      const message = String(args.message || "").trim();
-      if (!phone) {
-        return { ok: false, summary: "Phone number required for SMS.", response: { error: "Phone number required." } };
-      }
-      if (native) {
-        try {
-          const res = await AndroidAutomation.sendSms({ phoneNumber: phone, message });
-          return { ok: res.ok, summary: res.message, response: res };
-        } catch {
-          openUriSafely(`sms:${phone}${message ? `?body=${encodeURIComponent(message)}` : ""}`);
-        }
-      } else {
-        openUriSafely(`sms:${phone}${message ? `?body=${encodeURIComponent(message)}` : ""}`);
-      }
-      return {
-        ok: true,
-        summary: `Opened SMS composer for ${phone}`,
-        response: { status: "sms_opened", phoneNumber: phone }
-      };
-    }
-    case "navigate_maps": {
-      const destination = String(args.destination || args.query || "").trim();
-      if (!destination) {
-        return { ok: false, summary: "Destination is required for Maps.", response: { error: "Destination required." } };
-      }
-      const webMapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}`;
-      if (native) {
-        try {
-          await AndroidAutomation.openExternalUri({
-            uri: `google.navigation:q=${encodeURIComponent(destination)}`
-          });
-          return {
-            ok: true,
-            summary: `Started Android Maps navigation to ${destination}`,
-            response: { status: "navigation_started", destination }
-          };
-        } catch {
-          openUriSafely(webMapsUrl);
-        }
-      } else {
-        openUriSafely(webMapsUrl);
-      }
-      return {
-        ok: true,
-        summary: `Opened Google Maps directions to ${destination}`,
-        response: { status: "opened", destination, url: webMapsUrl }
-      };
-    }
-    case "copy_to_clipboard": {
-      const text2 = String(args.text || "").trim();
-      if (!text2) {
-        return { ok: false, summary: "No text provided to copy.", response: { error: "Text required." } };
-      }
-      try {
-        if ((_a2 = navigator.clipboard) == null ? void 0 : _a2.writeText) {
-          await navigator.clipboard.writeText(text2);
-        } else {
-          const ta = document.createElement("textarea");
-          ta.value = text2;
-          ta.style.position = "fixed";
-          ta.style.opacity = "0";
-          document.body.appendChild(ta);
-          ta.select();
-          document.execCommand("copy");
-          document.body.removeChild(ta);
-        }
-        return {
-          ok: true,
-          summary: `Copied "${text2.slice(0, 60)}${text2.length > 60 ? "..." : ""}" to clipboard.`,
-          response: { status: "copied", length: text2.length }
-        };
-      } catch {
-        return {
-          ok: false,
-          summary: "Clipboard access blocked by browser permission.",
-          response: { error: "Clipboard write permission denied." }
-        };
-      }
-    }
-    case "set_timer_alarm": {
-      const mode = String(args.mode || "timer").toLowerCase() === "alarm" ? "alarm" : "timer";
-      const label = String(args.label || (mode === "alarm" ? "JARVIS Alarm" : "JARVIS Timer")).trim();
-      const rawSeconds = Number(args.durationSeconds ?? args.seconds ?? 0);
-      const rawMinutes = Number(args.durationMinutes ?? args.minutes ?? 0);
-      const totalSeconds = Math.max(
-        0,
-        Math.round(rawSeconds > 0 ? rawSeconds : rawMinutes > 0 ? rawMinutes * 60 : 0)
-      );
-      const hour = args.hour !== void 0 ? Number(args.hour) : void 0;
-      const minute = args.minute !== void 0 ? Number(args.minute) : void 0;
-      if (native) {
-        try {
-          const res = await AndroidAutomation.setAlarmOrTimer({
-            mode,
-            seconds: totalSeconds > 0 ? totalSeconds : void 0,
-            hour: Number.isFinite(hour) ? hour : void 0,
-            minute: Number.isFinite(minute) ? minute : void 0,
-            label
-          });
-          if (totalSeconds > 0) {
-            (_b = callbacks == null ? void 0 : callbacks.onScheduleTimer) == null ? void 0 : _b.call(callbacks, totalSeconds, label);
-          }
-          return { ok: res.ok, summary: res.message, response: res };
-        } catch {
-        }
-      }
-      if (mode === "alarm" && Number.isFinite(hour)) {
-        const now2 = /* @__PURE__ */ new Date();
-        const target = /* @__PURE__ */ new Date();
-        target.setHours(Math.min(23, Math.max(0, Number(hour))), Math.min(59, Math.max(0, Number(minute || 0))), 0, 0);
-        if (target.getTime() <= now2.getTime()) {
-          target.setDate(target.getDate() + 1);
-        }
-        const diffSec = Math.max(5, Math.round((target.getTime() - now2.getTime()) / 1e3));
-        (_c = callbacks == null ? void 0 : callbacks.onScheduleTimer) == null ? void 0 : _c.call(callbacks, diffSec, `${label} (${target.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })})`);
-        return {
-          ok: true,
-          summary: `Alarm "${label}" set for ${target.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`,
-          response: { status: "alarm_set", label, targetTime: target.toISOString() }
-        };
-      }
-      const finalSec = totalSeconds > 0 ? totalSeconds : 60;
-      (_d = callbacks == null ? void 0 : callbacks.onScheduleTimer) == null ? void 0 : _d.call(callbacks, finalSec, label);
-      const mins = Math.floor(finalSec / 60);
-      const secs = finalSec % 60;
-      const pretty = mins > 0 ? `${mins}m ${secs > 0 ? `${secs}s` : ""}`.trim() : `${secs}s`;
-      return {
-        ok: true,
-        summary: `Timer "${label}" started for ${pretty}.`,
-        response: { status: "timer_started", label, durationSeconds: finalSec }
-      };
-    }
-    case "open_android_app": {
-      const appName = String(args.appName || args.app || "").trim();
-      const packageName = typeof args.packageName === "string" ? args.packageName.trim() : void 0;
-      if (!appName && !packageName) {
-        return { ok: false, summary: "App name is required.", response: { error: "App name required." } };
-      }
-      if (native) {
-        try {
-          const res = await AndroidAutomation.openApp({ appName, packageName });
-          return { ok: res.ok, summary: res.message, response: res };
-        } catch (err) {
-          return {
-            ok: false,
-            summary: err instanceof Error ? err.message : `Could not launch ${appName}.`,
-            response: { error: `Unable to launch ${appName} on Android.` }
-          };
-        }
-      }
-      const fallbackUrl = MOBILE_APP_WEB_FALLBACKS[appName.toLowerCase()];
-      if (fallbackUrl) {
-        openUriSafely(fallbackUrl);
-        return {
-          ok: true,
-          summary: `Opened ${appName} web app (${fallbackUrl})`,
-          response: { status: "opened_web_fallback", appName, url: fallbackUrl }
-        };
-      }
-      return {
-        ok: false,
-        summary: `Launching "${appName}" directly requires the Jarvis OS Android APK.`,
-        response: {
-          error: `Direct app launching for "${appName}" works inside the native Jarvis OS Android app.`
-        }
-      };
-    }
-    case "android_system_control": {
-      const command = String(args.command || "").trim().toLowerCase();
-      const value = typeof args.value === "string" ? args.value : void 0;
-      if (!command) {
-        return { ok: false, summary: "Device command is required.", response: { error: "Command required." } };
-      }
-      if (native) {
-        try {
-          const res = await AndroidAutomation.systemControl({ command, value });
-          return { ok: res.ok, summary: res.message, response: res };
-        } catch (err) {
-          return {
-            ok: false,
-            summary: err instanceof Error ? err.message : `Unable to run Android command: ${command}`,
-            response: { error: `Android system control failed for ${command}.` }
-          };
-        }
-      }
-      return {
-        ok: false,
-        summary: `Android hardware command "${command}" requires the native Jarvis OS Android APK.`,
-        response: {
-          error: `Browser sandboxing restricts "${command}". Install the Jarvis OS Android APK for native Android device control.`
-        }
-      };
-    }
-    default:
-      return {
-        ok: false,
-        summary: `Unsupported automation action: ${name2}`,
-        response: { error: `Unknown tool: ${name2}` }
-      };
-  }
-}
-const JARVIS_OS_BRIDGE_PYTHON_SCRIPT = `#!/usr/bin/env python3
-"""
-JARVIS OS Local PC Companion Bridge (localhost:8765)
-Zero-dependency standard-library HTTP server with optional pyautogui / psutil support.
-
-Quick Start:
-  1. Optional extras for typing, hotkeys, screenshots & stats:
-       pip install pyautogui psutil
-  2. Optional token security:
-       set JARVIS_BRIDGE_TOKEN=your-secret   (Windows)
-       export JARVIS_BRIDGE_TOKEN=your-secret (macOS/Linux)
-  3. Run:
-       python jarvis_os_bridge.py
-"""
-import json
-import os
-import platform
-import shutil
-import subprocess
-import sys
-from http.server import BaseHTTPRequestHandler, HTTPServer
-
-HOST = "127.0.0.1"
-PORT = int(os.environ.get("JARVIS_BRIDGE_PORT", "8765"))
-BRIDGE_TOKEN = os.environ.get("JARVIS_BRIDGE_TOKEN", "").strip()
-SYSTEM = platform.system().lower()
-
-
-def open_pc_app(app_name: str):
-    if not app_name:
-        return False, "Application name is required."
-    clean = app_name.strip()
-    try:
-        if SYSTEM == "windows":
-            aliases = {
-                "chrome": "chrome",
-                "notepad": "notepad",
-                "calculator": "calc",
-                "calc": "calc",
-                "explorer": "explorer",
-                "vscode": "code",
-                "vs code": "code",
-                "cmd": "cmd",
-                "terminal": "wt",
-                "spotify": "spotify",
-            }
-            target = aliases.get(clean.lower(), clean)
-            os.startfile(target)  # type: ignore[attr-defined]
-        elif SYSTEM == "darwin":
-            subprocess.Popen(["open", "-a", clean])
-        else:
-            binary = shutil.which(clean.lower()) or clean
-            subprocess.Popen([binary])
-        return True, f"Launched {clean} on {platform.system()}."
-    except Exception as exc:
-        return False, f"Could not launch {clean}: {exc}"
-
-
-def system_control(command: str):
-    cmd = (command or "").strip().lower()
-    try:
-        if cmd == "screenshot":
-            try:
-                import pyautogui
-                out = os.path.join(os.path.expanduser("~"), "Desktop", "jarvis_screenshot.png")
-                pyautogui.screenshot(out)
-                return True, f"Saved screenshot to {out}"
-            except Exception as exc:
-                return False, f"Install pyautogui for screenshots: {exc}"
-
-        if SYSTEM == "windows":
-            if cmd == "lock":
-                subprocess.run(["rundll32.exe", "user32.dll,LockWorkStation"], check=False)
-                return True, "Workstation locked."
-            if cmd == "shutdown":
-                subprocess.run(["shutdown", "/s", "/t", "5"], check=False)
-                return True, "Windows shutdown scheduled in 5 seconds."
-            if cmd == "restart":
-                subprocess.run(["shutdown", "/r", "/t", "5"], check=False)
-                return True, "Windows restart scheduled in 5 seconds."
-            if cmd in ("volume_up", "volume_down", "mute"):
-                try:
-                    import pyautogui
-                    key_map = {"volume_up": "volumeup", "volume_down": "volumedown", "mute": "volumemute"}
-                    pyautogui.press(key_map[cmd])
-                    return True, f"Executed {cmd}."
-                except Exception as exc:
-                    return False, f"Install pyautogui for volume keys: {exc}"
-        elif SYSTEM == "darwin":
-            if cmd == "volume_up":
-                subprocess.run(["osascript", "-e", "set volume output volume ((output volume of (get volume settings)) + 10)"], check=False)
-                return True, "Increased volume."
-            if cmd == "volume_down":
-                subprocess.run(["osascript", "-e", "set volume output volume ((output volume of (get volume settings)) - 10)"], check=False)
-                return True, "Decreased volume."
-            if cmd == "mute":
-                subprocess.run(["osascript", "-e", "set volume with output muted"], check=False)
-                return True, "Muted audio."
-            if cmd == "lock":
-                subprocess.run(["pmset", "displaysleepnow"], check=False)
-                return True, "Display locked."
-        else:
-            if cmd == "volume_up":
-                subprocess.run(["pactl", "set-sink-volume", "@DEFAULT_SINK@", "+10%"], check=False)
-                return True, "Increased volume."
-            if cmd == "volume_down":
-                subprocess.run(["pactl", "set-sink-volume", "@DEFAULT_SINK@", "-10%"], check=False)
-                return True, "Decreased volume."
-            if cmd == "mute":
-                subprocess.run(["pactl", "set-sink-mute", "@DEFAULT_SINK@", "toggle"], check=False)
-                return True, "Toggled mute."
-            if cmd == "lock":
-                subprocess.run(["loginctl", "lock-session"], check=False)
-                return True, "Session locked."
-
-        return False, f"Unsupported system_control command '{cmd}' on {platform.system()}."
-    except Exception as exc:
-        return False, f"system_control failed: {exc}"
-
-
-def get_system_stats():
-    stats = {"os": platform.platform(), "python": platform.python_version()}
-    try:
-        import psutil
-        stats["cpuPercent"] = psutil.cpu_percent(interval=0.3)
-        mem = psutil.virtual_memory()
-        stats["memoryPercent"] = mem.percent
-        stats["memoryUsedGb"] = round(mem.used / (1024 ** 3), 2)
-        stats["memoryTotalGb"] = round(mem.total / (1024 ** 3), 2)
-        batt = psutil.sensors_battery()
-        if batt:
-            stats["batteryPercent"] = round(batt.percent)
-            stats["pluggedIn"] = batt.power_plugged
-    except ImportError:
-        stats["note"] = "Install psutil for CPU, RAM, and battery percentages."
-    return True, "Collected system stats.", stats
-
-
-class BridgeHandler(BaseHTTPRequestHandler):
-    def _send_cors(self):
-        origin = self.headers.get("Origin") or "*"
-        self.send_header("Access-Control-Allow-Origin", origin)
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Bridge-Token")
-
-    def _send_json(self, code: int, payload: dict):
-        body = json.dumps(payload).encode("utf-8")
-        self.send_response(code)
-        self.send_header("Content-Type", "application/json")
-        self._send_cors()
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
-
-    def _check_auth(self) -> bool:
-        if not BRIDGE_TOKEN:
-            return True
-        return (self.headers.get("X-Bridge-Token") or "").strip() == BRIDGE_TOKEN
-
-    def do_OPTIONS(self):
-        self.send_response(204)
-        self._send_cors()
-        self.end_headers()
-
-    def do_GET(self):
-        if self.path == "/health":
-            if not self._check_auth():
-                self._send_json(401, {"error": "Invalid X-Bridge-Token"})
-                return
-            self._send_json(200, {"status": "ok", "platform": platform.system()})
-            return
-        self._send_json(404, {"error": "Not found"})
-
-    def do_POST(self):
-        if self.path != "/execute":
-            self._send_json(404, {"error": "Not found"})
-            return
-        if not self._check_auth():
-            self._send_json(401, {"error": "Invalid X-Bridge-Token"})
-            return
-
-        length = int(self.headers.get("Content-Length", "0"))
-        try:
-            body = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
-        except Exception:
-            self._send_json(400, {"error": "Invalid JSON body"})
-            return
-
-        action = str(body.get("action") or "").strip()
-        params = body.get("params") or {}
-
-        if action == "open_pc_app":
-            ok, msg = open_pc_app(str(params.get("appName") or params.get("app") or ""))
-            self._send_json(200 if ok else 400, {"ok": ok, "message": msg})
-        elif action == "system_control":
-            ok, msg = system_control(str(params.get("command") or ""))
-            self._send_json(200 if ok else 400, {"ok": ok, "message": msg})
-        elif action == "type_text":
-            try:
-                import pyautogui
-                text = str(params.get("text") or "")
-                pyautogui.write(text, interval=0.02)
-                self._send_json(200, {"ok": True, "message": f"Typed {len(text)} characters."})
-            except Exception as exc:
-                self._send_json(400, {"ok": False, "error": f"Install pyautogui to type text: {exc}"})
-        elif action == "press_hotkey":
-            try:
-                import pyautogui
-                keys = params.get("keys") or []
-                if isinstance(keys, str):
-                    keys = [k.strip() for k in keys.split("+") if k.strip()]
-                pyautogui.hotkey(*keys)
-                self._send_json(200, {"ok": True, "message": f"Pressed hotkey {'+'.join(keys)}."})
-            except Exception as exc:
-                self._send_json(400, {"ok": False, "error": f"Install pyautogui for hotkeys: {exc}"})
-        elif action == "get_system_stats":
-            ok, msg, stats = get_system_stats()
-            self._send_json(200, {"ok": ok, "message": msg, "stats": stats})
-        elif action == "run_custom_script":
-            cmd_str = str(params.get("command") or "").strip()
-            if not cmd_str:
-                self._send_json(400, {"ok": False, "error": "Command is required."})
-                return
-            try:
-                proc = subprocess.run(cmd_str, shell=True, capture_output=True, text=True, timeout=20)
-                out = (proc.stdout or proc.stderr or "Done.").strip()[:1000]
-                self._send_json(200, {"ok": proc.returncode == 0, "message": out, "exitCode": proc.returncode})
-            except Exception as exc:
-                self._send_json(500, {"ok": False, "error": str(exc)})
-        else:
-            self._send_json(400, {"ok": False, "error": f"Unsupported action: {action}"})
-
-
-if __name__ == "__main__":
-    print(f"JARVIS OS Bridge listening on http://{HOST}:{PORT} ({platform.system()})")
-    HTTPServer((HOST, PORT), BridgeHandler).serve_forever()
-`;
-const STORAGE_MEMORY_BANK_KEY = "jarvis_memory_bank_v1";
-const MAX_MEMORIES = 120;
-const MEMORY_CATEGORY_LABELS = {
-  user_profile: "User Profile",
-  preferences: "Preferences",
-  habits_routines: "Habits & Routines",
-  facts: "Facts",
-  corrections: "Corrections"
-};
-const VALID_CATEGORIES = /* @__PURE__ */ new Set([
-  "user_profile",
-  "preferences",
-  "habits_routines",
-  "facts",
-  "corrections"
-]);
-function createMemoryId() {
-  return `mem-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
-}
-function getDefaultSeedMemories() {
-  const now2 = Date.now();
-  return [
-    {
-      id: "mem-seed-user-name",
-      category: "user_profile",
-      content: "User name is Rupam sir. Always address him respectfully and warmly as Rupam Sir or Sir.",
-      importance: 5,
-      createdAt: now2,
-      updatedAt: now2
-    }
-  ];
-}
-function loadMemories() {
-  if (typeof window === "undefined") return getDefaultSeedMemories();
-  try {
-    const raw = localStorage.getItem(STORAGE_MEMORY_BANK_KEY);
-    if (!raw) {
-      const seed = getDefaultSeedMemories();
-      localStorage.setItem(STORAGE_MEMORY_BANK_KEY, JSON.stringify(seed));
-      return seed;
-    }
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return getDefaultSeedMemories();
-    const cleaned = parsed.filter(
-      (m) => Boolean(m) && typeof m.id === "string" && VALID_CATEGORIES.has(m.category) && typeof m.content === "string" && m.content.trim().length > 0
-    ).map((m) => ({
-      ...m,
-      content: m.content.trim(),
-      importance: Math.min(5, Math.max(1, Number(m.importance) || 3)),
-      createdAt: Number(m.createdAt) || Date.now(),
-      updatedAt: Number(m.updatedAt) || Date.now()
-    }));
-    return cleaned;
-  } catch {
-    return getDefaultSeedMemories();
-  }
-}
-function saveMemories(memories) {
-  if (typeof window === "undefined") return;
-  try {
-    localStorage.setItem(STORAGE_MEMORY_BANK_KEY, JSON.stringify(memories.slice(0, MAX_MEMORIES)));
-  } catch {
-  }
-}
-function tokenize(text2) {
-  return new Set(
-    text2.toLowerCase().replace(/[^a-z0-9\u0900-\u097f\s]/g, " ").split(/\s+/).filter((w) => w.length > 2)
-  );
-}
-function tokenOverlapRatio(a, b) {
-  const ta = tokenize(a);
-  const tb = tokenize(b);
-  if (ta.size === 0 || tb.size === 0) return 0;
-  let common = 0;
-  for (const w of ta) {
-    if (tb.has(w)) common += 1;
-  }
-  return common / Math.min(ta.size, tb.size);
-}
-function addManualMemory(existing, category, content2, importance = 4) {
-  const clean = content2.trim();
-  if (!clean) return existing;
-  const now2 = Date.now();
-  const nextItem = {
-    id: createMemoryId(),
-    category,
-    content: clean,
-    importance: Math.min(5, Math.max(1, Math.round(importance))),
-    createdAt: now2,
-    updatedAt: now2
-  };
-  const updated = [nextItem, ...existing].slice(0, MAX_MEMORIES);
-  saveMemories(updated);
-  return updated;
-}
-function deleteMemoryById(existing, id2) {
-  const updated = existing.filter((m) => m.id !== id2);
-  saveMemories(updated);
-  return updated;
-}
-function clearMemoryBank() {
-  saveMemories([]);
-  return [];
-}
-function mergeLearnedMemories(existing, candidates) {
-  if (!Array.isArray(candidates) || candidates.length === 0) {
-    return { memories: existing, changedCount: 0 };
-  }
-  let next = [...existing];
-  let changedCount = 0;
-  const now2 = Date.now();
-  for (const cand of candidates) {
-    if (!cand || typeof cand.content !== "string") continue;
-    const cleanContent = cand.content.trim().slice(0, 240);
-    if (cleanContent.length < 4) continue;
-    const category = VALID_CATEGORIES.has(cand.category) ? cand.category : "facts";
-    const importance = Math.min(5, Math.max(1, Math.round(Number(cand.importance) || 3)));
-    const normalizedNew = cleanContent.toLowerCase();
-    const matchIdx = next.findIndex((item) => {
-      if (item.content.toLowerCase() === normalizedNew) return true;
-      if (item.category === category && tokenOverlapRatio(item.content, cleanContent) >= 0.62) {
-        return true;
-      }
-      if (cand.replacesTopic && item.category === category && tokenOverlapRatio(item.content, cand.replacesTopic) >= 0.5) {
-        return true;
-      }
-      return false;
-    });
-    if (matchIdx !== -1) {
-      const current = next[matchIdx];
-      if (current.content.toLowerCase() !== normalizedNew || importance > current.importance) {
-        next[matchIdx] = {
-          ...current,
-          category,
-          content: cleanContent,
-          importance: Math.max(current.importance, importance),
-          updatedAt: now2
-        };
-        changedCount += 1;
-      }
-    } else {
-      next = [
-        {
-          id: createMemoryId(),
-          category,
-          content: cleanContent,
-          importance,
-          createdAt: now2,
-          updatedAt: now2
-        },
-        ...next
-      ];
-      changedCount += 1;
-    }
-  }
-  if (changedCount > 0) {
-    next = next.sort((a, b) => b.importance - a.importance || b.updatedAt - a.updatedAt).slice(0, MAX_MEMORIES);
-    saveMemories(next);
-  }
-  return { memories: next, changedCount };
-}
-function buildMemoryPromptBlock(memories, queryText = "", maxItems = 12) {
-  if (!memories || memories.length === 0) return "";
-  const queryTokens = tokenize(queryText);
-  const scored = memories.map((m) => {
-    let relevance = 0;
-    if (queryTokens.size > 0) {
-      const mTokens = tokenize(m.content);
-      for (const t of queryTokens) {
-        if (mTokens.has(t)) relevance += 1.4;
-      }
-    }
-    const categoryBoost = m.category === "user_profile" ? 3 : m.category === "corrections" ? 2.2 : m.category === "preferences" ? 1.2 : 0.6;
-    const score = m.importance * 1.5 + categoryBoost + relevance;
-    return { item: m, score };
-  });
-  const top = scored.sort((a, b) => b.score - a.score || b.item.updatedAt - a.item.updatedAt).slice(0, maxItems).map((s) => s.item);
-  return top.map((m) => `- [${MEMORY_CATEGORY_LABELS[m.category]}] (importance ${m.importance}/5): ${m.content}`).join("\n");
-}
-function shouldTriggerSmartLearning(userText) {
-  const text2 = userText.trim().toLowerCase();
-  if (text2.length < 8) return false;
-  const triggerPattern = /\b(remember|yaad rakh|yaad rakhna|note kar|save this|don'?t forget|bhoolna mat|i prefer|prefer|pasand|like to|love to|hate|dislike|my name|mera naam|call me|mujhe .* bol|i am a|i work|my job|my birthday|i live|my city|every day|every morning|every night|routine|habit|roz|hamesha|always|never|actually|no,|wrong|galat|nahi,|stop doing|don'?t say|from now on|aaj se|ab se|correct yourself|bhai|benglish|hinglish|english only|hindi only)\b/i;
-  return triggerPattern.test(text2);
-}
-let sharedCtx = null;
-function getAudioCtx() {
-  if (typeof window === "undefined") return null;
-  const Ctor = window.AudioContext || window.webkitAudioContext;
-  if (!Ctor) return null;
-  if (!sharedCtx || sharedCtx.state === "closed") {
-    sharedCtx = new Ctor();
-  }
-  if (sharedCtx.state === "suspended") {
-    void sharedCtx.resume().catch(() => {
-    });
-  }
-  return sharedCtx;
-}
-function playWakeChime() {
-  const ctx = getAudioCtx();
-  if (!ctx) return;
-  try {
-    const now2 = ctx.currentTime;
-    const playTone = (freq, start, duration, peakGain) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(freq, start);
-      osc.frequency.exponentialRampToValueAtTime(freq * 1.06, start + duration);
-      gain.gain.setValueAtTime(1e-4, start);
-      gain.gain.exponentialRampToValueAtTime(peakGain, start + 0.025);
-      gain.gain.exponentialRampToValueAtTime(1e-4, start + duration);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(start);
-      osc.stop(start + duration + 0.02);
-    };
-    playTone(587.33, now2, 0.16, 0.14);
-    playTone(880, now2 + 0.075, 0.22, 0.16);
-    playTone(1318.5, now2 + 0.12, 0.18, 0.07);
-  } catch {
-  }
-}
-function playTimerAlarmChime() {
-  const ctx = getAudioCtx();
-  if (!ctx) return;
-  try {
-    const now2 = ctx.currentTime;
-    for (let i = 0; i < 3; i++) {
-      const start = now2 + i * 0.28;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = "triangle";
-      osc.frequency.setValueAtTime(784, start);
-      osc.frequency.setValueAtTime(1046.5, start + 0.1);
-      gain.gain.setValueAtTime(1e-4, start);
-      gain.gain.exponentialRampToValueAtTime(0.18, start + 0.02);
-      gain.gain.exponentialRampToValueAtTime(1e-4, start + 0.24);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(start);
-      osc.stop(start + 0.26);
-    }
-  } catch {
   }
 }
 var pRetry$1 = { exports: {} };
@@ -50975,9 +49863,31 @@ class GoogleGenAI2 {
   }
 }
 const CHAT_MODEL_CHAIN = [
-  "gemini-4-hydrogen",
-  "gemini-3.1-flash-lite"
+  "gemini-3.5-flash-lite",
+  "gemini-3.1-flash-lite",
+  "gemini-4-hydrogen"
 ];
+const directModelCooldownUntil = /* @__PURE__ */ new Map();
+function getOrderedDirectModels() {
+  const now2 = Date.now();
+  const ready = [];
+  const cooling = [];
+  for (const model of CHAT_MODEL_CHAIN) {
+    const until = directModelCooldownUntil.get(model) ?? 0;
+    if (until > now2) cooling.push(model);
+    else ready.push(model);
+  }
+  return [...ready, ...cooling];
+}
+function markDirectModelFailure(model, rawErr) {
+  if (rawErr.includes("404") || rawErr.includes("NOT_FOUND")) {
+    directModelCooldownUntil.set(model, Date.now() + 10 * 6e4);
+  } else if (rawErr.includes("429") || rawErr.includes("RESOURCE_EXHAUSTED")) {
+    directModelCooldownUntil.set(model, Date.now() + parseDirectRetrySeconds(rawErr, 20) * 1e3);
+  } else if (rawErr.includes("503") || rawErr.includes("UNAVAILABLE")) {
+    directModelCooldownUntil.set(model, Date.now() + 2e4);
+  }
+}
 const automationToolDeclarations = [
   {
     name: "take_camera_snapshot",
@@ -51196,123 +50106,241 @@ Persistent Memory Bank & Relevant Context:
 ${memoryContext}` : ""
   ].filter(Boolean).join("\n");
 }
-function formatDirectError(err) {
+function parseDirectRetrySeconds(err, fallback = 15) {
   const raw = err instanceof Error ? err.message : String(err);
+  const match2 = raw.match(/retryDelay["']?\s*[:=]\s*["']?(\d+(?:\.\d+)?)s/i);
+  if (match2) {
+    const secs = Number(match2[1]);
+    if (Number.isFinite(secs) && secs > 0) {
+      return Math.min(90, Math.max(5, Math.ceil(secs)));
+    }
+  }
+  return fallback;
+}
+function createDirectError(err) {
+  const raw = err instanceof Error ? err.message : String(err);
+  let message = raw || "Unable to reach Gemini right now.";
+  let status;
+  let retryAfterSeconds;
   if (raw.includes("API_KEY_INVALID") || raw.includes("PERMISSION_DENIED") || raw.includes("403")) {
-    return "Invalid Gemini API key. Please check your saved key in Settings.";
+    status = 403;
+    message = "Invalid Gemini API key. Please check your saved key in Settings.";
+  } else if (raw.includes("RESOURCE_EXHAUSTED") || raw.includes("429")) {
+    status = 429;
+    retryAfterSeconds = parseDirectRetrySeconds(err, 15);
+    message = "Rate limit reached. Please wait a moment and try again.";
+  } else if (raw.includes("UNAVAILABLE") || raw.includes("503") || raw.includes("high demand")) {
+    status = 503;
+    message = "Gemini is experiencing temporary high demand. Please try again in a moment.";
   }
-  if (raw.includes("RESOURCE_EXHAUSTED") || raw.includes("429")) {
-    return "Rate limit reached. Please wait a moment and try again.";
-  }
-  if (raw.includes("UNAVAILABLE") || raw.includes("503") || raw.includes("high demand")) {
-    return "Gemini is experiencing temporary high demand. Please try again in a moment.";
-  }
-  return raw || "Unable to reach Gemini right now.";
+  const typedErr = new Error(message);
+  if (status !== void 0) typedErr.status = status;
+  if (retryAfterSeconds !== void 0) typedErr.retryAfterSeconds = retryAfterSeconds;
+  return typedErr;
+}
+function formatDirectError(err) {
+  return createDirectError(err).message;
 }
 async function streamChatDirect(apiKey, options) {
   var _a2, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k;
   const ai = new GoogleGenAI2({ apiKey, apiVersion: "v1beta" });
   let lastErr;
-  for (const model of CHAT_MODEL_CHAIN) {
-    if ((_a2 = options.signal) == null ? void 0 : _a2.aborted) {
-      throw new DOMException("Aborted", "AbortError");
-    }
-    const isHydrogen = model === "gemini-4-hydrogen";
-    const isFlashLite = model === "gemini-3.1-flash-lite";
-    const tools = [];
-    if (options.enableSearch) tools.push({ googleSearch: {} });
-    if (options.enableHardwareTools) tools.push({ functionDeclarations: automationToolDeclarations });
-    const cfg = {
-      systemInstruction: buildChatSystemInstruction(options.memoryContext),
-      ...options.signal ? { abortSignal: options.signal } : {}
-    };
-    if (isFlashLite) {
-      cfg.thinkingConfig = { thinkingLevel: ThinkingLevel.MINIMAL };
-    } else if (isHydrogen) {
-      cfg.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
-    }
-    if (tools.length > 0) cfg.tools = tools;
-    if (options.enableSearch && options.enableHardwareTools) {
-      cfg.toolConfig = { includeServerSideToolInvocations: true };
-    }
-    let emittedAnyDelta = false;
-    const groundingUrls = [];
-    const seenUris = /* @__PURE__ */ new Set();
-    const pendingCalls = [];
-    const seenCallKeys = /* @__PURE__ */ new Set();
-    const accumulatedModelParts = [];
-    try {
-      const responseStream = await ai.models.generateContentStream({
-        model,
-        contents: options.contents,
-        config: cfg
-      });
-      for await (const chunk of responseStream) {
-        if ((_b = options.signal) == null ? void 0 : _b.aborted) {
-          throw new DOMException("Aborted", "AbortError");
-        }
-        if (chunk.text) {
-          emittedAnyDelta = true;
-          options.onDelta(chunk.text);
-        }
-        const candidateParts = (_e = (_d = (_c = chunk.candidates) == null ? void 0 : _c[0]) == null ? void 0 : _d.content) == null ? void 0 : _e.parts;
-        if (Array.isArray(candidateParts) && candidateParts.length > 0) {
-          for (const part of candidateParts) {
-            accumulatedModelParts.push(part);
+  const orderedModels = getOrderedDirectModels();
+  for (const model of orderedModels) {
+    const searchAttempts = options.enableSearch && options.enableHardwareTools ? [true, false] : [options.enableSearch];
+    for (const attemptSearch of searchAttempts) {
+      if ((_a2 = options.signal) == null ? void 0 : _a2.aborted) {
+        throw new DOMException("Aborted", "AbortError");
+      }
+      const isHydrogen = model === "gemini-4-hydrogen";
+      const isFlashLite = model === "gemini-3.1-flash-lite";
+      const tools = [];
+      if (attemptSearch) tools.push({ googleSearch: {} });
+      if (options.enableHardwareTools) {
+        tools.push({ functionDeclarations: automationToolDeclarations });
+      }
+      const cfg = {
+        systemInstruction: buildChatSystemInstruction(options.memoryContext),
+        ...options.signal ? { abortSignal: options.signal } : {}
+      };
+      if (isFlashLite) {
+        cfg.thinkingConfig = { thinkingLevel: ThinkingLevel.MINIMAL };
+      } else if (isHydrogen) {
+        cfg.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
+      }
+      if (tools.length > 0) cfg.tools = tools;
+      if (attemptSearch && options.enableHardwareTools) {
+        cfg.toolConfig = { includeServerSideToolInvocations: true };
+      }
+      let emittedAnyDelta = false;
+      const groundingUrls = [];
+      const seenUris = /* @__PURE__ */ new Set();
+      const pendingCalls = [];
+      const seenCallKeys = /* @__PURE__ */ new Set();
+      const accumulatedModelParts = [];
+      try {
+        const responseStream = await ai.models.generateContentStream({
+          model,
+          contents: options.contents,
+          config: cfg
+        });
+        for await (const chunk of responseStream) {
+          if ((_b = options.signal) == null ? void 0 : _b.aborted) {
+            throw new DOMException("Aborted", "AbortError");
           }
-        }
-        const calls = chunk.functionCalls;
-        if (calls && calls.length > 0) {
-          for (const c2 of calls) {
-            const key = c2.id || `${c2.name}:${JSON.stringify(c2.args || {})}`;
-            if (!seenCallKeys.has(key)) {
-              seenCallKeys.add(key);
-              pendingCalls.push({
-                id: c2.id,
-                name: c2.name,
-                args: c2.args || {}
-              });
+          if (chunk.text) {
+            emittedAnyDelta = true;
+            options.onDelta(chunk.text);
+          }
+          const candidateParts = (_e = (_d = (_c = chunk.candidates) == null ? void 0 : _c[0]) == null ? void 0 : _d.content) == null ? void 0 : _e.parts;
+          if (Array.isArray(candidateParts) && candidateParts.length > 0) {
+            for (const part of candidateParts) {
+              const p2 = part;
+              const hasPayload = typeof p2.text === "string" && p2.text.length > 0 || Boolean(p2.functionCall) || Boolean(p2.thoughtSignature) || Boolean(p2.inlineData) || Boolean(p2.executableCode) || Boolean(p2.codeExecutionResult);
+              if (hasPayload) {
+                accumulatedModelParts.push(part);
+              }
+            }
+          }
+          const calls = chunk.functionCalls;
+          if (calls && calls.length > 0) {
+            for (const c2 of calls) {
+              const key = c2.id || `${c2.name}:${JSON.stringify(c2.args || {})}`;
+              if (!seenCallKeys.has(key)) {
+                seenCallKeys.add(key);
+                pendingCalls.push({
+                  id: c2.id,
+                  name: c2.name,
+                  args: c2.args || {}
+                });
+              }
+            }
+          }
+          const chunks = (_h = (_g = (_f = chunk.candidates) == null ? void 0 : _f[0]) == null ? void 0 : _g.groundingMetadata) == null ? void 0 : _h.groundingChunks;
+          if (Array.isArray(chunks)) {
+            for (const c2 of chunks) {
+              const web = c2.web;
+              if ((web == null ? void 0 : web.uri) && !seenUris.has(web.uri)) {
+                seenUris.add(web.uri);
+                groundingUrls.push({ uri: web.uri, title: web.title || web.uri });
+              }
             }
           }
         }
-        const chunks = (_h = (_g = (_f = chunk.candidates) == null ? void 0 : _f[0]) == null ? void 0 : _g.groundingMetadata) == null ? void 0 : _h.groundingChunks;
-        if (Array.isArray(chunks)) {
-          for (const c2 of chunks) {
-            const web = c2.web;
-            if ((web == null ? void 0 : web.uri) && !seenUris.has(web.uri)) {
-              seenUris.add(web.uri);
-              groundingUrls.push({ uri: web.uri, title: web.title || web.uri });
-            }
-          }
+        if (groundingUrls.length > 0) {
+          (_i = options.onGrounding) == null ? void 0 : _i.call(options, groundingUrls);
         }
+        if (pendingCalls.length > 0) {
+          (_j = options.onToolCall) == null ? void 0 : _j.call(
+            options,
+            pendingCalls,
+            accumulatedModelParts.length > 0 ? { role: "model", parts: accumulatedModelParts } : null
+          );
+        }
+        return;
+      } catch (err) {
+        if ((err == null ? void 0 : err.name) === "AbortError" || ((_k = options.signal) == null ? void 0 : _k.aborted)) {
+          throw err;
+        }
+        if (emittedAnyDelta) {
+          throw createDirectError(err);
+        }
+        lastErr = err;
+        const raw = err instanceof Error ? err.message : String(err);
+        const isInvalidArg = raw.includes("400") || raw.includes("INVALID_ARGUMENT");
+        if (isInvalidArg && attemptSearch && options.enableHardwareTools) {
+          continue;
+        }
+        if (isInvalidArg || raw.includes("429") || raw.includes("RESOURCE_EXHAUSTED") || raw.includes("503") || raw.includes("UNAVAILABLE") || raw.includes("404") || raw.includes("NOT_FOUND")) {
+          markDirectModelFailure(model, raw);
+          break;
+        }
+        throw createDirectError(err);
       }
-      if (groundingUrls.length > 0) {
-        (_i = options.onGrounding) == null ? void 0 : _i.call(options, groundingUrls);
-      }
-      if (pendingCalls.length > 0) {
-        (_j = options.onToolCall) == null ? void 0 : _j.call(
-          options,
-          pendingCalls,
-          accumulatedModelParts.length > 0 ? { role: "model", parts: accumulatedModelParts } : null
-        );
-      }
-      return;
-    } catch (err) {
-      if ((err == null ? void 0 : err.name) === "AbortError" || ((_k = options.signal) == null ? void 0 : _k.aborted)) {
-        throw err;
-      }
-      if (emittedAnyDelta) {
-        throw new Error(formatDirectError(err));
-      }
-      lastErr = err;
-      const raw = err instanceof Error ? err.message : String(err);
-      if (raw.includes("429") || raw.includes("RESOURCE_EXHAUSTED") || raw.includes("503") || raw.includes("UNAVAILABLE") || raw.includes("404")) {
-        continue;
-      }
-      throw new Error(formatDirectError(err));
     }
   }
-  throw new Error(formatDirectError(lastErr));
+  throw createDirectError(lastErr);
+}
+async function uploadVideoToGeminiFiles(apiKey, file, onStatus, signal) {
+  const mimeType = file.type || "video/mp4";
+  const safeName = file.name || "jarvis-video.mp4";
+  onStatus == null ? void 0 : onStatus("Uploading video to Gemini...");
+  const startRes = await fetch(
+    `https://generativelanguage.googleapis.com/upload/v1beta/files?key=${encodeURIComponent(apiKey)}`,
+    {
+      method: "POST",
+      signal,
+      headers: {
+        "X-Goog-Upload-Protocol": "resumable",
+        "X-Goog-Upload-Command": "start",
+        "X-Goog-Upload-Header-Content-Length": String(file.size),
+        "X-Goog-Upload-Header-Content-Type": mimeType,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        file: { display_name: safeName }
+      })
+    }
+  );
+  if (!startRes.ok) {
+    const errText = await startRes.text().catch(() => "");
+    throw createDirectError(new Error(`${startRes.status}: ${errText || "Video upload init failed."}`));
+  }
+  const uploadUrl = startRes.headers.get("x-goog-upload-url");
+  if (!uploadUrl) {
+    throw new Error("Gemini Files API did not return an upload URL.");
+  }
+  const uploadRes = await fetch(uploadUrl, {
+    method: "POST",
+    signal,
+    headers: {
+      "X-Goog-Upload-Offset": "0",
+      "X-Goog-Upload-Command": "upload, finalize",
+      "Content-Type": mimeType
+    },
+    body: file
+  });
+  if (!uploadRes.ok) {
+    const errText = await uploadRes.text().catch(() => "");
+    throw createDirectError(new Error(`${uploadRes.status}: ${errText || "Video upload failed."}`));
+  }
+  const uploadJson = await uploadRes.json();
+  let fileInfo = uploadJson.file;
+  if (!(fileInfo == null ? void 0 : fileInfo.uri) || !(fileInfo == null ? void 0 : fileInfo.name)) {
+    throw new Error("Gemini Files API returned an incomplete file response.");
+  }
+  const deadline = Date.now() + 5e4;
+  while (fileInfo.state === "PROCESSING") {
+    if (signal == null ? void 0 : signal.aborted) {
+      throw new DOMException("Aborted", "AbortError");
+    }
+    if (Date.now() > deadline) {
+      throw new Error("Video processing took too long on Gemini. Please try a shorter clip.");
+    }
+    onStatus == null ? void 0 : onStatus("Processing video on Gemini...");
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    const pollRes = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/${fileInfo.name}?key=${encodeURIComponent(apiKey)}`,
+      { signal }
+    );
+    if (!pollRes.ok) {
+      break;
+    }
+    const polled = await pollRes.json();
+    fileInfo = {
+      name: polled.name || fileInfo.name,
+      uri: polled.uri || fileInfo.uri,
+      state: polled.state || fileInfo.state,
+      mimeType: polled.mimeType || fileInfo.mimeType
+    };
+  }
+  if (fileInfo.state === "FAILED") {
+    throw new Error("Gemini could not process this video format. Try MP4 or WebM.");
+  }
+  return {
+    fileUri: fileInfo.uri,
+    mimeType: fileInfo.mimeType || mimeType
+  };
 }
 async function extractLearnedMemoriesDirect(apiKey, params) {
   var _a2;
@@ -51330,35 +50358,58 @@ ${params.existingMemories.slice(0, 20).join("\n")}` : "",
 User message: ${params.userText.slice(0, 1500)}`,
       params.aiText ? `Assistant reply: ${params.aiText.slice(0, 1e3)}` : ""
     ].filter(Boolean).join("\n");
-    const response = await ai.models.generateContent({
-      model: "gemini-3.1-flash-lite",
-      contents: prompt,
-      config: {
-        thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
-        responseMimeType: "application/json",
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            memories: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  category: { type: Type.STRING },
-                  content: { type: Type.STRING },
-                  importance: { type: Type.INTEGER },
-                  replacesTopic: { type: Type.STRING }
-                },
-                required: ["category", "content", "importance"]
+    for (const model of getOrderedDirectModels()) {
+      try {
+        const cfg = {
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              memories: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    category: { type: Type.STRING },
+                    content: { type: Type.STRING },
+                    importance: { type: Type.INTEGER },
+                    replacesTopic: { type: Type.STRING }
+                  },
+                  required: ["category", "content", "importance"]
+                }
               }
-            }
-          },
-          required: ["memories"]
+            },
+            required: ["memories"]
+          }
+        };
+        if (model === "gemini-3.1-flash-lite") {
+          cfg.thinkingConfig = { thinkingLevel: ThinkingLevel.MINIMAL };
+        } else if (model === "gemini-4-hydrogen") {
+          cfg.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
         }
+        const response = await ai.models.generateContent({
+          model,
+          contents: prompt,
+          config: cfg
+        });
+        const cleanedJson = (response.text || '{"memories":[]}').trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+        let parsed = { memories: [] };
+        try {
+          parsed = JSON.parse(cleanedJson);
+        } catch {
+          return [];
+        }
+        return Array.isArray(parsed.memories) ? parsed.memories.slice(0, 4) : [];
+      } catch (modelErr) {
+        const msg = modelErr instanceof Error ? modelErr.message : String(modelErr);
+        if (msg.includes("400") || msg.includes("INVALID_ARGUMENT") || msg.includes("404") || msg.includes("NOT_FOUND") || msg.includes("429") || msg.includes("RESOURCE_EXHAUSTED") || msg.includes("503") || msg.includes("UNAVAILABLE")) {
+          markDirectModelFailure(model, msg);
+          continue;
+        }
+        return [];
       }
-    });
-    const parsed = JSON.parse((response.text || '{"memories":[]}').trim());
-    return Array.isArray(parsed.memories) ? parsed.memories.slice(0, 4) : [];
+    }
+    return [];
   } catch {
     return [];
   }
@@ -51471,8 +50522,1432 @@ ${memoryContext.trim().slice(0, 1600)}` : baseInstruction;
     }
   };
 }
+const MAX_INLINE_VIDEO_BYTES = 3 * 1024 * 1024;
+const MAX_FILES_API_VIDEO_BYTES = 100 * 1024 * 1024;
+const MAX_ATTACHMENTS_PER_MESSAGE = 4;
+function createAttachmentId() {
+  return `att-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+}
+function formatFileSize(bytes) {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "0 KB";
+  if (bytes < 1024 * 1024) {
+    return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  }
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        resolve(reader.result);
+      } else {
+        reject(new Error("Unable to read file data."));
+      }
+    };
+    reader.onerror = () => reject(new Error("Failed to read selected file."));
+    reader.readAsDataURL(file);
+  });
+}
+function stripDataUrlPrefix(dataUrl) {
+  const commaIdx = dataUrl.indexOf(",");
+  return commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : dataUrl;
+}
+async function compressImageFile(file, maxDimension = 1280, quality = 0.78) {
+  const id2 = createAttachmentId();
+  const safeName = file.name || "photo.jpg";
+  try {
+    const objectUrl = URL.createObjectURL(file);
+    try {
+      const img = await new Promise((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error("Image decode failed"));
+        el.src = objectUrl;
+      });
+      const srcW = img.naturalWidth || img.width;
+      const srcH = img.naturalHeight || img.height;
+      const scale2 = Math.min(1, maxDimension / Math.max(srcW, srcH, 1));
+      const targetW = Math.max(1, Math.round(srcW * scale2));
+      const targetH = Math.max(1, Math.round(srcH * scale2));
+      const canvas = document.createElement("canvas");
+      canvas.width = targetW;
+      canvas.height = targetH;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("Canvas unavailable");
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fillRect(0, 0, targetW, targetH);
+      ctx.drawImage(img, 0, 0, targetW, targetH);
+      const compressedDataUrl = canvas.toDataURL("image/jpeg", quality);
+      const base64 = stripDataUrlPrefix(compressedDataUrl);
+      const approxBytes = Math.round(base64.length * 3 / 4);
+      return {
+        id: id2,
+        kind: "image",
+        mimeType: "image/jpeg",
+        name: safeName,
+        sizeBytes: approxBytes,
+        previewUrl: compressedDataUrl,
+        dataBase64: base64,
+        uploadMode: "inline"
+      };
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+    }
+  } catch {
+    const dataUrl = await readFileAsDataUrl(file);
+    const base64 = stripDataUrlPrefix(dataUrl);
+    return {
+      id: id2,
+      kind: "image",
+      mimeType: file.type || "image/jpeg",
+      name: safeName,
+      sizeBytes: file.size,
+      previewUrl: dataUrl,
+      dataBase64: base64,
+      uploadMode: "inline"
+    };
+  }
+}
+function createAttachmentFromCameraBase64(base64) {
+  const clean = base64.trim();
+  return {
+    id: createAttachmentId(),
+    kind: "image",
+    mimeType: "image/jpeg",
+    name: "Camera snapshot.jpg",
+    sizeBytes: Math.round(clean.length * 3 / 4),
+    previewUrl: `data:image/jpeg;base64,${clean}`,
+    dataBase64: clean,
+    uploadMode: "inline"
+  };
+}
+async function prepareMediaFiles(fileList, hasCustomApiKey2, existingCount = 0) {
+  const files = Array.from(fileList);
+  const attachments = [];
+  const notices = [];
+  let needsKeyForLargeVideo = false;
+  const remainingSlots = Math.max(0, MAX_ATTACHMENTS_PER_MESSAGE - existingCount);
+  if (remainingSlots === 0) {
+    notices.push(`You can attach up to ${MAX_ATTACHMENTS_PER_MESSAGE} photos or videos per message.`);
+    return { attachments, notices, needsKeyForLargeVideo };
+  }
+  const batch = files.slice(0, remainingSlots);
+  if (files.length > remainingSlots) {
+    notices.push(`Only the first ${remainingSlots} attachment(s) were added (max ${MAX_ATTACHMENTS_PER_MESSAGE} per message).`);
+  }
+  for (const file of batch) {
+    const mime = (file.type || "").toLowerCase();
+    if (mime.startsWith("image/")) {
+      try {
+        const compressed = await compressImageFile(file);
+        attachments.push(compressed);
+      } catch {
+        notices.push(`Could not read image "${file.name}".`);
+      }
+      continue;
+    }
+    if (mime.startsWith("video/")) {
+      if (file.size > MAX_FILES_API_VIDEO_BYTES) {
+        notices.push(
+          `"${file.name}" is ${formatFileSize(file.size)}, which exceeds the 100 MB video upload limit.`
+        );
+        continue;
+      }
+      if (file.size <= MAX_INLINE_VIDEO_BYTES) {
+        try {
+          const dataUrl = await readFileAsDataUrl(file);
+          const base64 = stripDataUrlPrefix(dataUrl);
+          const previewUrl = URL.createObjectURL(file);
+          attachments.push({
+            id: createAttachmentId(),
+            kind: "video",
+            mimeType: file.type || "video/mp4",
+            name: file.name || "video.mp4",
+            sizeBytes: file.size,
+            previewUrl,
+            dataBase64: base64,
+            uploadMode: "inline"
+          });
+        } catch {
+          notices.push(`Could not process video "${file.name}".`);
+        }
+        continue;
+      }
+      if (hasCustomApiKey2) {
+        const previewUrl = URL.createObjectURL(file);
+        attachments.push({
+          id: createAttachmentId(),
+          kind: "video",
+          mimeType: file.type || "video/mp4",
+          name: file.name || "video.mp4",
+          sizeBytes: file.size,
+          previewUrl,
+          uploadMode: "files_api",
+          rawFile: file
+        });
+      } else {
+        needsKeyForLargeVideo = true;
+        notices.push(
+          `"${file.name}" (${formatFileSize(file.size)}) exceeds the 4 MB server payload limit. Trim it under 3 MB, or save your Gemini API key in Settings to upload larger videos directly via Gemini Files API.`
+        );
+      }
+      continue;
+    }
+    notices.push(`Unsupported file type "${file.name}". Please choose a photo or video.`);
+  }
+  return { attachments, notices, needsKeyForLargeVideo };
+}
+function revokeAttachmentPreview(att) {
+  if (att.previewUrl && att.previewUrl.startsWith("blob:")) {
+    try {
+      URL.revokeObjectURL(att.previewUrl);
+    } catch {
+    }
+  }
+}
+async function captureCameraSnapshot() {
+  var _a2;
+  if (typeof navigator === "undefined" || !((_a2 = navigator.mediaDevices) == null ? void 0 : _a2.getUserMedia)) {
+    return null;
+  }
+  let stream = null;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 } },
+      audio: false
+    });
+    const video = document.createElement("video");
+    video.srcObject = stream;
+    video.muted = true;
+    video.playsInline = true;
+    await new Promise((resolve, reject) => {
+      video.onloadedmetadata = () => {
+        video.play().then(resolve).catch(reject);
+      };
+      video.onerror = () => reject(new Error("Camera stream failed to load"));
+    });
+    await new Promise((r2) => setTimeout(r2, 350));
+    const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth || 640;
+    canvas.height = video.videoHeight || 480;
+    const ctx = canvas.getContext("2d");
+    ctx == null ? void 0 : ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/jpeg", 0.82).split(",")[1] || null;
+  } catch {
+    return null;
+  } finally {
+    stream == null ? void 0 : stream.getTracks().forEach((t) => t.stop());
+  }
+}
+async function getDeviceLocation() {
+  if (typeof navigator === "undefined" || !navigator.geolocation) {
+    return { error: "Geolocation is not supported on this device." };
+  }
+  return new Promise((resolve) => {
+    navigator.geolocation.getCurrentPosition(
+      (pos) => resolve({
+        latitude: pos.coords.latitude,
+        longitude: pos.coords.longitude,
+        accuracyMeters: Math.round(pos.coords.accuracy)
+      }),
+      (err) => resolve({ error: err.message || "Location permission denied." }),
+      { enableHighAccuracy: true, timeout: 8e3 }
+    );
+  });
+}
+async function getDeviceSensors() {
+  if (typeof window === "undefined") {
+    return { error: "Sensors unavailable." };
+  }
+  const MotionCtor = window.DeviceMotionEvent;
+  if (MotionCtor && typeof MotionCtor.requestPermission === "function") {
+    try {
+      const state = await MotionCtor.requestPermission();
+      if (state !== "granted") {
+        return { error: "Motion sensor permission was denied." };
+      }
+    } catch {
+      return { error: "Motion sensors require an explicit user gesture on iOS." };
+    }
+  }
+  return new Promise((resolve) => {
+    let settled = false;
+    const handler = (e) => {
+      var _a2, _b, _c, _d, _e, _f;
+      if (settled) return;
+      settled = true;
+      window.removeEventListener("devicemotion", handler);
+      resolve({
+        acceleration: {
+          x: ((_a2 = e.acceleration) == null ? void 0 : _a2.x) ?? 0,
+          y: ((_b = e.acceleration) == null ? void 0 : _b.y) ?? 0,
+          z: ((_c = e.acceleration) == null ? void 0 : _c.z) ?? 0
+        },
+        rotationRate: {
+          alpha: ((_d = e.rotationRate) == null ? void 0 : _d.alpha) ?? 0,
+          beta: ((_e = e.rotationRate) == null ? void 0 : _e.beta) ?? 0,
+          gamma: ((_f = e.rotationRate) == null ? void 0 : _f.gamma) ?? 0
+        }
+      });
+    };
+    window.addEventListener("devicemotion", handler);
+    setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        window.removeEventListener("devicemotion", handler);
+        resolve({ error: "Motion sensors unavailable or permission required." });
+      }
+    }, 900);
+  });
+}
+const STORAGE_BRIDGE_URL_KEY = "jarvis_os_bridge_url_v1";
+const STORAGE_BRIDGE_TOKEN_KEY = "jarvis_os_bridge_token_v1";
+const DEFAULT_LOCAL_BRIDGE_URL = "http://localhost:8765";
+const AndroidAutomation = registerPlugin(
+  "JarvisAndroidAutomation"
+);
+function getBridgeUrl() {
+  if (typeof window === "undefined") return DEFAULT_LOCAL_BRIDGE_URL;
+  try {
+    const raw = localStorage.getItem(STORAGE_BRIDGE_URL_KEY) || "";
+    const norm = normalizeBackendUrl(raw);
+    return norm || DEFAULT_LOCAL_BRIDGE_URL;
+  } catch {
+    return DEFAULT_LOCAL_BRIDGE_URL;
+  }
+}
+function setBridgeUrl(rawUrl) {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) {
+    try {
+      localStorage.removeItem(STORAGE_BRIDGE_URL_KEY);
+    } catch {
+    }
+    return { ok: true, value: DEFAULT_LOCAL_BRIDGE_URL };
+  }
+  const normalized = normalizeBackendUrl(trimmed);
+  if (!normalized) {
+    return { ok: false, value: "", error: "Enter a valid http:// or https:// Local OS Bridge URL." };
+  }
+  try {
+    localStorage.setItem(STORAGE_BRIDGE_URL_KEY, normalized);
+  } catch {
+  }
+  return { ok: true, value: normalized };
+}
+function getBridgeToken() {
+  if (typeof window === "undefined") return "";
+  try {
+    return (localStorage.getItem(STORAGE_BRIDGE_TOKEN_KEY) || "").trim();
+  } catch {
+    return "";
+  }
+}
+function setBridgeToken(rawToken) {
+  if (typeof window === "undefined") return;
+  try {
+    const clean = rawToken.trim();
+    if (!clean) localStorage.removeItem(STORAGE_BRIDGE_TOKEN_KEY);
+    else localStorage.setItem(STORAGE_BRIDGE_TOKEN_KEY, clean);
+  } catch {
+  }
+}
+async function testLocalBridgeHealth(overrideUrl, overrideToken) {
+  const base = (overrideUrl == null ? void 0 : overrideUrl.trim()) ? normalizeBackendUrl(overrideUrl) || "" : getBridgeUrl();
+  if (!base) {
+    return {
+      online: false,
+      latencyMs: 0,
+      targetUrl: overrideUrl || DEFAULT_LOCAL_BRIDGE_URL,
+      error: "Invalid bridge URL."
+    };
+  }
+  const startedAt = performance.now();
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 4e3);
+  const token = overrideToken !== void 0 ? overrideToken.trim() : getBridgeToken();
+  try {
+    const headers = {};
+    if (token) headers["X-Bridge-Token"] = token;
+    const res = await fetch(`${base}/health`, {
+      method: "GET",
+      cache: "no-store",
+      headers,
+      signal: controller.signal
+    });
+    const latencyMs = Math.round(performance.now() - startedAt);
+    if (!res.ok) {
+      return {
+        online: false,
+        latencyMs,
+        targetUrl: base,
+        error: `Bridge responded with HTTP ${res.status}.`
+      };
+    }
+    const data = await res.json().catch(() => ({}));
+    return {
+      online: true,
+      latencyMs,
+      platform: data.platform,
+      targetUrl: base
+    };
+  } catch (err) {
+    const latencyMs = Math.round(performance.now() - startedAt);
+    const isTimeout = err instanceof Error && err.name === "AbortError";
+    return {
+      online: false,
+      latencyMs,
+      targetUrl: base,
+      error: isTimeout ? "Bridge timed out. Make sure jarvis_os_bridge.py is running on your PC." : "Local OS Bridge is offline. Start jarvis_os_bridge.py on your PC."
+    };
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+const PC_BRIDGE_ACTIONS = /* @__PURE__ */ new Set([
+  "open_pc_app",
+  "system_control",
+  "type_text",
+  "press_hotkey",
+  "run_custom_script",
+  "get_system_stats"
+]);
+const ANDROID_NATIVE_ACTIONS = /* @__PURE__ */ new Set([
+  "open_android_app",
+  "android_system_control",
+  "send_sms",
+  "navigate_maps"
+]);
+function getAutomationTier(actionName) {
+  if (PC_BRIDGE_ACTIONS.has(actionName)) return "pc_bridge";
+  if (ANDROID_NATIVE_ACTIONS.has(actionName) || isNativeApp()) return "android";
+  return "web";
+}
+function isSensitiveBridgeAction(actionName, args = {}) {
+  if (actionName === "run_custom_script") return true;
+  if (actionName === "system_control") {
+    const cmd = String(args.command || args.action || "").toLowerCase();
+    return ["shutdown", "restart", "reboot", "lock", "sleep", "logoff"].some(
+      (k) => cmd.includes(k)
+    );
+  }
+  return false;
+}
+function formatActionDisplayLabel(actionName) {
+  switch (actionName) {
+    case "take_photo":
+    case "take_camera_snapshot":
+      return "Capturing camera photo...";
+    case "get_location":
+    case "get_gps_location":
+      return "Reading GPS location...";
+    case "get_sensor_data":
+      return "Reading motion sensors...";
+    case "open_url":
+      return "Opening website...";
+    case "search_youtube":
+      return "Searching YouTube...";
+    case "send_whatsapp":
+      return "Opening WhatsApp message...";
+    case "make_call":
+      return "Launching phone dialer...";
+    case "send_sms":
+      return "Opening SMS composer...";
+    case "navigate_maps":
+      return "Starting Google Maps navigation...";
+    case "copy_to_clipboard":
+      return "Copying to clipboard...";
+    case "set_timer_alarm":
+      return "Setting timer / alarm...";
+    case "open_android_app":
+      return "Launching Android app...";
+    case "android_system_control":
+      return "Controlling Android device...";
+    case "open_pc_app":
+      return "Opening PC application...";
+    case "system_control":
+      return "Sending PC system command...";
+    case "type_text":
+      return "Typing text on PC...";
+    case "press_hotkey":
+      return "Pressing keyboard shortcut...";
+    case "run_custom_script":
+      return "Running custom PC script...";
+    case "get_system_stats":
+      return "Reading PC system stats...";
+    default:
+      return "Executing automation action...";
+  }
+}
+function sanitizeSafeWebUrl(raw) {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  try {
+    const parsed = new URL(withScheme);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+function sanitizePhoneDigits(raw) {
+  return raw.replace(/[^\d+]/g, "").slice(0, 20);
+}
+function openUriSafely(uri) {
+  if (typeof document === "undefined") return;
+  const anchor = document.createElement("a");
+  anchor.href = uri;
+  if (/^https?:\/\//i.test(uri)) {
+    anchor.target = "_blank";
+    anchor.rel = "noopener noreferrer";
+  }
+  anchor.style.display = "none";
+  document.body.appendChild(anchor);
+  anchor.click();
+  document.body.removeChild(anchor);
+}
+const MOBILE_APP_WEB_FALLBACKS = {
+  youtube: "https://m.youtube.com",
+  whatsapp: "https://wa.me/",
+  instagram: "https://www.instagram.com",
+  spotify: "https://open.spotify.com",
+  maps: "https://maps.google.com",
+  "google maps": "https://maps.google.com",
+  gmail: "https://mail.google.com",
+  chrome: "https://www.google.com",
+  telegram: "https://web.telegram.org",
+  twitter: "https://x.com",
+  x: "https://x.com",
+  calendar: "https://calendar.google.com"
+};
+async function executeBridgeCommand(action, params) {
+  const baseUrl = getBridgeUrl();
+  const token = getBridgeToken();
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 1e4);
+  try {
+    const headers = { "Content-Type": "application/json" };
+    if (token) headers["X-Bridge-Token"] = token;
+    const res = await fetch(`${baseUrl}/execute`, {
+      method: "POST",
+      headers,
+      signal: controller.signal,
+      body: JSON.stringify({ action, params })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const errMsg = typeof data.error === "string" ? data.error : `Local OS Bridge rejected command (${res.status}).`;
+      return { ok: false, summary: errMsg, response: { ok: false, error: errMsg } };
+    }
+    const summary = typeof data.message === "string" && data.message.trim() ? data.message.trim() : `Executed ${action} on local PC.`;
+    return {
+      ok: true,
+      summary,
+      response: { ok: true, ...data }
+    };
+  } catch {
+    const offlineMsg = `Local OS Bridge at ${baseUrl} is offline. Start jarvis_os_bridge.py on your PC to run ${action}.`;
+    return {
+      ok: false,
+      summary: offlineMsg,
+      response: { ok: false, offline: true, error: offlineMsg }
+    };
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+async function executeAutomationAction(name2, args = {}, callbacks) {
+  var _a2, _b, _c, _d;
+  const native = isNativeApp();
+  if (PC_BRIDGE_ACTIONS.has(name2)) {
+    return executeBridgeCommand(name2, args);
+  }
+  switch (name2) {
+    case "take_photo":
+    case "take_camera_snapshot": {
+      const base64 = await captureCameraSnapshot();
+      if (!base64) {
+        return {
+          ok: false,
+          summary: "Unable to access camera or capture snapshot.",
+          response: { error: "Unable to access camera or capture snapshot." }
+        };
+      }
+      return {
+        ok: true,
+        summary: "Captured live camera snapshot.",
+        response: { status: "Photo captured successfully." },
+        inlineImageBase64: base64
+      };
+    }
+    case "get_location":
+    case "get_gps_location": {
+      const loc = await getDeviceLocation();
+      const ok2 = !("error" in loc);
+      return {
+        ok: ok2,
+        summary: ok2 ? `GPS: ${Number(loc.latitude).toFixed(4)}, ${Number(loc.longitude).toFixed(4)} (±${loc.accuracyMeters}m)` : String(loc.error || "Location unavailable."),
+        response: loc
+      };
+    }
+    case "get_sensor_data": {
+      const data = await getDeviceSensors();
+      const ok2 = !("error" in data);
+      return {
+        ok: ok2,
+        summary: ok2 ? "Motion sensor readings captured." : String(data.error),
+        response: data
+      };
+    }
+    case "open_url": {
+      const safeUrl = sanitizeSafeWebUrl(String(args.url || ""));
+      if (!safeUrl) {
+        return {
+          ok: false,
+          summary: "Blocked invalid or unsafe URL.",
+          response: { error: "Only valid http:// and https:// URLs are allowed." }
+        };
+      }
+      if (native) {
+        try {
+          const res = await AndroidAutomation.openExternalUri({ uri: safeUrl });
+          return { ok: res.ok, summary: res.message, response: res };
+        } catch {
+          openUriSafely(safeUrl);
+        }
+      } else {
+        openUriSafely(safeUrl);
+      }
+      return {
+        ok: true,
+        summary: `Opened ${safeUrl}`,
+        response: { status: "opened", url: safeUrl }
+      };
+    }
+    case "search_youtube": {
+      const query = String(args.query || "").trim();
+      if (!query) {
+        return { ok: false, summary: "YouTube search query was empty.", response: { error: "Query required." } };
+      }
+      const ytUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`;
+      if (native) {
+        try {
+          const res = await AndroidAutomation.openExternalUri({ uri: ytUrl });
+          return { ok: res.ok, summary: `Searching YouTube for "${query}"`, response: { status: "opened", url: ytUrl } };
+        } catch {
+          openUriSafely(ytUrl);
+        }
+      } else {
+        openUriSafely(ytUrl);
+      }
+      return {
+        ok: true,
+        summary: `Opened YouTube search for "${query}"`,
+        response: { status: "opened", query, url: ytUrl }
+      };
+    }
+    case "send_whatsapp": {
+      const phone = sanitizePhoneDigits(String(args.phone || args.phoneNumber || "")).replace(/^\+/, "");
+      const message = String(args.message || args.text || "").trim();
+      const waUrl = phone ? `https://wa.me/${phone}${message ? `?text=${encodeURIComponent(message)}` : ""}` : `https://wa.me/?text=${encodeURIComponent(message)}`;
+      if (native) {
+        try {
+          await AndroidAutomation.openExternalUri({ uri: waUrl });
+        } catch {
+          openUriSafely(waUrl);
+        }
+      } else {
+        openUriSafely(waUrl);
+      }
+      return {
+        ok: true,
+        summary: phone ? `Opened WhatsApp chat for +${phone}` : "Opened WhatsApp message composer",
+        response: { status: "opened", url: waUrl }
+      };
+    }
+    case "make_call": {
+      const phone = sanitizePhoneDigits(String(args.phone || args.phoneNumber || ""));
+      if (!phone) {
+        return {
+          ok: false,
+          summary: "Phone number is required to place a call.",
+          response: { error: "Valid phone number required." }
+        };
+      }
+      if (native) {
+        try {
+          const res = await AndroidAutomation.makeCall({ phoneNumber: phone });
+          return { ok: res.ok, summary: res.message, response: res };
+        } catch {
+          openUriSafely(`tel:${phone}`);
+        }
+      } else {
+        openUriSafely(`tel:${phone}`);
+      }
+      return {
+        ok: true,
+        summary: `Opened phone dialer for ${phone}`,
+        response: { status: "dialer_opened", phoneNumber: phone }
+      };
+    }
+    case "send_sms": {
+      const phone = sanitizePhoneDigits(String(args.phone || args.phoneNumber || ""));
+      const message = String(args.message || "").trim();
+      if (!phone) {
+        return { ok: false, summary: "Phone number required for SMS.", response: { error: "Phone number required." } };
+      }
+      if (native) {
+        try {
+          const res = await AndroidAutomation.sendSms({ phoneNumber: phone, message });
+          return { ok: res.ok, summary: res.message, response: res };
+        } catch {
+          openUriSafely(`sms:${phone}${message ? `?body=${encodeURIComponent(message)}` : ""}`);
+        }
+      } else {
+        openUriSafely(`sms:${phone}${message ? `?body=${encodeURIComponent(message)}` : ""}`);
+      }
+      return {
+        ok: true,
+        summary: `Opened SMS composer for ${phone}`,
+        response: { status: "sms_opened", phoneNumber: phone }
+      };
+    }
+    case "navigate_maps": {
+      const destination = String(args.destination || args.query || "").trim();
+      if (!destination) {
+        return { ok: false, summary: "Destination is required for Maps.", response: { error: "Destination required." } };
+      }
+      const webMapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}`;
+      if (native) {
+        try {
+          await AndroidAutomation.openExternalUri({
+            uri: `google.navigation:q=${encodeURIComponent(destination)}`
+          });
+          return {
+            ok: true,
+            summary: `Started Android Maps navigation to ${destination}`,
+            response: { status: "navigation_started", destination }
+          };
+        } catch {
+          openUriSafely(webMapsUrl);
+        }
+      } else {
+        openUriSafely(webMapsUrl);
+      }
+      return {
+        ok: true,
+        summary: `Opened Google Maps directions to ${destination}`,
+        response: { status: "opened", destination, url: webMapsUrl }
+      };
+    }
+    case "copy_to_clipboard": {
+      const text2 = String(args.text || "").trim();
+      if (!text2) {
+        return { ok: false, summary: "No text provided to copy.", response: { error: "Text required." } };
+      }
+      try {
+        if ((_a2 = navigator.clipboard) == null ? void 0 : _a2.writeText) {
+          await navigator.clipboard.writeText(text2);
+        } else {
+          const ta = document.createElement("textarea");
+          ta.value = text2;
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand("copy");
+          document.body.removeChild(ta);
+        }
+        return {
+          ok: true,
+          summary: `Copied "${text2.slice(0, 60)}${text2.length > 60 ? "..." : ""}" to clipboard.`,
+          response: { status: "copied", length: text2.length }
+        };
+      } catch {
+        return {
+          ok: false,
+          summary: "Clipboard access blocked by browser permission.",
+          response: { error: "Clipboard write permission denied." }
+        };
+      }
+    }
+    case "set_timer_alarm": {
+      const mode = String(args.mode || "timer").toLowerCase() === "alarm" ? "alarm" : "timer";
+      const label = String(args.label || (mode === "alarm" ? "JARVIS Alarm" : "JARVIS Timer")).trim();
+      const rawSeconds = Number(args.durationSeconds ?? args.seconds ?? 0);
+      const rawMinutes = Number(args.durationMinutes ?? args.minutes ?? 0);
+      const totalSeconds = Math.max(
+        0,
+        Math.round(rawSeconds > 0 ? rawSeconds : rawMinutes > 0 ? rawMinutes * 60 : 0)
+      );
+      const hour = args.hour !== void 0 ? Number(args.hour) : void 0;
+      const minute = args.minute !== void 0 ? Number(args.minute) : void 0;
+      if (native) {
+        try {
+          const res = await AndroidAutomation.setAlarmOrTimer({
+            mode,
+            seconds: totalSeconds > 0 ? totalSeconds : void 0,
+            hour: Number.isFinite(hour) ? hour : void 0,
+            minute: Number.isFinite(minute) ? minute : void 0,
+            label
+          });
+          if (totalSeconds > 0) {
+            (_b = callbacks == null ? void 0 : callbacks.onScheduleTimer) == null ? void 0 : _b.call(callbacks, totalSeconds, label);
+          }
+          return { ok: res.ok, summary: res.message, response: res };
+        } catch {
+        }
+      }
+      if (mode === "alarm" && Number.isFinite(hour)) {
+        const now2 = /* @__PURE__ */ new Date();
+        const target = /* @__PURE__ */ new Date();
+        target.setHours(Math.min(23, Math.max(0, Number(hour))), Math.min(59, Math.max(0, Number(minute || 0))), 0, 0);
+        if (target.getTime() <= now2.getTime()) {
+          target.setDate(target.getDate() + 1);
+        }
+        const diffSec = Math.max(5, Math.round((target.getTime() - now2.getTime()) / 1e3));
+        (_c = callbacks == null ? void 0 : callbacks.onScheduleTimer) == null ? void 0 : _c.call(callbacks, diffSec, `${label} (${target.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })})`);
+        return {
+          ok: true,
+          summary: `Alarm "${label}" set for ${target.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`,
+          response: { status: "alarm_set", label, targetTime: target.toISOString() }
+        };
+      }
+      const finalSec = totalSeconds > 0 ? totalSeconds : 60;
+      (_d = callbacks == null ? void 0 : callbacks.onScheduleTimer) == null ? void 0 : _d.call(callbacks, finalSec, label);
+      const mins = Math.floor(finalSec / 60);
+      const secs = finalSec % 60;
+      const pretty = mins > 0 ? `${mins}m ${secs > 0 ? `${secs}s` : ""}`.trim() : `${secs}s`;
+      return {
+        ok: true,
+        summary: `Timer "${label}" started for ${pretty}.`,
+        response: { status: "timer_started", label, durationSeconds: finalSec }
+      };
+    }
+    case "open_android_app": {
+      const appName = String(args.appName || args.app || "").trim();
+      const packageName = typeof args.packageName === "string" ? args.packageName.trim() : void 0;
+      if (!appName && !packageName) {
+        return { ok: false, summary: "App name is required.", response: { error: "App name required." } };
+      }
+      if (native) {
+        try {
+          const res = await AndroidAutomation.openApp({ appName, packageName });
+          return { ok: res.ok, summary: res.message, response: res };
+        } catch (err) {
+          return {
+            ok: false,
+            summary: err instanceof Error ? err.message : `Could not launch ${appName}.`,
+            response: { error: `Unable to launch ${appName} on Android.` }
+          };
+        }
+      }
+      const fallbackUrl = MOBILE_APP_WEB_FALLBACKS[appName.toLowerCase()];
+      if (fallbackUrl) {
+        openUriSafely(fallbackUrl);
+        return {
+          ok: true,
+          summary: `Opened ${appName} web app (${fallbackUrl})`,
+          response: { status: "opened_web_fallback", appName, url: fallbackUrl }
+        };
+      }
+      return {
+        ok: false,
+        summary: `Launching "${appName}" directly requires the Jarvis OS Android APK.`,
+        response: {
+          error: `Direct app launching for "${appName}" works inside the native Jarvis OS Android app.`
+        }
+      };
+    }
+    case "android_system_control": {
+      const command = String(args.command || "").trim().toLowerCase();
+      const value = typeof args.value === "string" ? args.value : void 0;
+      if (!command) {
+        return { ok: false, summary: "Device command is required.", response: { error: "Command required." } };
+      }
+      if (native) {
+        try {
+          const res = await AndroidAutomation.systemControl({ command, value });
+          return { ok: res.ok, summary: res.message, response: res };
+        } catch (err) {
+          return {
+            ok: false,
+            summary: err instanceof Error ? err.message : `Unable to run Android command: ${command}`,
+            response: { error: `Android system control failed for ${command}.` }
+          };
+        }
+      }
+      return {
+        ok: false,
+        summary: `Android hardware command "${command}" requires the native Jarvis OS Android APK.`,
+        response: {
+          error: `Browser sandboxing restricts "${command}". Install the Jarvis OS Android APK for native Android device control.`
+        }
+      };
+    }
+    default:
+      return {
+        ok: false,
+        summary: `Unsupported automation action: ${name2}`,
+        response: { error: `Unknown tool: ${name2}` }
+      };
+  }
+}
+const JARVIS_OS_BRIDGE_PYTHON_SCRIPT = `#!/usr/bin/env python3
+"""
+JARVIS OS Local PC Companion Bridge (localhost:8765)
+Zero-dependency standard-library HTTP server with optional pyautogui / psutil support.
+
+Quick Start:
+  1. Optional extras for typing, hotkeys, screenshots & stats:
+       pip install pyautogui psutil
+  2. Optional token security:
+       set JARVIS_BRIDGE_TOKEN=your-secret   (Windows)
+       export JARVIS_BRIDGE_TOKEN=your-secret (macOS/Linux)
+  3. Run:
+       python jarvis_os_bridge.py
+"""
+import json
+import os
+import platform
+import shutil
+import subprocess
+import sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+HOST = "127.0.0.1"
+PORT = int(os.environ.get("JARVIS_BRIDGE_PORT", "8765"))
+BRIDGE_TOKEN = os.environ.get("JARVIS_BRIDGE_TOKEN", "").strip()
+SYSTEM = platform.system().lower()
+
+
+def open_pc_app(app_name: str):
+    if not app_name:
+        return False, "Application name is required."
+    clean = app_name.strip()
+    try:
+        if SYSTEM == "windows":
+            aliases = {
+                "chrome": "chrome",
+                "notepad": "notepad",
+                "calculator": "calc",
+                "calc": "calc",
+                "explorer": "explorer",
+                "vscode": "code",
+                "vs code": "code",
+                "cmd": "cmd",
+                "terminal": "wt",
+                "spotify": "spotify",
+            }
+            target = aliases.get(clean.lower(), clean)
+            os.startfile(target)  # type: ignore[attr-defined]
+        elif SYSTEM == "darwin":
+            subprocess.Popen(["open", "-a", clean])
+        else:
+            binary = shutil.which(clean.lower()) or clean
+            subprocess.Popen([binary])
+        return True, f"Launched {clean} on {platform.system()}."
+    except Exception as exc:
+        return False, f"Could not launch {clean}: {exc}"
+
+
+def system_control(command: str):
+    cmd = (command or "").strip().lower()
+    try:
+        if cmd == "screenshot":
+            try:
+                import pyautogui
+                out = os.path.join(os.path.expanduser("~"), "Desktop", "jarvis_screenshot.png")
+                pyautogui.screenshot(out)
+                return True, f"Saved screenshot to {out}"
+            except Exception as exc:
+                return False, f"Install pyautogui for screenshots: {exc}"
+
+        if SYSTEM == "windows":
+            if cmd == "lock":
+                subprocess.run(["rundll32.exe", "user32.dll,LockWorkStation"], check=False)
+                return True, "Workstation locked."
+            if cmd == "shutdown":
+                subprocess.run(["shutdown", "/s", "/t", "5"], check=False)
+                return True, "Windows shutdown scheduled in 5 seconds."
+            if cmd == "restart":
+                subprocess.run(["shutdown", "/r", "/t", "5"], check=False)
+                return True, "Windows restart scheduled in 5 seconds."
+            if cmd in ("volume_up", "volume_down", "mute"):
+                try:
+                    import pyautogui
+                    key_map = {"volume_up": "volumeup", "volume_down": "volumedown", "mute": "volumemute"}
+                    pyautogui.press(key_map[cmd])
+                    return True, f"Executed {cmd}."
+                except Exception as exc:
+                    return False, f"Install pyautogui for volume keys: {exc}"
+        elif SYSTEM == "darwin":
+            if cmd == "volume_up":
+                subprocess.run(["osascript", "-e", "set volume output volume ((output volume of (get volume settings)) + 10)"], check=False)
+                return True, "Increased volume."
+            if cmd == "volume_down":
+                subprocess.run(["osascript", "-e", "set volume output volume ((output volume of (get volume settings)) - 10)"], check=False)
+                return True, "Decreased volume."
+            if cmd == "mute":
+                subprocess.run(["osascript", "-e", "set volume with output muted"], check=False)
+                return True, "Muted audio."
+            if cmd == "lock":
+                subprocess.run(["pmset", "displaysleepnow"], check=False)
+                return True, "Display locked."
+        else:
+            if cmd == "volume_up":
+                subprocess.run(["pactl", "set-sink-volume", "@DEFAULT_SINK@", "+10%"], check=False)
+                return True, "Increased volume."
+            if cmd == "volume_down":
+                subprocess.run(["pactl", "set-sink-volume", "@DEFAULT_SINK@", "-10%"], check=False)
+                return True, "Decreased volume."
+            if cmd == "mute":
+                subprocess.run(["pactl", "set-sink-mute", "@DEFAULT_SINK@", "toggle"], check=False)
+                return True, "Toggled mute."
+            if cmd == "lock":
+                subprocess.run(["loginctl", "lock-session"], check=False)
+                return True, "Session locked."
+
+        return False, f"Unsupported system_control command '{cmd}' on {platform.system()}."
+    except Exception as exc:
+        return False, f"system_control failed: {exc}"
+
+
+def get_system_stats():
+    stats = {"os": platform.platform(), "python": platform.python_version()}
+    try:
+        import psutil
+        stats["cpuPercent"] = psutil.cpu_percent(interval=0.3)
+        mem = psutil.virtual_memory()
+        stats["memoryPercent"] = mem.percent
+        stats["memoryUsedGb"] = round(mem.used / (1024 ** 3), 2)
+        stats["memoryTotalGb"] = round(mem.total / (1024 ** 3), 2)
+        batt = psutil.sensors_battery()
+        if batt:
+            stats["batteryPercent"] = round(batt.percent)
+            stats["pluggedIn"] = batt.power_plugged
+    except ImportError:
+        stats["note"] = "Install psutil for CPU, RAM, and battery percentages."
+    return True, "Collected system stats.", stats
+
+
+class BridgeHandler(BaseHTTPRequestHandler):
+    def _send_cors(self):
+        origin = self.headers.get("Origin") or "*"
+        self.send_header("Access-Control-Allow-Origin", origin)
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Bridge-Token")
+
+    def _send_json(self, code: int, payload: dict):
+        body = json.dumps(payload).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self._send_cors()
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _check_auth(self) -> bool:
+        if not BRIDGE_TOKEN:
+            return True
+        return (self.headers.get("X-Bridge-Token") or "").strip() == BRIDGE_TOKEN
+
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self._send_cors()
+        self.end_headers()
+
+    def do_GET(self):
+        if self.path == "/health":
+            if not self._check_auth():
+                self._send_json(401, {"error": "Invalid X-Bridge-Token"})
+                return
+            self._send_json(200, {"status": "ok", "platform": platform.system()})
+            return
+        self._send_json(404, {"error": "Not found"})
+
+    def do_POST(self):
+        if self.path != "/execute":
+            self._send_json(404, {"error": "Not found"})
+            return
+        if not self._check_auth():
+            self._send_json(401, {"error": "Invalid X-Bridge-Token"})
+            return
+
+        length = int(self.headers.get("Content-Length", "0"))
+        try:
+            body = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
+        except Exception:
+            self._send_json(400, {"error": "Invalid JSON body"})
+            return
+
+        action = str(body.get("action") or "").strip()
+        params = body.get("params") or {}
+
+        if action == "open_pc_app":
+            ok, msg = open_pc_app(str(params.get("appName") or params.get("app") or ""))
+            self._send_json(200 if ok else 400, {"ok": ok, "message": msg})
+        elif action == "system_control":
+            ok, msg = system_control(str(params.get("command") or ""))
+            self._send_json(200 if ok else 400, {"ok": ok, "message": msg})
+        elif action == "type_text":
+            try:
+                import pyautogui
+                text = str(params.get("text") or "")
+                pyautogui.write(text, interval=0.02)
+                self._send_json(200, {"ok": True, "message": f"Typed {len(text)} characters."})
+            except Exception as exc:
+                self._send_json(400, {"ok": False, "error": f"Install pyautogui to type text: {exc}"})
+        elif action == "press_hotkey":
+            try:
+                import pyautogui
+                keys = params.get("keys") or []
+                if isinstance(keys, str):
+                    keys = [k.strip() for k in keys.split("+") if k.strip()]
+                pyautogui.hotkey(*keys)
+                self._send_json(200, {"ok": True, "message": f"Pressed hotkey {'+'.join(keys)}."})
+            except Exception as exc:
+                self._send_json(400, {"ok": False, "error": f"Install pyautogui for hotkeys: {exc}"})
+        elif action == "get_system_stats":
+            ok, msg, stats = get_system_stats()
+            self._send_json(200, {"ok": ok, "message": msg, "stats": stats})
+        elif action == "run_custom_script":
+            cmd_str = str(params.get("command") or "").strip()
+            if not cmd_str:
+                self._send_json(400, {"ok": False, "error": "Command is required."})
+                return
+            try:
+                proc = subprocess.run(cmd_str, shell=True, capture_output=True, text=True, timeout=20)
+                out = (proc.stdout or proc.stderr or "Done.").strip()[:1000]
+                self._send_json(200, {"ok": proc.returncode == 0, "message": out, "exitCode": proc.returncode})
+            except Exception as exc:
+                self._send_json(500, {"ok": False, "error": str(exc)})
+        else:
+            self._send_json(400, {"ok": False, "error": f"Unsupported action: {action}"})
+
+
+if __name__ == "__main__":
+    print(f"JARVIS OS Bridge listening on http://{HOST}:{PORT} ({platform.system()})")
+    HTTPServer((HOST, PORT), BridgeHandler).serve_forever()
+`;
+const STORAGE_MEMORY_BANK_KEY = "jarvis_memory_bank_v1";
+const MAX_MEMORIES = 120;
+const MEMORY_CATEGORY_LABELS = {
+  user_profile: "User Profile",
+  preferences: "Preferences",
+  habits_routines: "Habits & Routines",
+  facts: "Facts",
+  corrections: "Corrections"
+};
+const VALID_CATEGORIES = /* @__PURE__ */ new Set([
+  "user_profile",
+  "preferences",
+  "habits_routines",
+  "facts",
+  "corrections"
+]);
+function createMemoryId() {
+  return `mem-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+}
+function getDefaultSeedMemories() {
+  const now2 = Date.now();
+  return [
+    {
+      id: "mem-seed-user-name",
+      category: "user_profile",
+      content: "User name is Rupam sir. Always address him respectfully and warmly as Rupam Sir or Sir.",
+      importance: 5,
+      createdAt: now2,
+      updatedAt: now2
+    }
+  ];
+}
+function loadMemories() {
+  if (typeof window === "undefined") return getDefaultSeedMemories();
+  try {
+    const raw = localStorage.getItem(STORAGE_MEMORY_BANK_KEY);
+    if (!raw) {
+      const seed = getDefaultSeedMemories();
+      localStorage.setItem(STORAGE_MEMORY_BANK_KEY, JSON.stringify(seed));
+      return seed;
+    }
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return getDefaultSeedMemories();
+    const cleaned = parsed.filter(
+      (m) => Boolean(m) && typeof m.id === "string" && VALID_CATEGORIES.has(m.category) && typeof m.content === "string" && m.content.trim().length > 0
+    ).map((m) => ({
+      ...m,
+      content: m.content.trim(),
+      importance: Math.min(5, Math.max(1, Number(m.importance) || 3)),
+      createdAt: Number(m.createdAt) || Date.now(),
+      updatedAt: Number(m.updatedAt) || Date.now()
+    }));
+    return cleaned;
+  } catch {
+    return getDefaultSeedMemories();
+  }
+}
+function saveMemories(memories) {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(STORAGE_MEMORY_BANK_KEY, JSON.stringify(memories.slice(0, MAX_MEMORIES)));
+  } catch {
+  }
+}
+function tokenize(text2) {
+  return new Set(
+    text2.toLowerCase().replace(/[^a-z0-9\u0900-\u097f\s]/g, " ").split(/\s+/).filter((w) => w.length > 2)
+  );
+}
+function tokenOverlapRatio(a, b) {
+  const ta = tokenize(a);
+  const tb = tokenize(b);
+  if (ta.size === 0 || tb.size === 0) return 0;
+  let common = 0;
+  for (const w of ta) {
+    if (tb.has(w)) common += 1;
+  }
+  return common / Math.min(ta.size, tb.size);
+}
+function addManualMemory(existing, category, content2, importance = 4) {
+  const clean = content2.trim();
+  if (!clean) return existing;
+  const now2 = Date.now();
+  const nextItem = {
+    id: createMemoryId(),
+    category,
+    content: clean,
+    importance: Math.min(5, Math.max(1, Math.round(importance))),
+    createdAt: now2,
+    updatedAt: now2
+  };
+  const updated = [nextItem, ...existing].slice(0, MAX_MEMORIES);
+  saveMemories(updated);
+  return updated;
+}
+function deleteMemoryById(existing, id2) {
+  const updated = existing.filter((m) => m.id !== id2);
+  saveMemories(updated);
+  return updated;
+}
+function clearMemoryBank() {
+  saveMemories([]);
+  return [];
+}
+function mergeLearnedMemories(existing, candidates) {
+  if (!Array.isArray(candidates) || candidates.length === 0) {
+    return { memories: existing, changedCount: 0 };
+  }
+  let next = [...existing];
+  let changedCount = 0;
+  const now2 = Date.now();
+  for (const cand of candidates) {
+    if (!cand || typeof cand.content !== "string") continue;
+    const cleanContent = cand.content.trim().slice(0, 240);
+    if (cleanContent.length < 4) continue;
+    const category = VALID_CATEGORIES.has(cand.category) ? cand.category : "facts";
+    const importance = Math.min(5, Math.max(1, Math.round(Number(cand.importance) || 3)));
+    const normalizedNew = cleanContent.toLowerCase();
+    const matchIdx = next.findIndex((item) => {
+      if (item.content.toLowerCase() === normalizedNew) return true;
+      if (item.category === category && tokenOverlapRatio(item.content, cleanContent) >= 0.62) {
+        return true;
+      }
+      if (cand.replacesTopic && item.category === category && tokenOverlapRatio(item.content, cand.replacesTopic) >= 0.5) {
+        return true;
+      }
+      return false;
+    });
+    if (matchIdx !== -1) {
+      const current = next[matchIdx];
+      if (current.content.toLowerCase() !== normalizedNew || importance > current.importance) {
+        next[matchIdx] = {
+          ...current,
+          category,
+          content: cleanContent,
+          importance: Math.max(current.importance, importance),
+          updatedAt: now2
+        };
+        changedCount += 1;
+      }
+    } else {
+      next = [
+        {
+          id: createMemoryId(),
+          category,
+          content: cleanContent,
+          importance,
+          createdAt: now2,
+          updatedAt: now2
+        },
+        ...next
+      ];
+      changedCount += 1;
+    }
+  }
+  if (changedCount > 0) {
+    next = next.sort((a, b) => b.importance - a.importance || b.updatedAt - a.updatedAt).slice(0, MAX_MEMORIES);
+    saveMemories(next);
+  }
+  return { memories: next, changedCount };
+}
+function buildMemoryPromptBlock(memories, queryText = "", maxItems = 12) {
+  if (!memories || memories.length === 0) return "";
+  const queryTokens = tokenize(queryText);
+  const scored = memories.map((m) => {
+    let relevance = 0;
+    if (queryTokens.size > 0) {
+      const mTokens = tokenize(m.content);
+      for (const t of queryTokens) {
+        if (mTokens.has(t)) relevance += 1.4;
+      }
+    }
+    const categoryBoost = m.category === "user_profile" ? 3 : m.category === "corrections" ? 2.2 : m.category === "preferences" ? 1.2 : 0.6;
+    const score = m.importance * 1.5 + categoryBoost + relevance;
+    return { item: m, score };
+  });
+  const top = scored.sort((a, b) => b.score - a.score || b.item.updatedAt - a.item.updatedAt).slice(0, maxItems).map((s) => s.item);
+  return top.map((m) => `- [${MEMORY_CATEGORY_LABELS[m.category]}] (importance ${m.importance}/5): ${m.content}`).join("\n");
+}
+const STORAGE_LEARNING_THROTTLE_KEY = "jarvis_learning_throttle_v1";
+const LEARNING_MIN_TURN_INTERVAL = 5;
+function loadThrottleState() {
+  if (typeof window === "undefined") return { turnCount: 0, lastLearnedTurn: 0 };
+  try {
+    const raw = localStorage.getItem(STORAGE_LEARNING_THROTTLE_KEY);
+    if (!raw) return { turnCount: 0, lastLearnedTurn: 0 };
+    const parsed = JSON.parse(raw);
+    return {
+      turnCount: Math.max(0, Number(parsed.turnCount) || 0),
+      lastLearnedTurn: Math.max(0, Number(parsed.lastLearnedTurn) || 0)
+    };
+  } catch {
+    return { turnCount: 0, lastLearnedTurn: 0 };
+  }
+}
+function saveThrottleState(state) {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(STORAGE_LEARNING_THROTTLE_KEY, JSON.stringify(state));
+  } catch {
+  }
+}
+function shouldTriggerSmartLearning(userText) {
+  const text2 = userText.trim().toLowerCase();
+  if (text2.length < 8) return false;
+  const triggerPattern = /\b(remember|yaad rakh|yaad rakhna|note kar|save this|don'?t forget|bhoolna mat|i prefer|prefer|pasand|like to|love to|hate|dislike|my name|mera naam|call me|mujhe .* bol|i am a|i work|my job|my birthday|i live|my city|every day|every morning|every night|routine|habit|roz|hamesha|always|never|actually|no,|wrong|galat|nahi,|stop doing|don'?t say|from now on|aaj se|ab se|correct yourself|bhai|benglish|hinglish|english only|hindi only)\b/i;
+  return triggerPattern.test(text2);
+}
+function evaluateThrottledLearningTurn(userText) {
+  const state = loadThrottleState();
+  const nextTurn = state.turnCount + 1;
+  saveThrottleState({ ...state, turnCount: nextTurn });
+  if (!shouldTriggerSmartLearning(userText)) {
+    return false;
+  }
+  const turnsSinceLastLearn = state.lastLearnedTurn === 0 ? LEARNING_MIN_TURN_INTERVAL : nextTurn - state.lastLearnedTurn;
+  if (turnsSinceLastLearn < LEARNING_MIN_TURN_INTERVAL) {
+    return false;
+  }
+  saveThrottleState({ turnCount: nextTurn, lastLearnedTurn: nextTurn });
+  return true;
+}
+let sharedCtx = null;
+function getAudioCtx() {
+  if (typeof window === "undefined") return null;
+  const Ctor = window.AudioContext || window.webkitAudioContext;
+  if (!Ctor) return null;
+  if (!sharedCtx || sharedCtx.state === "closed") {
+    sharedCtx = new Ctor();
+  }
+  if (sharedCtx.state === "suspended") {
+    void sharedCtx.resume().catch(() => {
+    });
+  }
+  return sharedCtx;
+}
+function playWakeChime() {
+  const ctx = getAudioCtx();
+  if (!ctx) return;
+  try {
+    const now2 = ctx.currentTime;
+    const playTone = (freq, start, duration, peakGain) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, start);
+      osc.frequency.exponentialRampToValueAtTime(freq * 1.06, start + duration);
+      gain.gain.setValueAtTime(1e-4, start);
+      gain.gain.exponentialRampToValueAtTime(peakGain, start + 0.025);
+      gain.gain.exponentialRampToValueAtTime(1e-4, start + duration);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + duration + 0.02);
+    };
+    playTone(587.33, now2, 0.16, 0.14);
+    playTone(880, now2 + 0.075, 0.22, 0.16);
+    playTone(1318.5, now2 + 0.12, 0.18, 0.07);
+  } catch {
+  }
+}
+function playTimerAlarmChime() {
+  const ctx = getAudioCtx();
+  if (!ctx) return;
+  try {
+    const now2 = ctx.currentTime;
+    for (let i = 0; i < 3; i++) {
+      const start = now2 + i * 0.28;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(784, start);
+      osc.frequency.setValueAtTime(1046.5, start + 0.1);
+      gain.gain.setValueAtTime(1e-4, start);
+      gain.gain.exponentialRampToValueAtTime(0.18, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(1e-4, start + 0.24);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.26);
+    }
+  } catch {
+  }
+}
+class ChatApiError extends Error {
+  constructor(message, status, retryAfterSeconds) {
+    super(message);
+    this.name = "ChatApiError";
+    this.status = status;
+    this.retryAfterSeconds = retryAfterSeconds;
+  }
+}
+function wrapChatError(err) {
+  if (err instanceof ChatApiError) return err;
+  if ((err == null ? void 0 : err.name) === "AbortError") return err;
+  const typed = err;
+  const msg = (typed == null ? void 0 : typed.message) || "Unable to reach JARVIS right now.";
+  const is429 = (typed == null ? void 0 : typed.status) === 429 || msg.includes("429") || msg.toLowerCase().includes("rate limit") || msg.includes("RESOURCE_EXHAUSTED");
+  if (is429) {
+    return new ChatApiError(msg, 429, (typed == null ? void 0 : typed.retryAfterSeconds) ?? 15);
+  }
+  return new ChatApiError(msg, typed == null ? void 0 : typed.status, typed == null ? void 0 : typed.retryAfterSeconds);
+}
 async function streamChat(options) {
   var _a2;
+  if (options.forceDirect) {
+    const customKey = getCustomApiKey();
+    if (customKey) {
+      try {
+        await streamChatDirect(customKey, options);
+        return;
+      } catch (err) {
+        throw wrapChatError(err);
+      }
+    }
+  }
   const localController = new AbortController();
   let timedOut = false;
   let inactivityTimer = null;
@@ -51497,7 +51972,7 @@ async function streamChat(options) {
       options.signal.addEventListener("abort", onExternalAbort, { once: true });
     }
   }
-  resetWatchdog(3e4);
+  resetWatchdog(35e3);
   let fallbackToDirect = false;
   try {
     const response = await fetch(resolveApiUrl("/api/chat"), {
@@ -51518,15 +51993,25 @@ async function streamChat(options) {
       fallbackToDirect = true;
     } else if (!response.ok || !response.body) {
       let message = `Request failed (${response.status})`;
+      let retryAfterSeconds;
       try {
         const json2 = await response.json();
         if ((json2 == null ? void 0 : json2.error) || (json2 == null ? void 0 : json2.message)) message = json2.error || json2.message;
+        if (typeof (json2 == null ? void 0 : json2.retryAfterSeconds) === "number") {
+          retryAfterSeconds = json2.retryAfterSeconds;
+        }
       } catch {
       }
-      if (response.status === 404) {
+      if (response.status === 413) {
+        message = "Attachment exceeds the 4 MB server payload limit. Trim your video under 3 MB or add a Gemini API key in Settings.";
+      } else if (response.status === 404) {
         message = "Backend /api/chat route not found (404). Save your Gemini API key in Settings for automatic direct fallback.";
       }
-      throw new Error(message);
+      throw new ChatApiError(
+        message,
+        response.status,
+        response.status === 429 ? retryAfterSeconds ?? 15 : retryAfterSeconds
+      );
     } else {
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
@@ -51558,12 +52043,18 @@ async function streamChat(options) {
         } else if (eventName === "tool_call" && Array.isArray(payload.calls)) {
           (_b = options.onToolCall) == null ? void 0 : _b.call(options, payload.calls, payload.modelContent || null);
         } else if (eventName === "error") {
-          throw new Error(payload.message || "Streaming response failed.");
+          const status = typeof payload.status === "number" ? payload.status : void 0;
+          const retrySec = typeof payload.retryAfterSeconds === "number" ? payload.retryAfterSeconds : status === 429 ? 15 : void 0;
+          throw new ChatApiError(
+            payload.message || "Streaming response failed.",
+            status,
+            retrySec
+          );
         }
       };
       try {
         while (true) {
-          resetWatchdog(3e4);
+          resetWatchdog(35e3);
           const { done, value } = await reader.read();
           if (done) break;
           buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
@@ -51584,9 +52075,9 @@ async function streamChat(options) {
     }
   } catch (err) {
     if (timedOut && !((_a2 = options.signal) == null ? void 0 : _a2.aborted)) {
-      throw new Error("Connection timed out. Please try again.");
+      throw new ChatApiError("Connection timed out. Please try again.", 504);
     }
-    throw err;
+    throw wrapChatError(err);
   } finally {
     clearWatchdog();
     if (options.signal) {
@@ -51596,11 +52087,16 @@ async function streamChat(options) {
   if (fallbackToDirect) {
     const customKey = getCustomApiKey();
     if (!customKey) {
-      throw new Error(
-        "Backend /api/chat route not found (404). Add your Gemini API key in Settings to enable direct chat."
+      throw new ChatApiError(
+        "Backend /api/chat route not found (404). Add your Gemini API key in Settings to enable direct chat.",
+        404
       );
     }
-    await streamChatDirect(customKey, options);
+    try {
+      await streamChatDirect(customKey, options);
+    } catch (err) {
+      throw wrapChatError(err);
+    }
   }
 }
 async function extractLearnedMemories(params) {
@@ -51633,7 +52129,16 @@ async function extractLearnedMemories(params) {
 let activeAudioElement = null;
 let activeTtsAbort = null;
 let activePlaybackResolver = null;
+let activePlaybackWatchdog = null;
+let ttsRateLimitedUntil = 0;
+function clearPlaybackWatchdog() {
+  if (activePlaybackWatchdog !== null) {
+    clearTimeout(activePlaybackWatchdog);
+    activePlaybackWatchdog = null;
+  }
+}
 function resolveActivePlayback() {
+  clearPlaybackWatchdog();
   if (activePlaybackResolver) {
     const fn = activePlaybackResolver;
     activePlaybackResolver = null;
@@ -51641,6 +52146,7 @@ function resolveActivePlayback() {
   }
 }
 function stopSpokenReply() {
+  clearPlaybackWatchdog();
   if (activeTtsAbort) {
     activeTtsAbort.abort();
     activeTtsAbort = null;
@@ -51657,10 +52163,51 @@ function stopSpokenReply() {
   }
   resolveActivePlayback();
 }
+function speakWithBrowserSynthesis(cleanText) {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+    return Promise.resolve();
+  }
+  const spoken = cleanText.replace(/```[\s\S]*?```/g, " code snippet ").replace(/https?:\/\/\S+/gi, "").replace(/[#*_`>[\]()]/g, " ").replace(/\s+/g, " ").trim().slice(0, 400);
+  if (!spoken) return Promise.resolve();
+  return new Promise((resolve) => {
+    let settled = false;
+    const utterance = new SpeechSynthesisUtterance(spoken);
+    utterance.lang = "en-IN";
+    utterance.rate = 1.02;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      clearPlaybackWatchdog();
+      if (activePlaybackResolver === done) activePlaybackResolver = null;
+      resolve();
+    };
+    activePlaybackResolver = done;
+    utterance.onend = done;
+    utterance.onerror = done;
+    const watchdogMs = Math.max(8e3, Math.min(35e3, spoken.length * 110));
+    clearPlaybackWatchdog();
+    activePlaybackWatchdog = setTimeout(() => {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+      }
+      done();
+    }, watchdogMs);
+    try {
+      window.speechSynthesis.speak(utterance);
+    } catch {
+      done();
+    }
+  });
+}
 async function speakReply(text2) {
   stopSpokenReply();
   const cleanText = text2.trim();
   if (!cleanText) return;
+  if (Date.now() < ttsRateLimitedUntil) {
+    await speakWithBrowserSynthesis(cleanText);
+    return;
+  }
   const controller = new AbortController();
   activeTtsAbort = controller;
   try {
@@ -51670,43 +52217,60 @@ async function speakReply(text2) {
       signal: controller.signal,
       body: JSON.stringify({ text: cleanText, voiceName: "Puck" })
     });
-    if (!res.ok) throw new Error("TTS request failed");
+    if (res.status === 429) {
+      ttsRateLimitedUntil = Date.now() + 6e4;
+      if (!controller.signal.aborted) {
+        await speakWithBrowserSynthesis(cleanText);
+      }
+      return;
+    }
+    if (!res.ok) {
+      if (!controller.signal.aborted) {
+        await speakWithBrowserSynthesis(cleanText);
+      }
+      return;
+    }
     const data = await res.json();
     if (controller.signal.aborted) return;
     if (data == null ? void 0 : data.audio) {
       await new Promise((resolve) => {
+        let settled = false;
         const audio = new Audio(`data:${data.mimeType || "audio/wav"};base64,${data.audio}`);
         activeAudioElement = audio;
         const done = () => {
-          if (activeAudioElement === audio) activeAudioElement = null;
+          if (settled) return;
+          settled = true;
+          clearPlaybackWatchdog();
+          if (activeAudioElement === audio) {
+            audio.onended = null;
+            audio.onerror = null;
+            activeAudioElement = null;
+          }
           if (activePlaybackResolver === done) activePlaybackResolver = null;
           resolve();
         };
         activePlaybackResolver = done;
         audio.onended = done;
         audio.onerror = done;
+        clearPlaybackWatchdog();
+        activePlaybackWatchdog = setTimeout(() => {
+          try {
+            audio.pause();
+            audio.src = "";
+          } catch {
+          }
+          done();
+        }, 6e4);
         audio.play().catch(done);
       });
       return;
     }
+    if (!controller.signal.aborted) {
+      await speakWithBrowserSynthesis(cleanText);
+    }
   } catch (err) {
     if ((err == null ? void 0 : err.name) === "AbortError") return;
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      await new Promise((resolve) => {
-        const utterance = new SpeechSynthesisUtterance(
-          cleanText.replace(/[#*_`]/g, "").slice(0, 350)
-        );
-        utterance.lang = "en-IN";
-        const done = () => {
-          if (activePlaybackResolver === done) activePlaybackResolver = null;
-          resolve();
-        };
-        activePlaybackResolver = done;
-        utterance.onend = done;
-        utterance.onerror = done;
-        window.speechSynthesis.speak(utterance);
-      });
-    }
+    await speakWithBrowserSynthesis(cleanText);
   }
 }
 function useOnlineStatus() {
@@ -51806,7 +52370,7 @@ function useSpeechDictation({ onInterim, onFinal, onError }) {
   return { isListening, isSupported, start, stop, toggle };
 }
 const App$1 = registerPlugin("App", {
-  web: () => __vitePreload(() => import("./web-CRZ054cj.js"), true ? [] : void 0).then((m) => new m.AppWeb())
+  web: () => __vitePreload(() => import("./web-fXrCStjm.js"), true ? [] : void 0).then((m) => new m.AppWeb())
 });
 var Style;
 (function(Style2) {
@@ -51822,7 +52386,7 @@ var Animation;
 })(Animation || (Animation = {}));
 const StatusBar = registerPlugin("StatusBar");
 const SplashScreen = registerPlugin("SplashScreen", {
-  web: () => __vitePreload(() => import("./web-MggflMZ7.js"), true ? [] : void 0).then((m) => new m.SplashScreenWeb())
+  web: () => __vitePreload(() => import("./web-CF1e3cVi.js"), true ? [] : void 0).then((m) => new m.SplashScreenWeb())
 });
 function useNativeAndroid({
   overlay,
@@ -52041,6 +52605,10 @@ function useWakeWord({ enabled, isPaused, onCommand }) {
         };
         rec.onend = () => {
           setIsArmed(false);
+          if (!awaitingFollowUpRef.current) {
+            setIsWakeActivated(false);
+            setHeardCommandPreview("");
+          }
           if (cancelled || !enabledRef.current || pausedRef.current) return;
           restartTimerRef.current = window.setTimeout(() => {
             startListening();
@@ -52062,7 +52630,8 @@ function useWakeWord({ enabled, isPaused, onCommand }) {
     isArmed,
     isWakeActivated,
     heardCommandPreview,
-    permissionDenied
+    permissionDenied,
+    suspendImmediately: stopEngine
   };
 }
 const JarvisMark = ({ size = 20, className = "" }) => /* @__PURE__ */ jsxRuntimeExports.jsxs(
@@ -80365,10 +80934,69 @@ const CodeBlockPre = ({ children, ...props }) => {
     )
   ] });
 };
+const RateLimitCooldownCard = ({
+  message,
+  retryReadyAt,
+  disabled,
+  onRetry
+}) => {
+  const [secondsLeft, setSecondsLeft] = reactExports.useState(
+    () => retryReadyAt ? Math.max(0, Math.ceil((retryReadyAt - Date.now()) / 1e3)) : 0
+  );
+  reactExports.useEffect(() => {
+    if (!retryReadyAt) return;
+    let timer = null;
+    const update = () => {
+      const next = Math.max(0, Math.ceil((retryReadyAt - Date.now()) / 1e3));
+      setSecondsLeft(next);
+      if (next <= 0 && timer !== null) {
+        window.clearInterval(timer);
+        timer = null;
+      }
+    };
+    update();
+    if (retryReadyAt > Date.now()) {
+      timer = window.setInterval(update, 1e3);
+    }
+    return () => {
+      if (timer !== null) window.clearInterval(timer);
+    };
+  }, [retryReadyAt]);
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "space-y-3", children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-start gap-2.5", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "w-8 h-8 rounded-xl bg-[#F4E6D4] text-[#9A5524] flex items-center justify-center shrink-0 mt-0.5", children: /* @__PURE__ */ jsxRuntimeExports.jsx(Clock, { size: 16 }) }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "min-w-0 flex-1", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-sm font-semibold text-[#6F3A16]", children: "API cooldown in progress" }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-xs text-[#6B5A4C] mt-0.5 leading-relaxed", children: message || "Gemini rate limit reached briefly. Wait a moment and retry cleanly." })
+      ] })
+    ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center justify-between gap-2 pt-1", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-[11px] font-mono tabular-nums font-semibold text-[#8A5A32]", children: secondsLeft > 0 ? `Suggested wait: ${secondsLeft}s` : "Ready to retry now" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs(
+        "button",
+        {
+          type: "button",
+          disabled,
+          onClick: () => {
+            haptics.medium();
+            onRetry();
+          },
+          className: "min-h-[36px] px-3.5 rounded-xl clay-btn-primary text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50",
+          children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx(RotateCcw, { size: 13 }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Retry" })
+          ]
+        }
+      )
+    ] })
+  ] });
+};
 const ChatWorkspace = ({
   messages,
   input,
-  attachedImageBase64,
+  attachments,
+  attachmentNotice,
+  isPreparingMedia,
   isListening,
   isProcessing,
   activeToolLabel,
@@ -80379,15 +81007,25 @@ const ChatWorkspace = ({
   onToggleListening,
   onClearChat,
   onOpenCamera,
+  onSelectMediaFiles,
   onRemoveAttachment,
+  onDismissAttachmentNotice,
+  onOpenSettings,
+  onEditUserMessage,
+  onRetryAiMessage,
   onConfirmAutomation,
   onCancelAutomation
 }) => {
   const scrollContainerRef = reactExports.useRef(null);
   const endRef = reactExports.useRef(null);
   const textareaRef = reactExports.useRef(null);
+  const fileInputRef = reactExports.useRef(null);
+  const editTextareaRef = reactExports.useRef(null);
   const shouldAutoScrollRef = reactExports.useRef(true);
   const [showScrollBottom, setShowScrollBottom] = reactExports.useState(false);
+  const [editingMessageId, setEditingMessageId] = reactExports.useState(null);
+  const [editingDraft, setEditingDraft] = reactExports.useState("");
+  const [copiedAiId, setCopiedAiId] = reactExports.useState(null);
   const handleScroll = reactExports.useCallback(() => {
     const el = scrollContainerRef.current;
     if (!el) return;
@@ -80402,6 +81040,15 @@ const ChatWorkspace = ({
       (_a2 = endRef.current) == null ? void 0 : _a2.scrollIntoView({ behavior: isProcessing ? "auto" : "smooth" });
     }
   }, [messages, isProcessing]);
+  reactExports.useEffect(() => {
+    if (editingMessageId && editTextareaRef.current) {
+      const el = editTextareaRef.current;
+      el.focus();
+      el.setSelectionRange(el.value.length, el.value.length);
+      el.style.height = "auto";
+      el.style.height = `${Math.min(el.scrollHeight, 180)}px`;
+    }
+  }, [editingMessageId]);
   const scrollToBottom = () => {
     var _a2;
     haptics.light();
@@ -80414,11 +81061,51 @@ const ChatWorkspace = ({
       textareaRef.current.style.height = "auto";
     }
   };
+  const hasSendablePayload = Boolean(input.trim() || attachments.length > 0);
   const handleSubmit = () => {
-    if (!input.trim() && !attachedImageBase64) return;
+    if (!hasSendablePayload || isPreparingMedia || isProcessing) return;
     shouldAutoScrollRef.current = true;
+    setEditingMessageId(null);
     onSend();
     resetHeight();
+  };
+  const startEditingMessage = (msg) => {
+    haptics.light();
+    setEditingMessageId(msg.id);
+    setEditingDraft(msg.text);
+  };
+  const cancelEditingMessage = () => {
+    haptics.light();
+    setEditingMessageId(null);
+    setEditingDraft("");
+  };
+  const commitEditedMessage = (msg) => {
+    const trimmed = editingDraft.trim();
+    const hasMedia = Boolean(msg.attachments && msg.attachments.length > 0 || msg.imagePreview);
+    if (!trimmed && !hasMedia) return;
+    haptics.medium();
+    setEditingMessageId(null);
+    setEditingDraft("");
+    shouldAutoScrollRef.current = true;
+    onEditUserMessage(msg.id, trimmed || msg.text);
+  };
+  const handleCopyAiReply = (msg) => {
+    if (!msg.text.trim() || !navigator.clipboard) return;
+    navigator.clipboard.writeText(msg.text).then(() => {
+      haptics.light();
+      setCopiedAiId(msg.id);
+      window.setTimeout(() => {
+        setCopiedAiId((prev) => prev === msg.id ? null : prev);
+      }, 1800);
+    }).catch(() => {
+    });
+  };
+  const handleFileInputChange = (e) => {
+    const files = e.target.files;
+    if (files && files.length > 0) {
+      onSelectMediaFiles(files);
+    }
+    e.target.value = "";
   };
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "h-full w-full flex flex-col min-h-0 relative", children: [
     /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "shrink-0 px-4 sm:px-6 h-11 border-b border-[#1F1B18]/[0.07] flex items-center justify-between bg-[#F6F2EA]/70 backdrop-blur-sm", children: [
@@ -80433,6 +81120,7 @@ const ChatWorkspace = ({
           type: "button",
           onClick: () => {
             haptics.light();
+            setEditingMessageId(null);
             onClearChat();
           },
           className: "min-h-[34px] px-2.5 rounded-xl text-xs font-medium text-[#6B6259] hover:text-[#B93232] hover:bg-[#C93B3B]/10 flex items-center gap-1.5 transition",
@@ -80453,9 +81141,10 @@ const ChatWorkspace = ({
           messages.length === 0 && !isProcessing ? /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "h-full flex flex-col items-center justify-center text-center px-6 py-10", children: [
             /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "w-14 h-14 rounded-2xl clay-card flex items-center justify-center mb-4 text-[#C94B30]", children: /* @__PURE__ */ jsxRuntimeExports.jsx(MessageSquare, { size: 22 }) }),
             /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { className: "font-display text-xl font-semibold text-[#1F1B18]", children: "Start a conversation" }),
-            /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-xs text-[#6B6259] max-w-xs mt-1.5 leading-relaxed", children: "Ask anything in Hinglish or English, attach a live camera photo, or swipe right to use Voice Hub." })
+            /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-xs text-[#6B6259] max-w-xs mt-1.5 leading-relaxed", children: "Ask anything in Hinglish or English, attach photos or videos, or swipe right to use Voice Hub." })
           ] }) : /* @__PURE__ */ jsxRuntimeExports.jsx(AnimatePresence, { initial: false, children: messages.map((msg, msgIdx) => {
             const isActivePending = msg.role === "ai" && !msg.text && isProcessing && msgIdx === messages.length - 1;
+            const isEditingThisUser = msg.role === "user" && editingMessageId === msg.id;
             const safeSources = (msg.groundingUrls || []).filter((u) => {
               try {
                 const parsed = new URL(u.uri);
@@ -80464,6 +81153,7 @@ const ChatWorkspace = ({
                 return false;
               }
             });
+            const msgAttachments = msg.attachments || [];
             return /* @__PURE__ */ jsxRuntimeExports.jsx(
               motion.div,
               {
@@ -80474,8 +81164,62 @@ const ChatWorkspace = ({
                 children: msg.role === "system" ? /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "px-3.5 py-2 rounded-2xl clay-surface-soft text-xs text-[#5E544B] flex items-center gap-2 max-w-md text-center", children: [
                   msg.isError && /* @__PURE__ */ jsxRuntimeExports.jsx(CircleAlert, { size: 14, className: "text-[#C94B30] shrink-0" }),
                   /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: msg.text })
-                ] }) : msg.role === "user" ? /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "max-w-[86%] sm:max-w-[74%] space-y-2", children: [
-                  msg.imagePreview && /* @__PURE__ */ jsxRuntimeExports.jsx(
+                ] }) : msg.role === "user" ? /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "max-w-[88%] sm:max-w-[76%] flex flex-col items-end space-y-1.5", children: [
+                  msgAttachments.length > 0 && /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "flex flex-wrap justify-end gap-2 w-full", children: msgAttachments.map(
+                    (att) => att.kind === "image" ? att.previewUrl ? /* @__PURE__ */ jsxRuntimeExports.jsx(
+                      "img",
+                      {
+                        src: att.previewUrl,
+                        alt: att.name || "Attached photo",
+                        className: "max-w-[240px] max-h-[200px] w-auto h-auto object-cover rounded-2xl clay-card p-1"
+                      },
+                      att.id
+                    ) : /* @__PURE__ */ jsxRuntimeExports.jsxs(
+                      "div",
+                      {
+                        className: "px-3 py-2 rounded-2xl clay-surface-soft text-xs text-[#5E544B] flex items-center gap-2",
+                        children: [
+                          /* @__PURE__ */ jsxRuntimeExports.jsx(Camera, { size: 13, className: "text-[#C94B30]" }),
+                          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "truncate max-w-[160px]", children: att.name })
+                        ]
+                      },
+                      att.id
+                    ) : att.previewUrl ? /* @__PURE__ */ jsxRuntimeExports.jsxs(
+                      "div",
+                      {
+                        className: "rounded-2xl clay-card p-1.5 max-w-[280px] w-full overflow-hidden",
+                        children: [
+                          /* @__PURE__ */ jsxRuntimeExports.jsx(
+                            "video",
+                            {
+                              src: att.previewUrl,
+                              controls: true,
+                              playsInline: true,
+                              preload: "metadata",
+                              className: "w-full max-h-[210px] rounded-xl bg-[#181512]"
+                            }
+                          ),
+                          /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "px-1.5 pt-1 flex items-center justify-between gap-2 text-[10px] text-[#6B6259]", children: [
+                            /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "truncate", children: att.name }),
+                            /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "font-mono shrink-0", children: formatFileSize(att.sizeBytes) })
+                          ] })
+                        ]
+                      },
+                      att.id
+                    ) : /* @__PURE__ */ jsxRuntimeExports.jsxs(
+                      "div",
+                      {
+                        className: "px-3 py-2 rounded-2xl clay-surface-soft text-xs text-[#5E544B] flex items-center gap-2",
+                        children: [
+                          /* @__PURE__ */ jsxRuntimeExports.jsx(Film, { size: 13, className: "text-[#2C6769]" }),
+                          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "truncate max-w-[160px]", children: att.name }),
+                          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-[10px] font-mono text-[#7C7166]", children: formatFileSize(att.sizeBytes) })
+                        ]
+                      },
+                      att.id
+                    )
+                  ) }),
+                  msgAttachments.length === 0 && msg.imagePreview && /* @__PURE__ */ jsxRuntimeExports.jsx(
                     "img",
                     {
                       src: `data:image/jpeg;base64,${msg.imagePreview}`,
@@ -80483,128 +81227,245 @@ const ChatWorkspace = ({
                       className: "w-48 h-36 object-cover rounded-2xl clay-card p-1 ml-auto"
                     }
                   ),
-                  /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "clay-btn-primary rounded-3xl rounded-tr-md px-4 py-3 text-[15px] leading-relaxed whitespace-pre-wrap shadow-md", children: msg.text })
+                  isEditingThisUser ? /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "w-full min-w-[240px] sm:min-w-[320px] rounded-3xl rounded-tr-md clay-card p-3 space-y-2.5", children: [
+                    /* @__PURE__ */ jsxRuntimeExports.jsx(
+                      "textarea",
+                      {
+                        ref: editTextareaRef,
+                        value: editingDraft,
+                        onChange: (e) => {
+                          setEditingDraft(e.target.value);
+                          e.target.style.height = "auto";
+                          e.target.style.height = `${Math.min(e.target.scrollHeight, 180)}px`;
+                        },
+                        onKeyDown: (e) => {
+                          if (e.key === "Escape") {
+                            e.preventDefault();
+                            cancelEditingMessage();
+                          } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+                            e.preventDefault();
+                            commitEditedMessage(msg);
+                          }
+                        },
+                        rows: 2,
+                        "aria-label": "Edit message",
+                        className: "w-full rounded-2xl clay-inset px-3.5 py-2.5 text-[15px] text-[#1F1B18] outline-none resize-none leading-relaxed custom-scrollbar"
+                      }
+                    ),
+                    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center justify-end gap-2", children: [
+                      /* @__PURE__ */ jsxRuntimeExports.jsx(
+                        "button",
+                        {
+                          type: "button",
+                          onClick: cancelEditingMessage,
+                          className: "min-h-[34px] px-3 rounded-xl clay-btn-soft text-xs font-semibold text-[#5A5148]",
+                          children: "Cancel"
+                        }
+                      ),
+                      /* @__PURE__ */ jsxRuntimeExports.jsx(
+                        "button",
+                        {
+                          type: "button",
+                          onClick: () => commitEditedMessage(msg),
+                          disabled: !editingDraft.trim() && msgAttachments.length === 0 && !msg.imagePreview,
+                          className: "min-h-[34px] px-3.5 rounded-xl clay-btn-primary text-xs font-semibold disabled:opacity-45",
+                          children: "Save & Send"
+                        }
+                      )
+                    ] })
+                  ] }) : /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
+                    /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "clay-btn-primary rounded-3xl rounded-tr-md px-4 py-3 text-[15px] leading-relaxed whitespace-pre-wrap shadow-md", children: msg.text }),
+                    /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "flex items-center justify-end pr-1", children: /* @__PURE__ */ jsxRuntimeExports.jsxs(
+                      "button",
+                      {
+                        type: "button",
+                        onClick: () => startEditingMessage(msg),
+                        "aria-label": "Edit message",
+                        className: "min-h-[30px] px-2.5 rounded-xl text-[11px] font-medium text-[#73685E] hover:text-[#1F1B18] hover:bg-[#1F1B18]/[0.05] flex items-center gap-1 transition-colors",
+                        children: [
+                          /* @__PURE__ */ jsxRuntimeExports.jsx(Pencil, { size: 11 }),
+                          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Edit" })
+                        ]
+                      }
+                    ) })
+                  ] })
                 ] }) : /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex gap-3 max-w-[94%] sm:max-w-[85%] items-start", children: [
                   /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "w-8 h-8 rounded-xl clay-card flex items-center justify-center shrink-0 mt-0.5 text-[#C94B30]", children: /* @__PURE__ */ jsxRuntimeExports.jsx(JarvisMark, { size: 15 }) }),
-                  /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "min-w-0 flex-1 space-y-2.5", children: /* @__PURE__ */ jsxRuntimeExports.jsxs(
-                    "div",
-                    {
-                      className: `rounded-3xl rounded-tl-md px-4 py-3.5 text-[15px] leading-relaxed ${msg.isError ? "bg-[#FDF1EE] border border-[#E5A497] text-[#8E2A1C] shadow-sm" : "clay-card text-[#1F1B18]"}`,
-                      children: [
-                        isActivePending ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "flex items-center gap-1.5 py-1.5 px-1", "aria-label": "JARVIS is typing", children: [0, 1, 2].map((dot) => /* @__PURE__ */ jsxRuntimeExports.jsx(
-                          motion.span,
-                          {
-                            animate: { opacity: [0.3, 1, 0.3], y: [0, -3, 0] },
-                            transition: {
-                              duration: 0.75,
-                              repeat: Infinity,
-                              delay: dot * 0.14,
-                              ease: "easeInOut"
-                            },
-                            className: "w-2 h-2 rounded-full bg-[#DC5537]"
-                          },
-                          dot
-                        )) }) : /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "prose prose-stone prose-sm sm:prose-base max-w-none prose-p:leading-relaxed prose-p:text-[#241F1B] prose-headings:font-display prose-headings:text-[#1F1B18] prose-strong:text-[#1F1B18] prose-code:text-[#B94128] prose-code:bg-[#EDE6DA] prose-code:px-1.5 prose-code:py-0.5 prose-code:rounded-md prose-code:before:content-none prose-code:after:content-none prose-a:text-[#2C6769] prose-a:font-medium", children: /* @__PURE__ */ jsxRuntimeExports.jsx(
-                          Markdown,
-                          {
-                            remarkPlugins: [remarkGfm],
-                            rehypePlugins: [rehypeHighlight],
-                            components: { pre: CodeBlockPre },
-                            children: msg.text
-                          }
-                        ) }),
-                        safeSources.length > 0 && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mt-3.5 pt-3 border-t border-[#1F1B18]/[0.08]", children: [
-                          /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "text-[11px] font-medium text-[#6B6259] mb-2 flex items-center gap-1.5", children: [
-                            /* @__PURE__ */ jsxRuntimeExports.jsx(Globe, { size: 12 }),
-                            /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Sources" })
-                          ] }),
-                          /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "flex flex-wrap gap-2", children: safeSources.map((url, idx) => /* @__PURE__ */ jsxRuntimeExports.jsx(
-                            "a",
+                  /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "min-w-0 flex-1 space-y-1.5", children: [
+                    /* @__PURE__ */ jsxRuntimeExports.jsxs(
+                      "div",
+                      {
+                        className: `rounded-3xl rounded-tl-md px-4 py-3.5 text-[15px] leading-relaxed ${msg.isRateLimited ? "bg-[#FCF5EC] border border-[#E7CCA8] text-[#4E3622] shadow-sm" : msg.isError ? "bg-[#FDF1EE] border border-[#E5A497] text-[#8E2A1C] shadow-sm" : "clay-card text-[#1F1B18]"}`,
+                        children: [
+                          isActivePending ? /* @__PURE__ */ jsxRuntimeExports.jsx(
+                            "div",
                             {
-                              href: url.uri,
-                              target: "_blank",
-                              rel: "noopener noreferrer",
-                              className: "inline-flex items-center px-3 py-1.5 rounded-xl clay-btn-soft text-xs font-medium text-[#2C6769] max-w-full",
-                              title: url.title,
-                              children: /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "truncate max-w-[220px]", children: url.title || url.uri })
-                            },
-                            idx
-                          )) })
-                        ] }),
-                        msg.automationLogs && msg.automationLogs.length > 0 && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mt-3.5 pt-3 border-t border-[#1F1B18]/[0.08] space-y-2", children: [
-                          /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "text-[11px] font-medium text-[#6B6259] flex items-center gap-1.5", children: [
-                            /* @__PURE__ */ jsxRuntimeExports.jsx(Zap, { size: 12, className: "text-[#C94B30]" }),
-                            /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Automation Log" })
-                          ] }),
-                          msg.automationLogs.map((log) => {
-                            const tierLabel = log.tier === "pc_bridge" ? "PC Bridge" : log.tier === "android" ? "Android OS" : "Web Action";
-                            const statusLabel = log.status === "success" ? "Completed" : log.status === "running" ? "Running" : log.status === "pending_confirm" ? "Confirmation Required" : log.status === "cancelled" ? "Cancelled" : "Failed";
-                            return /* @__PURE__ */ jsxRuntimeExports.jsxs(
-                              "div",
+                              className: "flex items-center gap-1.5 py-1.5 px-1",
+                              "aria-label": "JARVIS is typing",
+                              children: [0, 1, 2].map((dot) => /* @__PURE__ */ jsxRuntimeExports.jsx(
+                                motion.span,
+                                {
+                                  animate: { opacity: [0.3, 1, 0.3], y: [0, -3, 0] },
+                                  transition: {
+                                    duration: 0.75,
+                                    repeat: Infinity,
+                                    delay: dot * 0.14,
+                                    ease: "easeInOut"
+                                  },
+                                  className: "w-2 h-2 rounded-full bg-[#DC5537]"
+                                },
+                                dot
+                              ))
+                            }
+                          ) : msg.isRateLimited ? /* @__PURE__ */ jsxRuntimeExports.jsx(
+                            RateLimitCooldownCard,
+                            {
+                              message: msg.text,
+                              retryReadyAt: msg.retryReadyAt,
+                              disabled: isProcessing,
+                              onRetry: () => onRetryAiMessage(msg.id)
+                            }
+                          ) : /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "prose prose-stone prose-sm sm:prose-base max-w-none prose-p:leading-relaxed prose-p:text-[#241F1B] prose-headings:font-display prose-headings:text-[#1F1B18] prose-strong:text-[#1F1B18] prose-code:text-[#B94128] prose-code:bg-[#EDE6DA] prose-code:px-1.5 prose-code:py-0.5 prose-code:rounded-md prose-code:before:content-none prose-code:after:content-none prose-a:text-[#2C6769] prose-a:font-medium", children: /* @__PURE__ */ jsxRuntimeExports.jsx(
+                            Markdown,
+                            {
+                              remarkPlugins: [remarkGfm],
+                              rehypePlugins: [rehypeHighlight],
+                              components: { pre: CodeBlockPre },
+                              children: msg.text
+                            }
+                          ) }),
+                          safeSources.length > 0 && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mt-3.5 pt-3 border-t border-[#1F1B18]/[0.08]", children: [
+                            /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "text-[11px] font-medium text-[#6B6259] mb-2 flex items-center gap-1.5", children: [
+                              /* @__PURE__ */ jsxRuntimeExports.jsx(Globe, { size: 12 }),
+                              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Sources" })
+                            ] }),
+                            /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "flex flex-wrap gap-2", children: safeSources.map((url, idx) => /* @__PURE__ */ jsxRuntimeExports.jsx(
+                              "a",
                               {
-                                className: "rounded-2xl clay-surface-soft px-3.5 py-2.5 space-y-2",
-                                children: [
-                                  /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-start justify-between gap-2", children: [
-                                    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "min-w-0", children: [
-                                      /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { className: "text-[11px] text-[#6B6259] font-medium", children: [
-                                        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: tierLabel }),
-                                        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { "aria-hidden": "true", children: " · " }),
-                                        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "font-mono", children: log.action }),
-                                        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { "aria-hidden": "true", children: " · " }),
-                                        /* @__PURE__ */ jsxRuntimeExports.jsx(
-                                          "span",
-                                          {
-                                            className: log.status === "success" ? "text-[#2C6E63] font-semibold" : log.status === "error" ? "text-[#B93232] font-semibold" : log.status === "pending_confirm" ? "text-[#B94B2A] font-semibold" : "text-[#6B6259]",
-                                            children: statusLabel
-                                          }
-                                        )
-                                      ] }),
-                                      /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-xs text-[#1F1B18] mt-0.5 leading-relaxed", children: log.summary })
-                                    ] }),
-                                    /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "shrink-0 mt-0.5", children: log.status === "success" ? /* @__PURE__ */ jsxRuntimeExports.jsx(CircleCheck, { size: 15, className: "text-[#2C6E63]" }) : log.status === "running" ? /* @__PURE__ */ jsxRuntimeExports.jsx(LoaderCircle, { size: 15, className: "text-[#2C6769] animate-spin" }) : log.status === "pending_confirm" ? /* @__PURE__ */ jsxRuntimeExports.jsx(ShieldAlert, { size: 15, className: "text-[#C94B30]" }) : /* @__PURE__ */ jsxRuntimeExports.jsx(CircleX, { size: 15, className: "text-[#B93232]" }) })
-                                  ] }),
-                                  log.status === "pending_confirm" && onConfirmAutomation && onCancelAutomation && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-2 pt-0.5", children: [
-                                    /* @__PURE__ */ jsxRuntimeExports.jsx(
-                                      "button",
-                                      {
-                                        type: "button",
-                                        onClick: () => {
-                                          haptics.medium();
-                                          onConfirmAutomation(msg.id, log);
-                                        },
-                                        className: "min-h-[38px] px-3.5 rounded-xl clay-btn-primary text-xs font-semibold",
-                                        children: "Confirm & Run"
-                                      }
-                                    ),
-                                    /* @__PURE__ */ jsxRuntimeExports.jsx(
-                                      "button",
-                                      {
-                                        type: "button",
-                                        onClick: () => {
-                                          haptics.light();
-                                          onCancelAutomation(msg.id, log.id);
-                                        },
-                                        className: "min-h-[38px] px-3.5 rounded-xl clay-btn-soft text-xs font-semibold text-[#5A5148]",
-                                        children: "Cancel"
-                                      }
-                                    )
-                                  ] })
-                                ]
+                                href: url.uri,
+                                target: "_blank",
+                                rel: "noopener noreferrer",
+                                className: "inline-flex items-center px-3 py-1.5 rounded-xl clay-btn-soft text-xs font-medium text-[#2C6769] max-w-full",
+                                title: url.title,
+                                children: /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "truncate max-w-[220px]", children: url.title || url.uri })
                               },
-                              log.id
-                            );
-                          })
-                        ] })
-                      ]
-                    }
-                  ) })
+                              idx
+                            )) })
+                          ] }),
+                          msg.automationLogs && msg.automationLogs.length > 0 && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mt-3.5 pt-3 border-t border-[#1F1B18]/[0.08] space-y-2", children: [
+                            /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "text-[11px] font-medium text-[#6B6259] flex items-center gap-1.5", children: [
+                              /* @__PURE__ */ jsxRuntimeExports.jsx(Zap, { size: 12, className: "text-[#C94B30]" }),
+                              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Automation Log" })
+                            ] }),
+                            msg.automationLogs.map((log) => {
+                              const tierLabel = log.tier === "pc_bridge" ? "PC Bridge" : log.tier === "android" ? "Android OS" : "Web Action";
+                              const statusLabel = log.status === "success" ? "Completed" : log.status === "running" ? "Running" : log.status === "pending_confirm" ? "Confirmation Required" : log.status === "cancelled" ? "Cancelled" : "Failed";
+                              return /* @__PURE__ */ jsxRuntimeExports.jsxs(
+                                "div",
+                                {
+                                  className: "rounded-2xl clay-surface-soft px-3.5 py-2.5 space-y-2",
+                                  children: [
+                                    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-start justify-between gap-2", children: [
+                                      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "min-w-0", children: [
+                                        /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { className: "text-[11px] text-[#6B6259] font-medium", children: [
+                                          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: tierLabel }),
+                                          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { "aria-hidden": "true", children: " · " }),
+                                          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "font-mono", children: log.action }),
+                                          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { "aria-hidden": "true", children: " · " }),
+                                          /* @__PURE__ */ jsxRuntimeExports.jsx(
+                                            "span",
+                                            {
+                                              className: log.status === "success" ? "text-[#2C6E63] font-semibold" : log.status === "error" ? "text-[#B93232] font-semibold" : log.status === "pending_confirm" ? "text-[#B94B2A] font-semibold" : "text-[#6B6259]",
+                                              children: statusLabel
+                                            }
+                                          )
+                                        ] }),
+                                        /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-xs text-[#1F1B18] mt-0.5 leading-relaxed", children: log.summary })
+                                      ] }),
+                                      /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "shrink-0 mt-0.5", children: log.status === "success" ? /* @__PURE__ */ jsxRuntimeExports.jsx(CircleCheck, { size: 15, className: "text-[#2C6E63]" }) : log.status === "running" ? /* @__PURE__ */ jsxRuntimeExports.jsx(
+                                        LoaderCircle,
+                                        {
+                                          size: 15,
+                                          className: "text-[#2C6769] animate-spin"
+                                        }
+                                      ) : log.status === "pending_confirm" ? /* @__PURE__ */ jsxRuntimeExports.jsx(ShieldAlert, { size: 15, className: "text-[#C94B30]" }) : /* @__PURE__ */ jsxRuntimeExports.jsx(CircleX, { size: 15, className: "text-[#B93232]" }) })
+                                    ] }),
+                                    log.status === "pending_confirm" && onConfirmAutomation && onCancelAutomation && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-2 pt-0.5", children: [
+                                      /* @__PURE__ */ jsxRuntimeExports.jsx(
+                                        "button",
+                                        {
+                                          type: "button",
+                                          onClick: () => {
+                                            haptics.medium();
+                                            onConfirmAutomation(msg.id, log);
+                                          },
+                                          className: "min-h-[38px] px-3.5 rounded-xl clay-btn-primary text-xs font-semibold",
+                                          children: "Confirm & Run"
+                                        }
+                                      ),
+                                      /* @__PURE__ */ jsxRuntimeExports.jsx(
+                                        "button",
+                                        {
+                                          type: "button",
+                                          onClick: () => {
+                                            haptics.light();
+                                            onCancelAutomation(msg.id, log.id);
+                                          },
+                                          className: "min-h-[38px] px-3.5 rounded-xl clay-btn-soft text-xs font-semibold text-[#5A5148]",
+                                          children: "Cancel"
+                                        }
+                                      )
+                                    ] })
+                                  ]
+                                },
+                                log.id
+                              );
+                            })
+                          ] })
+                        ]
+                      }
+                    ),
+                    !isActivePending && !msg.isRateLimited && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-1 pl-1", children: [
+                      /* @__PURE__ */ jsxRuntimeExports.jsxs(
+                        "button",
+                        {
+                          type: "button",
+                          disabled: isProcessing,
+                          onClick: () => {
+                            haptics.light();
+                            setEditingMessageId(null);
+                            onRetryAiMessage(msg.id);
+                          },
+                          "aria-label": "Retry response",
+                          className: "min-h-[30px] px-2.5 rounded-xl text-[11px] font-medium text-[#73685E] hover:text-[#C94B30] hover:bg-[#C94B30]/[0.07] flex items-center gap-1 transition-colors disabled:opacity-40",
+                          children: [
+                            /* @__PURE__ */ jsxRuntimeExports.jsx(RotateCcw, { size: 11 }),
+                            /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Retry" })
+                          ]
+                        }
+                      ),
+                      !msg.isError && msg.text.trim() && /* @__PURE__ */ jsxRuntimeExports.jsxs(
+                        "button",
+                        {
+                          type: "button",
+                          onClick: () => handleCopyAiReply(msg),
+                          "aria-label": "Copy response",
+                          className: "min-h-[30px] px-2.5 rounded-xl text-[11px] font-medium text-[#73685E] hover:text-[#1F1B18] hover:bg-[#1F1B18]/[0.05] flex items-center gap-1 transition-colors",
+                          children: [
+                            copiedAiId === msg.id ? /* @__PURE__ */ jsxRuntimeExports.jsx(Check, { size: 11, className: "text-[#2C6E63]" }) : /* @__PURE__ */ jsxRuntimeExports.jsx(Copy, { size: 11 }),
+                            /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: copiedAiId === msg.id ? "Copied" : "Copy" })
+                          ]
+                        }
+                      )
+                    ] })
+                  ] })
                 ] })
               },
               msg.id
             );
           }) }),
           isProcessing && activeToolLabel && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-2.5 pl-11 text-xs font-medium text-[#2C6769]", children: [
-            /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "w-2 h-2 rounded-full bg-[#317474]" }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx(LoaderCircle, { size: 13, className: "animate-spin shrink-0" }),
             /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: activeToolLabel })
           ] }),
           /* @__PURE__ */ jsxRuntimeExports.jsx("div", { ref: endRef })
@@ -80624,34 +81485,123 @@ const ChatWorkspace = ({
         children: /* @__PURE__ */ jsxRuntimeExports.jsx(ArrowDown, { size: 17 })
       }
     ) }),
-    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "shrink-0 px-3 sm:px-6 pt-2.5 pb-3 border-t border-[#1F1B18]/[0.07] bg-[#F6F2EA]/90 backdrop-blur-md", children: [
-      attachedImageBase64 && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "mb-2.5 flex items-center gap-2.5", children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "relative inline-block", children: [
-          /* @__PURE__ */ jsxRuntimeExports.jsx(
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "shrink-0 px-3 sm:px-6 pt-2.5 pb-3 border-t border-[#1F1B18]/[0.07] bg-[#F6F2EA]/90 backdrop-blur-md space-y-2.5", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx(AnimatePresence, { children: attachmentNotice && /* @__PURE__ */ jsxRuntimeExports.jsxs(
+        motion.div,
+        {
+          initial: { opacity: 0, y: 6 },
+          animate: { opacity: 1, y: 0 },
+          exit: { opacity: 0, y: 4 },
+          className: "rounded-2xl bg-[#FCF5EC] border border-[#E7CCA8] px-3.5 py-2.5 flex items-start gap-2.5 text-xs text-[#5D3C1D]",
+          children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx(CircleAlert, { size: 15, className: "text-[#C94B30] shrink-0 mt-0.5" }),
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "min-w-0 flex-1 space-y-1.5", children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "leading-relaxed", children: attachmentNotice.message }),
+              attachmentNotice.showSettingsCta && /* @__PURE__ */ jsxRuntimeExports.jsxs(
+                "button",
+                {
+                  type: "button",
+                  onClick: () => {
+                    haptics.light();
+                    onOpenSettings();
+                  },
+                  className: "min-h-[30px] px-2.5 rounded-xl clay-btn-soft text-[11px] font-semibold text-[#1F1B18] inline-flex items-center gap-1.5",
+                  children: [
+                    /* @__PURE__ */ jsxRuntimeExports.jsx(Settings, { size: 12 }),
+                    /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Open Settings" })
+                  ]
+                }
+              )
+            ] }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx(
+              "button",
+              {
+                type: "button",
+                onClick: () => {
+                  haptics.light();
+                  onDismissAttachmentNotice();
+                },
+                "aria-label": "Dismiss notice",
+                className: "p-1 rounded-lg text-[#7A634C] hover:text-[#1F1B18]",
+                children: /* @__PURE__ */ jsxRuntimeExports.jsx(X, { size: 14 })
+              }
+            )
+          ]
+        }
+      ) }),
+      (attachments.length > 0 || isPreparingMedia) && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-2.5 overflow-x-auto pb-0.5 custom-scrollbar", children: [
+        attachments.map((att) => /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "relative shrink-0", children: [
+          att.kind === "image" ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "w-16 h-16 rounded-2xl clay-card p-1 overflow-hidden", children: /* @__PURE__ */ jsxRuntimeExports.jsx(
             "img",
             {
-              src: `data:image/jpeg;base64,${attachedImageBase64}`,
-              alt: "Attached camera frame",
-              className: "w-14 h-14 object-cover rounded-2xl clay-card p-0.5"
+              src: att.previewUrl,
+              alt: att.name,
+              className: "w-full h-full object-cover rounded-xl"
             }
-          ),
+          ) }) : /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "w-24 h-16 rounded-2xl clay-card p-1 overflow-hidden relative bg-[#1C1917]", children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx(
+              "video",
+              {
+                src: att.previewUrl,
+                muted: true,
+                playsInline: true,
+                preload: "metadata",
+                className: "w-full h-full object-cover rounded-xl"
+              }
+            ),
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "absolute inset-x-1.5 bottom-1.5 px-1.5 py-0.5 rounded-md bg-black/65 text-[9px] font-mono text-white flex items-center justify-between gap-1", children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx(Film, { size: 9, className: "shrink-0" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "truncate", children: formatFileSize(att.sizeBytes) })
+            ] })
+          ] }),
           /* @__PURE__ */ jsxRuntimeExports.jsx(
             "button",
             {
               type: "button",
               onClick: () => {
                 haptics.light();
-                onRemoveAttachment();
+                onRemoveAttachment(att.id);
               },
-              "aria-label": "Remove attached image",
-              className: "absolute -top-1.5 -right-1.5 w-6 h-6 rounded-full clay-btn-soft text-[#1F1B18] flex items-center justify-center",
+              "aria-label": `Remove ${att.name}`,
+              className: "absolute -top-1.5 -right-1.5 w-6 h-6 rounded-full clay-btn-soft text-[#1F1B18] flex items-center justify-center shadow-sm",
               children: /* @__PURE__ */ jsxRuntimeExports.jsx(X, { size: 12 })
             }
           )
-        ] }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-xs font-medium text-[#5E544B]", children: "Photo ready to send" })
+        ] }, att.id)),
+        isPreparingMedia && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "px-3 py-2 rounded-2xl clay-surface-soft text-xs font-medium text-[#5E544B] flex items-center gap-1.5 shrink-0", children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx(LoaderCircle, { size: 13, className: "animate-spin text-[#C94B30]" }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Preparing media..." })
+        ] })
       ] }),
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-end gap-2 rounded-3xl clay-inset p-1.5", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx(
+        "input",
+        {
+          ref: fileInputRef,
+          type: "file",
+          accept: "image/*,video/*",
+          multiple: true,
+          onChange: handleFileInputChange,
+          className: "hidden",
+          "aria-hidden": "true"
+        }
+      ),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-end gap-1.5 sm:gap-2 rounded-3xl clay-inset p-1.5", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx(
+          "button",
+          {
+            type: "button",
+            onClick: () => {
+              var _a2;
+              haptics.light();
+              (_a2 = fileInputRef.current) == null ? void 0 : _a2.click();
+            },
+            disabled: isPreparingMedia,
+            "aria-label": "Attach photo or video",
+            title: "Attach photo or video",
+            className: "min-h-[44px] min-w-[44px] rounded-2xl clay-btn-soft flex items-center justify-center text-[#5A5148] hover:text-[#C94B30] shrink-0 disabled:opacity-50",
+            children: /* @__PURE__ */ jsxRuntimeExports.jsx(Paperclip, { size: 18 })
+          }
+        ),
         /* @__PURE__ */ jsxRuntimeExports.jsx(
           "button",
           {
@@ -80677,7 +81627,7 @@ const ChatWorkspace = ({
               e.target.style.height = `${Math.min(e.target.scrollHeight, 112)}px`;
             },
             onKeyDown: (e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
                 handleSubmit();
               }
@@ -80700,13 +81650,14 @@ const ChatWorkspace = ({
             className: "min-h-[44px] min-w-[44px] rounded-2xl clay-btn-soft text-[#1F1B18] flex items-center justify-center shrink-0",
             children: /* @__PURE__ */ jsxRuntimeExports.jsx(Square, { size: 15, fill: "currentColor" })
           }
-        ) : input.trim() || attachedImageBase64 ? /* @__PURE__ */ jsxRuntimeExports.jsx(
+        ) : hasSendablePayload ? /* @__PURE__ */ jsxRuntimeExports.jsx(
           "button",
           {
             type: "button",
             onClick: handleSubmit,
+            disabled: isPreparingMedia,
             "aria-label": "Send message",
-            className: "min-h-[44px] min-w-[44px] rounded-2xl clay-btn-primary flex items-center justify-center shrink-0",
+            className: "min-h-[44px] min-w-[44px] rounded-2xl clay-btn-primary flex items-center justify-center shrink-0 disabled:opacity-50",
             children: /* @__PURE__ */ jsxRuntimeExports.jsx(Send, { size: 18 })
           }
         ) : /* @__PURE__ */ jsxRuntimeExports.jsx(
@@ -80774,6 +81725,14 @@ function decodeBase64Pcm16ToFloat32(base64) {
 function getAudioContextConstructor() {
   return window.AudioContext || window.webkitAudioContext;
 }
+function createSafeAudioContext(preferredSampleRate) {
+  const AudioCtx = getAudioContextConstructor();
+  try {
+    return new AudioCtx({ sampleRate: preferredSampleRate });
+  } catch {
+    return new AudioCtx();
+  }
+}
 class LiveAudioEngine {
   constructor() {
     this.inputCtx = null;
@@ -80794,8 +81753,7 @@ class LiveAudioEngine {
   ensureOutputContext() {
     if (this.disposed) return null;
     if (!this.outputCtx) {
-      const AudioCtx = getAudioContextConstructor();
-      this.outputCtx = new AudioCtx({ sampleRate: OUTPUT_SAMPLE_RATE });
+      this.outputCtx = createSafeAudioContext(OUTPUT_SAMPLE_RATE);
     }
     if (this.outputCtx.state === "suspended") {
       this.outputCtx.resume().catch(() => {
@@ -80820,8 +81778,7 @@ class LiveAudioEngine {
       this.micStream = null;
       return;
     }
-    const AudioCtx = getAudioContextConstructor();
-    this.inputCtx = new AudioCtx({ sampleRate: TARGET_INPUT_RATE });
+    this.inputCtx = createSafeAudioContext(TARGET_INPUT_RATE);
     if (this.inputCtx.state === "suspended") {
       await this.inputCtx.resume();
     }
@@ -80937,6 +81894,10 @@ class LiveAudioEngine {
   }
 }
 const MAX_RECONNECT_ATTEMPTS$1 = 3;
+function isFatalLiveReason$1(reason) {
+  const lower = reason.toLowerCase();
+  return lower.includes("api_key_invalid") || lower.includes("api key") || lower.includes("permission_denied") || lower.includes("403") || lower.includes("unauthorized") || lower.includes("not found") || lower.includes("404");
+}
 const LiveVoiceMode = ({
   memoryContext,
   onClose,
@@ -80960,6 +81921,17 @@ const LiveVoiceMode = ({
   const isMutedRef = reactExports.useRef(false);
   const reconnectAttemptsRef = reactExports.useRef(0);
   const reconnectTimerRef = reactExports.useRef(null);
+  const connectTimeoutRef = reactExports.useRef(null);
+  const memoryContextRef = reactExports.useRef(memoryContext);
+  reactExports.useEffect(() => {
+    memoryContextRef.current = memoryContext;
+  }, [memoryContext]);
+  const clearConnectTimeout = reactExports.useCallback(() => {
+    if (connectTimeoutRef.current !== null) {
+      window.clearTimeout(connectTimeoutRef.current);
+      connectTimeoutRef.current = null;
+    }
+  }, []);
   const clearReconnectTimer = reactExports.useCallback(() => {
     if (reconnectTimerRef.current !== null) {
       window.clearTimeout(reconnectTimerRef.current);
@@ -80967,6 +81939,7 @@ const LiveVoiceMode = ({
     }
   }, []);
   const closeTransportOnly = reactExports.useCallback(() => {
+    clearConnectTimeout();
     sessionReadyRef.current = false;
     if (directSessionRef.current) {
       try {
@@ -80986,7 +81959,7 @@ const LiveVoiceMode = ({
       }
       wsRef.current = null;
     }
-  }, []);
+  }, [clearConnectTimeout]);
   const cleanupAll = reactExports.useCallback(() => {
     intentionalCloseRef.current = true;
     clearReconnectTimer();
@@ -81021,8 +81994,10 @@ const LiveVoiceMode = ({
         }
       };
       const savedApiKey = getCustomApiKey();
+      const latestMemoryContext = memoryContextRef.current;
       if (savedApiKey) {
-        const connectTimeout2 = window.setTimeout(() => {
+        connectTimeoutRef.current = window.setTimeout(() => {
+          connectTimeoutRef.current = null;
           if (!sessionReadyRef.current) {
             closeTransportOnly();
             scheduleReconnect("Live voice connection timed out. Please retry.");
@@ -81031,11 +82006,11 @@ const LiveVoiceMode = ({
         void connectDirectLiveSession({
           apiKey: savedApiKey,
           mode: "voice",
-          memoryContext,
+          memoryContext: latestMemoryContext,
           callbacks: {
             onConnected: () => {
               if (!mountedRef.current || intentionalCloseRef.current) return;
-              window.clearTimeout(connectTimeout2);
+              clearConnectTimeout();
               sessionReadyRef.current = true;
               reconnectAttemptsRef.current = 0;
               setStatus("connected");
@@ -81070,7 +82045,7 @@ const LiveVoiceMode = ({
             },
             onError: (msg) => {
               if (!mountedRef.current) return;
-              window.clearTimeout(connectTimeout2);
+              clearConnectTimeout();
               sessionReadyRef.current = false;
               receivedFatalError = true;
               setStatus("error");
@@ -81079,15 +82054,15 @@ const LiveVoiceMode = ({
             },
             onClose: (reason) => {
               if (!mountedRef.current || intentionalCloseRef.current) return;
-              window.clearTimeout(connectTimeout2);
+              clearConnectTimeout();
               sessionReadyRef.current = false;
-              if (reason) {
+              if (reason && isFatalLiveReason$1(reason)) {
                 receivedFatalError = true;
                 setStatus("error");
                 setErrorMsg(reason);
                 haptics.error();
               } else {
-                scheduleReconnect("Voice call disconnected. Tap Retry to reconnect.");
+                scheduleReconnect(reason || "Voice call disconnected. Tap Retry to reconnect.");
               }
             }
           }
@@ -81099,7 +82074,7 @@ const LiveVoiceMode = ({
           directSessionRef.current = controller;
         }).catch((err) => {
           if (!mountedRef.current || intentionalCloseRef.current) return;
-          window.clearTimeout(connectTimeout2);
+          clearConnectTimeout();
           sessionReadyRef.current = false;
           receivedFatalError = true;
           setStatus("error");
@@ -81110,10 +82085,11 @@ const LiveVoiceMode = ({
         });
         return;
       }
-      const memParam = (memoryContext == null ? void 0 : memoryContext.trim()) ? `&memory=${encodeURIComponent(memoryContext.trim().slice(0, 1200))}` : "";
+      const memParam = (latestMemoryContext == null ? void 0 : latestMemoryContext.trim()) ? `&memory=${encodeURIComponent(latestMemoryContext.trim().slice(0, 1200))}` : "";
       const ws = new WebSocket(resolveWsUrl(`/api/live?mode=voice${memParam}`));
       wsRef.current = ws;
-      const connectTimeout = window.setTimeout(() => {
+      connectTimeoutRef.current = window.setTimeout(() => {
+        connectTimeoutRef.current = null;
         if (!sessionReadyRef.current && ws.readyState !== WebSocket.CLOSED) {
           try {
             ws.close();
@@ -81130,7 +82106,7 @@ const LiveVoiceMode = ({
         try {
           const msg = JSON.parse(event.data);
           if (msg.type === "connected") {
-            window.clearTimeout(connectTimeout);
+            clearConnectTimeout();
             sessionReadyRef.current = true;
             reconnectAttemptsRef.current = 0;
             setStatus("connected");
@@ -81150,14 +82126,14 @@ const LiveVoiceMode = ({
           } else if (msg.type === "turn_complete") {
             setUserCaption("");
           } else if (msg.type === "error") {
-            window.clearTimeout(connectTimeout);
+            clearConnectTimeout();
             sessionReadyRef.current = false;
             receivedFatalError = true;
             setStatus("error");
             setErrorMsg(msg.message || "Unable to connect live voice session.");
             haptics.error();
           } else if (msg.type === "closed") {
-            window.clearTimeout(connectTimeout);
+            clearConnectTimeout();
             sessionReadyRef.current = false;
             scheduleReconnect("Voice call disconnected. Tap Retry to reconnect.");
           }
@@ -81165,18 +82141,18 @@ const LiveVoiceMode = ({
         }
       };
       ws.onerror = () => {
-        window.clearTimeout(connectTimeout);
+        clearConnectTimeout();
         sessionReadyRef.current = false;
       };
       ws.onclose = () => {
-        window.clearTimeout(connectTimeout);
+        clearConnectTimeout();
         sessionReadyRef.current = false;
         scheduleReconnect(
           "Live voice server unavailable. Add your Gemini API key in Settings to enable Voice Call on Vercel."
         );
       };
     },
-    [clearReconnectTimer, closeTransportOnly, memoryContext]
+    [clearConnectTimeout, clearReconnectTimer, closeTransportOnly]
   );
   const startSession = reactExports.useCallback(async () => {
     intentionalCloseRef.current = false;
@@ -81413,6 +82389,10 @@ const LiveVoiceMode = ({
   );
 };
 const MAX_RECONNECT_ATTEMPTS = 3;
+function isFatalLiveReason(reason) {
+  const lower = reason.toLowerCase();
+  return lower.includes("api_key_invalid") || lower.includes("api key") || lower.includes("permission_denied") || lower.includes("403") || lower.includes("unauthorized") || lower.includes("not found") || lower.includes("404");
+}
 const LiveVisionMode = ({
   memoryContext,
   onClose,
@@ -81437,6 +82417,17 @@ const LiveVisionMode = ({
   const facingModeRef = reactExports.useRef("environment");
   const reconnectAttemptsRef = reactExports.useRef(0);
   const reconnectTimerRef = reactExports.useRef(null);
+  const connectTimeoutRef = reactExports.useRef(null);
+  const memoryContextRef = reactExports.useRef(memoryContext);
+  reactExports.useEffect(() => {
+    memoryContextRef.current = memoryContext;
+  }, [memoryContext]);
+  const clearConnectTimeout = reactExports.useCallback(() => {
+    if (connectTimeoutRef.current !== null) {
+      window.clearTimeout(connectTimeoutRef.current);
+      connectTimeoutRef.current = null;
+    }
+  }, []);
   const clearReconnectTimer = reactExports.useCallback(() => {
     if (reconnectTimerRef.current !== null) {
       window.clearTimeout(reconnectTimerRef.current);
@@ -81444,6 +82435,7 @@ const LiveVisionMode = ({
     }
   }, []);
   const closeTransportOnly = reactExports.useCallback(() => {
+    clearConnectTimeout();
     sessionReadyRef.current = false;
     if (directSessionRef.current) {
       try {
@@ -81463,7 +82455,7 @@ const LiveVisionMode = ({
       }
       wsRef.current = null;
     }
-  }, []);
+  }, [clearConnectTimeout]);
   const stopCameraTracks = reactExports.useCallback(() => {
     var _a2;
     if (frameIntervalRef.current !== null) {
@@ -81557,8 +82549,10 @@ const LiveVisionMode = ({
         }
       };
       const savedApiKey = getCustomApiKey();
+      const latestMemoryContext = memoryContextRef.current;
       if (savedApiKey) {
-        const connectTimeout2 = window.setTimeout(() => {
+        connectTimeoutRef.current = window.setTimeout(() => {
+          connectTimeoutRef.current = null;
           if (!sessionReadyRef.current) {
             closeTransportOnly();
             scheduleReconnect("Camera connection timed out. Please retry.");
@@ -81567,11 +82561,11 @@ const LiveVisionMode = ({
         void connectDirectLiveSession({
           apiKey: savedApiKey,
           mode: "camera",
-          memoryContext,
+          memoryContext: latestMemoryContext,
           callbacks: {
             onConnected: () => {
               if (!mountedRef.current || intentionalCloseRef.current) return;
-              window.clearTimeout(connectTimeout2);
+              clearConnectTimeout();
               sessionReadyRef.current = true;
               reconnectAttemptsRef.current = 0;
               setStatus("connected");
@@ -81597,7 +82591,7 @@ const LiveVisionMode = ({
             },
             onError: (msg) => {
               if (!mountedRef.current) return;
-              window.clearTimeout(connectTimeout2);
+              clearConnectTimeout();
               sessionReadyRef.current = false;
               receivedFatalError = true;
               setStatus("error");
@@ -81606,15 +82600,15 @@ const LiveVisionMode = ({
             },
             onClose: (reason) => {
               if (!mountedRef.current || intentionalCloseRef.current) return;
-              window.clearTimeout(connectTimeout2);
+              clearConnectTimeout();
               sessionReadyRef.current = false;
-              if (reason) {
+              if (reason && isFatalLiveReason(reason)) {
                 receivedFatalError = true;
                 setStatus("error");
                 setErrorMsg(reason);
                 haptics.error();
               } else {
-                scheduleReconnect("Camera session closed. Tap Retry to reconnect.");
+                scheduleReconnect(reason || "Camera session closed. Tap Retry to reconnect.");
               }
             }
           }
@@ -81626,7 +82620,7 @@ const LiveVisionMode = ({
           directSessionRef.current = controller;
         }).catch((err) => {
           if (!mountedRef.current || intentionalCloseRef.current) return;
-          window.clearTimeout(connectTimeout2);
+          clearConnectTimeout();
           sessionReadyRef.current = false;
           receivedFatalError = true;
           setStatus("error");
@@ -81635,10 +82629,11 @@ const LiveVisionMode = ({
         });
         return;
       }
-      const memParam = (memoryContext == null ? void 0 : memoryContext.trim()) ? `&memory=${encodeURIComponent(memoryContext.trim().slice(0, 1200))}` : "";
+      const memParam = (latestMemoryContext == null ? void 0 : latestMemoryContext.trim()) ? `&memory=${encodeURIComponent(latestMemoryContext.trim().slice(0, 1200))}` : "";
       const ws = new WebSocket(resolveWsUrl(`/api/live?mode=camera${memParam}`));
       wsRef.current = ws;
-      const connectTimeout = window.setTimeout(() => {
+      connectTimeoutRef.current = window.setTimeout(() => {
+        connectTimeoutRef.current = null;
         if (!sessionReadyRef.current && ws.readyState !== WebSocket.CLOSED) {
           try {
             ws.close();
@@ -81655,7 +82650,7 @@ const LiveVisionMode = ({
         try {
           const msg = JSON.parse(event.data);
           if (msg.type === "connected") {
-            window.clearTimeout(connectTimeout);
+            clearConnectTimeout();
             sessionReadyRef.current = true;
             reconnectAttemptsRef.current = 0;
             setStatus("connected");
@@ -81668,14 +82663,14 @@ const LiveVisionMode = ({
           } else if (msg.type === "output_transcript" && msg.text) {
             setCaption((prev) => `${prev}${msg.text}`.slice(-220));
           } else if (msg.type === "error") {
-            window.clearTimeout(connectTimeout);
+            clearConnectTimeout();
             sessionReadyRef.current = false;
             receivedFatalError = true;
             setStatus("error");
             setErrorMsg(msg.message || "Live camera session failed.");
             haptics.error();
           } else if (msg.type === "closed") {
-            window.clearTimeout(connectTimeout);
+            clearConnectTimeout();
             sessionReadyRef.current = false;
             scheduleReconnect("Camera session closed. Tap Retry to reconnect.");
           }
@@ -81683,18 +82678,18 @@ const LiveVisionMode = ({
         }
       };
       ws.onerror = () => {
-        window.clearTimeout(connectTimeout);
+        clearConnectTimeout();
         sessionReadyRef.current = false;
       };
       ws.onclose = () => {
-        window.clearTimeout(connectTimeout);
+        clearConnectTimeout();
         sessionReadyRef.current = false;
         scheduleReconnect(
           "Live camera server unavailable. Add your Gemini API key in Settings to enable Live Camera on Vercel."
         );
       };
     },
-    [clearReconnectTimer, closeTransportOnly, memoryContext]
+    [clearConnectTimeout, clearReconnectTimer, closeTransportOnly]
   );
   const startSession = reactExports.useCallback(async () => {
     intentionalCloseRef.current = false;
@@ -82022,6 +83017,18 @@ const MobileBottomSheet = ({
 }) => {
   const dragControls = useDragControls();
   const prefersReduced = useReducedMotion();
+  reactExports.useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        haptics.light();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isOpen, onClose]);
   const handleDragEnd = (_, info) => {
     if (info.offset.y > 95 || info.velocity.y > 450) {
       haptics.light();
@@ -83261,11 +84268,51 @@ function loadSavedMessages() {
 function persistMessages(messages) {
   try {
     const recent = messages.slice(-100).map((msg, idx, arr) => {
-      if (msg.imagePreview && idx < arr.length - 5) {
-        const { imagePreview: _omitted, ...rest } = msg;
-        return rest;
+      const keepRecentImage = idx >= arr.length - 6;
+      let nextMsg = msg;
+      if (msg.imagePreview && !keepRecentImage) {
+        const { imagePreview: _omitted, ...rest } = nextMsg;
+        nextMsg = rest;
       }
-      return msg;
+      if (nextMsg.attachments && nextMsg.attachments.length > 0) {
+        const sanitizedAttachments = nextMsg.attachments.map((att) => {
+          if (att.kind === "video") {
+            return {
+              id: att.id,
+              kind: att.kind,
+              mimeType: att.mimeType,
+              name: att.name,
+              sizeBytes: att.sizeBytes,
+              previewUrl: "",
+              ...att.fileUri ? { fileUri: att.fileUri } : {},
+              uploadMode: att.uploadMode
+            };
+          }
+          if (!keepRecentImage) {
+            return {
+              id: att.id,
+              kind: att.kind,
+              mimeType: att.mimeType,
+              name: att.name,
+              sizeBytes: att.sizeBytes,
+              previewUrl: "",
+              uploadMode: att.uploadMode
+            };
+          }
+          return {
+            id: att.id,
+            kind: att.kind,
+            mimeType: att.mimeType,
+            name: att.name,
+            sizeBytes: att.sizeBytes,
+            previewUrl: att.previewUrl.startsWith("blob:") ? "" : att.previewUrl,
+            ...att.dataBase64 ? { dataBase64: att.dataBase64 } : {},
+            uploadMode: att.uploadMode
+          };
+        });
+        nextMsg = { ...nextMsg, attachments: sanitizedAttachments };
+      }
+      return nextMsg;
     });
     localStorage.setItem(STORAGE_MESSAGES_KEY, JSON.stringify(recent));
   } catch {
@@ -83376,21 +84423,28 @@ function JarvisShell() {
   const [settingsRippleKey, setSettingsRippleKey] = reactExports.useState(0);
   const [input, setInput] = reactExports.useState("");
   const [liveTranscript, setLiveTranscript] = reactExports.useState("");
-  const [attachedImageBase64, setAttachedImageBase64] = reactExports.useState(null);
+  const [attachments, setAttachments] = reactExports.useState([]);
+  const [attachmentNotice, setAttachmentNotice] = reactExports.useState(null);
+  const [isPreparingMedia, setIsPreparingMedia] = reactExports.useState(false);
   const [isProcessing, setIsProcessing] = reactExports.useState(false);
   const [isSpeakingTts, setIsSpeakingTts] = reactExports.useState(false);
   const [activeToolLabel, setActiveToolLabel] = reactExports.useState(null);
   const messagesRef = reactExports.useRef(messages);
+  const attachmentsRef = reactExports.useRef(attachments);
   const settingsRef = reactExports.useRef(settings);
   const memoriesRef = reactExports.useRef(memories);
   const settingsBtnRef = reactExports.useRef(null);
   const memoryToastTimerRef = reactExports.useRef(null);
+  const dictationHandoffTimerRef = reactExports.useRef(null);
   const abortControllerRef = reactExports.useRef(null);
   const touchStartRef = reactExports.useRef(null);
   reactExports.useEffect(() => {
     messagesRef.current = messages;
     persistMessages(messages);
   }, [messages]);
+  reactExports.useEffect(() => {
+    attachmentsRef.current = attachments;
+  }, [attachments]);
   reactExports.useEffect(() => {
     settingsRef.current = settings;
     try {
@@ -83448,6 +84502,9 @@ function JarvisShell() {
       stopSpokenReply();
       if (memoryToastTimerRef.current !== null) {
         window.clearTimeout(memoryToastTimerRef.current);
+      }
+      if (dictationHandoffTimerRef.current !== null) {
+        window.clearTimeout(dictationHandoffTimerRef.current);
       }
     };
   }, []);
@@ -83515,15 +84572,57 @@ function JarvisShell() {
     setActiveToolLabel(null);
   }, []);
   const handleClearChat = reactExports.useCallback(() => {
+    var _a3;
     handleStopGeneration();
+    for (const msg of messagesRef.current) {
+      (_a3 = msg.attachments) == null ? void 0 : _a3.forEach(revokeAttachmentPreview);
+    }
+    attachmentsRef.current.forEach(revokeAttachmentPreview);
     setMessages([]);
-    setAttachedImageBase64(null);
+    setAttachments([]);
+    setAttachmentNotice(null);
     setLiveTranscript("");
     try {
       localStorage.removeItem(STORAGE_MESSAGES_KEY);
     } catch {
     }
   }, [handleStopGeneration]);
+  const handleSelectMediaFiles = reactExports.useCallback(async (files) => {
+    setIsPreparingMedia(true);
+    setAttachmentNotice(null);
+    try {
+      const hasCustomKey = Boolean(getCustomApiKey());
+      const result = await prepareMediaFiles(files, hasCustomKey, attachmentsRef.current.length);
+      if (result.attachments.length > 0) {
+        haptics.light();
+        setAttachments(
+          (prev) => [...prev, ...result.attachments].slice(0, MAX_ATTACHMENTS_PER_MESSAGE)
+        );
+      }
+      if (result.notices.length > 0) {
+        haptics.error();
+        setAttachmentNotice({
+          message: result.notices.join(" "),
+          showSettingsCta: result.needsKeyForLargeVideo
+        });
+      }
+    } finally {
+      setIsPreparingMedia(false);
+    }
+  }, []);
+  const handleRemoveAttachment = reactExports.useCallback((attachmentId) => {
+    setAttachments((prev) => {
+      const target = prev.find((a) => a.id === attachmentId);
+      if (target) revokeAttachmentPreview(target);
+      return prev.filter((a) => a.id !== attachmentId);
+    });
+  }, []);
+  const closeOverlay = reactExports.useCallback(() => {
+    setOverlay("none");
+    if (getCustomApiKey()) {
+      setAttachmentNotice((prev) => (prev == null ? void 0 : prev.showSettingsCta) ? null : prev);
+    }
+  }, []);
   const openOverlay = reactExports.useCallback(
     (next) => {
       if (next === "voice" || next === "camera") {
@@ -83551,44 +84650,46 @@ function JarvisShell() {
       setIsSpeakingTts(false);
     }
   }, []);
-  const recallRelevantMemory = reactExports.useCallback((queryText) => {
-    const sections = [];
-    const bankBlock = buildMemoryPromptBlock(memoriesRef.current, queryText, 12);
-    if (bankBlock) {
-      sections.push(bankBlock);
-    }
-    if (settingsRef.current.memory && queryText.trim()) {
-      const valid2 = messagesRef.current.filter(
-        (m) => m.role !== "system" && !m.isError && m.text.trim()
-      );
-      if (valid2.length > 8) {
-        const olderCandidates = valid2.slice(0, -8);
-        const tokenize2 = (s) => new Set(
-          s.toLowerCase().replace(/[^a-z0-9\u0900-\u097f\s]/g, " ").split(/\s+/).filter((w) => w.length > 2)
-        );
-        const queryTokens = tokenize2(queryText);
-        if (queryTokens.size > 0) {
-          const ranked = olderCandidates.map((msg) => {
-            const msgTokens = tokenize2(msg.text);
-            let overlap = 0;
-            for (const t of queryTokens) {
-              if (msgTokens.has(t)) overlap += 1;
+  const recallRelevantMemory = reactExports.useCallback(
+    (queryText, sourceMessages) => {
+      const sections = [];
+      const bankBlock = buildMemoryPromptBlock(memoriesRef.current, queryText, 8);
+      if (bankBlock) {
+        sections.push(bankBlock);
+      }
+      if (settingsRef.current.memory && queryText.trim()) {
+        const pool = sourceMessages ?? messagesRef.current;
+        const valid2 = pool.filter((m) => m.role !== "system" && !m.isError && m.text.trim());
+        if (valid2.length > 8) {
+          const olderCandidates = valid2.slice(0, -8);
+          const tokenize2 = (s) => new Set(
+            s.toLowerCase().replace(/[^a-z0-9\u0900-\u097f\s]/g, " ").split(/\s+/).filter((w) => w.length > 2)
+          );
+          const queryTokens = tokenize2(queryText);
+          if (queryTokens.size > 0) {
+            const ranked = olderCandidates.map((msg) => {
+              const msgTokens = tokenize2(msg.text);
+              let overlap = 0;
+              for (const t of queryTokens) {
+                if (msgTokens.has(t)) overlap += 1;
+              }
+              const score = overlap / Math.sqrt(queryTokens.size * Math.max(1, msgTokens.size));
+              return { msg, score };
+            }).filter((item) => item.score >= 0.25).sort((a, b) => b.score - a.score).slice(0, 3);
+            if (ranked.length > 0) {
+              sections.push(
+                "Relevant earlier conversation:\n" + ranked.map(
+                  (item) => `${item.msg.role === "user" ? "User" : "JARVIS"}: ${item.msg.text.slice(0, 240)}`
+                ).join("\n")
+              );
             }
-            const score = overlap / Math.sqrt(queryTokens.size * Math.max(1, msgTokens.size));
-            return { msg, score };
-          }).filter((item) => item.score >= 0.25).sort((a, b) => b.score - a.score).slice(0, 3);
-          if (ranked.length > 0) {
-            sections.push(
-              "Relevant earlier conversation:\n" + ranked.map(
-                (item) => `${item.msg.role === "user" ? "User" : "JARVIS"}: ${item.msg.text.slice(0, 240)}`
-              ).join("\n")
-            );
           }
         }
       }
-    }
-    return sections.join("\n\n");
-  }, []);
+      return sections.join("\n\n");
+    },
+    []
+  );
   const updateMessageAutomationLog = reactExports.useCallback(
     (messageId, entry) => {
       setMessages(
@@ -83639,12 +84740,10 @@ function JarvisShell() {
     },
     []
   );
-  const sendMessage = reactExports.useCallback(
-    async (overrideText, overrideImageBase64, options) => {
+  const executeAssistantTurn = reactExports.useCallback(
+    async (params) => {
       var _a3;
-      const promptText = (overrideText ?? input).trim();
-      const imageBase64 = overrideImageBase64 !== void 0 ? overrideImageBase64 : attachedImageBase64;
-      if (!promptText && !imageBase64) return;
+      const { baseMessages, targetUserMessage, forceSpeakReply, skipLearningCount } = params;
       if (!navigator.onLine) {
         haptics.error();
         setActivePane("chat");
@@ -83656,44 +84755,91 @@ function JarvisShell() {
       (_a3 = abortControllerRef.current) == null ? void 0 : _a3.abort();
       const controller = new AbortController();
       abortControllerRef.current = controller;
-      const userMessageId = createId();
       const aiMessageId = createId();
-      const displayUserText = promptText || "Analyze this photo.";
-      const userMessage = {
-        id: userMessageId,
-        role: "user",
-        text: displayUserText,
-        timestamp: Date.now(),
-        imagePreview: imageBase64 || void 0
-      };
-      const historyBeforeTurn = messagesRef.current.filter((m) => m.role !== "system" && !m.isError && m.text.trim()).slice(-8);
-      setMessages((prev) => [
-        ...prev,
-        userMessage,
+      const historyBeforeTurn = baseMessages.slice(0, -1).filter((m) => m.role !== "system" && !m.isError && m.text.trim()).slice(-7);
+      setMessages([
+        ...baseMessages,
         { id: aiMessageId, role: "ai", text: "", timestamp: Date.now() }
       ]);
-      setInput("");
-      setLiveTranscript("");
-      setAttachedImageBase64(null);
       setActivePane("chat");
       setIsProcessing(true);
       setActiveToolLabel(null);
-      haptics.success();
-      const turns = historyBeforeTurn.map((m) => ({
-        role: m.role === "user" ? "user" : "model",
-        parts: [{ text: m.text }]
-      }));
-      const currentUserParts = [{ text: displayUserText }];
-      if (imageBase64) {
-        currentUserParts.push({
-          inlineData: { mimeType: "image/jpeg", data: imageBase64 }
-        });
-      }
-      turns.push({ role: "user", parts: currentUserParts });
       let accumulatedText = "";
       let groundingUrls = [];
       try {
-        const memoryContext = recallRelevantMemory(displayUserText);
+        const currentUserParts = [{ text: targetUserMessage.text }];
+        let usedFilesApi = false;
+        const targetAttachments = targetUserMessage.attachments || [];
+        if (targetAttachments.length > 0) {
+          const updatedAttachments = [];
+          let attachmentsMutated = false;
+          for (const att of targetAttachments) {
+            if (att.fileUri) {
+              usedFilesApi = true;
+              currentUserParts.push({
+                fileData: { fileUri: att.fileUri, mimeType: att.mimeType }
+              });
+              updatedAttachments.push(att);
+              continue;
+            }
+            if (att.kind === "video" && att.uploadMode === "files_api" && att.rawFile) {
+              const customKey = getCustomApiKey();
+              if (!customKey) {
+                throw new ChatApiError(
+                  "Save your Gemini API key in Settings to upload videos larger than 4 MB via Gemini Files API.",
+                  413
+                );
+              }
+              const uploaded = await uploadVideoToGeminiFiles(
+                customKey,
+                att.rawFile,
+                (label) => setActiveToolLabel(label),
+                controller.signal
+              );
+              usedFilesApi = true;
+              attachmentsMutated = true;
+              const enriched = {
+                ...att,
+                fileUri: uploaded.fileUri,
+                mimeType: uploaded.mimeType
+              };
+              updatedAttachments.push(enriched);
+              currentUserParts.push({
+                fileData: { fileUri: uploaded.fileUri, mimeType: uploaded.mimeType }
+              });
+              continue;
+            }
+            if (att.dataBase64) {
+              currentUserParts.push({
+                inlineData: { mimeType: att.mimeType, data: att.dataBase64 }
+              });
+              updatedAttachments.push(att);
+              continue;
+            }
+            updatedAttachments.push(att);
+          }
+          if (attachmentsMutated) {
+            setMessages(
+              (prev) => prev.map(
+                (m) => m.id === targetUserMessage.id ? { ...m, attachments: updatedAttachments } : m
+              )
+            );
+          }
+          setActiveToolLabel(null);
+        } else if (targetUserMessage.imagePreview) {
+          currentUserParts.push({
+            inlineData: { mimeType: "image/jpeg", data: targetUserMessage.imagePreview }
+          });
+        }
+        const turns = historyBeforeTurn.map((m) => ({
+          role: m.role === "user" ? "user" : "model",
+          parts: [{ text: m.text }]
+        }));
+        turns.push({ role: "user", parts: currentUserParts });
+        const memoryContext = recallRelevantMemory(
+          targetUserMessage.text,
+          baseMessages.slice(0, -1)
+        );
         let pendingTurns = turns;
         let roundTrips = 0;
         while (roundTrips < 3) {
@@ -83704,6 +84850,7 @@ function JarvisShell() {
             enableSearch: settingsRef.current.webSearch,
             enableHardwareTools: settingsRef.current.hardwareTools,
             memoryContext,
+            forceDirect: usedFilesApi,
             signal: controller.signal,
             onDelta: (chunk) => {
               accumulatedText += chunk;
@@ -83815,10 +84962,10 @@ function JarvisShell() {
           );
         }
         if (!controller.signal.aborted) {
-          if (settingsRef.current.memory && shouldTriggerSmartLearning(displayUserText)) {
+          if (!skipLearningCount && settingsRef.current.memory && evaluateThrottledLearningTurn(targetUserMessage.text)) {
             const snapshotMemories = memoriesRef.current.slice(0, 20).map((m) => m.content);
             void extractLearnedMemories({
-              userText: displayUserText,
+              userText: targetUserMessage.text,
               aiText: accumulatedText,
               existingMemories: snapshotMemories
             }).then((candidates) => {
@@ -83833,7 +84980,7 @@ function JarvisShell() {
               }
             });
           }
-          if (((options == null ? void 0 : options.forceSpeakReply) || settingsRef.current.spokenReplies) && accumulatedText.trim()) {
+          if ((forceSpeakReply || settingsRef.current.spokenReplies) && accumulatedText.trim()) {
             void speakAndTrack(accumulatedText);
           }
         }
@@ -83844,13 +84991,19 @@ function JarvisShell() {
           }
         } else {
           haptics.error();
+          const apiErr = err instanceof ChatApiError ? err : null;
           const errMessage = (err == null ? void 0 : err.message) || "Unable to reach JARVIS right now.";
+          const isRateLimited = !accumulatedText && ((apiErr == null ? void 0 : apiErr.status) === 429 || errMessage.includes("429") || errMessage.toLowerCase().includes("rate limit"));
+          const retryAfterSeconds = isRateLimited ? (apiErr == null ? void 0 : apiErr.retryAfterSeconds) ?? 15 : void 0;
           setMessages(
             (prev) => prev.map(
               (m) => m.id === aiMessageId ? {
                 ...m,
                 text: accumulatedText || errMessage,
                 isError: !accumulatedText,
+                isRateLimited,
+                retryAfterSeconds,
+                retryReadyAt: retryAfterSeconds ? Date.now() + retryAfterSeconds * 1e3 : void 0,
                 groundingUrls: groundingUrls.length ? groundingUrls : void 0
               } : m
             )
@@ -83859,14 +85012,12 @@ function JarvisShell() {
       } finally {
         if (abortControllerRef.current === controller) {
           abortControllerRef.current = null;
+          setIsProcessing(false);
+          setActiveToolLabel(null);
         }
-        setIsProcessing(false);
-        setActiveToolLabel(null);
       }
     },
     [
-      input,
-      attachedImageBase64,
       appendSystemNote,
       recallRelevantMemory,
       updateMessageAutomationLog,
@@ -83874,6 +85025,85 @@ function JarvisShell() {
       showMemoryToast,
       speakAndTrack
     ]
+  );
+  const sendMessage = reactExports.useCallback(
+    async (overrideText, overrideImageBase64, options) => {
+      const promptText = (overrideText ?? input).trim();
+      const pendingAttachments = overrideImageBase64 !== void 0 ? overrideImageBase64 ? [createAttachmentFromCameraBase64(overrideImageBase64)] : [] : attachmentsRef.current;
+      if (!promptText && pendingAttachments.length === 0) return;
+      const hasVideo = pendingAttachments.some((a) => a.kind === "video");
+      const hasImage = pendingAttachments.some((a) => a.kind === "image");
+      const displayUserText = promptText || (hasVideo && hasImage ? "Analyze these photos and video." : hasVideo ? "Analyze this video." : "Analyze this photo.");
+      const userMessage = {
+        id: createId(),
+        role: "user",
+        text: displayUserText,
+        timestamp: Date.now(),
+        attachments: pendingAttachments.length > 0 ? pendingAttachments : void 0
+      };
+      const baseMessages = [...messagesRef.current, userMessage];
+      setInput("");
+      setLiveTranscript("");
+      setAttachments([]);
+      setAttachmentNotice(null);
+      haptics.success();
+      await executeAssistantTurn({
+        baseMessages,
+        targetUserMessage: userMessage,
+        forceSpeakReply: options == null ? void 0 : options.forceSpeakReply
+      });
+    },
+    [input, executeAssistantTurn]
+  );
+  const handleEditUserMessage = reactExports.useCallback(
+    async (userMessageId, newText) => {
+      var _a3;
+      const currentList = messagesRef.current;
+      const idx = currentList.findIndex((m) => m.id === userMessageId && m.role === "user");
+      if (idx === -1) return;
+      for (const dropped of currentList.slice(idx + 1)) {
+        (_a3 = dropped.attachments) == null ? void 0 : _a3.forEach(revokeAttachmentPreview);
+      }
+      const existing = currentList[idx];
+      const updatedUserMsg = {
+        ...existing,
+        text: newText.trim() || existing.text,
+        timestamp: Date.now()
+      };
+      const trimmedBase = [...currentList.slice(0, idx), updatedUserMsg];
+      await executeAssistantTurn({
+        baseMessages: trimmedBase,
+        targetUserMessage: updatedUserMsg
+      });
+    },
+    [executeAssistantTurn]
+  );
+  const handleRetryAiMessage = reactExports.useCallback(
+    async (aiMessageId) => {
+      var _a3;
+      const currentList = messagesRef.current;
+      const aiIdx = currentList.findIndex((m) => m.id === aiMessageId && m.role === "ai");
+      if (aiIdx === -1) return;
+      let userIdx = -1;
+      for (let i = aiIdx - 1; i >= 0; i -= 1) {
+        if (currentList[i].role === "user") {
+          userIdx = i;
+          break;
+        }
+      }
+      if (userIdx === -1) return;
+      for (const dropped of currentList.slice(userIdx + 1)) {
+        (_a3 = dropped.attachments) == null ? void 0 : _a3.forEach(revokeAttachmentPreview);
+      }
+      const targetUserMessage = currentList[userIdx];
+      const trimmedBase = currentList.slice(0, userIdx + 1);
+      await executeAssistantTurn({
+        baseMessages: trimmedBase,
+        targetUserMessage,
+        skipLearningCount: true
+      });
+    },
+    [executeAssistantTurn]
   );
   const dispatchSpokenCommand = reactExports.useCallback(
     (transcript, fromWakeWord = false) => {
@@ -83933,6 +85163,10 @@ function JarvisShell() {
   const handleToggleDictation = reactExports.useCallback(() => {
     stopSpokenReply();
     setIsSpeakingTts(false);
+    if (dictationHandoffTimerRef.current !== null) {
+      window.clearTimeout(dictationHandoffTimerRef.current);
+      dictationHandoffTimerRef.current = null;
+    }
     if (!dictation.isSupported) {
       haptics.medium();
       openOverlay("voice");
@@ -83941,10 +85175,16 @@ function JarvisShell() {
     if (dictation.isListening) {
       dictation.stop();
       setLiveTranscript("");
+    } else if (wakeWord.isArmed || settingsRef.current.wakeWord) {
+      wakeWord.suspendImmediately();
+      dictationHandoffTimerRef.current = window.setTimeout(() => {
+        dictationHandoffTimerRef.current = null;
+        dictation.start();
+      }, 65);
     } else {
       dictation.start();
     }
-  }, [dictation, openOverlay]);
+  }, [dictation, openOverlay, wakeWord]);
   const handleTouchStart = (e) => {
     if (e.touches.length !== 1) return;
     touchStartRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
@@ -84006,7 +85246,7 @@ function JarvisShell() {
             onClick: () => {
               haptics.light();
               if (overlay === "settings") {
-                setOverlay("none");
+                closeOverlay();
               } else {
                 openOverlay("settings");
               }
@@ -84120,7 +85360,9 @@ function JarvisShell() {
                 {
                   messages,
                   input,
-                  attachedImageBase64,
+                  attachments,
+                  attachmentNotice,
+                  isPreparingMedia,
                   isListening: dictation.isListening,
                   isProcessing,
                   activeToolLabel,
@@ -84131,7 +85373,12 @@ function JarvisShell() {
                   onToggleListening: handleToggleDictation,
                   onClearChat: handleClearChat,
                   onOpenCamera: () => openOverlay("camera"),
-                  onRemoveAttachment: () => setAttachedImageBase64(null),
+                  onSelectMediaFiles: (files) => void handleSelectMediaFiles(files),
+                  onRemoveAttachment: handleRemoveAttachment,
+                  onDismissAttachmentNotice: () => setAttachmentNotice(null),
+                  onOpenSettings: () => openOverlay("settings"),
+                  onEditUserMessage: (msgId, nextText) => void handleEditUserMessage(msgId, nextText),
+                  onRetryAiMessage: (aiId) => void handleRetryAiMessage(aiId),
                   onConfirmAutomation: (msgId, entry) => void handleConfirmAutomation(msgId, entry),
                   onCancelAutomation: handleCancelAutomation
                 }
@@ -84169,7 +85416,12 @@ function JarvisShell() {
         onClose: () => setOverlay("none"),
         onCaptureToChat: (base64) => {
           setOverlay("none");
-          setAttachedImageBase64(base64);
+          setAttachments(
+            (prev) => [...prev, createAttachmentFromCameraBase64(base64)].slice(
+              0,
+              MAX_ATTACHMENTS_PER_MESSAGE
+            )
+          );
           setActivePane("chat");
         }
       }
@@ -84178,7 +85430,7 @@ function JarvisShell() {
       MobileBottomSheet,
       {
         isOpen: overlay === "settings",
-        onClose: () => setOverlay("none"),
+        onClose: closeOverlay,
         title: "Settings",
         subtitle: "Assistant capabilities, memory, and device automation",
         variant: "water",

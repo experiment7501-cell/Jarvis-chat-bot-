@@ -112,6 +112,7 @@ export async function POST(request: Request): Promise<Response> {
 
   const cleaned = text
     .replace(/```[\s\S]*?```/g, ' code snippet ')
+    .replace(/https?:\/\/\S+/g, ' link ')
     .replace(/[#*_`>[\]()]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
@@ -150,25 +151,49 @@ export async function POST(request: Request): Promise<Response> {
       },
     });
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-3.8-flash-lite-tts',
-      contents: [
-        {
-          role: 'user',
-          parts: [{ text: cleaned }],
-        },
-      ],
-      config: {
-        responseModalities: ['AUDIO'],
-        speechConfig: {
-          voiceConfig: {
-            prebuiltVoiceConfig: { voiceName },
+    const synthesize = async (withStyle: boolean) =>
+      ai.models.generateContent({
+        model: 'gemini-3.8-flash-lite-tts',
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              withStyle
+                ? ({
+                    text: cleaned,
+                    speechMetadata: {
+                      style:
+                        'Warm, crisp, calm British-Indian personal AI assistant speaking natural Hinglish',
+                    },
+                  } as any)
+                : { text: cleaned },
+            ],
+          },
+        ],
+        config: {
+          responseModalities: ['AUDIO'],
+          speechConfig: {
+            voiceConfig: {
+              prebuiltVoiceConfig: { voiceName },
+            },
           },
         },
-      },
-    });
+      });
 
-    const audioPart = response.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+    let response;
+    try {
+      response = await synthesize(true);
+    } catch (styleErr) {
+      const msg = styleErr instanceof Error ? styleErr.message : String(styleErr);
+      if (msg.includes('400') || msg.includes('INVALID_ARGUMENT')) {
+        response = await synthesize(false);
+      } else {
+        throw styleErr;
+      }
+    }
+
+    const responseParts = response.candidates?.[0]?.content?.parts ?? [];
+    const audioPart = responseParts.find((p) => Boolean(p?.inlineData?.data))?.inlineData;
     const base64Audio = audioPart?.data ?? null;
     const mimeType = audioPart?.mimeType || 'audio/wav';
 

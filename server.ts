@@ -395,8 +395,9 @@ function parseRetryDelayMs(err: unknown, fallbackMs = 45000): number {
 }
 
 const CHAT_MODEL_CHAIN = [
-  'gemini-4-hydrogen',
+  'gemini-3.5-flash-lite',
   'gemini-3.1-flash-lite',
+  'gemini-4-hydrogen',
 ] as const;
 
 // Per-model cooldown timestamps prevent repeatedly hammering a rate-limited model
@@ -702,7 +703,11 @@ async function startServer() {
             const candidateParts = chunk.candidates?.[0]?.content?.parts;
             if (Array.isArray(candidateParts) && candidateParts.length > 0) {
               for (const part of candidateParts) {
-                accumulatedModelParts.push(part);
+                const p = part as Record<string, unknown>;
+                const hasText = typeof p.text === 'string' && p.text.length > 0;
+                if (hasText || p.functionCall || p.thoughtSignature || p.inlineData) {
+                  accumulatedModelParts.push(part);
+                }
               }
             }
 
@@ -766,6 +771,7 @@ async function startServer() {
         const modelsToTry = getOrderedChatModels();
         let lastErr: unknown;
         let searchDisabledFallbackTried = false;
+        let lastViableModel: string | null = null;
 
         for (const model of modelsToTry) {
           if (clientDisconnected) return;
@@ -781,14 +787,19 @@ async function startServer() {
 
             const errMsg = err instanceof Error ? err.message : String(err);
             const isTimeout = errMsg.includes('STREAM_TIMEOUT');
+            const isInvalidArg = errMsg.includes('400') || errMsg.includes('INVALID_ARGUMENT');
 
-            // If Google Search grounding itself triggered a quota error, retry immediately without Search
-            if (useSearch && !searchDisabledFallbackTried && isQuotaError(err)) {
+            if (!isModelNotFoundError(err)) {
+              lastViableModel = lastViableModel ?? model;
+            }
+
+            // If Google Search grounding itself triggered a quota or combo error, retry immediately without Search
+            if (useSearch && !searchDisabledFallbackTried && (isQuotaError(err) || isInvalidArg)) {
               searchDisabledFallbackTried = true;
               return await runWithResilience(false, allowOneRetry);
             }
 
-            // Stalled upstream stream -> cool down briefly and fail over to the other model
+            // Stalled upstream stream -> cool down briefly and fail over to the next model
             if (isTimeout) {
               markModelCooldown(model, 15000);
               continue;
@@ -812,6 +823,10 @@ async function startServer() {
               continue;
             }
 
+            if (isInvalidArg) {
+              continue;
+            }
+
             throw err;
           }
         }
@@ -819,12 +834,13 @@ async function startServer() {
         // Single gentle retry (1.2s) on transient 429/503 burst recovers automatically without a retry storm
         if (
           allowOneRetry &&
+          lastViableModel &&
           (isTransientDemandError(lastErr) || isQuotaError(lastErr)) &&
           !clientDisconnected
         ) {
           await sleep(1200);
-          await executeStreamAttempt(CHAT_MODEL_CHAIN[0], false);
-          modelCooldownUntil.delete(CHAT_MODEL_CHAIN[0]);
+          await executeStreamAttempt(lastViableModel, false);
+          modelCooldownUntil.delete(lastViableModel);
           return;
         }
 
@@ -840,7 +856,13 @@ async function startServer() {
     } catch (err) {
       if (!clientDisconnected) {
         const formatted = formatApiError(err);
-        writeEvent('error', { message: formatted.message, status: formatted.status });
+        writeEvent('error', {
+          message: formatted.message,
+          status: formatted.status,
+          ...(formatted.status === 429
+            ? { retryAfterSeconds: Math.ceil(parseRetryDelayMs(err, 15000) / 1000) }
+            : {}),
+        });
       }
       if (!res.writableEnded) res.end();
     }
@@ -857,6 +879,7 @@ async function startServer() {
 
       const cleaned = text
         .replace(/```[\s\S]*?```/g, ' code snippet ')
+        .replace(/https?:\/\/\S+/g, ' link ')
         .replace(/[#*_`>[\]()]/g, ' ')
         .replace(/\s+/g, ' ')
         .trim()
@@ -875,25 +898,49 @@ async function startServer() {
       }
 
       const ai = createGeminiClient(extractHeaderApiKey(req));
-      const response = await ai.models.generateContent({
-        model: 'gemini-3.8-flash-lite-tts',
-        contents: [
-          {
-            role: 'user',
-            parts: [{ text: cleaned }],
-          },
-        ],
-        config: {
-          responseModalities: ['AUDIO'],
-          speechConfig: {
-            voiceConfig: {
-              prebuiltVoiceConfig: { voiceName },
+      const synthesize = async (withStyle: boolean) =>
+        ai.models.generateContent({
+          model: 'gemini-3.8-flash-lite-tts',
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                withStyle
+                  ? ({
+                      text: cleaned,
+                      speechMetadata: {
+                        style:
+                          'Warm, crisp, calm British-Indian personal AI assistant speaking natural Hinglish',
+                      },
+                    } as any)
+                  : { text: cleaned },
+              ],
+            },
+          ],
+          config: {
+            responseModalities: ['AUDIO'],
+            speechConfig: {
+              voiceConfig: {
+                prebuiltVoiceConfig: { voiceName },
+              },
             },
           },
-        },
-      });
+        });
 
-      const audioPart = response.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+      let response;
+      try {
+        response = await synthesize(true);
+      } catch (styleErr) {
+        const msg = styleErr instanceof Error ? styleErr.message : String(styleErr);
+        if (msg.includes('400') || msg.includes('INVALID_ARGUMENT')) {
+          response = await synthesize(false);
+        } else {
+          throw styleErr;
+        }
+      }
+
+      const responseParts = response.candidates?.[0]?.content?.parts ?? [];
+      const audioPart = responseParts.find((p) => Boolean(p?.inlineData?.data))?.inlineData;
       const base64Audio = audioPart?.data ?? null;
       const mimeType = audioPart?.mimeType || 'audio/wav';
 
@@ -979,50 +1026,98 @@ async function startServer() {
         .filter(Boolean)
         .join('\n');
 
-      const response = await ai.models.generateContent({
-        model: 'gemini-3.1-flash-lite',
-        contents: prompt,
-        config: {
-          thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              memories: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    category: {
-                      type: Type.STRING,
-                      description:
-                        'One of: user_profile, preferences, habits_routines, facts, corrections',
+      const learnModels = [
+        'gemini-3.5-flash-lite',
+        'gemini-3.1-flash-lite',
+        'gemini-4-hydrogen',
+      ] as const;
+
+      let response: Awaited<ReturnType<GoogleGenAI['models']['generateContent']>> | null = null;
+      let lastLearnErr: unknown = null;
+
+      for (const model of learnModels) {
+        try {
+          const cfg: Record<string, unknown> = {
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                memories: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      category: {
+                        type: Type.STRING,
+                        description:
+                          'One of: user_profile, preferences, habits_routines, facts, corrections',
+                      },
+                      content: {
+                        type: Type.STRING,
+                        description: 'Concise factual memory sentence.',
+                      },
+                      importance: {
+                        type: Type.INTEGER,
+                        description: 'Importance score from 1 (minor) to 5 (core identity/correction).',
+                      },
+                      replacesTopic: {
+                        type: Type.STRING,
+                        description:
+                          'Optional short topic phrase if this updates or replaces an older preference.',
+                      },
                     },
-                    content: {
-                      type: Type.STRING,
-                      description: 'Concise factual memory sentence.',
-                    },
-                    importance: {
-                      type: Type.INTEGER,
-                      description: 'Importance score from 1 (minor) to 5 (core identity/correction).',
-                    },
-                    replacesTopic: {
-                      type: Type.STRING,
-                      description:
-                        'Optional short topic phrase if this updates or replaces an older preference.',
-                    },
+                    required: ['category', 'content', 'importance'],
                   },
-                  required: ['category', 'content', 'importance'],
                 },
               },
+              required: ['memories'],
             },
-            required: ['memories'],
-          },
-        },
-      });
+          };
+          if (model === 'gemini-3.1-flash-lite') {
+            cfg.thinkingConfig = { thinkingLevel: ThinkingLevel.MINIMAL };
+          } else if (model === 'gemini-4-hydrogen') {
+            cfg.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
+          }
 
-      const rawText = (response.text || '{"memories":[]}').trim();
-      const parsed = JSON.parse(rawText) as { memories?: unknown[] };
+          response = await ai.models.generateContent({
+            model,
+            contents: prompt,
+            config: cfg,
+          });
+          break;
+        } catch (modelErr) {
+          lastLearnErr = modelErr;
+          const msg = modelErr instanceof Error ? modelErr.message : String(modelErr);
+          if (
+            msg.includes('400') ||
+            msg.includes('INVALID_ARGUMENT') ||
+            msg.includes('404') ||
+            msg.includes('NOT_FOUND') ||
+            msg.includes('429') ||
+            msg.includes('RESOURCE_EXHAUSTED') ||
+            msg.includes('503') ||
+            msg.includes('UNAVAILABLE')
+          ) {
+            continue;
+          }
+          throw modelErr;
+        }
+      }
+
+      if (!response) {
+        throw lastLearnErr || new Error('Unable to extract memories right now.');
+      }
+
+      const rawText = (response.text || '{"memories":[]}')
+        .trim()
+        .replace(/^```(?:json)?\s*/i, '')
+        .replace(/\s*```$/i, '');
+      let parsed: { memories?: unknown[] } = { memories: [] };
+      try {
+        parsed = JSON.parse(rawText) as { memories?: unknown[] };
+      } catch {
+        parsed = { memories: [] };
+      }
       const memories = Array.isArray(parsed.memories) ? parsed.memories.slice(0, 4) : [];
       res.json({ memories });
     } catch (err) {

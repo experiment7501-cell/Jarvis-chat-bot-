@@ -70,6 +70,15 @@ function getAudioContextConstructor(): typeof AudioContext {
   );
 }
 
+function createSafeAudioContext(preferredSampleRate: number): AudioContext {
+  const AudioCtx = getAudioContextConstructor();
+  try {
+    return new AudioCtx({ sampleRate: preferredSampleRate });
+  } catch {
+    return new AudioCtx();
+  }
+}
+
 export class LiveAudioEngine {
   private inputCtx: AudioContext | null = null;
   private outputCtx: AudioContext | null = null;
@@ -89,8 +98,7 @@ export class LiveAudioEngine {
   ensureOutputContext(): AudioContext | null {
     if (this.disposed) return null;
     if (!this.outputCtx) {
-      const AudioCtx = getAudioContextConstructor();
-      this.outputCtx = new AudioCtx({ sampleRate: OUTPUT_SAMPLE_RATE });
+      this.outputCtx = createSafeAudioContext(OUTPUT_SAMPLE_RATE);
     }
     if (this.outputCtx.state === 'suspended') {
       this.outputCtx.resume().catch(() => {});
@@ -123,8 +131,7 @@ export class LiveAudioEngine {
       return;
     }
 
-    const AudioCtx = getAudioContextConstructor();
-    this.inputCtx = new AudioCtx({ sampleRate: TARGET_INPUT_RATE });
+    this.inputCtx = createSafeAudioContext(TARGET_INPUT_RATE);
     if (this.inputCtx.state === 'suspended') {
       await this.inputCtx.resume();
     }

@@ -223,6 +223,10 @@ export function useWakeWord({ enabled, isPaused, onCommand }: UseWakeWordOptions
 
         rec.onend = () => {
           setIsArmed(false);
+          if (!awaitingFollowUpRef.current) {
+            setIsWakeActivated(false);
+            setHeardCommandPreview('');
+          }
           if (cancelled || !enabledRef.current || pausedRef.current) return;
           restartTimerRef.current = window.setTimeout(() => {
             startListening();
@@ -249,5 +253,6 @@ export function useWakeWord({ enabled, isPaused, onCommand }: UseWakeWordOptions
     isWakeActivated,
     heardCommandPreview,
     permissionDenied,
+    suspendImmediately: stopEngine,
   };
 }

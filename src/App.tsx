@@ -24,6 +24,7 @@ import type {
   AutomationLogEntry,
   ChatContentPart,
   ChatContentTurn,
+  ChatMediaAttachment,
   GroundingSource,
   MemoryCategory,
   MemoryItem,
@@ -31,6 +32,14 @@ import type {
   ToolCallItem,
 } from './types';
 import { haptics, isHapticsEnabled, setHapticsEnabled } from './lib/haptics';
+import { getCustomApiKey } from './lib/apiConfig';
+import { uploadVideoToGeminiFiles } from './lib/directGemini';
+import {
+  createAttachmentFromCameraBase64,
+  MAX_ATTACHMENTS_PER_MESSAGE,
+  prepareMediaFiles,
+  revokeAttachmentPreview,
+} from './lib/mediaAttachments';
 import {
   executeAutomationAction,
   executeBridgeCommand,
@@ -43,12 +52,13 @@ import {
   buildMemoryPromptBlock,
   clearMemoryBank,
   deleteMemoryById,
+  evaluateThrottledLearningTurn,
   loadMemories,
   mergeLearnedMemories,
-  shouldTriggerSmartLearning,
 } from './lib/memoryBank';
 import { playTimerAlarmChime } from './lib/soundEffects';
 import {
+  ChatApiError,
   extractLearnedMemories,
   streamChat,
   speakReply,
@@ -60,7 +70,7 @@ import { useNativeAndroid } from './hooks/useNativeAndroid';
 import { useWakeWord } from './hooks/useWakeWord';
 import { JarvisMark } from './components/JarvisMark';
 import { VoiceHub, type SuggestionItem } from './components/VoiceHub';
-import { ChatWorkspace } from './components/ChatWorkspace';
+import { ChatWorkspace, type AttachmentNotice } from './components/ChatWorkspace';
 import { LiveVoiceMode } from './components/LiveVoiceMode';
 import { LiveVisionMode } from './components/LiveVisionMode';
 import {
@@ -115,11 +125,55 @@ function loadSavedMessages(): Message[] {
 function persistMessages(messages: Message[]): void {
   try {
     const recent = messages.slice(-100).map((msg, idx, arr) => {
-      if (msg.imagePreview && idx < arr.length - 5) {
-        const { imagePreview: _omitted, ...rest } = msg;
-        return rest;
+      const keepRecentImage = idx >= arr.length - 6;
+      let nextMsg: Message = msg;
+
+      if (msg.imagePreview && !keepRecentImage) {
+        const { imagePreview: _omitted, ...rest } = nextMsg;
+        nextMsg = rest;
       }
-      return msg;
+
+      if (nextMsg.attachments && nextMsg.attachments.length > 0) {
+        const sanitizedAttachments: ChatMediaAttachment[] = nextMsg.attachments.map((att) => {
+          // Strip non-serializable File handles, heavy video base64, and ephemeral blob: URLs
+          if (att.kind === 'video') {
+            return {
+              id: att.id,
+              kind: att.kind,
+              mimeType: att.mimeType,
+              name: att.name,
+              sizeBytes: att.sizeBytes,
+              previewUrl: '',
+              ...(att.fileUri ? { fileUri: att.fileUri } : {}),
+              uploadMode: att.uploadMode,
+            };
+          }
+          if (!keepRecentImage) {
+            return {
+              id: att.id,
+              kind: att.kind,
+              mimeType: att.mimeType,
+              name: att.name,
+              sizeBytes: att.sizeBytes,
+              previewUrl: '',
+              uploadMode: att.uploadMode,
+            };
+          }
+          return {
+            id: att.id,
+            kind: att.kind,
+            mimeType: att.mimeType,
+            name: att.name,
+            sizeBytes: att.sizeBytes,
+            previewUrl: att.previewUrl.startsWith('blob:') ? '' : att.previewUrl,
+            ...(att.dataBase64 ? { dataBase64: att.dataBase64 } : {}),
+            uploadMode: att.uploadMode,
+          };
+        });
+        nextMsg = { ...nextMsg, attachments: sanitizedAttachments };
+      }
+
+      return nextMsg;
     });
     localStorage.setItem(STORAGE_MESSAGES_KEY, JSON.stringify(recent));
   } catch {
@@ -245,16 +299,20 @@ function JarvisShell() {
   const [settingsRippleKey, setSettingsRippleKey] = useState(0);
   const [input, setInput] = useState('');
   const [liveTranscript, setLiveTranscript] = useState('');
-  const [attachedImageBase64, setAttachedImageBase64] = useState<string | null>(null);
+  const [attachments, setAttachments] = useState<ChatMediaAttachment[]>([]);
+  const [attachmentNotice, setAttachmentNotice] = useState<AttachmentNotice | null>(null);
+  const [isPreparingMedia, setIsPreparingMedia] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [isSpeakingTts, setIsSpeakingTts] = useState(false);
   const [activeToolLabel, setActiveToolLabel] = useState<string | null>(null);
 
   const messagesRef = useRef(messages);
+  const attachmentsRef = useRef(attachments);
   const settingsRef = useRef(settings);
   const memoriesRef = useRef(memories);
   const settingsBtnRef = useRef<HTMLButtonElement | null>(null);
   const memoryToastTimerRef = useRef<number | null>(null);
+  const dictationHandoffTimerRef = useRef<number | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
@@ -262,6 +320,10 @@ function JarvisShell() {
     messagesRef.current = messages;
     persistMessages(messages);
   }, [messages]);
+
+  useEffect(() => {
+    attachmentsRef.current = attachments;
+  }, [attachments]);
 
   useEffect(() => {
     settingsRef.current = settings;
@@ -327,6 +389,9 @@ function JarvisShell() {
       stopSpokenReply();
       if (memoryToastTimerRef.current !== null) {
         window.clearTimeout(memoryToastTimerRef.current);
+      }
+      if (dictationHandoffTimerRef.current !== null) {
+        window.clearTimeout(dictationHandoffTimerRef.current);
       }
     };
   }, []);
@@ -403,8 +468,13 @@ function JarvisShell() {
 
   const handleClearChat = useCallback(() => {
     handleStopGeneration();
+    for (const msg of messagesRef.current) {
+      msg.attachments?.forEach(revokeAttachmentPreview);
+    }
+    attachmentsRef.current.forEach(revokeAttachmentPreview);
     setMessages([]);
-    setAttachedImageBase64(null);
+    setAttachments([]);
+    setAttachmentNotice(null);
     setLiveTranscript('');
     try {
       localStorage.removeItem(STORAGE_MESSAGES_KEY);
@@ -412,6 +482,45 @@ function JarvisShell() {
       // ignore
     }
   }, [handleStopGeneration]);
+
+  const handleSelectMediaFiles = useCallback(async (files: FileList) => {
+    setIsPreparingMedia(true);
+    setAttachmentNotice(null);
+    try {
+      const hasCustomKey = Boolean(getCustomApiKey());
+      const result = await prepareMediaFiles(files, hasCustomKey, attachmentsRef.current.length);
+      if (result.attachments.length > 0) {
+        haptics.light();
+        setAttachments((prev) =>
+          [...prev, ...result.attachments].slice(0, MAX_ATTACHMENTS_PER_MESSAGE)
+        );
+      }
+      if (result.notices.length > 0) {
+        haptics.error();
+        setAttachmentNotice({
+          message: result.notices.join(' '),
+          showSettingsCta: result.needsKeyForLargeVideo,
+        });
+      }
+    } finally {
+      setIsPreparingMedia(false);
+    }
+  }, []);
+
+  const handleRemoveAttachment = useCallback((attachmentId: string) => {
+    setAttachments((prev) => {
+      const target = prev.find((a) => a.id === attachmentId);
+      if (target) revokeAttachmentPreview(target);
+      return prev.filter((a) => a.id !== attachmentId);
+    });
+  }, []);
+
+  const closeOverlay = useCallback(() => {
+    setOverlay('none');
+    if (getCustomApiKey()) {
+      setAttachmentNotice((prev) => (prev?.showSettingsCta ? null : prev));
+    }
+  }, []);
 
   const openOverlay = useCallback(
     (next: ActiveOverlay) => {
@@ -442,21 +551,21 @@ function JarvisShell() {
     }
   }, []);
 
-  const recallRelevantMemory = useCallback((queryText: string): string => {
-    const sections: string[] = [];
+  const recallRelevantMemory = useCallback(
+    (queryText: string, sourceMessages?: Message[]): string => {
+      const sections: string[] = [];
 
-    // 1. Always inject top persistent Memory Bank records (Profile, Preferences, Habits, Facts, Corrections)
-    const bankBlock = buildMemoryPromptBlock(memoriesRef.current, queryText, 12);
-    if (bankBlock) {
-      sections.push(bankBlock);
-    }
+      // 1. Always inject compact top persistent Memory Bank records
+      const bankBlock = buildMemoryPromptBlock(memoriesRef.current, queryText, 8);
+      if (bankBlock) {
+        sections.push(bankBlock);
+      }
 
-    // 2. Also recall older conversation snippets if Conversation Memory is enabled
-    if (settingsRef.current.memory && queryText.trim()) {
-      const valid = messagesRef.current.filter(
-        (m) => m.role !== 'system' && !m.isError && m.text.trim()
-      );
-      if (valid.length > 8) {
+      // 2. Also recall older conversation snippets if Conversation Memory is enabled
+      if (settingsRef.current.memory && queryText.trim()) {
+        const pool = sourceMessages ?? messagesRef.current;
+        const valid = pool.filter((m) => m.role !== 'system' && !m.isError && m.text.trim());
+        if (valid.length > 8) {
         const olderCandidates = valid.slice(0, -8);
         const tokenize = (s: string) =>
           new Set(
@@ -498,8 +607,10 @@ function JarvisShell() {
       }
     }
 
-    return sections.join('\n\n');
-  }, []);
+      return sections.join('\n\n');
+    },
+    []
+  );
 
   const updateMessageAutomationLog = useCallback(
     (messageId: string, entry: AutomationLogEntry) => {
@@ -560,17 +671,14 @@ function JarvisShell() {
     []
   );
 
-  const sendMessage = useCallback(
-    async (
-      overrideText?: string,
-      overrideImageBase64?: string | null,
-      options?: { forceSpeakReply?: boolean }
-    ) => {
-      const promptText = (overrideText ?? input).trim();
-      const imageBase64 =
-        overrideImageBase64 !== undefined ? overrideImageBase64 : attachedImageBase64;
-
-      if (!promptText && !imageBase64) return;
+  const executeAssistantTurn = useCallback(
+    async (params: {
+      baseMessages: Message[];
+      targetUserMessage: Message;
+      forceSpeakReply?: boolean;
+      skipLearningCount?: boolean;
+    }) => {
+      const { baseMessages, targetUserMessage, forceSpeakReply, skipLearningCount } = params;
 
       if (!navigator.onLine) {
         haptics.error();
@@ -585,53 +693,107 @@ function JarvisShell() {
       const controller = new AbortController();
       abortControllerRef.current = controller;
 
-      const userMessageId = createId();
       const aiMessageId = createId();
-      const displayUserText = promptText || 'Analyze this photo.';
 
-      const userMessage: Message = {
-        id: userMessageId,
-        role: 'user',
-        text: displayUserText,
-        timestamp: Date.now(),
-        imagePreview: imageBase64 || undefined,
-      };
-
-      const historyBeforeTurn = messagesRef.current
+      // Keep context light: last 7 prior messages + current user turn = max 8 messages
+      const historyBeforeTurn = baseMessages
+        .slice(0, -1)
         .filter((m) => m.role !== 'system' && !m.isError && m.text.trim())
-        .slice(-8);
+        .slice(-7);
 
-      setMessages((prev) => [
-        ...prev,
-        userMessage,
+      setMessages([
+        ...baseMessages,
         { id: aiMessageId, role: 'ai', text: '', timestamp: Date.now() },
       ]);
-      setInput('');
-      setLiveTranscript('');
-      setAttachedImageBase64(null);
       setActivePane('chat');
       setIsProcessing(true);
       setActiveToolLabel(null);
-      haptics.success();
-
-      const turns: ChatContentTurn[] = historyBeforeTurn.map((m) => ({
-        role: m.role === 'user' ? 'user' : 'model',
-        parts: [{ text: m.text }],
-      }));
-
-      const currentUserParts: ChatContentPart[] = [{ text: displayUserText }];
-      if (imageBase64) {
-        currentUserParts.push({
-          inlineData: { mimeType: 'image/jpeg', data: imageBase64 },
-        });
-      }
-      turns.push({ role: 'user', parts: currentUserParts });
 
       let accumulatedText = '';
       let groundingUrls: GroundingSource[] = [];
 
       try {
-        const memoryContext = recallRelevantMemory(displayUserText);
+        const currentUserParts: ChatContentPart[] = [{ text: targetUserMessage.text }];
+        let usedFilesApi = false;
+
+        const targetAttachments = targetUserMessage.attachments || [];
+        if (targetAttachments.length > 0) {
+          const updatedAttachments: ChatMediaAttachment[] = [];
+          let attachmentsMutated = false;
+
+          for (const att of targetAttachments) {
+            if (att.fileUri) {
+              usedFilesApi = true;
+              currentUserParts.push({
+                fileData: { fileUri: att.fileUri, mimeType: att.mimeType },
+              });
+              updatedAttachments.push(att);
+              continue;
+            }
+
+            if (att.kind === 'video' && att.uploadMode === 'files_api' && att.rawFile) {
+              const customKey = getCustomApiKey();
+              if (!customKey) {
+                throw new ChatApiError(
+                  'Save your Gemini API key in Settings to upload videos larger than 4 MB via Gemini Files API.',
+                  413
+                );
+              }
+              const uploaded = await uploadVideoToGeminiFiles(
+                customKey,
+                att.rawFile,
+                (label) => setActiveToolLabel(label),
+                controller.signal
+              );
+              usedFilesApi = true;
+              attachmentsMutated = true;
+              const enriched: ChatMediaAttachment = {
+                ...att,
+                fileUri: uploaded.fileUri,
+                mimeType: uploaded.mimeType,
+              };
+              updatedAttachments.push(enriched);
+              currentUserParts.push({
+                fileData: { fileUri: uploaded.fileUri, mimeType: uploaded.mimeType },
+              });
+              continue;
+            }
+
+            if (att.dataBase64) {
+              currentUserParts.push({
+                inlineData: { mimeType: att.mimeType, data: att.dataBase64 },
+              });
+              updatedAttachments.push(att);
+              continue;
+            }
+
+            updatedAttachments.push(att);
+          }
+
+          if (attachmentsMutated) {
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === targetUserMessage.id ? { ...m, attachments: updatedAttachments } : m
+              )
+            );
+          }
+          setActiveToolLabel(null);
+        } else if (targetUserMessage.imagePreview) {
+          currentUserParts.push({
+            inlineData: { mimeType: 'image/jpeg', data: targetUserMessage.imagePreview },
+          });
+        }
+
+        const turns: ChatContentTurn[] = historyBeforeTurn.map((m) => ({
+          role: m.role === 'user' ? 'user' : 'model',
+          parts: [{ text: m.text }],
+        }));
+        turns.push({ role: 'user', parts: currentUserParts });
+
+        const memoryContext = recallRelevantMemory(
+          targetUserMessage.text,
+          baseMessages.slice(0, -1)
+        );
 
         let pendingTurns = turns;
         let roundTrips = 0;
@@ -645,6 +807,7 @@ function JarvisShell() {
             enableSearch: settingsRef.current.webSearch,
             enableHardwareTools: settingsRef.current.hardwareTools,
             memoryContext,
+            forceDirect: usedFilesApi,
             signal: controller.signal,
             onDelta: (chunk) => {
               accumulatedText += chunk;
@@ -776,11 +939,15 @@ function JarvisShell() {
         }
 
         if (!controller.signal.aborted) {
-          // Quota-smart autonomous self-learning loop in background
-          if (settingsRef.current.memory && shouldTriggerSmartLearning(displayUserText)) {
+          // Throttled autonomous self-learning loop: personal fact/correction cue AND max 1x per 5 turns
+          if (
+            !skipLearningCount &&
+            settingsRef.current.memory &&
+            evaluateThrottledLearningTurn(targetUserMessage.text)
+          ) {
             const snapshotMemories = memoriesRef.current.slice(0, 20).map((m) => m.content);
             void extractLearnedMemories({
-              userText: displayUserText,
+              userText: targetUserMessage.text,
               aiText: accumulatedText,
               existingMemories: snapshotMemories,
             }).then((candidates) => {
@@ -797,7 +964,7 @@ function JarvisShell() {
           }
 
           if (
-            (options?.forceSpeakReply || settingsRef.current.spokenReplies) &&
+            (forceSpeakReply || settingsRef.current.spokenReplies) &&
             accumulatedText.trim()
           ) {
             void speakAndTrack(accumulatedText);
@@ -810,7 +977,15 @@ function JarvisShell() {
           }
         } else {
           haptics.error();
+          const apiErr = err instanceof ChatApiError ? err : null;
           const errMessage = (err as Error)?.message || 'Unable to reach JARVIS right now.';
+          const isRateLimited =
+            !accumulatedText &&
+            (apiErr?.status === 429 ||
+              errMessage.includes('429') ||
+              errMessage.toLowerCase().includes('rate limit'));
+          const retryAfterSeconds = isRateLimited ? apiErr?.retryAfterSeconds ?? 15 : undefined;
+
           setMessages((prev) =>
             prev.map((m) =>
               m.id === aiMessageId
@@ -818,6 +993,11 @@ function JarvisShell() {
                     ...m,
                     text: accumulatedText || errMessage,
                     isError: !accumulatedText,
+                    isRateLimited,
+                    retryAfterSeconds,
+                    retryReadyAt: retryAfterSeconds
+                      ? Date.now() + retryAfterSeconds * 1000
+                      : undefined,
                     groundingUrls: groundingUrls.length ? groundingUrls : undefined,
                   }
                 : m
@@ -827,14 +1007,12 @@ function JarvisShell() {
       } finally {
         if (abortControllerRef.current === controller) {
           abortControllerRef.current = null;
+          setIsProcessing(false);
+          setActiveToolLabel(null);
         }
-        setIsProcessing(false);
-        setActiveToolLabel(null);
       }
     },
     [
-      input,
-      attachedImageBase64,
       appendSystemNote,
       recallRelevantMemory,
       updateMessageAutomationLog,
@@ -842,6 +1020,116 @@ function JarvisShell() {
       showMemoryToast,
       speakAndTrack,
     ]
+  );
+
+  const sendMessage = useCallback(
+    async (
+      overrideText?: string,
+      overrideImageBase64?: string | null,
+      options?: { forceSpeakReply?: boolean }
+    ) => {
+      const promptText = (overrideText ?? input).trim();
+      const pendingAttachments =
+        overrideImageBase64 !== undefined
+          ? overrideImageBase64
+            ? [createAttachmentFromCameraBase64(overrideImageBase64)]
+            : []
+          : attachmentsRef.current;
+
+      if (!promptText && pendingAttachments.length === 0) return;
+
+      const hasVideo = pendingAttachments.some((a) => a.kind === 'video');
+      const hasImage = pendingAttachments.some((a) => a.kind === 'image');
+      const displayUserText =
+        promptText ||
+        (hasVideo && hasImage
+          ? 'Analyze these photos and video.'
+          : hasVideo
+            ? 'Analyze this video.'
+            : 'Analyze this photo.');
+
+      const userMessage: Message = {
+        id: createId(),
+        role: 'user',
+        text: displayUserText,
+        timestamp: Date.now(),
+        attachments: pendingAttachments.length > 0 ? pendingAttachments : undefined,
+      };
+
+      const baseMessages = [...messagesRef.current, userMessage];
+
+      setInput('');
+      setLiveTranscript('');
+      setAttachments([]);
+      setAttachmentNotice(null);
+      haptics.success();
+
+      await executeAssistantTurn({
+        baseMessages,
+        targetUserMessage: userMessage,
+        forceSpeakReply: options?.forceSpeakReply,
+      });
+    },
+    [input, executeAssistantTurn]
+  );
+
+  const handleEditUserMessage = useCallback(
+    async (userMessageId: string, newText: string) => {
+      const currentList = messagesRef.current;
+      const idx = currentList.findIndex((m) => m.id === userMessageId && m.role === 'user');
+      if (idx === -1) return;
+
+      // Release any ephemeral blob: preview URLs belonging to trimmed messages below
+      for (const dropped of currentList.slice(idx + 1)) {
+        dropped.attachments?.forEach(revokeAttachmentPreview);
+      }
+
+      const existing = currentList[idx];
+      const updatedUserMsg: Message = {
+        ...existing,
+        text: newText.trim() || existing.text,
+        timestamp: Date.now(),
+      };
+      const trimmedBase = [...currentList.slice(0, idx), updatedUserMsg];
+
+      await executeAssistantTurn({
+        baseMessages: trimmedBase,
+        targetUserMessage: updatedUserMsg,
+      });
+    },
+    [executeAssistantTurn]
+  );
+
+  const handleRetryAiMessage = useCallback(
+    async (aiMessageId: string) => {
+      const currentList = messagesRef.current;
+      const aiIdx = currentList.findIndex((m) => m.id === aiMessageId && m.role === 'ai');
+      if (aiIdx === -1) return;
+
+      let userIdx = -1;
+      for (let i = aiIdx - 1; i >= 0; i -= 1) {
+        if (currentList[i].role === 'user') {
+          userIdx = i;
+          break;
+        }
+      }
+      if (userIdx === -1) return;
+
+      // Release any ephemeral blob: preview URLs belonging to trimmed messages below
+      for (const dropped of currentList.slice(userIdx + 1)) {
+        dropped.attachments?.forEach(revokeAttachmentPreview);
+      }
+
+      const targetUserMessage = currentList[userIdx];
+      const trimmedBase = currentList.slice(0, userIdx + 1);
+
+      await executeAssistantTurn({
+        baseMessages: trimmedBase,
+        targetUserMessage,
+        skipLearningCount: true,
+      });
+    },
+    [executeAssistantTurn]
   );
 
   const dispatchSpokenCommand = useCallback(
@@ -914,6 +1202,10 @@ function JarvisShell() {
   const handleToggleDictation = useCallback(() => {
     stopSpokenReply();
     setIsSpeakingTts(false);
+    if (dictationHandoffTimerRef.current !== null) {
+      window.clearTimeout(dictationHandoffTimerRef.current);
+      dictationHandoffTimerRef.current = null;
+    }
     if (!dictation.isSupported) {
       haptics.medium();
       openOverlay('voice');
@@ -922,10 +1214,17 @@ function JarvisShell() {
     if (dictation.isListening) {
       dictation.stop();
       setLiveTranscript('');
+    } else if (wakeWord.isArmed || settingsRef.current.wakeWord) {
+      // Release Wake-Word SpeechRecognition immediately before acquiring mic for dictation
+      wakeWord.suspendImmediately();
+      dictationHandoffTimerRef.current = window.setTimeout(() => {
+        dictationHandoffTimerRef.current = null;
+        dictation.start();
+      }, 65);
     } else {
       dictation.start();
     }
-  }, [dictation, openOverlay]);
+  }, [dictation, openOverlay, wakeWord]);
 
   const handleTouchStart = (e: React.TouchEvent) => {
     if (e.touches.length !== 1) return;
@@ -995,7 +1294,7 @@ function JarvisShell() {
               onClick={() => {
                 haptics.light();
                 if (overlay === 'settings') {
-                  setOverlay('none');
+                  closeOverlay();
                 } else {
                   openOverlay('settings');
                 }
@@ -1118,7 +1417,9 @@ function JarvisShell() {
           <ChatWorkspace
             messages={messages}
             input={input}
-            attachedImageBase64={attachedImageBase64}
+            attachments={attachments}
+            attachmentNotice={attachmentNotice}
+            isPreparingMedia={isPreparingMedia}
             isListening={dictation.isListening}
             isProcessing={isProcessing}
             activeToolLabel={activeToolLabel}
@@ -1129,7 +1430,12 @@ function JarvisShell() {
             onToggleListening={handleToggleDictation}
             onClearChat={handleClearChat}
             onOpenCamera={() => openOverlay('camera')}
-            onRemoveAttachment={() => setAttachedImageBase64(null)}
+            onSelectMediaFiles={(files) => void handleSelectMediaFiles(files)}
+            onRemoveAttachment={handleRemoveAttachment}
+            onDismissAttachmentNotice={() => setAttachmentNotice(null)}
+            onOpenSettings={() => openOverlay('settings')}
+            onEditUserMessage={(msgId, nextText) => void handleEditUserMessage(msgId, nextText)}
+            onRetryAiMessage={(aiId) => void handleRetryAiMessage(aiId)}
             onConfirmAutomation={(msgId, entry) => void handleConfirmAutomation(msgId, entry)}
             onCancelAutomation={handleCancelAutomation}
           />
@@ -1169,7 +1475,12 @@ function JarvisShell() {
           onClose={() => setOverlay('none')}
           onCaptureToChat={(base64) => {
             setOverlay('none');
-            setAttachedImageBase64(base64);
+            setAttachments((prev) =>
+              [...prev, createAttachmentFromCameraBase64(base64)].slice(
+                0,
+                MAX_ATTACHMENTS_PER_MESSAGE
+              )
+            );
             setActivePane('chat');
           }}
         />
@@ -1178,7 +1489,7 @@ function JarvisShell() {
       {/* Liquid Water-Morphism Settings Sheet with Smooth Staggered Delay Open & Reverse Close */}
       <MobileBottomSheet
         isOpen={overlay === 'settings'}
-        onClose={() => setOverlay('none')}
+        onClose={closeOverlay}
         title="Settings"
         subtitle="Assistant capabilities, memory, and device automation"
         variant="water"

@@ -46,16 +46,33 @@ export interface ActiveTimerItem {
   completed?: boolean;
 }
 
+export interface ChatMediaAttachment {
+  id: string;
+  kind: 'image' | 'video';
+  mimeType: string;
+  name: string;
+  sizeBytes: number;
+  previewUrl: string;
+  dataBase64?: string;
+  fileUri?: string;
+  uploadMode?: 'inline' | 'files_api';
+  rawFile?: File;
+}
+
 export interface Message {
   id: string;
   role: 'user' | 'ai' | 'system';
   text: string;
   timestamp: number;
   imagePreview?: string;
+  attachments?: ChatMediaAttachment[];
   embedding?: number[];
   groundingUrls?: GroundingSource[];
   automationLogs?: AutomationLogEntry[];
   isError?: boolean;
+  isRateLimited?: boolean;
+  retryAfterSeconds?: number;
+  retryReadyAt?: number;
 }
 
 export interface AppSettings {
@@ -76,6 +93,7 @@ export interface ToolCallItem {
 export interface ChatContentPart {
   text?: string;
   inlineData?: { data: string; mimeType: string };
+  fileData?: { fileUri: string; mimeType: string };
   functionCall?: { id?: string; name?: string; args?: Record<string, unknown> };
   functionResponse?: { id?: string; name: string; response: Record<string, unknown> };
   [key: string]: unknown;
