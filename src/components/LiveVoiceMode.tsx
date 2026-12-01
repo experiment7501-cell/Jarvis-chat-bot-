@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import { Mic, MicOff, PhoneOff, Camera, RotateCcw, Subtitles } from 'lucide-react';
 import { LiveAudioEngine } from '../lib/liveAudioEngine';
 import { haptics } from '../lib/haptics';
+import { resolveWsUrl } from '../lib/apiConfig';
 import { JarvisMark } from './JarvisMark';
 
 interface LiveVoiceModeProps {
@@ -77,8 +78,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({ onClose, onSwitchT
       setStatus(isRetry ? 'reconnecting' : 'connecting');
       if (!isRetry) setErrorMsg(null);
 
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const ws = new WebSocket(`${protocol}//${window.location.host}/api/live?mode=voice`);
+      const ws = new WebSocket(resolveWsUrl('/api/live?mode=voice'));
       wsRef.current = ws;
 
       let receivedFatalError = false;

@@ -185,7 +185,19 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
           </div>
         ) : (
           <AnimatePresence initial={false}>
-            {messages.map((msg) => (
+            {messages.map((msg, msgIdx) => {
+              const isActivePending =
+                msg.role === 'ai' && !msg.text && isProcessing && msgIdx === messages.length - 1;
+              const safeSources = (msg.groundingUrls || []).filter((u) => {
+                try {
+                  const parsed = new URL(u.uri);
+                  return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+                } catch {
+                  return false;
+                }
+              });
+
+              return (
               <motion.div
                 key={msg.id}
                 initial={{ opacity: 0, y: 8 }}
@@ -230,24 +242,42 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                             : 'clay-card text-[#1F1B18]'
                         }`}
                       >
-                        <div className="prose prose-stone prose-sm sm:prose-base max-w-none prose-p:leading-relaxed prose-p:text-[#241F1B] prose-headings:font-display prose-headings:text-[#1F1B18] prose-strong:text-[#1F1B18] prose-code:text-[#B94128] prose-code:bg-[#EDE6DA] prose-code:px-1.5 prose-code:py-0.5 prose-code:rounded-md prose-code:before:content-none prose-code:after:content-none prose-a:text-[#2C6769] prose-a:font-medium">
-                          <Markdown
-                            remarkPlugins={[remarkGfm]}
-                            rehypePlugins={[rehypeHighlight]}
-                            components={{ pre: CodeBlockPre }}
-                          >
-                            {msg.text || (isProcessing ? '...' : '')}
-                          </Markdown>
-                        </div>
+                        {isActivePending ? (
+                          <div className="flex items-center gap-1.5 py-1.5 px-1" aria-label="JARVIS is typing">
+                            {[0, 1, 2].map((dot) => (
+                              <motion.span
+                                key={dot}
+                                animate={{ opacity: [0.3, 1, 0.3], y: [0, -3, 0] }}
+                                transition={{
+                                  duration: 0.75,
+                                  repeat: Infinity,
+                                  delay: dot * 0.14,
+                                  ease: 'easeInOut',
+                                }}
+                                className="w-2 h-2 rounded-full bg-[#DC5537]"
+                              />
+                            ))}
+                          </div>
+                        ) : (
+                          <div className="prose prose-stone prose-sm sm:prose-base max-w-none prose-p:leading-relaxed prose-p:text-[#241F1B] prose-headings:font-display prose-headings:text-[#1F1B18] prose-strong:text-[#1F1B18] prose-code:text-[#B94128] prose-code:bg-[#EDE6DA] prose-code:px-1.5 prose-code:py-0.5 prose-code:rounded-md prose-code:before:content-none prose-code:after:content-none prose-a:text-[#2C6769] prose-a:font-medium">
+                            <Markdown
+                              remarkPlugins={[remarkGfm]}
+                              rehypePlugins={[rehypeHighlight]}
+                              components={{ pre: CodeBlockPre }}
+                            >
+                              {msg.text}
+                            </Markdown>
+                          </div>
+                        )}
 
-                        {msg.groundingUrls && msg.groundingUrls.length > 0 && (
+                        {safeSources.length > 0 && (
                           <div className="mt-3.5 pt-3 border-t border-[#1F1B18]/[0.08]">
                             <div className="text-[11px] font-medium text-[#6B6259] mb-2 flex items-center gap-1.5">
                               <Globe size={12} />
                               <span>Sources</span>
                             </div>
                             <div className="flex flex-wrap gap-2">
-                              {msg.groundingUrls.map((url, idx) => (
+                              {safeSources.map((url, idx) => (
                                 <a
                                   key={idx}
                                   href={url.uri}
@@ -269,7 +299,8 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                   </div>
                 )}
               </motion.div>
-            ))}
+              );
+            })}
           </AnimatePresence>
         )}
 

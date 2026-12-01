@@ -1,5 +1,5 @@
 import React from 'react';
-import { AnimatePresence, motion, PanInfo } from 'motion/react';
+import { AnimatePresence, motion, useDragControls, type PanInfo } from 'motion/react';
 import { X } from 'lucide-react';
 import { haptics } from '../lib/haptics';
 
@@ -24,6 +24,8 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
   children,
   maxHeightClass = 'max-h-[86dvh]',
 }) => {
+  const dragControls = useDragControls();
+
   const handleDragEnd = (_: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
     if (info.offset.y > 95 || info.velocity.y > 450) {
       haptics.light();
@@ -55,39 +57,48 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
             exit={{ y: '100%', opacity: 0.92 }}
             transition={{ type: 'spring', damping: 32, stiffness: 360 }}
             drag="y"
+            dragControls={dragControls}
+            dragListener={false}
             dragConstraints={{ top: 0, bottom: 0 }}
             dragElastic={{ top: 0.04, bottom: 0.55 }}
             onDragEnd={handleDragEnd}
             className={`relative w-full sm:max-w-lg cotton-canvas clay-card rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden ${maxHeightClass}`}
           >
-            {/* Drag Handle */}
-            <div className="w-full flex justify-center pt-3 pb-1 shrink-0 cursor-grab active:cursor-grabbing">
-              <div className="w-10 h-1.5 rounded-full bg-[#1F1B18]/15" />
-            </div>
-
-            {/* Header */}
-            <div className="px-5 pt-2 pb-4 border-b border-[#1F1B18]/[0.08] flex items-center justify-between gap-3 shrink-0">
-              <div className="min-w-0">
-                <h2 className="text-base font-display font-semibold text-[#1F1B18] truncate">
-                  {title}
-                </h2>
-                {subtitle && (
-                  <p className="text-xs text-[#6B6259] truncate mt-0.5">{subtitle}</p>
-                )}
+            {/* Drag Handle + Header (Swipe Down Zone) */}
+            <div
+              onPointerDown={(e) => dragControls.start(e)}
+              className="touch-none select-none shrink-0"
+            >
+              <div className="w-full flex justify-center pt-3 pb-1 cursor-grab active:cursor-grabbing">
+                <div className="w-10 h-1.5 rounded-full bg-[#1F1B18]/15" />
               </div>
-              <div className="flex items-center gap-1 shrink-0">
-                {headerAction}
-                <button
-                  type="button"
-                  onClick={() => {
-                    haptics.light();
-                    onClose();
-                  }}
-                  aria-label={`Close ${title}`}
-                  className="min-h-[44px] min-w-[44px] rounded-2xl clay-btn-soft flex items-center justify-center text-[#5A5148]"
+
+              <div className="px-5 pt-2 pb-4 border-b border-[#1F1B18]/[0.08] flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <h2 className="text-base font-display font-semibold text-[#1F1B18] truncate">
+                    {title}
+                  </h2>
+                  {subtitle && (
+                    <p className="text-xs text-[#6B6259] truncate mt-0.5">{subtitle}</p>
+                  )}
+                </div>
+                <div
+                  className="flex items-center gap-1 shrink-0"
+                  onPointerDown={(e) => e.stopPropagation()}
                 >
-                  <X size={19} />
-                </button>
+                  {headerAction}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      haptics.light();
+                      onClose();
+                    }}
+                    aria-label={`Close ${title}`}
+                    className="min-h-[44px] min-w-[44px] rounded-2xl clay-btn-soft flex items-center justify-center text-[#5A5148]"
+                  >
+                    <X size={19} />
+                  </button>
+                </div>
               </div>
             </div>
 

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Download, Share, PlusSquare, Smartphone } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { haptics } from '../lib/haptics';
+import { isNativeApp } from '../lib/apiConfig';
 import { MobileBottomSheet } from './MobileBottomSheet';
 
 interface PWAInstallButtonProps {
@@ -12,7 +13,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'c
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showIOSGuide, setShowIOSGuide] = useState(false);
 
-  if (isInstalled) {
+  if (isInstalled || isNativeApp()) {
     return null;
   }
 

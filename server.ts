@@ -113,6 +113,12 @@ function formatApiError(err: unknown): { status: number; message: string } {
       message: 'Gemini is experiencing temporary high demand. Please try again in a moment.',
     };
   }
+  if (raw.includes('STREAM_TIMEOUT')) {
+    return {
+      status: 504,
+      message: 'Gemini took too long to respond. Please try again.',
+    };
+  }
   if (raw.includes('NOT_FOUND') || raw.includes('404')) {
     return {
       status: 404,
@@ -137,7 +143,63 @@ function isTransientDemandError(err: unknown): boolean {
 
 function isQuotaError(err: unknown): boolean {
   const raw = err instanceof Error ? err.message : String(err);
-  return raw.includes('429') || raw.includes('RESOURCE_EXHAUSTED');
+  return (
+    raw.includes('429') ||
+    raw.includes('RESOURCE_EXHAUSTED') ||
+    raw.toLowerCase().includes('quota') ||
+    raw.toLowerCase().includes('rate limit')
+  );
+}
+
+function isModelNotFoundError(err: unknown): boolean {
+  const raw = err instanceof Error ? err.message : String(err);
+  return raw.includes('404') || raw.includes('NOT_FOUND') || raw.includes('is not found');
+}
+
+function parseRetryDelayMs(err: unknown, fallbackMs = 45000): number {
+  const raw = err instanceof Error ? err.message : String(err);
+  const match = raw.match(/retryDelay["']?\s*[:=]\s*["']?(\d+(?:\.\d+)?)s/i);
+  if (match) {
+    const seconds = Number(match[1]);
+    if (Number.isFinite(seconds) && seconds > 0) {
+      return Math.min(90000, Math.max(10000, Math.ceil(seconds * 1000)));
+    }
+  }
+  return fallbackMs;
+}
+
+const CHAT_MODEL_CHAIN = [
+  'gemini-3.1-flash-lite',
+  'gemini-4-hydrogen',
+] as const;
+
+// Per-model cooldown timestamps prevent repeatedly hammering a rate-limited model
+const modelCooldownUntil = new Map<string, number>();
+
+// Lightweight in-memory LRU cache for TTS replies to avoid redundant quota usage
+const ttsCache = new Map<string, { audio: string; mimeType: string }>();
+const TTS_CACHE_MAX = 30;
+
+function getOrderedChatModels(): string[] {
+  const now = Date.now();
+  const ready: string[] = [];
+  const cooling: Array<{ model: string; until: number }> = [];
+
+  for (const model of CHAT_MODEL_CHAIN) {
+    const until = modelCooldownUntil.get(model) ?? 0;
+    if (until <= now) {
+      ready.push(model);
+    } else {
+      cooling.push({ model, until });
+    }
+  }
+
+  cooling.sort((a, b) => a.until - b.until);
+  return [...ready, ...cooling.map((c) => c.model)];
+}
+
+function markModelCooldown(model: string, durationMs: number): void {
+  modelCooldownUntil.set(model, Date.now() + durationMs);
 }
 
 function sleep(ms: number): Promise<void> {
@@ -160,9 +222,65 @@ function extractErrorMessage(event: unknown, fallback: string): string {
   return fallback;
 }
 
+const NATIVE_CAPACITOR_ORIGINS = new Set([
+  'https://localhost',
+  'http://localhost',
+  'capacitor://localhost',
+  'ionic://localhost',
+  'http://localhost:3000',
+  'http://127.0.0.1:3000',
+]);
+
+function isAllowedOrigin(origin: string | undefined, hostHeader: string | undefined): boolean {
+  if (!origin) return true; // Same-origin GET or non-browser native requests
+  if (NATIVE_CAPACITOR_ORIGINS.has(origin)) return true;
+
+  try {
+    const parsedOrigin = new URL(origin);
+    if (hostHeader && parsedOrigin.host === hostHeader) {
+      return true;
+    }
+    if (process.env.APP_URL) {
+      const appOrigin = new URL(process.env.APP_URL).origin;
+      if (origin === appOrigin) return true;
+    }
+    if (process.env.ALLOWED_ORIGINS) {
+      const extra = process.env.ALLOWED_ORIGINS.split(',').map((s) => s.trim());
+      if (extra.includes(origin)) return true;
+    }
+  } catch {
+    return false;
+  }
+
+  return false;
+}
+
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '15mb' }));
+
+  // Allowlist-based CORS for standalone Capacitor Android APK (https://localhost) and same-host web clients
+  app.use('/api', (req, res, next) => {
+    const origin = req.headers.origin;
+    const hostHeader =
+      (typeof req.headers['x-forwarded-host'] === 'string' && req.headers['x-forwarded-host']) ||
+      req.headers.host;
+
+    if (origin && isAllowedOrigin(origin, hostHeader)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+      res.setHeader('Access-Control-Max-Age', '86400');
+    }
+
+    if (req.method === 'OPTIONS') {
+      res.status(origin && isAllowedOrigin(origin, hostHeader) ? 204 : 403).end();
+      return;
+    }
+
+    next();
+  });
 
   // Health endpoint (reports readiness without ever exposing secrets)
   app.get('/api/health', (_req, res) => {
@@ -172,11 +290,12 @@ async function startServer() {
     });
   });
 
-  // Streaming Chat endpoint (SSE) using gemini-4-hydrogen
+  // Streaming Chat endpoint (SSE) with ultra-fast gemini-3.1-flash-lite primary + gemini-4-hydrogen failover
   app.post('/api/chat', async (req, res) => {
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
     res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
     res.flushHeaders?.();
 
     let clientDisconnected = false;
@@ -209,7 +328,9 @@ async function startServer() {
 
       const ai = createGeminiClient();
 
-      const buildChatConfig = (useSearch: boolean, isLiteFallback: boolean): Record<string, unknown> => {
+      const buildChatConfig = (model: string, useSearch: boolean): Record<string, unknown> => {
+        const isHydrogen = model === 'gemini-4-hydrogen';
+        const isFlashLite = model === 'gemini-3.1-flash-lite';
         const tools: Array<Record<string, unknown>> = [];
         if (useSearch) {
           tools.push({ googleSearch: {} });
@@ -222,7 +343,9 @@ async function startServer() {
           systemInstruction: buildSystemInstruction(localTime, memoryContext),
         };
 
-        if (!isLiteFallback) {
+        if (isFlashLite) {
+          cfg.thinkingConfig = { thinkingLevel: ThinkingLevel.MINIMAL };
+        } else if (isHydrogen) {
           cfg.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
         }
         if (tools.length > 0) {
@@ -235,12 +358,30 @@ async function startServer() {
       };
 
       const executeStreamAttempt = async (model: string, useSearch: boolean) => {
-        const isLite = model === 'gemini-3.1-flash-lite';
-        const stream = await ai.models.generateContentStream({
-          model,
-          contents,
-          config: buildChatConfig(useSearch, isLite),
-        });
+        const attemptAbort = new AbortController();
+        const onClientClose = () => attemptAbort.abort();
+        res.once('close', onClientClose);
+
+        const raceWithTimeout = <T,>(promise: Promise<T>, ms: number, label: string): Promise<T> =>
+          new Promise<T>((resolve, reject) => {
+            const timer = setTimeout(() => {
+              attemptAbort.abort();
+              reject(new Error(`STREAM_TIMEOUT: ${label} after ${ms}ms`));
+            }, ms);
+            promise.then(
+              (val) => {
+                clearTimeout(timer);
+                resolve(val);
+              },
+              (err) => {
+                clearTimeout(timer);
+                reject(err);
+              }
+            );
+          });
+
+        const cfg = buildChatConfig(model, useSearch);
+        cfg.abortSignal = attemptAbort.signal;
 
         const groundingUrls: Array<{ uri: string; title: string }> = [];
         const seenUris = new Set<string>();
@@ -250,8 +391,34 @@ async function startServer() {
         let emittedAnyDelta = false;
 
         try {
-          for await (const chunk of stream) {
+          const stream = await raceWithTimeout(
+            ai.models.generateContentStream({
+              model,
+              contents,
+              config: cfg,
+            }),
+            12000,
+            `${model} connect`
+          );
+
+          const iterator = stream[Symbol.asyncIterator]();
+          while (true) {
             if (clientDisconnected) {
+              attemptAbort.abort();
+              return { completed: true };
+            }
+
+            const timeoutMs = emittedAnyDelta ? 18000 : 12000;
+            const nextResult = await raceWithTimeout(
+              iterator.next(),
+              timeoutMs,
+              `${model} chunk`
+            );
+            if (nextResult.done) break;
+            const chunk = nextResult.value;
+
+            if (clientDisconnected) {
+              attemptAbort.abort();
               return { completed: true };
             }
 
@@ -294,10 +461,12 @@ async function startServer() {
             }
           }
         } catch (streamErr) {
-          if (emittedAnyDelta) {
-            throw streamErr;
+          if (emittedAnyDelta && streamErr && typeof streamErr === 'object') {
+            (streamErr as { __emittedDelta?: boolean }).__emittedDelta = true;
           }
           throw streamErr;
+        } finally {
+          res.off('close', onClientClose);
         }
 
         if (clientDisconnected) {
@@ -321,34 +490,68 @@ async function startServer() {
         return { completed: true };
       };
 
-      const runWithResilience = async (useSearch: boolean) => {
-        const modelsToTry = ['gemini-4-hydrogen', 'gemini-3.1-flash-lite'];
+      const runWithResilience = async (useSearch: boolean, allowOneRetry = true) => {
+        const modelsToTry = getOrderedChatModels();
         let lastErr: unknown;
+        let searchDisabledFallbackTried = false;
 
         for (const model of modelsToTry) {
-          const maxAttempts = model === 'gemini-4-hydrogen' ? 2 : 2;
-          for (let attempt = 0; attempt < maxAttempts; attempt++) {
-            if (clientDisconnected) return;
-            try {
-              await executeStreamAttempt(model, useSearch);
-              return;
-            } catch (err) {
-              lastErr = err;
-              if (useSearch && isQuotaError(err)) {
-                return await runWithResilience(false);
-              }
-              if (isTransientDemandError(err)) {
-                if (attempt < maxAttempts - 1) {
-                  await sleep(500);
-                  continue;
-                }
-                // Move to next fallback model when primary model stays under 503 high demand
-                break;
-              }
+          if (clientDisconnected) return;
+          try {
+            await executeStreamAttempt(model, useSearch);
+            modelCooldownUntil.delete(model);
+            return;
+          } catch (err) {
+            lastErr = err;
+            if ((err as { __emittedDelta?: boolean })?.__emittedDelta) {
               throw err;
             }
+
+            const errMsg = err instanceof Error ? err.message : String(err);
+            const isTimeout = errMsg.includes('STREAM_TIMEOUT');
+
+            // If Google Search grounding itself triggered a quota error, retry immediately without Search
+            if (useSearch && !searchDisabledFallbackTried && isQuotaError(err)) {
+              searchDisabledFallbackTried = true;
+              return await runWithResilience(false, allowOneRetry);
+            }
+
+            // Stalled upstream stream -> cool down briefly and fail over to the other model
+            if (isTimeout) {
+              markModelCooldown(model, 15000);
+              continue;
+            }
+
+            // Rate limit / quota hit on this model -> cool it down and fail over immediately (no retry storm)
+            if (isQuotaError(err)) {
+              markModelCooldown(model, parseRetryDelayMs(err, 30000));
+              continue;
+            }
+
+            // Model unavailable / 404 -> cool down and fail over to next model
+            if (isModelNotFoundError(err)) {
+              markModelCooldown(model, 5 * 60 * 1000);
+              continue;
+            }
+
+            // Transient 503 / high demand -> fail over immediately to next model
+            if (isTransientDemandError(err)) {
+              markModelCooldown(model, 12000);
+              continue;
+            }
+
+            throw err;
           }
         }
+
+        // Single gentle retry on transient burst before surfacing a clean error (avoids 26s wait & quota amplification)
+        if (allowOneRetry && isTransientDemandError(lastErr) && !clientDisconnected) {
+          await sleep(800);
+          await executeStreamAttempt(CHAT_MODEL_CHAIN[0], false);
+          modelCooldownUntil.delete(CHAT_MODEL_CHAIN[0]);
+          return;
+        }
+
         throw lastErr;
       };
 
@@ -388,6 +591,13 @@ async function startServer() {
         return;
       }
 
+      const cacheKey = `${voiceName}:${cleaned}`;
+      const cached = ttsCache.get(cacheKey);
+      if (cached) {
+        res.json(cached);
+        return;
+      }
+
       const ai = createGeminiClient();
       const response = await ai.models.generateContent({
         model: 'gemini-3.8-flash-lite-tts',
@@ -410,6 +620,14 @@ async function startServer() {
       const audioPart = response.candidates?.[0]?.content?.parts?.[0]?.inlineData;
       const base64Audio = audioPart?.data ?? null;
       const mimeType = audioPart?.mimeType || 'audio/wav';
+
+      if (base64Audio) {
+        if (ttsCache.size >= TTS_CACHE_MAX) {
+          const firstKey = ttsCache.keys().next().value;
+          if (firstKey) ttsCache.delete(firstKey);
+        }
+        ttsCache.set(cacheKey, { audio: base64Audio, mimeType });
+      }
 
       res.json({ audio: base64Audio, mimeType });
     } catch (err) {
@@ -452,6 +670,18 @@ async function startServer() {
   server.on('upgrade', (request, socket, head) => {
     const url = new URL(request.url || '/', `http://${request.headers.host}`);
     if (url.pathname === '/api/live') {
+      const origin = request.headers.origin;
+      const hostHeader =
+        (typeof request.headers['x-forwarded-host'] === 'string' &&
+          request.headers['x-forwarded-host']) ||
+        request.headers.host;
+
+      if (!isAllowedOrigin(origin, hostHeader)) {
+        socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+        socket.destroy();
+        return;
+      }
+
       wss.handleUpgrade(request, socket, head, (ws) => {
         wss.emit('connection', ws, request);
       });

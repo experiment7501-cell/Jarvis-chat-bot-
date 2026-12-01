@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import { X, Mic, MicOff, SwitchCamera, Aperture, PhoneOff, RotateCcw } from 'lucide-react';
 import { LiveAudioEngine } from '../lib/liveAudioEngine';
 import { haptics } from '../lib/haptics';
+import { resolveWsUrl } from '../lib/apiConfig';
 
 interface LiveVisionModeProps {
   onClose: () => void;
@@ -135,8 +136,7 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({ onClose, onCaptu
       setStatus(isRetry ? 'reconnecting' : 'connecting');
       if (!isRetry) setErrorMsg(null);
 
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const ws = new WebSocket(`${protocol}//${window.location.host}/api/live?mode=camera`);
+      const ws = new WebSocket(resolveWsUrl('/api/live?mode=camera'));
       wsRef.current = ws;
 
       let receivedFatalError = false;

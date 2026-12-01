@@ -1,4 +1,5 @@
 import type { ChatContentTurn, GroundingSource, ToolCallItem } from '../types';
+import { resolveApiUrl } from '../lib/apiConfig';
 
 export interface StreamChatOptions {
   contents: ChatContentTurn[];
@@ -12,7 +13,7 @@ export interface StreamChatOptions {
 }
 
 export async function streamChat(options: StreamChatOptions): Promise<void> {
-  const response = await fetch('/api/chat', {
+  const response = await fetch(resolveApiUrl('/api/chat'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     signal: options.signal,
@@ -96,7 +97,7 @@ export async function streamChat(options: StreamChatOptions): Promise<void> {
 export async function fetchEmbedding(text: string): Promise<number[] | null> {
   if (!text.trim()) return null;
   try {
-    const res = await fetch('/api/embed', {
+    const res = await fetch(resolveApiUrl('/api/embed'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text }),
@@ -137,7 +138,7 @@ export async function speakReply(text: string): Promise<void> {
   activeTtsAbort = controller;
 
   try {
-    const res = await fetch('/api/tts', {
+    const res = await fetch(resolveApiUrl('/api/tts'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       signal: controller.signal,

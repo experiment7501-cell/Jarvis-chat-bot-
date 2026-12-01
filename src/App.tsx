@@ -2,15 +2,10 @@ import React, { useState, useEffect, useRef, useCallback, Component, type ReactN
 import {
   Settings,
   History,
-  Mic,
-  MessageSquare,
-  Phone,
-  Camera,
   Trash2,
   RefreshCw,
   AlertTriangle,
 } from 'lucide-react';
-import similarity from 'compute-cosine-similarity';
 import type {
   AppSettings,
   ChatContentPart,
@@ -21,9 +16,10 @@ import type {
 } from './types';
 import { haptics, isHapticsEnabled, setHapticsEnabled } from './lib/haptics';
 import { executeHardwareTool } from './lib/deviceTools';
-import { streamChat, fetchEmbedding, speakReply, stopSpokenReply } from './services/jarvisApi';
+import { streamChat, speakReply, stopSpokenReply } from './services/jarvisApi';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import { useSpeechDictation } from './hooks/useSpeechDictation';
+import { useNativeAndroid } from './hooks/useNativeAndroid';
 import { JarvisMark } from './components/JarvisMark';
 import { VoiceHub, type SuggestionItem } from './components/VoiceHub';
 import { ChatWorkspace } from './components/ChatWorkspace';
@@ -32,6 +28,8 @@ import { LiveVisionMode } from './components/LiveVisionMode';
 import { MobileBottomSheet } from './components/MobileBottomSheet';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { ServerConnectionCard } from './components/ServerConnectionCard';
+import { GlassCottonDock, type DockTabId } from './components/GlassCottonDock';
 
 const STORAGE_MESSAGES_KEY = 'jarvis_messages_v2';
 const STORAGE_SETTINGS_KEY = 'jarvis_settings_v3';
@@ -233,6 +231,13 @@ function JarvisShell() {
     }
   }, []);
 
+  useNativeAndroid({
+    overlay,
+    activePane,
+    onCloseOverlay: () => setOverlay('none'),
+    onGoToHub: () => setActivePane('hub'),
+  });
+
   useEffect(() => {
     return () => {
       abortControllerRef.current?.abort();
@@ -287,22 +292,38 @@ function JarvisShell() {
     [handleStopGeneration]
   );
 
-  const recallRelevantMemory = useCallback(async (queryText: string): Promise<string> => {
+  const recallRelevantMemory = useCallback((queryText: string): string => {
     if (!settingsRef.current.memory || !queryText.trim()) return '';
-    const candidates = messagesRef.current.filter(
-      (m) => m.role !== 'system' && Array.isArray(m.embedding) && m.embedding.length > 0 && m.text.trim()
+    // Only search older messages not already included in the recent 8-message context window
+    const valid = messagesRef.current.filter(
+      (m) => m.role !== 'system' && !m.isError && m.text.trim()
     );
-    if (candidates.length === 0) return '';
+    if (valid.length <= 8) return '';
 
-    const queryEmbedding = await fetchEmbedding(queryText);
-    if (!queryEmbedding) return '';
+    const olderCandidates = valid.slice(0, -8);
+    const tokenize = (s: string) =>
+      new Set(
+        s
+          .toLowerCase()
+          .replace(/[^a-z0-9\u0900-\u097f\s]/g, ' ')
+          .split(/\s+/)
+          .filter((w) => w.length > 2)
+      );
 
-    const ranked = candidates
-      .map((m) => ({
-        msg: m,
-        score: similarity(queryEmbedding, m.embedding!) ?? 0,
-      }))
-      .filter((item) => item.score > 0.68)
+    const queryTokens = tokenize(queryText);
+    if (queryTokens.size === 0) return '';
+
+    const ranked = olderCandidates
+      .map((msg) => {
+        const msgTokens = tokenize(msg.text);
+        let overlap = 0;
+        for (const t of queryTokens) {
+          if (msgTokens.has(t)) overlap += 1;
+        }
+        const score = overlap / Math.sqrt(queryTokens.size * Math.max(1, msgTokens.size));
+        return { msg, score };
+      })
+      .filter((item) => item.score >= 0.25)
       .sort((a, b) => b.score - a.score)
       .slice(0, 3);
 
@@ -310,15 +331,6 @@ function JarvisShell() {
     return ranked
       .map((item) => `${item.msg.role === 'user' ? 'User' : 'JARVIS'}: ${item.msg.text.slice(0, 260)}`)
       .join('\n');
-  }, []);
-
-  const indexMessageEmbedding = useCallback(async (messageId: string, text: string) => {
-    if (!settingsRef.current.memory || text.trim().length < 12) return;
-    const embedding = await fetchEmbedding(text.slice(0, 800));
-    if (!embedding) return;
-    setMessages((prev) =>
-      prev.map((m) => (m.id === messageId ? { ...m, embedding } : m))
-    );
   }, []);
 
   const sendMessage = useCallback(
@@ -355,7 +367,7 @@ function JarvisShell() {
 
       const historyBeforeTurn = messagesRef.current
         .filter((m) => m.role !== 'system' && !m.isError && m.text.trim())
-        .slice(-14);
+        .slice(-8);
 
       setMessages((prev) => [
         ...prev,
@@ -387,7 +399,7 @@ function JarvisShell() {
       let groundingUrls: GroundingSource[] = [];
 
       try {
-        const memoryContext = await recallRelevantMemory(displayUserText);
+        const memoryContext = recallRelevantMemory(displayUserText);
 
         let pendingTurns = turns;
         let roundTrips = 0;
@@ -476,8 +488,6 @@ function JarvisShell() {
           if (settingsRef.current.spokenReplies && accumulatedText.trim()) {
             void speakReply(accumulatedText);
           }
-          void indexMessageEmbedding(userMessageId, displayUserText);
-          void indexMessageEmbedding(aiMessageId, accumulatedText);
         }
       } catch (err) {
         if ((err as Error)?.name === 'AbortError') {
@@ -508,7 +518,7 @@ function JarvisShell() {
         setActiveToolLabel(null);
       }
     },
-    [input, attachedImageBase64, appendSystemNote, recallRelevantMemory, indexMessageEmbedding]
+    [input, attachedImageBase64, appendSystemNote, recallRelevantMemory]
   );
 
   const handleVoiceFinal = useCallback(
@@ -702,65 +712,23 @@ function JarvisShell() {
         </section>
       </main>
 
-      {/* Compact Mobile Thumb Navigation Dock (56px + safe-area) */}
-      <nav
-        aria-label="Primary navigation"
-        className="lg:hidden shrink-0 bg-[#F6F2EA]/94 backdrop-blur-md border-t border-[#1F1B18]/[0.08] pb-safe z-30"
-      >
-        <div className="h-[56px] grid grid-cols-4 px-2">
-          <button
-            type="button"
-            onClick={() => {
-              haptics.light();
-              setActivePane('hub');
-            }}
-            className={`flex flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors ${
-              activePane === 'hub' ? 'text-[#C94B30]' : 'text-[#7D7369]'
-            }`}
-          >
-            <Mic size={18} />
-            <span>Voice</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              haptics.light();
-              setActivePane('chat');
-            }}
-            className={`flex flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors ${
-              activePane === 'chat' ? 'text-[#C94B30]' : 'text-[#7D7369]'
-            }`}
-          >
-            <MessageSquare size={18} />
-            <span>Chat</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              haptics.medium();
-              openOverlay('voice');
-            }}
-            className="flex flex-col items-center justify-center gap-1 text-[11px] font-semibold text-[#2C6769] active:opacity-75 transition"
-          >
-            <Phone size={18} />
-            <span>Call</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              haptics.medium();
-              openOverlay('camera');
-            }}
-            className="flex flex-col items-center justify-center gap-1 text-[11px] font-semibold text-[#5E544B] active:opacity-75 transition"
-          >
-            <Camera size={18} />
-            <span>Camera</span>
-          </button>
-        </div>
-      </nav>
+      {/* Frosted Glassmorphism Swipe Dock with 3D Cotton Icons */}
+      <GlassCottonDock
+        activeTab={
+          overlay === 'voice'
+            ? 'voice'
+            : overlay === 'camera'
+              ? 'camera'
+              : activePane
+        }
+        onSelectTab={(tab: DockTabId) => {
+          if (tab === 'hub' || tab === 'chat') {
+            setActivePane(tab);
+          } else {
+            openOverlay(tab);
+          }
+        }}
+      />
 
       {/* Mutually Exclusive Fullscreen Modes */}
       {overlay === 'voice' && (
@@ -823,6 +791,8 @@ function JarvisShell() {
               onChange={(val) => updateSetting('haptics', val)}
             />
           </div>
+
+          <ServerConnectionCard />
 
           <div className="rounded-3xl clay-card p-4 space-y-2.5">
             <p className="text-xs font-semibold text-[#1F1B18]">Voice Quick Commands</p>
