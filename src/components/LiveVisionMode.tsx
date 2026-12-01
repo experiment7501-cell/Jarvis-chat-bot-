@@ -3,7 +3,8 @@ import { motion } from 'motion/react';
 import { X, Mic, MicOff, SwitchCamera, Aperture, PhoneOff, RotateCcw } from 'lucide-react';
 import { LiveAudioEngine } from '../lib/liveAudioEngine';
 import { haptics } from '../lib/haptics';
-import { resolveWsUrl } from '../lib/apiConfig';
+import { getCustomApiKey, resolveWsUrl } from '../lib/apiConfig';
+import { connectDirectLiveSession, type DirectLiveController } from '../lib/directGemini';
 
 interface LiveVisionModeProps {
   onClose: () => void;
@@ -26,6 +27,7 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({ onClose, onCaptu
   const cameraStreamRef = useRef<MediaStream | null>(null);
   const frameIntervalRef = useRef<number | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
+  const directSessionRef = useRef<DirectLiveController | null>(null);
   const audioEngineRef = useRef<LiveAudioEngine | null>(null);
   const mountedRef = useRef(true);
   const intentionalCloseRef = useRef(false);
@@ -42,8 +44,16 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({ onClose, onCaptu
     }
   }, []);
 
-  const closeSocketOnly = useCallback(() => {
+  const closeTransportOnly = useCallback(() => {
     sessionReadyRef.current = false;
+    if (directSessionRef.current) {
+      try {
+        directSessionRef.current.close();
+      } catch {
+        // ignore
+      }
+      directSessionRef.current = null;
+    }
     if (wsRef.current) {
       try {
         wsRef.current.onopen = null;
@@ -71,12 +81,12 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({ onClose, onCaptu
     intentionalCloseRef.current = true;
     clearReconnectTimer();
     stopCameraTracks();
-    closeSocketOnly();
+    closeTransportOnly();
     if (audioEngineRef.current) {
       audioEngineRef.current.dispose();
       audioEngineRef.current = null;
     }
-  }, [clearReconnectTimer, stopCameraTracks, closeSocketOnly]);
+  }, [clearReconnectTimer, stopCameraTracks, closeTransportOnly]);
 
   const startCameraFeed = useCallback(
     async (mode: 'environment' | 'user') => {
@@ -104,10 +114,13 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({ onClose, onCaptu
 
       // Stream JPEG frames at 1 FPS once Gemini Live handshake is ready
       frameIntervalRef.current = window.setInterval(() => {
+        if (!sessionReadyRef.current) return;
+        const direct = directSessionRef.current;
         const ws = wsRef.current;
+        const hasOpenTransport = Boolean(direct || (ws && ws.readyState === WebSocket.OPEN));
         const video = videoRef.current;
         const canvas = canvasRef.current;
-        if (!ws || ws.readyState !== WebSocket.OPEN || !sessionReadyRef.current) return;
+        if (!hasOpenTransport) return;
         if (!video || !canvas || video.videoWidth === 0 || video.videoHeight === 0) return;
 
         const targetW = Math.min(768, video.videoWidth);
@@ -119,7 +132,10 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({ onClose, onCaptu
 
         ctx.drawImage(video, 0, 0, targetW, targetH);
         const base64 = canvas.toDataURL('image/jpeg', 0.72).split(',')[1];
-        if (base64) {
+        if (!base64) return;
+        if (direct) {
+          direct.sendVideo(base64);
+        } else if (ws && ws.readyState === WebSocket.OPEN) {
           ws.send(JSON.stringify({ video: base64 }));
         }
       }, 1000);
@@ -127,17 +143,14 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({ onClose, onCaptu
     [stopCameraTracks]
   );
 
-  const openWebSocket = useCallback(
+  const openLiveConnection = useCallback(
     (isRetry: boolean) => {
       clearReconnectTimer();
-      closeSocketOnly();
+      closeTransportOnly();
       if (!mountedRef.current || intentionalCloseRef.current) return;
 
       setStatus(isRetry ? 'reconnecting' : 'connecting');
       if (!isRetry) setErrorMsg(null);
-
-      const ws = new WebSocket(resolveWsUrl('/api/live?mode=camera'));
-      wsRef.current = ws;
 
       let receivedFatalError = false;
 
@@ -149,7 +162,7 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({ onClose, onCaptu
           const delayMs = attempt === 1 ? 1000 : attempt === 2 ? 2500 : 5000;
           setStatus('reconnecting');
           reconnectTimerRef.current = window.setTimeout(() => {
-            openWebSocket(true);
+            openLiveConnection(true);
           }, delayMs);
         } else {
           setStatus('error');
@@ -158,6 +171,93 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({ onClose, onCaptu
         }
       };
 
+      const savedApiKey = getCustomApiKey();
+
+      // Smart Routing: Direct Gemini Live API when custom key is saved (works natively on Vercel & Android)
+      if (savedApiKey) {
+        const connectTimeout = window.setTimeout(() => {
+          if (!sessionReadyRef.current) {
+            closeTransportOnly();
+            scheduleReconnect('Camera connection timed out. Please retry.');
+          }
+        }, 12000);
+
+        void connectDirectLiveSession({
+          apiKey: savedApiKey,
+          mode: 'camera',
+          callbacks: {
+            onConnected: () => {
+              if (!mountedRef.current || intentionalCloseRef.current) return;
+              window.clearTimeout(connectTimeout);
+              sessionReadyRef.current = true;
+              reconnectAttemptsRef.current = 0;
+              setStatus('connected');
+              setErrorMsg(null);
+              haptics.success();
+            },
+            onAudio: (data) => {
+              if (mountedRef.current) {
+                audioEngineRef.current?.enqueueOutputChunk(data);
+              }
+            },
+            onInterrupted: () => {
+              if (mountedRef.current) {
+                audioEngineRef.current?.interrupt();
+              }
+            },
+            onOutputTranscript: (text) => {
+              if (mountedRef.current) {
+                setCaption((prev) => `${prev}${text}`.slice(-220));
+              }
+            },
+            onError: (msg) => {
+              if (!mountedRef.current) return;
+              window.clearTimeout(connectTimeout);
+              sessionReadyRef.current = false;
+              receivedFatalError = true;
+              setStatus('error');
+              setErrorMsg(msg || 'Live camera session failed.');
+              haptics.error();
+            },
+            onClose: (reason) => {
+              if (!mountedRef.current || intentionalCloseRef.current) return;
+              window.clearTimeout(connectTimeout);
+              sessionReadyRef.current = false;
+              if (reason) {
+                receivedFatalError = true;
+                setStatus('error');
+                setErrorMsg(reason);
+                haptics.error();
+              } else {
+                scheduleReconnect('Camera session closed. Tap Retry to reconnect.');
+              }
+            },
+          },
+        })
+          .then((controller) => {
+            if (!mountedRef.current || intentionalCloseRef.current) {
+              controller.close();
+              return;
+            }
+            directSessionRef.current = controller;
+          })
+          .catch((err) => {
+            if (!mountedRef.current || intentionalCloseRef.current) return;
+            window.clearTimeout(connectTimeout);
+            sessionReadyRef.current = false;
+            receivedFatalError = true;
+            setStatus('error');
+            setErrorMsg(err instanceof Error ? err.message : 'Live camera session failed.');
+            haptics.error();
+          });
+
+        return;
+      }
+
+      // Default path when no custom key is saved: use server /api/live WebSocket bridge
+      const ws = new WebSocket(resolveWsUrl('/api/live?mode=camera'));
+      wsRef.current = ws;
+
       const connectTimeout = window.setTimeout(() => {
         if (!sessionReadyRef.current && ws.readyState !== WebSocket.CLOSED) {
           try {
@@ -165,7 +265,9 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({ onClose, onCaptu
           } catch {
             // ignore
           }
-          scheduleReconnect('Camera connection timed out. Please retry.');
+          scheduleReconnect(
+            'Live WebSocket bridge is unavailable here. Add your Gemini API key in Settings to use Live Camera on Vercel.'
+          );
         }
       }, 10000);
 
@@ -211,10 +313,12 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({ onClose, onCaptu
       ws.onclose = () => {
         window.clearTimeout(connectTimeout);
         sessionReadyRef.current = false;
-        scheduleReconnect('Camera connection interrupted. Please retry.');
+        scheduleReconnect(
+          'Live camera server unavailable. Add your Gemini API key in Settings to enable Live Camera on Vercel.'
+        );
       };
     },
-    [clearReconnectTimer, closeSocketOnly]
+    [clearReconnectTimer, closeTransportOnly]
   );
 
   const startSession = useCallback(async () => {
@@ -222,7 +326,7 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({ onClose, onCaptu
     reconnectAttemptsRef.current = 0;
     clearReconnectTimer();
     stopCameraTracks();
-    closeSocketOnly();
+    closeTransportOnly();
     if (audioEngineRef.current) {
       audioEngineRef.current.dispose();
       audioEngineRef.current = null;
@@ -240,8 +344,13 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({ onClose, onCaptu
       audioEngineRef.current = engine;
 
       await engine.startMic((chunkBase64) => {
+        if (!sessionReadyRef.current) return;
+        if (directSessionRef.current) {
+          directSessionRef.current.sendAudio(chunkBase64);
+          return;
+        }
         const ws = wsRef.current;
-        if (ws && ws.readyState === WebSocket.OPEN && sessionReadyRef.current) {
+        if (ws && ws.readyState === WebSocket.OPEN) {
           ws.send(JSON.stringify({ audio: chunkBase64 }));
         }
       });
@@ -252,7 +361,7 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({ onClose, onCaptu
       }
 
       engine.setMuted(isMutedRef.current);
-      openWebSocket(false);
+      openLiveConnection(false);
     } catch (err) {
       if (!mountedRef.current) return;
       cleanupAll();
@@ -266,7 +375,7 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({ onClose, onCaptu
       setErrorMsg(message);
       haptics.error();
     }
-  }, [clearReconnectTimer, stopCameraTracks, closeSocketOnly, startCameraFeed, openWebSocket, cleanupAll]);
+  }, [clearReconnectTimer, stopCameraTracks, closeTransportOnly, startCameraFeed, openLiveConnection, cleanupAll]);
 
   useEffect(() => {
     mountedRef.current = true;

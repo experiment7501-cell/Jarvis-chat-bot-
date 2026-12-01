@@ -1,5 +1,10 @@
 import type { ChatContentTurn, GroundingSource, ToolCallItem } from '../types';
-import { resolveApiUrl } from '../lib/apiConfig';
+import {
+  getApiRequestHeaders,
+  getCustomApiKey,
+  resolveApiUrl,
+} from '../lib/apiConfig';
+import { streamChatDirect } from '../lib/directGemini';
 
 export interface StreamChatOptions {
   contents: ChatContentTurn[];
@@ -43,10 +48,12 @@ export async function streamChat(options: StreamChatOptions): Promise<void> {
 
   resetWatchdog(30000);
 
+  let fallbackToDirect = false;
+
   try {
     const response = await fetch(resolveApiUrl('/api/chat'), {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getApiRequestHeaders({ 'Content-Type': 'application/json' }),
       signal: localController.signal,
       body: JSON.stringify({
         contents: options.contents,
@@ -57,7 +64,12 @@ export async function streamChat(options: StreamChatOptions): Promise<void> {
       }),
     });
 
-    if (!response.ok || !response.body) {
+    const contentType = (response.headers.get('content-type') || '').toLowerCase();
+    const isMissingBackend = response.status === 404 || contentType.includes('text/html');
+
+    if (isMissingBackend && getCustomApiKey()) {
+      fallbackToDirect = true;
+    } else if (!response.ok || !response.body) {
       let message = `Request failed (${response.status})`;
       try {
         const json = await response.json();
@@ -65,68 +77,72 @@ export async function streamChat(options: StreamChatOptions): Promise<void> {
       } catch {
         // keep default message
       }
+      if (response.status === 404) {
+        message =
+          'Backend /api/chat route not found (404). Save your Gemini API key in Settings for automatic direct fallback.';
+      }
       throw new Error(message);
-    }
+    } else {
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
 
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = '';
+      const dispatchEvent = (rawEvent: string) => {
+        const lines = rawEvent.split('\n');
+        let eventName = 'message';
+        const dataLines: string[] = [];
 
-    const dispatchEvent = (rawEvent: string) => {
-      const lines = rawEvent.split('\n');
-      let eventName = 'message';
-      const dataLines: string[] = [];
-
-      for (const line of lines) {
-        if (line.startsWith('event:')) {
-          eventName = line.slice(6).trim();
-        } else if (line.startsWith('data:')) {
-          dataLines.push(line.slice(5).trim());
+        for (const line of lines) {
+          if (line.startsWith('event:')) {
+            eventName = line.slice(6).trim();
+          } else if (line.startsWith('data:')) {
+            dataLines.push(line.slice(5).trim());
+          }
         }
-      }
 
-      if (dataLines.length === 0) return;
-      const payloadStr = dataLines.join('\n');
+        if (dataLines.length === 0) return;
+        const payloadStr = dataLines.join('\n');
 
-      let payload: any;
+        let payload: any;
+        try {
+          payload = JSON.parse(payloadStr);
+        } catch {
+          return;
+        }
+
+        if (eventName === 'delta' && typeof payload.text === 'string') {
+          options.onDelta(payload.text);
+        } else if (eventName === 'grounding' && Array.isArray(payload.urls)) {
+          options.onGrounding?.(payload.urls);
+        } else if (eventName === 'tool_call' && Array.isArray(payload.calls)) {
+          options.onToolCall?.(payload.calls, payload.modelContent || null);
+        } else if (eventName === 'error') {
+          throw new Error(payload.message || 'Streaming response failed.');
+        }
+      };
+
       try {
-        payload = JSON.parse(payloadStr);
-      } catch {
-        return;
-      }
+        while (true) {
+          resetWatchdog(30000);
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
 
-      if (eventName === 'delta' && typeof payload.text === 'string') {
-        options.onDelta(payload.text);
-      } else if (eventName === 'grounding' && Array.isArray(payload.urls)) {
-        options.onGrounding?.(payload.urls);
-      } else if (eventName === 'tool_call' && Array.isArray(payload.calls)) {
-        options.onToolCall?.(payload.calls, payload.modelContent || null);
-      } else if (eventName === 'error') {
-        throw new Error(payload.message || 'Streaming response failed.');
-      }
-    };
-
-    try {
-      while (true) {
-        resetWatchdog(30000);
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
-
-        let separatorIdx = buffer.indexOf('\n\n');
-        while (separatorIdx !== -1) {
-          const chunk = buffer.slice(0, separatorIdx).trim();
-          buffer = buffer.slice(separatorIdx + 2);
-          if (chunk) dispatchEvent(chunk);
-          separatorIdx = buffer.indexOf('\n\n');
+          let separatorIdx = buffer.indexOf('\n\n');
+          while (separatorIdx !== -1) {
+            const chunk = buffer.slice(0, separatorIdx).trim();
+            buffer = buffer.slice(separatorIdx + 2);
+            if (chunk) dispatchEvent(chunk);
+            separatorIdx = buffer.indexOf('\n\n');
+          }
         }
-      }
 
-      if (buffer.trim()) {
-        dispatchEvent(buffer.trim());
+        if (buffer.trim()) {
+          dispatchEvent(buffer.trim());
+        }
+      } finally {
+        reader.releaseLock();
       }
-    } finally {
-      reader.releaseLock();
     }
   } catch (err) {
     if (timedOut && !options.signal?.aborted) {
@@ -139,6 +155,16 @@ export async function streamChat(options: StreamChatOptions): Promise<void> {
       options.signal.removeEventListener('abort', onExternalAbort);
     }
   }
+
+  if (fallbackToDirect) {
+    const customKey = getCustomApiKey();
+    if (!customKey) {
+      throw new Error(
+        'Backend /api/chat route not found (404). Add your Gemini API key in Settings to enable direct chat.'
+      );
+    }
+    await streamChatDirect(customKey, options);
+  }
 }
 
 export async function fetchEmbedding(text: string): Promise<number[] | null> {
@@ -146,7 +172,7 @@ export async function fetchEmbedding(text: string): Promise<number[] | null> {
   try {
     const res = await fetch(resolveApiUrl('/api/embed'), {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getApiRequestHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ text }),
     });
     if (!res.ok) return null;
@@ -187,7 +213,7 @@ export async function speakReply(text: string): Promise<void> {
   try {
     const res = await fetch(resolveApiUrl('/api/tts'), {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getApiRequestHeaders({ 'Content-Type': 'application/json' }),
       signal: controller.signal,
       body: JSON.stringify({ text: cleanText, voiceName: 'Puck' }),
     });

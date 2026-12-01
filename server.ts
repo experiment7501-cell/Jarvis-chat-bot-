@@ -21,11 +21,32 @@ const isProd = process.env.NODE_ENV === 'production';
 let cachedAiClient: GoogleGenAI | null = null;
 let cachedAiKey = '';
 
-function createGeminiClient(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY;
+function extractHeaderApiKey(req: express.Request): string {
+  const raw = req.headers['x-gemini-api-key'];
+  if (typeof raw === 'string') return raw.trim();
+  if (Array.isArray(raw) && typeof raw[0] === 'string') return raw[0].trim();
+  return '';
+}
+
+function createGeminiClient(overrideKey?: string): GoogleGenAI {
+  const customKey = (overrideKey || '').trim();
+  if (customKey) {
+    // Do not retain user-supplied keys in long-lived server memory
+    return new GoogleGenAI({
+      apiKey: customKey,
+      apiVersion: 'v1beta',
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    });
+  }
+
+  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
   if (!apiKey) {
     throw new Error(
-      'GEMINI_API_KEY is not configured. Please check your API key in Settings > Secrets.'
+      'NO_GEMINI_KEY: No Gemini API key configured. Add your key in Settings or set GEMINI_API_KEY in environment variables.'
     );
   }
   if (!cachedAiClient || cachedAiKey !== apiKey) {
@@ -102,10 +123,17 @@ function parseInnerApiMessage(raw: string): string {
 function formatApiError(err: unknown): { status: number; message: string } {
   const raw = err instanceof Error ? err.message : String(err);
   const clean = parseInnerApiMessage(raw);
+  if (raw.includes('NO_GEMINI_KEY')) {
+    return {
+      status: 401,
+      message:
+        'No Gemini API key configured. Add your key in Settings or set GEMINI_API_KEY in environment variables.',
+    };
+  }
   if (raw.includes('API_KEY_INVALID') || raw.includes('PERMISSION_DENIED') || raw.includes('403')) {
     return {
       status: 403,
-      message: 'API key error. Please check your Gemini API key in Settings > Secrets.',
+      message: 'Invalid Gemini API key. Check your saved key in Settings or Settings > Secrets.',
     };
   }
   if (raw.includes('RESOURCE_EXHAUSTED') || raw.includes('429')) {
@@ -282,7 +310,7 @@ async function startServer() {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-gemini-api-key');
       res.setHeader('Access-Control-Max-Age', '86400');
     }
 
@@ -295,15 +323,69 @@ async function startServer() {
   });
 
   // Health endpoint (reports readiness without ever exposing secrets)
-  app.get('/api/health', (_req, res) => {
+  app.get('/api/health', (req, res) => {
+    const headerKey = extractHeaderApiKey(req);
+    const serverKeyConfigured = Boolean(process.env.GEMINI_API_KEY);
     res.json({
+      status: 'ok',
       ok: true,
-      apiConfigured: Boolean(process.env.GEMINI_API_KEY),
+      apiConfigured: serverKeyConfigured || Boolean(headerKey),
+      serverKeyConfigured,
     });
   });
 
-  // Streaming Chat endpoint (SSE) with ultra-fast gemini-3.1-flash-lite primary + gemini-4-hydrogen failover
+  // Streaming Chat endpoint (SSE) with gemini-4-hydrogen primary + gemini-3.1-flash-lite failover
   app.post('/api/chat', async (req, res) => {
+    const headerKey = extractHeaderApiKey(req);
+    const effectiveKey = headerKey || (process.env.GEMINI_API_KEY || '').trim();
+    if (!effectiveKey) {
+      res.status(401).json({
+        error:
+          'No Gemini API key configured. Add your key in Settings or set GEMINI_API_KEY in environment variables.',
+      });
+      return;
+    }
+
+    const {
+      contents: rawContents,
+      messages: rawMessages,
+      enableSearch = false,
+      enableHardwareTools = true,
+      memoryContext = '',
+      localTime,
+    } = req.body ?? {};
+
+    let contents = Array.isArray(rawContents) && rawContents.length > 0 ? rawContents : null;
+    if (!contents && Array.isArray(rawMessages) && rawMessages.length > 0) {
+      const converted = rawMessages
+        .map((item: any) => {
+          if (!item || typeof item !== 'object') return null;
+          const parts: Array<Record<string, unknown>> = [];
+          const text = typeof item.content === 'string' ? item.content : item.text;
+          if (typeof text === 'string' && text.trim()) parts.push({ text: text.trim() });
+          if (typeof item.imageBase64 === 'string' && item.imageBase64.trim()) {
+            parts.push({
+              inlineData: {
+                mimeType: item.mimeType || 'image/jpeg',
+                data: item.imageBase64.trim(),
+              },
+            });
+          }
+          if (parts.length === 0) return null;
+          return {
+            role: item.role === 'assistant' || item.role === 'model' ? 'model' : 'user',
+            parts,
+          };
+        })
+        .filter(Boolean);
+      if (converted.length > 0) contents = converted;
+    }
+
+    if (!contents) {
+      res.status(400).json({ error: 'Conversation contents are required.' });
+      return;
+    }
+
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
     res.setHeader('Connection', 'keep-alive');
@@ -325,21 +407,7 @@ async function startServer() {
     };
 
     try {
-      const {
-        contents,
-        enableSearch = false,
-        enableHardwareTools = true,
-        memoryContext = '',
-        localTime,
-      } = req.body ?? {};
-
-      if (!Array.isArray(contents) || contents.length === 0) {
-        writeEvent('error', { message: 'Conversation contents are required.' });
-        res.end();
-        return;
-      }
-
-      const ai = createGeminiClient();
+      const ai = createGeminiClient(headerKey);
 
       const buildChatConfig = (model: string, useSearch: boolean): Record<string, unknown> => {
         const isHydrogen = model === 'gemini-4-hydrogen';
@@ -615,7 +683,7 @@ async function startServer() {
         return;
       }
 
-      const ai = createGeminiClient();
+      const ai = createGeminiClient(extractHeaderApiKey(req));
       const response = await ai.models.generateContent({
         model: 'gemini-3.8-flash-lite-tts',
         contents: [
@@ -662,7 +730,7 @@ async function startServer() {
         return;
       }
 
-      const ai = createGeminiClient();
+      const ai = createGeminiClient(extractHeaderApiKey(req));
       const result = await ai.models.embedContent({
         model: 'gemini-embedding-2',
         contents: [text.slice(0, 2000)],

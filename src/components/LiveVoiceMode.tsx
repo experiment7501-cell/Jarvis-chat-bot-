@@ -3,7 +3,8 @@ import { motion } from 'motion/react';
 import { Mic, MicOff, PhoneOff, Camera, RotateCcw, Subtitles } from 'lucide-react';
 import { LiveAudioEngine } from '../lib/liveAudioEngine';
 import { haptics } from '../lib/haptics';
-import { resolveWsUrl } from '../lib/apiConfig';
+import { getCustomApiKey, resolveWsUrl } from '../lib/apiConfig';
+import { connectDirectLiveSession, type DirectLiveController } from '../lib/directGemini';
 import { JarvisMark } from './JarvisMark';
 
 interface LiveVoiceModeProps {
@@ -27,6 +28,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({ onClose, onSwitchT
   const [aiCaption, setAiCaption] = useState('');
 
   const wsRef = useRef<WebSocket | null>(null);
+  const directSessionRef = useRef<DirectLiveController | null>(null);
   const audioEngineRef = useRef<LiveAudioEngine | null>(null);
   const mountedRef = useRef(true);
   const intentionalCloseRef = useRef(false);
@@ -42,8 +44,16 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({ onClose, onSwitchT
     }
   }, []);
 
-  const closeSocketOnly = useCallback(() => {
+  const closeTransportOnly = useCallback(() => {
     sessionReadyRef.current = false;
+    if (directSessionRef.current) {
+      try {
+        directSessionRef.current.close();
+      } catch {
+        // ignore
+      }
+      directSessionRef.current = null;
+    }
     if (wsRef.current) {
       try {
         wsRef.current.onopen = null;
@@ -61,25 +71,22 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({ onClose, onSwitchT
   const cleanupAll = useCallback(() => {
     intentionalCloseRef.current = true;
     clearReconnectTimer();
-    closeSocketOnly();
+    closeTransportOnly();
     if (audioEngineRef.current) {
       audioEngineRef.current.dispose();
       audioEngineRef.current = null;
     }
-  }, [clearReconnectTimer, closeSocketOnly]);
+  }, [clearReconnectTimer, closeTransportOnly]);
 
-  const openWebSocket = useCallback(
+  const openLiveConnection = useCallback(
     (isRetry: boolean) => {
       clearReconnectTimer();
-      closeSocketOnly();
+      closeTransportOnly();
 
       if (!mountedRef.current || intentionalCloseRef.current) return;
 
       setStatus(isRetry ? 'reconnecting' : 'connecting');
       if (!isRetry) setErrorMsg(null);
-
-      const ws = new WebSocket(resolveWsUrl('/api/live?mode=voice'));
-      wsRef.current = ws;
 
       let receivedFatalError = false;
 
@@ -91,7 +98,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({ onClose, onSwitchT
           const delayMs = attempt === 1 ? 1000 : attempt === 2 ? 2500 : 5000;
           setStatus('reconnecting');
           reconnectTimerRef.current = window.setTimeout(() => {
-            openWebSocket(true);
+            openLiveConnection(true);
           }, delayMs);
         } else {
           setStatus('error');
@@ -100,6 +107,104 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({ onClose, onSwitchT
         }
       };
 
+      const savedApiKey = getCustomApiKey();
+
+      // Smart Routing: Direct Gemini Live API when custom key is saved (works natively on Vercel & Android)
+      if (savedApiKey) {
+        const connectTimeout = window.setTimeout(() => {
+          if (!sessionReadyRef.current) {
+            closeTransportOnly();
+            scheduleReconnect('Live voice connection timed out. Please retry.');
+          }
+        }, 12000);
+
+        void connectDirectLiveSession({
+          apiKey: savedApiKey,
+          mode: 'voice',
+          callbacks: {
+            onConnected: () => {
+              if (!mountedRef.current || intentionalCloseRef.current) return;
+              window.clearTimeout(connectTimeout);
+              sessionReadyRef.current = true;
+              reconnectAttemptsRef.current = 0;
+              setStatus('connected');
+              setErrorMsg(null);
+              haptics.success();
+            },
+            onAudio: (data) => {
+              if (!mountedRef.current) return;
+              audioEngineRef.current?.enqueueOutputChunk(data, (lvl) => {
+                if (mountedRef.current) setOutputLevel(lvl);
+              });
+            },
+            onInterrupted: () => {
+              if (!mountedRef.current) return;
+              audioEngineRef.current?.interrupt();
+              setOutputLevel(0);
+            },
+            onInputTranscript: (text) => {
+              if (mountedRef.current) {
+                setUserCaption((prev) => `${prev}${text}`.slice(-180));
+              }
+            },
+            onOutputTranscript: (text) => {
+              if (mountedRef.current) {
+                setAiCaption((prev) => `${prev}${text}`.slice(-240));
+              }
+            },
+            onTurnComplete: () => {
+              if (mountedRef.current) setUserCaption('');
+            },
+            onError: (msg) => {
+              if (!mountedRef.current) return;
+              window.clearTimeout(connectTimeout);
+              sessionReadyRef.current = false;
+              receivedFatalError = true;
+              setStatus('error');
+              setErrorMsg(msg || 'Unable to connect live voice session.');
+              haptics.error();
+            },
+            onClose: (reason) => {
+              if (!mountedRef.current || intentionalCloseRef.current) return;
+              window.clearTimeout(connectTimeout);
+              sessionReadyRef.current = false;
+              if (reason) {
+                receivedFatalError = true;
+                setStatus('error');
+                setErrorMsg(reason);
+                haptics.error();
+              } else {
+                scheduleReconnect('Voice call disconnected. Tap Retry to reconnect.');
+              }
+            },
+          },
+        })
+          .then((controller) => {
+            if (!mountedRef.current || intentionalCloseRef.current) {
+              controller.close();
+              return;
+            }
+            directSessionRef.current = controller;
+          })
+          .catch((err) => {
+            if (!mountedRef.current || intentionalCloseRef.current) return;
+            window.clearTimeout(connectTimeout);
+            sessionReadyRef.current = false;
+            receivedFatalError = true;
+            setStatus('error');
+            setErrorMsg(
+              err instanceof Error ? err.message : 'Unable to connect live voice session.'
+            );
+            haptics.error();
+          });
+
+        return;
+      }
+
+      // Default path when no custom key is saved: use server /api/live WebSocket bridge
+      const ws = new WebSocket(resolveWsUrl('/api/live?mode=voice'));
+      wsRef.current = ws;
+
       const connectTimeout = window.setTimeout(() => {
         if (!sessionReadyRef.current && ws.readyState !== WebSocket.CLOSED) {
           try {
@@ -107,7 +212,9 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({ onClose, onSwitchT
           } catch {
             // ignore
           }
-          scheduleReconnect('Connection timed out. Please retry.');
+          scheduleReconnect(
+            'Live WebSocket bridge is unavailable here. Add your Gemini API key in Settings to use Voice Call on Vercel.'
+          );
         }
       }, 10000);
 
@@ -160,17 +267,19 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({ onClose, onSwitchT
       ws.onclose = () => {
         window.clearTimeout(connectTimeout);
         sessionReadyRef.current = false;
-        scheduleReconnect('Voice connection interrupted. Please retry.');
+        scheduleReconnect(
+          'Live voice server unavailable. Add your Gemini API key in Settings to enable Voice Call on Vercel.'
+        );
       };
     },
-    [clearReconnectTimer, closeSocketOnly]
+    [clearReconnectTimer, closeTransportOnly]
   );
 
   const startSession = useCallback(async () => {
     intentionalCloseRef.current = false;
     reconnectAttemptsRef.current = 0;
     clearReconnectTimer();
-    closeSocketOnly();
+    closeTransportOnly();
     if (audioEngineRef.current) {
       audioEngineRef.current.dispose();
       audioEngineRef.current = null;
@@ -189,9 +298,13 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({ onClose, onSwitchT
 
       await engine.startMic(
         (chunkBase64) => {
+          if (!sessionReadyRef.current) return;
+          if (directSessionRef.current) {
+            directSessionRef.current.sendAudio(chunkBase64);
+            return;
+          }
           const ws = wsRef.current;
-          // Gate audio transmission on server handshake readiness
-          if (ws && ws.readyState === WebSocket.OPEN && sessionReadyRef.current) {
+          if (ws && ws.readyState === WebSocket.OPEN) {
             ws.send(JSON.stringify({ audio: chunkBase64 }));
           }
         },
@@ -206,7 +319,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({ onClose, onSwitchT
       }
 
       engine.setMuted(isMutedRef.current);
-      openWebSocket(false);
+      openLiveConnection(false);
     } catch (err) {
       if (!mountedRef.current) return;
       cleanupAll();
@@ -220,7 +333,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({ onClose, onSwitchT
       setErrorMsg(message);
       haptics.error();
     }
-  }, [clearReconnectTimer, closeSocketOnly, cleanupAll, openWebSocket]);
+  }, [clearReconnectTimer, closeTransportOnly, cleanupAll, openLiveConnection]);
 
   useEffect(() => {
     mountedRef.current = true;
