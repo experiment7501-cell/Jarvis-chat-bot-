@@ -1,0 +1,465 @@
+import React, { useEffect, useRef, useState, useCallback } from 'react';
+import { motion } from 'motion/react';
+import { X, Mic, MicOff, SwitchCamera, Aperture, PhoneOff, RotateCcw } from 'lucide-react';
+import { LiveAudioEngine } from '../lib/liveAudioEngine';
+import { haptics } from '../lib/haptics';
+
+interface LiveVisionModeProps {
+  onClose: () => void;
+  onCaptureToChat?: (base64Jpeg: string) => void;
+}
+
+type SessionState = 'connecting' | 'connected' | 'reconnecting' | 'error';
+
+const MAX_RECONNECT_ATTEMPTS = 3;
+
+export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({ onClose, onCaptureToChat }) => {
+  const [status, setStatus] = useState<SessionState>('connecting');
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [isMuted, setIsMuted] = useState(false);
+  const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
+  const [caption, setCaption] = useState('');
+
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const cameraStreamRef = useRef<MediaStream | null>(null);
+  const frameIntervalRef = useRef<number | null>(null);
+  const wsRef = useRef<WebSocket | null>(null);
+  const audioEngineRef = useRef<LiveAudioEngine | null>(null);
+  const mountedRef = useRef(true);
+  const intentionalCloseRef = useRef(false);
+  const sessionReadyRef = useRef(false);
+  const isMutedRef = useRef(false);
+  const facingModeRef = useRef<'environment' | 'user'>('environment');
+  const reconnectAttemptsRef = useRef(0);
+  const reconnectTimerRef = useRef<number | null>(null);
+
+  const clearReconnectTimer = useCallback(() => {
+    if (reconnectTimerRef.current !== null) {
+      window.clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
+    }
+  }, []);
+
+  const closeSocketOnly = useCallback(() => {
+    sessionReadyRef.current = false;
+    if (wsRef.current) {
+      try {
+        wsRef.current.onopen = null;
+        wsRef.current.onmessage = null;
+        wsRef.current.onerror = null;
+        wsRef.current.onclose = null;
+        wsRef.current.close();
+      } catch {
+        // ignore
+      }
+      wsRef.current = null;
+    }
+  }, []);
+
+  const stopCameraTracks = useCallback(() => {
+    if (frameIntervalRef.current !== null) {
+      window.clearInterval(frameIntervalRef.current);
+      frameIntervalRef.current = null;
+    }
+    cameraStreamRef.current?.getTracks().forEach((t) => t.stop());
+    cameraStreamRef.current = null;
+  }, []);
+
+  const cleanupAll = useCallback(() => {
+    intentionalCloseRef.current = true;
+    clearReconnectTimer();
+    stopCameraTracks();
+    closeSocketOnly();
+    if (audioEngineRef.current) {
+      audioEngineRef.current.dispose();
+      audioEngineRef.current = null;
+    }
+  }, [clearReconnectTimer, stopCameraTracks, closeSocketOnly]);
+
+  const startCameraFeed = useCallback(
+    async (mode: 'environment' | 'user') => {
+      stopCameraTracks();
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: mode }, width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: false,
+        });
+      } catch {
+        stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      }
+
+      if (!mountedRef.current || intentionalCloseRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+
+      cameraStreamRef.current = stream;
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        await videoRef.current.play().catch(() => {});
+      }
+
+      // Stream JPEG frames at 1 FPS once Gemini Live handshake is ready
+      frameIntervalRef.current = window.setInterval(() => {
+        const ws = wsRef.current;
+        const video = videoRef.current;
+        const canvas = canvasRef.current;
+        if (!ws || ws.readyState !== WebSocket.OPEN || !sessionReadyRef.current) return;
+        if (!video || !canvas || video.videoWidth === 0 || video.videoHeight === 0) return;
+
+        const targetW = Math.min(768, video.videoWidth);
+        const targetH = Math.round((video.videoHeight / video.videoWidth) * targetW);
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+
+        ctx.drawImage(video, 0, 0, targetW, targetH);
+        const base64 = canvas.toDataURL('image/jpeg', 0.72).split(',')[1];
+        if (base64) {
+          ws.send(JSON.stringify({ video: base64 }));
+        }
+      }, 1000);
+    },
+    [stopCameraTracks]
+  );
+
+  const openWebSocket = useCallback(
+    (isRetry: boolean) => {
+      clearReconnectTimer();
+      closeSocketOnly();
+      if (!mountedRef.current || intentionalCloseRef.current) return;
+
+      setStatus(isRetry ? 'reconnecting' : 'connecting');
+      if (!isRetry) setErrorMsg(null);
+
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const ws = new WebSocket(`${protocol}//${window.location.host}/api/live?mode=camera`);
+      wsRef.current = ws;
+
+      let receivedFatalError = false;
+
+      const scheduleReconnect = (fallbackReason: string) => {
+        if (!mountedRef.current || intentionalCloseRef.current || receivedFatalError) return;
+        if (reconnectAttemptsRef.current < MAX_RECONNECT_ATTEMPTS) {
+          const attempt = reconnectAttemptsRef.current + 1;
+          reconnectAttemptsRef.current = attempt;
+          const delayMs = attempt === 1 ? 1000 : attempt === 2 ? 2500 : 5000;
+          setStatus('reconnecting');
+          reconnectTimerRef.current = window.setTimeout(() => {
+            openWebSocket(true);
+          }, delayMs);
+        } else {
+          setStatus('error');
+          setErrorMsg(fallbackReason);
+          haptics.error();
+        }
+      };
+
+      const connectTimeout = window.setTimeout(() => {
+        if (!sessionReadyRef.current && ws.readyState !== WebSocket.CLOSED) {
+          try {
+            ws.close();
+          } catch {
+            // ignore
+          }
+          scheduleReconnect('Camera connection timed out. Please retry.');
+        }
+      }, 10000);
+
+      ws.onmessage = (event) => {
+        if (!mountedRef.current) return;
+        try {
+          const msg = JSON.parse(event.data);
+          if (msg.type === 'connected') {
+            window.clearTimeout(connectTimeout);
+            sessionReadyRef.current = true;
+            reconnectAttemptsRef.current = 0;
+            setStatus('connected');
+            setErrorMsg(null);
+            haptics.success();
+          } else if (msg.type === 'audio' && msg.data) {
+            audioEngineRef.current?.enqueueOutputChunk(msg.data);
+          } else if (msg.type === 'interrupted') {
+            audioEngineRef.current?.interrupt();
+          } else if (msg.type === 'output_transcript' && msg.text) {
+            setCaption((prev) => `${prev}${msg.text}`.slice(-220));
+          } else if (msg.type === 'error') {
+            window.clearTimeout(connectTimeout);
+            sessionReadyRef.current = false;
+            receivedFatalError = true;
+            setStatus('error');
+            setErrorMsg(msg.message || 'Live camera session failed.');
+            haptics.error();
+          } else if (msg.type === 'closed') {
+            window.clearTimeout(connectTimeout);
+            sessionReadyRef.current = false;
+            scheduleReconnect('Camera session closed. Tap Retry to reconnect.');
+          }
+        } catch {
+          // ignore
+        }
+      };
+
+      ws.onerror = () => {
+        window.clearTimeout(connectTimeout);
+        sessionReadyRef.current = false;
+      };
+
+      ws.onclose = () => {
+        window.clearTimeout(connectTimeout);
+        sessionReadyRef.current = false;
+        scheduleReconnect('Camera connection interrupted. Please retry.');
+      };
+    },
+    [clearReconnectTimer, closeSocketOnly]
+  );
+
+  const startSession = useCallback(async () => {
+    intentionalCloseRef.current = false;
+    reconnectAttemptsRef.current = 0;
+    clearReconnectTimer();
+    stopCameraTracks();
+    closeSocketOnly();
+    if (audioEngineRef.current) {
+      audioEngineRef.current.dispose();
+      audioEngineRef.current = null;
+    }
+
+    setStatus('connecting');
+    setErrorMsg(null);
+    setCaption('');
+
+    try {
+      await startCameraFeed(facingModeRef.current);
+
+      const engine = new LiveAudioEngine();
+      engine.ensureOutputContext();
+      audioEngineRef.current = engine;
+
+      await engine.startMic((chunkBase64) => {
+        const ws = wsRef.current;
+        if (ws && ws.readyState === WebSocket.OPEN && sessionReadyRef.current) {
+          ws.send(JSON.stringify({ audio: chunkBase64 }));
+        }
+      });
+
+      if (!mountedRef.current || intentionalCloseRef.current) {
+        engine.dispose();
+        return;
+      }
+
+      engine.setMuted(isMutedRef.current);
+      openWebSocket(false);
+    } catch (err) {
+      if (!mountedRef.current) return;
+      cleanupAll();
+      const message =
+        err instanceof DOMException && err.name === 'NotAllowedError'
+          ? 'Camera or microphone permission was denied. Please enable access to use Live Camera.'
+          : err instanceof Error
+            ? err.message
+            : 'Unable to start live camera.';
+      setStatus('error');
+      setErrorMsg(message);
+      haptics.error();
+    }
+  }, [clearReconnectTimer, stopCameraTracks, closeSocketOnly, startCameraFeed, openWebSocket, cleanupAll]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    void startSession();
+    return () => {
+      mountedRef.current = false;
+      cleanupAll();
+    };
+  }, [startSession, cleanupAll]);
+
+  const handleFlipCamera = async () => {
+    haptics.light();
+    const nextMode = facingModeRef.current === 'environment' ? 'user' : 'environment';
+    facingModeRef.current = nextMode;
+    setFacingMode(nextMode);
+    try {
+      await startCameraFeed(nextMode);
+    } catch {
+      setErrorMsg('Unable to switch camera on this device.');
+    }
+  };
+
+  const handleToggleMute = () => {
+    haptics.light();
+    const next = !isMuted;
+    isMutedRef.current = next;
+    setIsMuted(next);
+    audioEngineRef.current?.setMuted(next);
+  };
+
+  const handleCaptureSnapshot = () => {
+    const video = videoRef.current;
+    const canvas = canvasRef.current;
+    if (!video || !canvas || video.videoWidth === 0) return;
+
+    haptics.success();
+    const w = Math.min(1024, video.videoWidth);
+    const h = Math.round((video.videoHeight / video.videoWidth) * w);
+    canvas.width = w;
+    canvas.height = h;
+    canvas.getContext('2d')?.drawImage(video, 0, 0, w, h);
+    const base64 = canvas.toDataURL('image/jpeg', 0.85).split(',')[1];
+    if (base64 && onCaptureToChat) {
+      cleanupAll();
+      onCaptureToChat(base64);
+    }
+  };
+
+  const handleClose = () => {
+    haptics.medium();
+    cleanupAll();
+    onClose();
+  };
+
+  return (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.18 }}
+      className="fixed inset-0 z-[100] bg-[#181512] text-white flex flex-col justify-between overflow-hidden"
+    >
+      {/* Edge-to-Edge Live Camera Preview */}
+      <video
+        ref={videoRef}
+        muted
+        playsInline
+        autoPlay
+        className={`absolute inset-0 w-full h-full object-cover ${
+          facingMode === 'user' ? '-scale-x-100' : ''
+        }`}
+      />
+      <canvas ref={canvasRef} className="hidden" />
+
+      {/* Measured Contrast Scrims (Top & Bottom) */}
+      <div className="absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-black/75 via-black/35 to-transparent pointer-events-none" />
+      <div className="absolute inset-x-0 bottom-0 h-60 bg-gradient-to-t from-black/85 via-black/45 to-transparent pointer-events-none" />
+
+      {/* Top Native Bar with Sculpted Clay Triggers */}
+      <header className="relative z-10 pt-safe px-4 py-3 flex items-center justify-between">
+        <button
+          type="button"
+          onClick={handleClose}
+          aria-label="Close live camera"
+          className="min-h-[44px] min-w-[44px] rounded-full clay-btn-soft text-[#1F1B18] flex items-center justify-center"
+        >
+          <X size={20} />
+        </button>
+
+        <span className="text-xs font-semibold tracking-wide text-[#FFFDF9] drop-shadow-sm">
+          {status === 'connected'
+            ? 'Live Camera · Listening'
+            : status === 'reconnecting'
+              ? 'Reconnecting...'
+              : status === 'connecting'
+                ? 'Connecting camera...'
+                : 'Camera paused'}
+        </span>
+
+        <button
+          type="button"
+          onClick={handleFlipCamera}
+          aria-label="Flip camera"
+          className="min-h-[44px] min-w-[44px] rounded-full clay-btn-soft text-[#1F1B18] flex items-center justify-center"
+        >
+          <SwitchCamera size={20} />
+        </button>
+      </header>
+
+      {/* Warm Clay Error Recovery Overlay */}
+      {status === 'error' && (
+        <div className="relative z-20 px-6 my-auto">
+          <div className="max-w-xs mx-auto rounded-3xl clay-card p-6 text-center space-y-4">
+            <p className="text-base font-display font-semibold text-[#1F1B18]">Camera unavailable</p>
+            <p className="text-sm text-[#6B6259] leading-relaxed">{errorMsg}</p>
+            <div className="flex gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={handleClose}
+                className="flex-1 min-h-[46px] rounded-2xl clay-btn-soft text-sm font-medium text-[#1F1B18]"
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  haptics.medium();
+                  void startSession();
+                }}
+                className="flex-1 min-h-[46px] rounded-2xl clay-btn-primary text-sm font-semibold flex items-center justify-center gap-1.5"
+              >
+                <RotateCcw size={15} />
+                Retry
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Bottom Floating Caption & Sculpted Clay Controls */}
+      <footer className="relative z-10 pb-safe px-5 pb-7 pt-4 space-y-5">
+        {caption && status === 'connected' && (
+          <div className="max-w-md mx-auto rounded-3xl bg-[#FCFBF8]/95 text-[#1F1B18] shadow-xl px-4 py-3 border border-white/80">
+            <p className="text-sm font-medium leading-relaxed">{caption}</p>
+          </div>
+        )}
+
+        <div className="max-w-xs mx-auto flex items-center justify-around">
+          <button
+            type="button"
+            onClick={handleToggleMute}
+            aria-label={isMuted ? 'Unmute microphone' : 'Mute microphone'}
+            className="flex flex-col items-center gap-1.5"
+          >
+            <span
+              className={`w-14 h-14 rounded-full flex items-center justify-center ${
+                isMuted ? 'clay-btn-primary' : 'clay-btn-soft text-[#1F1B18]'
+              }`}
+            >
+              {isMuted ? <MicOff size={20} /> : <Mic size={20} />}
+            </span>
+            <span className="text-[11px] font-medium text-white/90">
+              {isMuted ? 'Unmute' : 'Mute'}
+            </span>
+          </button>
+
+          {onCaptureToChat && (
+            <button
+              type="button"
+              onClick={handleCaptureSnapshot}
+              aria-label="Capture photo to chat"
+              className="flex flex-col items-center gap-1.5"
+            >
+              <span className="w-16 h-16 rounded-full clay-btn-primary flex items-center justify-center">
+                <Aperture size={26} />
+              </span>
+              <span className="text-[11px] text-white font-semibold">Ask Photo</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={handleClose}
+            aria-label="End live camera session"
+            className="flex flex-col items-center gap-1.5"
+          >
+            <span className="w-14 h-14 rounded-full clay-btn-danger flex items-center justify-center">
+              <PhoneOff size={20} />
+            </span>
+            <span className="text-[11px] font-medium text-white/90">End</span>
+          </button>
+        </div>
+      </footer>
+    </motion.div>
+  );
+};

@@ -1,0 +1,12 @@
+{
+  "name": "Jarvis Operating System",
+  "description": "A highly advanced, AI-powered system orchestrator and tactical voice assistant.",
+  "requestFramePermissions": [
+    "microphone",
+    "camera",
+    "display-capture"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

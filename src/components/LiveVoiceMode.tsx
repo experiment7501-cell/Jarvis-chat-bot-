@@ -1,0 +1,460 @@
+import React, { useEffect, useRef, useState, useCallback } from 'react';
+import { motion } from 'motion/react';
+import { Mic, MicOff, PhoneOff, Camera, RotateCcw, Subtitles } from 'lucide-react';
+import { LiveAudioEngine } from '../lib/liveAudioEngine';
+import { haptics } from '../lib/haptics';
+import { JarvisMark } from './JarvisMark';
+
+interface LiveVoiceModeProps {
+  onClose: () => void;
+  onSwitchToCamera?: () => void;
+}
+
+type ConnectionState = 'connecting' | 'connected' | 'reconnecting' | 'error' | 'closed';
+
+const MAX_RECONNECT_ATTEMPTS = 3;
+
+export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({ onClose, onSwitchToCamera }) => {
+  const [status, setStatus] = useState<ConnectionState>('connecting');
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [isMuted, setIsMuted] = useState(false);
+  const [showCaptions, setShowCaptions] = useState(true);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [inputLevel, setInputLevel] = useState(0);
+  const [outputLevel, setOutputLevel] = useState(0);
+  const [userCaption, setUserCaption] = useState('');
+  const [aiCaption, setAiCaption] = useState('');
+
+  const wsRef = useRef<WebSocket | null>(null);
+  const audioEngineRef = useRef<LiveAudioEngine | null>(null);
+  const mountedRef = useRef(true);
+  const intentionalCloseRef = useRef(false);
+  const sessionReadyRef = useRef(false);
+  const isMutedRef = useRef(false);
+  const reconnectAttemptsRef = useRef(0);
+  const reconnectTimerRef = useRef<number | null>(null);
+
+  const clearReconnectTimer = useCallback(() => {
+    if (reconnectTimerRef.current !== null) {
+      window.clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
+    }
+  }, []);
+
+  const closeSocketOnly = useCallback(() => {
+    sessionReadyRef.current = false;
+    if (wsRef.current) {
+      try {
+        wsRef.current.onopen = null;
+        wsRef.current.onmessage = null;
+        wsRef.current.onerror = null;
+        wsRef.current.onclose = null;
+        wsRef.current.close();
+      } catch {
+        // ignore
+      }
+      wsRef.current = null;
+    }
+  }, []);
+
+  const cleanupAll = useCallback(() => {
+    intentionalCloseRef.current = true;
+    clearReconnectTimer();
+    closeSocketOnly();
+    if (audioEngineRef.current) {
+      audioEngineRef.current.dispose();
+      audioEngineRef.current = null;
+    }
+  }, [clearReconnectTimer, closeSocketOnly]);
+
+  const openWebSocket = useCallback(
+    (isRetry: boolean) => {
+      clearReconnectTimer();
+      closeSocketOnly();
+
+      if (!mountedRef.current || intentionalCloseRef.current) return;
+
+      setStatus(isRetry ? 'reconnecting' : 'connecting');
+      if (!isRetry) setErrorMsg(null);
+
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const ws = new WebSocket(`${protocol}//${window.location.host}/api/live?mode=voice`);
+      wsRef.current = ws;
+
+      let receivedFatalError = false;
+
+      const scheduleReconnect = (fallbackReason: string) => {
+        if (!mountedRef.current || intentionalCloseRef.current || receivedFatalError) return;
+        if (reconnectAttemptsRef.current < MAX_RECONNECT_ATTEMPTS) {
+          const attempt = reconnectAttemptsRef.current + 1;
+          reconnectAttemptsRef.current = attempt;
+          const delayMs = attempt === 1 ? 1000 : attempt === 2 ? 2500 : 5000;
+          setStatus('reconnecting');
+          reconnectTimerRef.current = window.setTimeout(() => {
+            openWebSocket(true);
+          }, delayMs);
+        } else {
+          setStatus('error');
+          setErrorMsg(fallbackReason);
+          haptics.error();
+        }
+      };
+
+      const connectTimeout = window.setTimeout(() => {
+        if (!sessionReadyRef.current && ws.readyState !== WebSocket.CLOSED) {
+          try {
+            ws.close();
+          } catch {
+            // ignore
+          }
+          scheduleReconnect('Connection timed out. Please retry.');
+        }
+      }, 10000);
+
+      ws.onmessage = (event) => {
+        if (!mountedRef.current) return;
+        try {
+          const msg = JSON.parse(event.data);
+          if (msg.type === 'connected') {
+            window.clearTimeout(connectTimeout);
+            sessionReadyRef.current = true;
+            reconnectAttemptsRef.current = 0;
+            setStatus('connected');
+            setErrorMsg(null);
+            haptics.success();
+          } else if (msg.type === 'audio' && msg.data) {
+            audioEngineRef.current?.enqueueOutputChunk(msg.data, (lvl) => {
+              if (mountedRef.current) setOutputLevel(lvl);
+            });
+          } else if (msg.type === 'interrupted') {
+            audioEngineRef.current?.interrupt();
+            setOutputLevel(0);
+          } else if (msg.type === 'input_transcript' && msg.text) {
+            setUserCaption((prev) => `${prev}${msg.text}`.slice(-180));
+          } else if (msg.type === 'output_transcript' && msg.text) {
+            setAiCaption((prev) => `${prev}${msg.text}`.slice(-240));
+          } else if (msg.type === 'turn_complete') {
+            setUserCaption('');
+          } else if (msg.type === 'error') {
+            window.clearTimeout(connectTimeout);
+            sessionReadyRef.current = false;
+            receivedFatalError = true;
+            setStatus('error');
+            setErrorMsg(msg.message || 'Unable to connect live voice session.');
+            haptics.error();
+          } else if (msg.type === 'closed') {
+            window.clearTimeout(connectTimeout);
+            sessionReadyRef.current = false;
+            scheduleReconnect('Voice call disconnected. Tap Retry to reconnect.');
+          }
+        } catch {
+          // ignore malformed messages
+        }
+      };
+
+      ws.onerror = () => {
+        window.clearTimeout(connectTimeout);
+        sessionReadyRef.current = false;
+      };
+
+      ws.onclose = () => {
+        window.clearTimeout(connectTimeout);
+        sessionReadyRef.current = false;
+        scheduleReconnect('Voice connection interrupted. Please retry.');
+      };
+    },
+    [clearReconnectTimer, closeSocketOnly]
+  );
+
+  const startSession = useCallback(async () => {
+    intentionalCloseRef.current = false;
+    reconnectAttemptsRef.current = 0;
+    clearReconnectTimer();
+    closeSocketOnly();
+    if (audioEngineRef.current) {
+      audioEngineRef.current.dispose();
+      audioEngineRef.current = null;
+    }
+
+    setStatus('connecting');
+    setErrorMsg(null);
+    setElapsedSeconds(0);
+    setUserCaption('');
+    setAiCaption('');
+
+    try {
+      const engine = new LiveAudioEngine();
+      engine.ensureOutputContext();
+      audioEngineRef.current = engine;
+
+      await engine.startMic(
+        (chunkBase64) => {
+          const ws = wsRef.current;
+          // Gate audio transmission on server handshake readiness
+          if (ws && ws.readyState === WebSocket.OPEN && sessionReadyRef.current) {
+            ws.send(JSON.stringify({ audio: chunkBase64 }));
+          }
+        },
+        (lvl) => {
+          if (mountedRef.current) setInputLevel(lvl);
+        }
+      );
+
+      if (!mountedRef.current || intentionalCloseRef.current) {
+        engine.dispose();
+        return;
+      }
+
+      engine.setMuted(isMutedRef.current);
+      openWebSocket(false);
+    } catch (err) {
+      if (!mountedRef.current) return;
+      cleanupAll();
+      const message =
+        err instanceof DOMException && err.name === 'NotAllowedError'
+          ? 'Microphone access was denied. Allow mic permission to start a voice call.'
+          : err instanceof Error
+            ? err.message
+            : 'Unable to start voice call.';
+      setStatus('error');
+      setErrorMsg(message);
+      haptics.error();
+    }
+  }, [clearReconnectTimer, closeSocketOnly, cleanupAll, openWebSocket]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    void startSession();
+    return () => {
+      mountedRef.current = false;
+      cleanupAll();
+    };
+  }, [startSession, cleanupAll]);
+
+  useEffect(() => {
+    if (status !== 'connected') return;
+    const interval = window.setInterval(() => {
+      setElapsedSeconds((s) => s + 1);
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [status]);
+
+  const toggleMute = () => {
+    haptics.light();
+    const next = !isMuted;
+    isMutedRef.current = next;
+    setIsMuted(next);
+    audioEngineRef.current?.setMuted(next);
+    if (next) setInputLevel(0);
+  };
+
+  const handleEndCall = () => {
+    haptics.medium();
+    cleanupAll();
+    onClose();
+  };
+
+  const handleSwitchCamera = () => {
+    haptics.medium();
+    cleanupAll();
+    if (onSwitchToCamera) onSwitchToCamera();
+    else onClose();
+  };
+
+  const formatDuration = (total: number) => {
+    const mins = Math.floor(total / 60);
+    const secs = total % 60;
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  };
+
+  const activeLevel = Math.max(inputLevel, outputLevel);
+  const isAiSpeaking = outputLevel > 0.04;
+  const bars = [0.42, 0.72, 1.0, 0.84, 0.56, 0.92, 0.68, 0.44];
+
+  const statusText =
+    status === 'connecting'
+      ? 'Connecting live voice...'
+      : status === 'reconnecting'
+        ? 'Reconnecting automatically...'
+        : isMuted
+          ? 'Microphone muted'
+          : isAiSpeaking
+            ? 'JARVIS is speaking'
+            : 'Listening';
+
+  return (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.18 }}
+      className="fixed inset-0 z-[100] cotton-canvas text-[#1F1B18] flex flex-col justify-between pt-safe pb-safe"
+    >
+      {/* Top Call Header */}
+      <header className="px-5 pt-4 pb-3 flex items-center justify-between">
+        <div className="flex items-center gap-2.5">
+          <div className="w-9 h-9 rounded-2xl clay-card flex items-center justify-center text-[#C94B30]">
+            <JarvisMark size={18} />
+          </div>
+          <span className="font-display font-semibold text-base tracking-tight text-[#1F1B18]">
+            JARVIS
+          </span>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <span className="text-xs font-mono tabular-nums font-medium text-[#6B6259]">
+            {status === 'connected'
+              ? formatDuration(elapsedSeconds)
+              : status === 'reconnecting'
+                ? 'Reconnecting'
+                : status === 'connecting'
+                  ? 'Connecting'
+                  : 'Paused'}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              haptics.light();
+              setShowCaptions((v) => !v);
+            }}
+            aria-label="Toggle live captions"
+            className={`min-h-[44px] min-w-[44px] rounded-2xl flex items-center justify-center ${
+              showCaptions ? 'clay-btn-teal' : 'clay-btn-soft text-[#6B6259]'
+            }`}
+          >
+            <Subtitles size={18} />
+          </button>
+        </div>
+      </header>
+
+      {/* Center Sculpted Clay Voice Orb */}
+      <main className="flex-1 flex flex-col items-center justify-center px-6">
+        {status === 'error' ? (
+          <div className="max-w-xs w-full rounded-3xl clay-card p-6 text-center space-y-4">
+            <p className="text-base font-display font-semibold text-[#1F1B18]">
+              Voice call unavailable
+            </p>
+            <p className="text-sm text-[#6B6259] leading-relaxed">{errorMsg}</p>
+            <div className="flex gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={handleEndCall}
+                className="flex-1 min-h-[46px] rounded-2xl clay-btn-soft text-sm font-medium text-[#1F1B18]"
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  haptics.medium();
+                  void startSession();
+                }}
+                className="flex-1 min-h-[46px] rounded-2xl clay-btn-primary text-sm font-semibold flex items-center justify-center gap-1.5"
+              >
+                <RotateCcw size={15} />
+                Retry
+              </button>
+            </div>
+          </div>
+        ) : (
+          <>
+            {/* Sculpted Cotton Cradle + Amplitude-Reactive 3D Clay Orb */}
+            <div className="w-52 h-52 rounded-full clay-inset flex items-center justify-center p-5 relative">
+              <div
+                className={`w-full h-full rounded-full flex items-center justify-center transition-transform duration-100 ${
+                  isAiSpeaking
+                    ? 'clay-btn-teal clay-orb-teal'
+                    : isMuted
+                      ? 'clay-btn-soft clay-orb-soft'
+                      : 'clay-btn-primary clay-orb'
+                }`}
+                style={{
+                  transform: `scale(${1 + Math.min(0.14, activeLevel * 0.16)})`,
+                }}
+              >
+                <div className="flex items-center gap-1.5 h-16">
+                  {bars.map((weight, i) => {
+                    const barHeight = Math.max(8, Math.min(54, 10 + activeLevel * 52 * weight));
+                    return (
+                      <div
+                        key={i}
+                        className={`w-1.5 rounded-full transition-all duration-75 ${
+                          isMuted ? 'bg-[#8A8075]' : 'bg-[#FFFDF9]'
+                        }`}
+                        style={{ height: `${barHeight}px` }}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            <p className="mt-7 text-sm font-medium text-[#5E544B]">{statusText}</p>
+
+            {/* Live Captions Card */}
+            {showCaptions && (userCaption || aiCaption) && (
+              <div className="mt-7 w-full max-w-md rounded-3xl clay-card px-4 py-3.5 space-y-2 text-left">
+                {userCaption && (
+                  <p className="text-xs text-[#6B6259] leading-relaxed">
+                    <span className="font-semibold text-[#5E544B] mr-1.5">You:</span>
+                    {userCaption}
+                  </p>
+                )}
+                {aiCaption && (
+                  <p className="text-sm text-[#1F1B18] font-medium leading-relaxed">{aiCaption}</p>
+                )}
+              </div>
+            )}
+          </>
+        )}
+      </main>
+
+      {/* Bottom Sculpted Clay Call Controls */}
+      <footer className="px-6 pb-8 pt-4">
+        <div className="max-w-xs mx-auto flex items-center justify-around">
+          <button
+            type="button"
+            onClick={toggleMute}
+            aria-label={isMuted ? 'Unmute microphone' : 'Mute microphone'}
+            className="flex flex-col items-center gap-2"
+          >
+            <span
+              className={`w-14 h-14 rounded-full flex items-center justify-center ${
+                isMuted ? 'clay-btn-primary' : 'clay-btn-soft text-[#1F1B18]'
+              }`}
+            >
+              {isMuted ? <MicOff size={21} /> : <Mic size={21} />}
+            </span>
+            <span className="text-xs font-medium text-[#6B6259]">
+              {isMuted ? 'Unmute' : 'Mute'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleEndCall}
+            aria-label="End voice call"
+            className="flex flex-col items-center gap-2"
+          >
+            <span className="w-16 h-16 rounded-full clay-btn-danger flex items-center justify-center">
+              <PhoneOff size={24} />
+            </span>
+            <span className="text-xs font-medium text-[#6B6259]">End</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleSwitchCamera}
+            aria-label="Switch to live camera"
+            className="flex flex-col items-center gap-2"
+          >
+            <span className="w-14 h-14 rounded-full clay-btn-soft text-[#1F1B18] flex items-center justify-center">
+              <Camera size={21} />
+            </span>
+            <span className="text-xs font-medium text-[#6B6259]">Camera</span>
+          </button>
+        </div>
+      </footer>
+    </motion.div>
+  );
+};
