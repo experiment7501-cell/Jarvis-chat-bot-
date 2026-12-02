@@ -10,13 +10,13 @@ Personal AI assistant with a Warm Cotton & Sculpted 3D Clay interface, Gemini st
 
 ## Automatic Android APK Builds on GitHub
 
-Every push to `main` (or `master`) automatically triggers the **Build & Release Jarvis OS Android APK** GitHub Actions workflow, which compiles a fresh native Android APK and updates the **Latest** GitHub Release with `Jarvis-OS-latest.apk`.
+Every push to `main` (or `master`) automatically triggers the **Build & Release Jarvis Premium Chat Bot Android APK** GitHub Actions workflow, which compiles a fresh native Android APK and updates the **Latest** GitHub Release with `Jarvis-premium--chat-bot-latest.apk`.
 
 ### How to Publish & Download on Your Phone
 
 1. **Push from AI Studio**: Click the **Push to GitHub** button in the AI Studio toolbar to push this repository to your GitHub account.
 2. **Wait ~2–3 minutes**: GitHub Actions automatically builds `Jarvis-OS-latest.apk` and publishes it under your repository's **Releases** tab (and updates it on every future push).
-3. **Install on Android**: Open your repository's **Releases** page on your phone, download **`Jarvis-OS-latest.apk`**, and tap it to install (enable *Install unknown apps* if prompted). Future updates install right over the existing app without losing your saved history.
+3. **Install on Android**: Open your repository's **Releases** page on your phone, download **`Jarvis-Premium-Chat-Bot-latest.apk`**, and tap it to install (enable *Install unknown apps* if prompted). Future updates install right over the existing app without losing your saved history.
 
 ### Optional Backend URL Override
 
