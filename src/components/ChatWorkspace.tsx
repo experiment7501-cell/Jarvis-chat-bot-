@@ -31,6 +31,7 @@ import rehypeHighlight from 'rehype-highlight';
 import type { AutomationLogEntry, ChatMediaAttachment, Message } from '../types';
 import { haptics } from '../lib/haptics';
 import { formatFileSize } from '../lib/mediaAttachments';
+import { EASE_OUT_EXPO, SPRING_SNAPPY } from '../lib/motion';
 import { JarvisMark } from './JarvisMark';
 
 export interface AttachmentNotice {
@@ -377,9 +378,14 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
               return (
                 <motion.div
                   key={msg.id}
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                  initial={{
+                    opacity: 0,
+                    y: 10,
+                    scale: 0.985,
+                  }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.97, y: -4 }}
+                  transition={{ duration: 0.24, ease: EASE_OUT_EXPO }}
                   className={`flex w-full ${
                     msg.role === 'user'
                       ? 'justify-end'
@@ -461,7 +467,12 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                       )}
 
                       {isEditingThisUser ? (
-                        <div className="w-full min-w-[240px] sm:min-w-[320px] rounded-3xl rounded-tr-md clay-card p-3 space-y-2.5">
+                        <motion.div
+                          initial={{ opacity: 0, scale: 0.97, y: 4 }}
+                          animate={{ opacity: 1, scale: 1, y: 0 }}
+                          transition={{ duration: 0.22, ease: EASE_OUT_EXPO }}
+                          className="w-full min-w-[240px] sm:min-w-[320px] rounded-3xl rounded-tr-md clay-card p-3 space-y-2.5"
+                        >
                           <textarea
                             ref={editTextareaRef}
                             value={editingDraft}
@@ -504,7 +515,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                               Save &amp; Send
                             </button>
                           </div>
-                        </div>
+                        </motion.div>
                       ) : (
                         <>
                           <div className="clay-btn-primary rounded-3xl rounded-tr-md px-4 py-3 text-[15px] leading-relaxed whitespace-pre-wrap shadow-md">
@@ -748,12 +759,21 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
           </AnimatePresence>
         )}
 
-        {isProcessing && activeToolLabel && (
-          <div className="flex items-center gap-2.5 pl-11 text-xs font-medium text-[#2C6769]">
-            <Loader2 size={13} className="animate-spin shrink-0" />
-            <span>{activeToolLabel}</span>
-          </div>
-        )}
+        <AnimatePresence>
+          {isProcessing && activeToolLabel && (
+            <motion.div
+              key="tool-status"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.2, ease: EASE_OUT_EXPO }}
+              className="flex items-center gap-2.5 pl-11 text-xs font-medium text-[#2C6769]"
+            >
+              <Loader2 size={13} className="animate-spin shrink-0" />
+              <span>{activeToolLabel}</span>
+            </motion.div>
+          )}
+        </AnimatePresence>
         <div ref={endRef} />
       </div>
 
@@ -762,9 +782,11 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
         {showScrollBottom && (
           <motion.button
             type="button"
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 8 }}
+            initial={{ opacity: 0, y: 10, scale: 0.9 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 10, scale: 0.9 }}
+            whileTap={{ scale: 0.92 }}
+            transition={SPRING_SNAPPY}
             onClick={scrollToBottom}
             aria-label="Scroll to latest message"
             className="absolute right-4 sm:right-6 bottom-24 z-20 min-h-[40px] min-w-[40px] rounded-full clay-btn-soft flex items-center justify-center text-[#1F1B18]"
@@ -818,54 +840,75 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
         </AnimatePresence>
 
         {/* Attachment Preview Strip */}
-        {(attachments.length > 0 || isPreparingMedia) && (
-          <div className="flex items-center gap-2.5 overflow-x-auto pb-0.5 custom-scrollbar">
-            {attachments.map((att) => (
-              <div key={att.id} className="relative shrink-0">
-                {att.kind === 'image' ? (
-                  <div className="w-16 h-16 rounded-2xl clay-card p-1 overflow-hidden">
-                    <img
-                      src={att.previewUrl}
-                      alt={att.name}
-                      className="w-full h-full object-cover rounded-xl"
-                    />
-                  </div>
-                ) : (
-                  <div className="w-24 h-16 rounded-2xl clay-card p-1 overflow-hidden relative bg-[#1C1917]">
-                    <video
-                      src={att.previewUrl}
-                      muted
-                      playsInline
-                      preload="metadata"
-                      className="w-full h-full object-cover rounded-xl"
-                    />
-                    <div className="absolute inset-x-1.5 bottom-1.5 px-1.5 py-0.5 rounded-md bg-black/65 text-[9px] font-mono text-white flex items-center justify-between gap-1">
-                      <Film size={9} className="shrink-0" />
-                      <span className="truncate">{formatFileSize(att.sizeBytes)}</span>
-                    </div>
+        <AnimatePresence initial={false}>
+          {(attachments.length > 0 || isPreparingMedia) && (
+            <motion.div
+              key="attachment-strip"
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              transition={{ duration: 0.24, ease: EASE_OUT_EXPO }}
+              className="overflow-hidden"
+            >
+              <div className="flex items-center gap-2.5 overflow-x-auto pt-1.5 pb-0.5 custom-scrollbar">
+                <AnimatePresence initial={false} mode="popLayout">
+                  {attachments.map((att) => (
+                    <motion.div
+                      key={att.id}
+                      layout
+                      initial={{ opacity: 0, scale: 0.85, y: 6 }}
+                      animate={{ opacity: 1, scale: 1, y: 0 }}
+                      exit={{ opacity: 0, scale: 0.8, y: 4 }}
+                      transition={SPRING_SNAPPY}
+                      className="relative shrink-0"
+                    >
+                      {att.kind === 'image' ? (
+                        <div className="w-16 h-16 rounded-2xl clay-card p-1 overflow-hidden">
+                          <img
+                            src={att.previewUrl}
+                            alt={att.name}
+                            className="w-full h-full object-cover rounded-xl"
+                          />
+                        </div>
+                      ) : (
+                        <div className="w-24 h-16 rounded-2xl clay-card p-1 overflow-hidden relative bg-[#1C1917]">
+                          <video
+                            src={att.previewUrl}
+                            muted
+                            playsInline
+                            preload="metadata"
+                            className="w-full h-full object-cover rounded-xl"
+                          />
+                          <div className="absolute inset-x-1.5 bottom-1.5 px-1.5 py-0.5 rounded-md bg-black/65 text-[9px] font-mono text-white flex items-center justify-between gap-1">
+                            <Film size={9} className="shrink-0" />
+                            <span className="truncate">{formatFileSize(att.sizeBytes)}</span>
+                          </div>
+                        </div>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          haptics.light();
+                          onRemoveAttachment(att.id);
+                        }}
+                        aria-label={`Remove ${att.name}`}
+                        className="absolute -top-1.5 -right-1.5 w-6 h-6 rounded-full clay-btn-soft text-[#1F1B18] flex items-center justify-center shadow-sm"
+                      >
+                        <X size={12} />
+                      </button>
+                    </motion.div>
+                  ))}
+                </AnimatePresence>
+                {isPreparingMedia && (
+                  <div className="px-3 py-2 rounded-2xl clay-surface-soft text-xs font-medium text-[#5E544B] flex items-center gap-1.5 shrink-0">
+                    <Loader2 size={13} className="animate-spin text-[#C94B30]" />
+                    <span>Preparing media...</span>
                   </div>
                 )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    haptics.light();
-                    onRemoveAttachment(att.id);
-                  }}
-                  aria-label={`Remove ${att.name}`}
-                  className="absolute -top-1.5 -right-1.5 w-6 h-6 rounded-full clay-btn-soft text-[#1F1B18] flex items-center justify-center shadow-sm"
-                >
-                  <X size={12} />
-                </button>
               </div>
-            ))}
-            {isPreparingMedia && (
-              <div className="px-3 py-2 rounded-2xl clay-surface-soft text-xs font-medium text-[#5E544B] flex items-center gap-1.5 shrink-0">
-                <Loader2 size={13} className="animate-spin text-[#C94B30]" />
-                <span>Preparing media...</span>
-              </div>
-            )}
-          </div>
-        )}
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         <input
           ref={fileInputRef}
@@ -931,40 +974,60 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
             disabled={isListening}
           />
 
-          {isProcessing ? (
-            <button
-              type="button"
-              onClick={() => {
-                haptics.light();
-                onStopGeneration();
-              }}
-              aria-label="Stop generating"
-              className="min-h-[44px] min-w-[44px] rounded-2xl clay-btn-soft text-[#1F1B18] flex items-center justify-center shrink-0"
-            >
-              <Square size={15} fill="currentColor" />
-            </button>
-          ) : hasSendablePayload ? (
-            <button
-              type="button"
-              onClick={handleSubmit}
-              disabled={isPreparingMedia}
-              aria-label="Send message"
-              className="min-h-[44px] min-w-[44px] rounded-2xl clay-btn-primary flex items-center justify-center shrink-0 disabled:opacity-50"
-            >
-              <Send size={18} />
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={onToggleListening}
-              aria-label={isListening ? 'Stop voice input' : 'Voice dictation'}
-              className={`min-h-[44px] min-w-[44px] rounded-2xl flex items-center justify-center shrink-0 ${
-                isListening ? 'clay-btn-danger' : 'clay-btn-soft text-[#1F1B18]'
-              }`}
-            >
-              <Mic size={19} />
-            </button>
-          )}
+          <AnimatePresence mode="popLayout" initial={false}>
+            {isProcessing ? (
+              <motion.button
+                key="stop-btn"
+                type="button"
+                initial={{ opacity: 0, scale: 0.84 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.84 }}
+                whileTap={{ scale: 0.92 }}
+                transition={SPRING_SNAPPY}
+                onClick={() => {
+                  haptics.light();
+                  onStopGeneration();
+                }}
+                aria-label="Stop generating"
+                className="min-h-[44px] min-w-[44px] rounded-2xl clay-btn-soft text-[#1F1B18] flex items-center justify-center shrink-0"
+              >
+                <Square size={15} fill="currentColor" />
+              </motion.button>
+            ) : hasSendablePayload ? (
+              <motion.button
+                key="send-btn"
+                type="button"
+                initial={{ opacity: 0, scale: 0.84 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.84 }}
+                whileTap={{ scale: 0.92 }}
+                transition={SPRING_SNAPPY}
+                onClick={handleSubmit}
+                disabled={isPreparingMedia}
+                aria-label="Send message"
+                className="min-h-[44px] min-w-[44px] rounded-2xl clay-btn-primary flex items-center justify-center shrink-0 disabled:opacity-50"
+              >
+                <Send size={18} />
+              </motion.button>
+            ) : (
+              <motion.button
+                key="mic-btn"
+                type="button"
+                initial={{ opacity: 0, scale: 0.84 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.84 }}
+                whileTap={{ scale: 0.92 }}
+                transition={SPRING_SNAPPY}
+                onClick={onToggleListening}
+                aria-label={isListening ? 'Stop voice input' : 'Voice dictation'}
+                className={`min-h-[44px] min-w-[44px] rounded-2xl flex items-center justify-center shrink-0 ${
+                  isListening ? 'clay-btn-danger' : 'clay-btn-soft text-[#1F1B18]'
+                }`}
+              >
+                <Mic size={19} />
+              </motion.button>
+            )}
+          </AnimatePresence>
         </div>
       </div>
     </div>

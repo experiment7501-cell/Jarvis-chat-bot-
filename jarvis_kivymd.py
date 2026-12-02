@@ -172,7 +172,7 @@ class JarvisApp(MDApp):
         self.face_cascade = cv2.CascadeClassifier(cv2.data.haarcascades + 'haarcascade_frontalface_default.xml')
         self.api_key = os.environ.get("GEMINI_API_KEY", "YOUR_API_KEY_HERE")
         self.client = genai.Client(api_key=self.api_key)
-        self.system_instruction = "You are JARVIS OMEGA, an ultra-advanced sentient assistant. Loyalty to Rupam Sir. Use Sentiment Analysis, Vector Memory, Live Vision, and OS Automation."
+        self.system_instruction = "You are JARVIS OMEGA, an ultra-advanced sentient assistant. Address the user respectfully as Sir unless they tell you their name. Use Sentiment Analysis, Vector Memory, Live Vision, and OS Automation."
         self.init_gemini()
         self.tts_voice = "en-GB-RyanNeural"
         pygame.mixer.init()

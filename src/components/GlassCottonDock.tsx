@@ -186,13 +186,13 @@ export const GlassCottonDock: React.FC<GlassCottonDockProps> = ({ activeTab, onS
           style={{ width: 'calc((100% - 12px) / 4)' }}
           animate={{
             x: `${lensSlotOffset * 100}%`,
-            scaleX: isScrubbing ? 1.07 : 1,
-            scaleY: isScrubbing ? 0.96 : 1,
+            scaleX: isScrubbing ? 1.075 : 1,
+            scaleY: isScrubbing ? 0.955 : 1,
           }}
           transition={
             isScrubbing
-              ? { type: 'spring', stiffness: 760, damping: 42, mass: 0.45 }
-              : { type: 'spring', stiffness: 420, damping: 32, mass: 0.78 }
+              ? { type: 'spring', stiffness: 820, damping: 44, mass: 0.42 }
+              : { type: 'spring', stiffness: 380, damping: 30, mass: 0.76 }
           }
         />
 
@@ -211,9 +211,11 @@ export const GlassCottonDock: React.FC<GlassCottonDockProps> = ({ activeTab, onS
                   : 'cotton-icon-3d';
 
           return (
-            <button
+            <motion.button
               key={item.id}
               type="button"
+              whileTap={{ scale: 0.92 }}
+              transition={{ type: 'spring', stiffness: 520, damping: 30 }}
               onClick={() => {
                 if (suppressNextClickRef.current) {
                   suppressNextClickRef.current = false;
@@ -231,22 +233,22 @@ export const GlassCottonDock: React.FC<GlassCottonDockProps> = ({ activeTab, onS
             >
               <motion.span
                 animate={{
-                  scale: isHighlighted ? 1.08 : 0.96,
-                  y: isHighlighted ? -1.5 : 0,
+                  scale: isHighlighted ? 1.08 : 0.95,
+                  y: isHighlighted ? -2 : 0,
                 }}
-                transition={{ type: 'spring', stiffness: 480, damping: 28 }}
+                transition={{ type: 'spring', stiffness: 460, damping: 28, mass: 0.72 }}
                 className={`w-11 h-11 rounded-[16px] flex items-center justify-center ${iconClass}`}
               >
                 <Icon size={19} strokeWidth={2.2} className="cotton-icon-glyph" />
               </motion.span>
               <span
-                className={`text-[11px] font-semibold tracking-tight transition-colors duration-150 ${
+                className={`text-[11px] font-semibold tracking-tight transition-colors duration-200 ${
                   isHighlighted ? item.activeLabelColor : item.idleLabelColor
                 }`}
               >
                 {item.label}
               </span>
-            </button>
+            </motion.button>
           );
         })}
       </div>

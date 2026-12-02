@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import { X, Mic, MicOff, SwitchCamera, Aperture, PhoneOff, RotateCcw } from 'lucide-react';
 import { LiveAudioEngine } from '../lib/liveAudioEngine';
 import { haptics } from '../lib/haptics';
 import { getCustomApiKey, resolveWsUrl } from '../lib/apiConfig';
 import { connectDirectLiveSession, type DirectLiveController } from '../lib/directGemini';
+import { EASE_OUT_EXPO, SPRING_SNAPPY } from '../lib/motion';
 
 interface LiveVisionModeProps {
   memoryContext?: string;
@@ -471,10 +472,10 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({
 
   return (
     <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.18 }}
+      initial={{ opacity: 0, scale: 0.985 }}
+      animate={{ opacity: 1, scale: 1 }}
+      exit={{ opacity: 0, scale: 0.985 }}
+      transition={{ duration: 0.26, ease: EASE_OUT_EXPO }}
       className="fixed inset-0 z-[100] bg-[#181512] text-white flex flex-col justify-between overflow-hidden"
     >
       {/* Edge-to-Edge Live Camera Preview */}
@@ -495,14 +496,16 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({
 
       {/* Top Native Bar with Sculpted Clay Triggers */}
       <header className="relative z-10 pt-safe px-4 py-3 flex items-center justify-between">
-        <button
+        <motion.button
           type="button"
+          whileTap={{ scale: 0.92 }}
+          transition={SPRING_SNAPPY}
           onClick={handleClose}
           aria-label="Close live camera"
           className="min-h-[44px] min-w-[44px] rounded-full clay-btn-soft text-[#1F1B18] flex items-center justify-center"
         >
           <X size={20} />
-        </button>
+        </motion.button>
 
         <span className="text-xs font-semibold tracking-wide text-[#FFFDF9] drop-shadow-sm">
           {status === 'connected'
@@ -514,57 +517,77 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({
                 : 'Camera paused'}
         </span>
 
-        <button
+        <motion.button
           type="button"
+          whileTap={{ scale: 0.92, rotate: 180 }}
+          transition={SPRING_SNAPPY}
           onClick={handleFlipCamera}
           aria-label="Flip camera"
           className="min-h-[44px] min-w-[44px] rounded-full clay-btn-soft text-[#1F1B18] flex items-center justify-center"
         >
           <SwitchCamera size={20} />
-        </button>
+        </motion.button>
       </header>
 
       {/* Warm Clay Error Recovery Overlay */}
-      {status === 'error' && (
-        <div className="relative z-20 px-6 my-auto">
-          <div className="max-w-xs mx-auto rounded-3xl clay-card p-6 text-center space-y-4">
-            <p className="text-base font-display font-semibold text-[#1F1B18]">Camera unavailable</p>
-            <p className="text-sm text-[#6B6259] leading-relaxed">{errorMsg}</p>
-            <div className="flex gap-2.5 pt-1">
-              <button
-                type="button"
-                onClick={handleClose}
-                className="flex-1 min-h-[46px] rounded-2xl clay-btn-soft text-sm font-medium text-[#1F1B18]"
-              >
-                Close
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  haptics.medium();
-                  void startSession();
-                }}
-                className="flex-1 min-h-[46px] rounded-2xl clay-btn-primary text-sm font-semibold flex items-center justify-center gap-1.5"
-              >
-                <RotateCcw size={15} />
-                Retry
-              </button>
+      <AnimatePresence>
+        {status === 'error' && (
+          <motion.div
+            initial={{ opacity: 0, y: 14, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 8, scale: 0.96 }}
+            transition={{ duration: 0.26, ease: EASE_OUT_EXPO }}
+            className="relative z-20 px-6 my-auto"
+          >
+            <div className="max-w-xs mx-auto rounded-3xl clay-card p-6 text-center space-y-4">
+              <p className="text-base font-display font-semibold text-[#1F1B18]">Camera unavailable</p>
+              <p className="text-sm text-[#6B6259] leading-relaxed">{errorMsg}</p>
+              <div className="flex gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={handleClose}
+                  className="flex-1 min-h-[46px] rounded-2xl clay-btn-soft text-sm font-medium text-[#1F1B18]"
+                >
+                  Close
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    haptics.medium();
+                    void startSession();
+                  }}
+                  className="flex-1 min-h-[46px] rounded-2xl clay-btn-primary text-sm font-semibold flex items-center justify-center gap-1.5"
+                >
+                  <RotateCcw size={15} />
+                  Retry
+                </button>
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Bottom Floating Caption & Sculpted Clay Controls */}
       <footer className="relative z-10 pb-safe px-5 pb-7 pt-4 space-y-5">
-        {caption && status === 'connected' && (
-          <div className="max-w-md mx-auto rounded-3xl bg-[#FCFBF8]/95 text-[#1F1B18] shadow-xl px-4 py-3 border border-white/80">
-            <p className="text-sm font-medium leading-relaxed">{caption}</p>
-          </div>
-        )}
+        <AnimatePresence>
+          {caption && status === 'connected' && (
+            <motion.div
+              initial={{ opacity: 0, y: 10, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 6, scale: 0.98 }}
+              transition={{ duration: 0.22, ease: EASE_OUT_EXPO }}
+              className="max-w-md mx-auto rounded-3xl bg-[#FCFBF8]/95 text-[#1F1B18] shadow-xl px-4 py-3 border border-white/80"
+            >
+              <p className="text-sm font-medium leading-relaxed">{caption}</p>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         <div className="max-w-xs mx-auto flex items-center justify-around">
-          <button
+          <motion.button
             type="button"
+            whileTap={{ scale: 0.92 }}
+            transition={SPRING_SNAPPY}
             onClick={handleToggleMute}
             aria-label={isMuted ? 'Unmute microphone' : 'Mute microphone'}
             className="flex flex-col items-center gap-1.5"
@@ -579,11 +602,13 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({
             <span className="text-[11px] font-medium text-white/90">
               {isMuted ? 'Unmute' : 'Mute'}
             </span>
-          </button>
+          </motion.button>
 
           {onCaptureToChat && (
-            <button
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.9 }}
+              transition={SPRING_SNAPPY}
               onClick={handleCaptureSnapshot}
               aria-label="Capture photo to chat"
               className="flex flex-col items-center gap-1.5"
@@ -592,11 +617,13 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({
                 <Aperture size={26} />
               </span>
               <span className="text-[11px] text-white font-semibold">Ask Photo</span>
-            </button>
+            </motion.button>
           )}
 
-          <button
+          <motion.button
             type="button"
+            whileTap={{ scale: 0.92 }}
+            transition={SPRING_SNAPPY}
             onClick={handleClose}
             aria-label="End live camera session"
             className="flex flex-col items-center gap-1.5"
@@ -605,7 +632,7 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({
               <PhoneOff size={20} />
             </span>
             <span className="text-[11px] font-medium text-white/90">End</span>
-          </button>
+          </motion.button>
         </div>
       </footer>
     </motion.div>

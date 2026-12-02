@@ -6,7 +6,7 @@ let content = readFileSync(FILE, 'utf8');
 // 1. Update the Web Automation Declaration
 const newWebDecl = `const executeWebAutomationDecl: FunctionDeclaration = {
   name: "execute_web_automation",
-  description: "Advanced Web & UI Automation. Call this when Rupam Sir asks to display information visually, browse the web, play youtube video, search the web, show interactive results, or scroll WITHIN the JARVIS interface.",
+  description: "Advanced Web & UI Automation. Call this when the user asks to display information visually, browse the web, play youtube video, search the web, show interactive results, or scroll WITHIN the JARVIS interface.",
   parameters: {
     type: Type.OBJECT,
     properties: {

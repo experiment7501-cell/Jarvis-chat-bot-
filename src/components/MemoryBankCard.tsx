@@ -1,12 +1,18 @@
 import React, { useState } from 'react';
-import { Brain, Plus, Trash2, Check } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { Brain, Plus, Trash2, Check, Pencil, X } from 'lucide-react';
 import type { MemoryCategory, MemoryItem } from '../types';
 import { MEMORY_CATEGORY_LABELS } from '../lib/memoryBank';
 import { haptics } from '../lib/haptics';
+import { EASE_FLUID, EASE_OUT_EXPO, SPRING_SNAPPY } from '../lib/motion';
 
 interface MemoryBankCardProps {
   memories: MemoryItem[];
   onAddMemory: (category: MemoryCategory, content: string, importance: number) => void;
+  onUpdateMemory: (
+    id: string,
+    updates: { category: MemoryCategory; content: string; importance: number }
+  ) => void;
   onDeleteMemory: (id: string) => void;
   onClearAll: () => void;
 }
@@ -23,14 +29,21 @@ const CATEGORIES: Array<{ id: 'all' | MemoryCategory; label: string }> = [
 export const MemoryBankCard: React.FC<MemoryBankCardProps> = ({
   memories,
   onAddMemory,
+  onUpdateMemory,
   onDeleteMemory,
   onClearAll,
 }) => {
   const [filter, setFilter] = useState<'all' | MemoryCategory>('all');
   const [isAdding, setIsAdding] = useState(false);
-  const [newCategory, setNewCategory] = useState<MemoryCategory>('preferences');
+  const [newCategory, setNewCategory] = useState<MemoryCategory>('user_profile');
   const [newContent, setNewContent] = useState('');
-  const [newImportance, setNewImportance] = useState(4);
+  const [newImportance, setNewImportance] = useState(5);
+
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editCategory, setEditCategory] = useState<MemoryCategory>('facts');
+  const [editContent, setEditContent] = useState('');
+  const [editImportance, setEditImportance] = useState(4);
+
   const [confirmClear, setConfirmClear] = useState(false);
 
   const visibleMemories =
@@ -46,6 +59,35 @@ export const MemoryBankCard: React.FC<MemoryBankCardProps> = ({
     setIsAdding(false);
   };
 
+  const startEditing = (item: MemoryItem) => {
+    haptics.light();
+    setIsAdding(false);
+    setEditingId(item.id);
+    setEditCategory(item.category);
+    setEditContent(item.content);
+    setEditImportance(item.importance);
+  };
+
+  const cancelEditing = () => {
+    haptics.light();
+    setEditingId(null);
+    setEditContent('');
+  };
+
+  const handleEditSubmit = (e: React.FormEvent, id: string) => {
+    e.preventDefault();
+    const clean = editContent.trim();
+    if (!clean) return;
+    haptics.success();
+    onUpdateMemory(id, {
+      category: editCategory,
+      content: clean,
+      importance: editImportance,
+    });
+    setEditingId(null);
+    setEditContent('');
+  };
+
   return (
     <div className="rounded-3xl clay-card p-4 space-y-3.5">
       <div className="flex items-start justify-between gap-3">
@@ -55,75 +97,105 @@ export const MemoryBankCard: React.FC<MemoryBankCardProps> = ({
           </div>
           <div className="min-w-0">
             <p className="text-sm font-semibold text-[#1F1B18]">Memory Bank</p>
-            <p className="text-xs text-[#6B6259] mt-0.5">
-              {memories.length} saved {memories.length === 1 ? 'memory' : 'memories'} · Local &amp; offline
+            <p className="text-xs text-[#6B6259] mt-0.5 tabular-nums">
+              {memories.length} saved {memories.length === 1 ? 'memory' : 'memories'} · Editable &amp; local
             </p>
           </div>
         </div>
 
-        <button
+        <motion.button
           type="button"
+          whileTap={{ scale: 0.94 }}
+          transition={SPRING_SNAPPY}
           onClick={() => {
             haptics.light();
+            setEditingId(null);
             setIsAdding((v) => !v);
           }}
-          className="min-h-[38px] px-3 rounded-xl clay-btn-soft text-xs font-semibold text-[#1F1B18] flex items-center gap-1.5 shrink-0"
+          className="min-h-[38px] px-3 rounded-xl clay-btn-soft text-xs font-semibold text-[#1F1B18] flex items-center gap-1.5 shrink-0 whitespace-nowrap"
         >
-          <Plus size={14} />
+          <motion.span
+            animate={{ rotate: isAdding ? 45 : 0 }}
+            transition={SPRING_SNAPPY}
+            className="flex items-center justify-center"
+          >
+            <Plus size={14} />
+          </motion.span>
           <span>{isAdding ? 'Close' : 'Add'}</span>
-        </button>
+        </motion.button>
       </div>
 
-      {/* Inline Add Memory Form */}
-      {isAdding && (
-        <form onSubmit={handleAddSubmit} className="rounded-2xl clay-inset p-3 space-y-2.5">
-          <div className="grid grid-cols-2 gap-2">
-            <select
-              value={newCategory}
-              onChange={(e) => setNewCategory(e.target.value as MemoryCategory)}
-              aria-label="Memory category"
-              className="min-h-[40px] rounded-xl bg-[#FCFBF8] border border-[#1F1B18]/10 px-2.5 text-xs font-medium text-[#1F1B18] outline-none"
-            >
-              <option value="user_profile">User Profile</option>
-              <option value="preferences">Preferences</option>
-              <option value="habits_routines">Habits &amp; Routines</option>
-              <option value="facts">Facts</option>
-              <option value="corrections">Corrections</option>
-            </select>
-
-            <select
-              value={newImportance}
-              onChange={(e) => setNewImportance(Number(e.target.value))}
-              aria-label="Memory importance"
-              className="min-h-[40px] rounded-xl bg-[#FCFBF8] border border-[#1F1B18]/10 px-2.5 text-xs font-medium text-[#1F1B18] outline-none"
-            >
-              <option value={5}>Priority 5 · Core</option>
-              <option value={4}>Priority 4 · High</option>
-              <option value={3}>Priority 3 · Normal</option>
-              <option value={2}>Priority 2 · Low</option>
-              <option value={1}>Priority 1 · Note</option>
-            </select>
-          </div>
-
-          <input
-            type="text"
-            value={newContent}
-            onChange={(e) => setNewContent(e.target.value)}
-            placeholder="e.g., Prefers concise Hinglish replies without long intros"
-            maxLength={220}
-            className="w-full min-h-[42px] rounded-xl bg-[#FCFBF8] border border-[#1F1B18]/10 px-3 text-xs text-[#1F1B18] placeholder-[#8A8075] outline-none"
-          />
-
-          <button
-            type="submit"
-            disabled={!newContent.trim()}
-            className="w-full min-h-[40px] rounded-xl clay-btn-primary text-xs font-semibold flex items-center justify-center gap-1.5 disabled:opacity-50"
+      {/* Smooth Collapsible Add Memory Form */}
+      <AnimatePresence initial={false}>
+        {isAdding && (
+          <motion.form
+            key="add-memory-form"
+            initial={{ opacity: 0, height: 0, y: -6 }}
+            animate={{ opacity: 1, height: 'auto', y: 0 }}
+            exit={{ opacity: 0, height: 0, y: -6 }}
+            transition={{ duration: 0.26, ease: EASE_OUT_EXPO }}
+            onSubmit={handleAddSubmit}
+            className="overflow-hidden"
           >
-            <Check size={14} />
-            <span>Save to Memory Bank</span>
-          </button>
-        </form>
-      )}
+            <div className="rounded-2xl clay-inset p-3 space-y-2.5">
+              <div className="grid grid-cols-2 gap-2">
+                <select
+                  value={newCategory}
+                  onChange={(e) => setNewCategory(e.target.value as MemoryCategory)}
+                  aria-label="Memory category"
+                  className="min-h-[40px] rounded-xl bg-[#FCFBF8] border border-[#1F1B18]/10 px-2.5 text-xs font-medium text-[#1F1B18] outline-none"
+                >
+                  <option value="user_profile">User Profile</option>
+                  <option value="preferences">Preferences</option>
+                  <option value="habits_routines">Habits &amp; Routines</option>
+                  <option value="facts">Facts</option>
+                  <option value="corrections">Corrections</option>
+                </select>
+
+                <select
+                  value={newImportance}
+                  onChange={(e) => setNewImportance(Number(e.target.value))}
+                  aria-label="Memory importance"
+                  className="min-h-[40px] rounded-xl bg-[#FCFBF8] border border-[#1F1B18]/10 px-2.5 text-xs font-medium text-[#1F1B18] outline-none"
+                >
+                  <option value={5}>Priority 5 · Core</option>
+                  <option value={4}>Priority 4 · High</option>
+                  <option value={3}>Priority 3 · Normal</option>
+                  <option value={2}>Priority 2 · Low</option>
+                  <option value={1}>Priority 1 · Note</option>
+                </select>
+              </div>
+
+              <textarea
+                value={newContent}
+                onChange={(e) => setNewContent(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    e.preventDefault();
+                    setIsAdding(false);
+                  } else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                    e.preventDefault();
+                    handleAddSubmit(e);
+                  }
+                }}
+                rows={2}
+                placeholder="e.g., My name is Alex, or I prefer concise Hinglish replies"
+                maxLength={220}
+                className="w-full rounded-xl bg-[#FCFBF8] border border-[#1F1B18]/10 px-3 py-2 text-xs text-[#1F1B18] placeholder-[#8A8075] outline-none resize-none leading-relaxed"
+              />
+
+              <button
+                type="submit"
+                disabled={!newContent.trim()}
+                className="w-full min-h-[40px] rounded-xl clay-btn-primary text-xs font-semibold flex items-center justify-center gap-1.5 disabled:opacity-50"
+              >
+                <Check size={14} />
+                <span>Save to Memory Bank</span>
+              </button>
+            </div>
+          </motion.form>
+        )}
+      </AnimatePresence>
 
       {/* Interactive Category Filter Bar */}
       <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 custom-scrollbar">
@@ -137,54 +209,169 @@ export const MemoryBankCard: React.FC<MemoryBankCardProps> = ({
                 haptics.light();
                 setFilter(cat.id);
               }}
-              className={`min-h-[34px] px-2.5 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
-                active
-                  ? 'clay-btn-teal text-white'
-                  : 'bg-[#EDE7DC]/70 text-[#5E544B] hover:text-[#1F1B18]'
+              className={`relative min-h-[34px] px-2.5 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
+                active ? 'text-white' : 'bg-[#EDE7DC]/70 text-[#5E544B] hover:text-[#1F1B18]'
               }`}
             >
-              {cat.label}
+              {active && (
+                <motion.span
+                  layoutId="memory-category-pill"
+                  transition={SPRING_SNAPPY}
+                  className="absolute inset-0 rounded-xl clay-btn-teal"
+                  aria-hidden="true"
+                />
+              )}
+              <span className="relative z-10">{cat.label}</span>
             </button>
           );
         })}
       </div>
 
-      {/* Memory Items List */}
+      {/* Memory Items List with Inline Editing */}
       {visibleMemories.length === 0 ? (
-        <div className="rounded-2xl clay-inset px-3.5 py-4 text-center text-xs text-[#6B6259]">
-          No memories saved in this category yet.
-        </div>
+        <motion.div
+          initial={{ opacity: 0, y: 4 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.22, ease: EASE_FLUID }}
+          className="rounded-2xl clay-inset px-3.5 py-4 text-center space-y-1"
+        >
+          <p className="text-xs font-medium text-[#4A4139]">
+            {memories.length === 0
+              ? 'Memory Bank is empty'
+              : 'No memories saved in this category yet.'}
+          </p>
+          <p className="text-[11px] text-[#73685E] leading-relaxed">
+            {memories.length === 0
+              ? 'Tell JARVIS your name or preferences in chat, or tap Add to store your own details. Until then, JARVIS addresses you as Sir.'
+              : 'Tap Add above to save a memory under this category.'}
+          </p>
+        </motion.div>
       ) : (
-        <div className="max-h-52 overflow-y-auto space-y-2 pr-0.5 custom-scrollbar">
-          {visibleMemories.map((item) => (
-            <div
-              key={item.id}
-              className="rounded-2xl clay-surface-soft px-3.5 py-2.5 flex items-start justify-between gap-2.5"
-            >
-              <div className="min-w-0 flex-1">
-                <p className="text-[11px] text-[#6B6259] font-medium">
-                  <span>{MEMORY_CATEGORY_LABELS[item.category]}</span>
-                  <span aria-hidden="true"> · </span>
-                  <span className="font-mono tabular-nums">P{item.importance}/5</span>
-                </p>
-                <p className="text-xs text-[#1F1B18] leading-relaxed mt-0.5 break-words">
-                  {item.content}
-                </p>
-              </div>
+        <div className="max-h-60 overflow-y-auto space-y-2 pr-0.5 custom-scrollbar">
+          <AnimatePresence initial={false} mode="popLayout">
+            {visibleMemories.map((item) => {
+              const isEditingThis = editingId === item.id;
+              return (
+                <motion.div
+                  key={item.id}
+                  layout
+                  initial={{ opacity: 0, y: 8, scale: 0.98 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.95, y: -4 }}
+                  transition={{ duration: 0.24, ease: EASE_OUT_EXPO }}
+                  className="rounded-2xl clay-surface-soft px-3.5 py-2.5"
+                >
+                  {isEditingThis ? (
+                    <form
+                      onSubmit={(e) => handleEditSubmit(e, item.id)}
+                      className="space-y-2.5"
+                    >
+                      <div className="grid grid-cols-2 gap-2">
+                        <select
+                          value={editCategory}
+                          onChange={(e) => setEditCategory(e.target.value as MemoryCategory)}
+                          aria-label="Edit memory category"
+                          className="min-h-[38px] rounded-xl bg-[#FCFBF8] border border-[#1F1B18]/10 px-2.5 text-xs font-medium text-[#1F1B18] outline-none"
+                        >
+                          <option value="user_profile">User Profile</option>
+                          <option value="preferences">Preferences</option>
+                          <option value="habits_routines">Habits &amp; Routines</option>
+                          <option value="facts">Facts</option>
+                          <option value="corrections">Corrections</option>
+                        </select>
 
-              <button
-                type="button"
-                onClick={() => {
-                  haptics.light();
-                  onDeleteMemory(item.id);
-                }}
-                aria-label="Delete memory"
-                className="min-h-[36px] min-w-[36px] rounded-xl text-[#8A8075] hover:text-[#B93232] hover:bg-[#C93B3B]/10 flex items-center justify-center shrink-0 transition-colors"
-              >
-                <Trash2 size={14} />
-              </button>
-            </div>
-          ))}
+                        <select
+                          value={editImportance}
+                          onChange={(e) => setEditImportance(Number(e.target.value))}
+                          aria-label="Edit memory priority"
+                          className="min-h-[38px] rounded-xl bg-[#FCFBF8] border border-[#1F1B18]/10 px-2.5 text-xs font-medium text-[#1F1B18] outline-none"
+                        >
+                          <option value={5}>Priority 5 · Core</option>
+                          <option value={4}>Priority 4 · High</option>
+                          <option value={3}>Priority 3 · Normal</option>
+                          <option value={2}>Priority 2 · Low</option>
+                          <option value={1}>Priority 1 · Note</option>
+                        </select>
+                      </div>
+
+                      <textarea
+                        value={editContent}
+                        onChange={(e) => setEditContent(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Escape') {
+                            e.preventDefault();
+                            cancelEditing();
+                          } else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                            e.preventDefault();
+                            handleEditSubmit(e, item.id);
+                          }
+                        }}
+                        rows={2}
+                        maxLength={220}
+                        aria-label="Edit memory text"
+                        autoFocus
+                        className="w-full rounded-xl bg-[#FCFBF8] border border-[#1F1B18]/12 px-3 py-2 text-xs text-[#1F1B18] outline-none resize-none leading-relaxed"
+                      />
+
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={cancelEditing}
+                          className="min-h-[34px] px-3 rounded-xl clay-btn-soft text-[11px] font-semibold text-[#5A5148] flex items-center gap-1"
+                        >
+                          <X size={12} />
+                          <span>Cancel</span>
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={!editContent.trim()}
+                          className="min-h-[34px] px-3.5 rounded-xl clay-btn-primary text-[11px] font-semibold flex items-center gap-1 disabled:opacity-45"
+                        >
+                          <Check size={12} />
+                          <span>Save</span>
+                        </button>
+                      </div>
+                    </form>
+                  ) : (
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[11px] text-[#6B6259] font-medium">
+                          <span>{MEMORY_CATEGORY_LABELS[item.category]}</span>
+                          <span aria-hidden="true"> · </span>
+                          <span className="font-mono tabular-nums">P{item.importance}/5</span>
+                        </p>
+                        <p className="text-xs text-[#1F1B18] leading-relaxed mt-0.5 break-words">
+                          {item.content}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-0.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => startEditing(item)}
+                          aria-label="Edit memory"
+                          className="min-h-[36px] min-w-[36px] rounded-xl text-[#7A7066] hover:text-[#1F1B18] hover:bg-[#1F1B18]/[0.06] flex items-center justify-center transition-colors"
+                        >
+                          <Pencil size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            haptics.light();
+                            onDeleteMemory(item.id);
+                          }}
+                          aria-label="Delete memory"
+                          className="min-h-[36px] min-w-[36px] rounded-xl text-[#8A8075] hover:text-[#B93232] hover:bg-[#C93B3B]/10 flex items-center justify-center transition-colors"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </motion.div>
+              );
+            })}
+          </AnimatePresence>
         </div>
       )}
 
@@ -207,6 +394,7 @@ export const MemoryBankCard: React.FC<MemoryBankCardProps> = ({
                 type="button"
                 onClick={() => {
                   haptics.medium();
+                  setEditingId(null);
                   onClearAll();
                   setConfirmClear(false);
                 }}

@@ -1,6 +1,7 @@
 import type { MemoryCategory, MemoryItem } from '../types';
 
-const STORAGE_MEMORY_BANK_KEY = 'jarvis_memory_bank_v1';
+const LEGACY_MEMORY_BANK_KEY = 'jarvis_memory_bank_v1';
+const STORAGE_MEMORY_BANK_KEY = 'jarvis_memory_bank_v2';
 const MAX_MEMORIES = 120;
 
 export const MEMORY_CATEGORY_LABELS: Record<MemoryCategory, string> = {
@@ -23,31 +24,20 @@ function createMemoryId(): string {
   return `mem-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
-function getDefaultSeedMemories(): MemoryItem[] {
-  const now = Date.now();
-  return [
-    {
-      id: 'mem-seed-user-name',
-      category: 'user_profile',
-      content: 'User name is Rupam sir. Always address him respectfully and warmly as Rupam Sir or Sir.',
-      importance: 5,
-      createdAt: now,
-      updatedAt: now,
-    },
-  ];
-}
-
 export function loadMemories(): MemoryItem[] {
-  if (typeof window === 'undefined') return getDefaultSeedMemories();
+  if (typeof window === 'undefined') return [];
   try {
-    const raw = localStorage.getItem(STORAGE_MEMORY_BANK_KEY);
-    if (!raw) {
-      const seed = getDefaultSeedMemories();
-      localStorage.setItem(STORAGE_MEMORY_BANK_KEY, JSON.stringify(seed));
-      return seed;
+    // Cleanly remove any legacy pre-seeded storage key so new/existing sessions start personal-info free
+    if (localStorage.getItem(LEGACY_MEMORY_BANK_KEY) !== null) {
+      localStorage.removeItem(LEGACY_MEMORY_BANK_KEY);
     }
+
+    const raw = localStorage.getItem(STORAGE_MEMORY_BANK_KEY);
+    if (!raw) return [];
+
     const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return getDefaultSeedMemories();
+    if (!Array.isArray(parsed)) return [];
+
     const cleaned: MemoryItem[] = parsed
       .filter(
         (m): m is MemoryItem =>
@@ -66,7 +56,7 @@ export function loadMemories(): MemoryItem[] {
       }));
     return cleaned;
   } catch {
-    return getDefaultSeedMemories();
+    return [];
   }
 }
 
@@ -113,7 +103,7 @@ export function addManualMemory(
   content: string,
   importance = 4
 ): MemoryItem[] {
-  const clean = content.trim();
+  const clean = content.trim().slice(0, 240);
   if (!clean) return existing;
   const now = Date.now();
   const nextItem: MemoryItem = {
@@ -129,6 +119,38 @@ export function addManualMemory(
   return updated;
 }
 
+export function updateMemoryById(
+  existing: MemoryItem[],
+  id: string,
+  updates: {
+    category: MemoryCategory;
+    content: string;
+    importance: number;
+  }
+): MemoryItem[] {
+  const clean = updates.content.trim().slice(0, 240);
+  if (!clean) return existing;
+  const safeCategory: MemoryCategory = VALID_CATEGORIES.has(updates.category)
+    ? updates.category
+    : 'facts';
+  const safeImportance = Math.min(5, Math.max(1, Math.round(updates.importance)));
+  const now = Date.now();
+
+  const updated = existing.map((item) =>
+    item.id === id
+      ? {
+          ...item,
+          category: safeCategory,
+          content: clean,
+          importance: safeImportance,
+          updatedAt: now,
+        }
+      : item
+  );
+  saveMemories(updated);
+  return updated;
+}
+
 export function deleteMemoryById(existing: MemoryItem[], id: string): MemoryItem[] {
   const updated = existing.filter((m) => m.id !== id);
   saveMemories(updated);
@@ -138,6 +160,151 @@ export function deleteMemoryById(existing: MemoryItem[], id: string): MemoryItem
 export function clearMemoryBank(): MemoryItem[] {
   saveMemories([]);
   return [];
+}
+
+/**
+ * Extracts a clean display name from saved user_profile memories (if the user
+ * has introduced themselves or added their name in Memory Bank). Returns null
+ * when no name is stored so JARVIS defaults respectfully to "Sir".
+ */
+export function extractUserNameFromMemories(memories: MemoryItem[]): string | null {
+  const profileItems = memories.filter((m) => m.category === 'user_profile');
+  const patterns = [
+    /\b(?:user(?:'s|s)?\s+name\s+is|my\s+name\s+is|name\s*(?:is|:|-))\s+([A-Za-z][A-Za-z' -]{1,28})/i,
+    /\b(?:call\s+(?:me|the\s+user|him|her)\s+)([A-Za-z][A-Za-z' -]{1,28})/i,
+    /^(?:i'?m|i\s+am)\s+([A-Z][A-Za-z'-]{1,20}(?:\s+[A-Z][A-Za-z'-]{1,20})?)(?:\s*[.,!?]|$)/,
+  ];
+  const stopWords = new Set([
+    'sir',
+    'user',
+    'boss',
+    'bro',
+    'friend',
+    'jarvis',
+    'assistant',
+    'is',
+    'the',
+    'good',
+    'fine',
+    'ready',
+    'back',
+    'here',
+    'tired',
+    'busy',
+    'happy',
+    'working',
+  ]);
+
+  for (const item of profileItems) {
+    for (const pat of patterns) {
+      const m = item.content.match(pat);
+      if (m?.[1]) {
+        const raw = m[1]
+          .split(/[.,;!?\n]/)[0]
+          .replace(/\b(sir|ji|always|and|who|from)\b.*$/i, '')
+          .trim();
+        const firstPart = raw.split(/\s+/).slice(0, 2).join(' ').trim();
+        if (firstPart.length >= 2 && !stopWords.has(firstPart.toLowerCase())) {
+          return firstPart;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+const EXPLICIT_NAME_CUE_PATTERN =
+  /\b(?:my\s+name\s+is|i'?m\s+called|call\s+me|you\s+can\s+call\s+me|mera\s+naam|amar\s+naam|mujhe\s+.+\s+bol(?:o|na)?|amake\s+.+\s+dak)\b/i;
+
+/**
+ * Detects explicit name introductions directly on the client so JARVIS remembers
+ * the user's name immediately—even if background AI extraction is rate-limited.
+ */
+export function extractInstantNameCandidate(userText: string): LearnedMemoryCandidate | null {
+  const clean = userText.trim();
+  if (clean.length < 6 || clean.length > 220) return null;
+
+  const patterns: Array<{ regex: RegExp; capitalizedOnly?: boolean }> = [
+    {
+      regex:
+        /\b(?:my\s+name\s+is|mera\s+naam|amar\s+naam)\s+([A-Za-z][A-Za-z'-]{1,24}(?:\s+[A-Za-z][A-Za-z'-]{1,24})?)/i,
+    },
+    {
+      regex:
+        /\b(?:call\s+me|you\s+can\s+call\s+me)\s+([A-Za-z][A-Za-z'-]{1,24}(?:\s+[A-Za-z][A-Za-z'-]{1,24})?)/i,
+    },
+    {
+      // Safe case-sensitive match for "I am Alex" / "Hi Jarvis, I'm Priya Sharma."
+      regex:
+        /(?:^|[,.!?]\s+)(?:I\s+am|I'm)\s+([A-Z][a-zA-Z'-]{1,20}(?:\s+[A-Z][a-zA-Z'-]{1,20})?)(?:\s*[.,!?]|$)/,
+      capitalizedOnly: true,
+    },
+  ];
+  const banned = new Set([
+    'hai',
+    'h',
+    'is',
+    'sir',
+    'jarvis',
+    'not',
+    'back',
+    'later',
+    'now',
+    'here',
+    'there',
+    'please',
+    'bhai',
+    'bro',
+    'dude',
+    'good',
+    'great',
+    'fine',
+    'okay',
+    'ok',
+    'tired',
+    'busy',
+    'happy',
+    'sad',
+    'sorry',
+    'ready',
+    'working',
+    'going',
+    'doing',
+    'looking',
+    'trying',
+    'using',
+    'asking',
+    'just',
+    'very',
+    'really',
+    'from',
+    'indian',
+    'american',
+  ]);
+
+  for (const { regex } of patterns) {
+    const match = clean.match(regex);
+    if (!match?.[1]) continue;
+    const cleanedWords = match[1]
+      .replace(/\b(hai|hain|he|h|please|from|now|on|and|sir|ji)\b.*$/i, '')
+      .trim()
+      .split(/\s+/)
+      .filter((w) => w.length >= 2 && !banned.has(w.toLowerCase()))
+      .slice(0, 2);
+
+    if (cleanedWords.length === 0) continue;
+    const formattedName = cleanedWords
+      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+      .join(' ');
+
+    return {
+      category: 'user_profile',
+      content: `User's name is ${formattedName}. Address them warmly as ${formattedName}.`,
+      importance: 5,
+      replacesTopic: 'user name',
+    };
+  }
+  return null;
 }
 
 /**
@@ -174,6 +341,15 @@ export function mergeLearnedMemories(
         cand.replacesTopic &&
         item.category === category &&
         tokenOverlapRatio(item.content, cand.replacesTopic) >= 0.5
+      ) {
+        return true;
+      }
+      // Always replace older stored user name when a new name is provided
+      if (
+        category === 'user_profile' &&
+        /\bname\b/i.test(cleanContent) &&
+        item.category === 'user_profile' &&
+        /\bname\b/i.test(item.content)
       ) {
         return true;
       }
@@ -300,11 +476,11 @@ function saveThrottleState(state: LearningThrottleState): void {
  */
 export function shouldTriggerSmartLearning(userText: string): boolean {
   const text = userText.trim().toLowerCase();
-  if (text.length < 8) return false;
+  if (text.length < 6) return false;
 
   // Explicit remember / preference / correction / personal fact cues (English + Hinglish + Benglish)
   const triggerPattern =
-    /\b(remember|yaad rakh|yaad rakhna|note kar|save this|don'?t forget|bhoolna mat|i prefer|prefer|pasand|like to|love to|hate|dislike|my name|mera naam|call me|mujhe .* bol|i am a|i work|my job|my birthday|i live|my city|every day|every morning|every night|routine|habit|roz|hamesha|always|never|actually|no,|wrong|galat|nahi,|stop doing|don'?t say|from now on|aaj se|ab se|correct yourself|bhai|benglish|hinglish|english only|hindi only)\b/i;
+    /\b(remember|yaad rakh|yaad rakhna|note kar|save this|don'?t forget|bhoolna mat|i prefer|prefer|pasand|like to|love to|hate|dislike|my name|mera naam|amar naam|call me|mujhe .* bol|amake .* dak|i am a|i work|my job|my birthday|i live|my city|every day|every morning|every night|routine|habit|roz|hamesha|always|never|actually|no,|wrong|galat|nahi,|stop doing|don'?t say|from now on|aaj se|ab se|correct yourself|benglish|hinglish|english only|hindi only)\b/i;
 
   return triggerPattern.test(text);
 }
@@ -312,12 +488,17 @@ export function shouldTriggerSmartLearning(userText: string): boolean {
 /**
  * Increments the user turn counter and returns whether background self-learning
  * is permitted on this turn (explicit personal fact/correction cue AND at most
- * once every 5 user turns).
+ * once every 5 user turns; explicit name introductions always pass immediately).
  */
 export function evaluateThrottledLearningTurn(userText: string): boolean {
   const state = loadThrottleState();
   const nextTurn = state.turnCount + 1;
   saveThrottleState({ ...state, turnCount: nextTurn });
+
+  if (EXPLICIT_NAME_CUE_PATTERN.test(userText)) {
+    saveThrottleState({ turnCount: nextTurn, lastLearnedTurn: nextTurn });
+    return true;
+  }
 
   if (!shouldTriggerSmartLearning(userText)) {
     return false;

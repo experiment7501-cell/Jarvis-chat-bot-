@@ -7,7 +7,7 @@ import React, {
   Component,
   type ReactNode,
 } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import {
   Settings,
   History,
@@ -53,9 +53,13 @@ import {
   clearMemoryBank,
   deleteMemoryById,
   evaluateThrottledLearningTurn,
+  extractInstantNameCandidate,
+  extractUserNameFromMemories,
   loadMemories,
   mergeLearnedMemories,
+  updateMemoryById,
 } from './lib/memoryBank';
+import { EASE_OUT_EXPO, SPRING_SNAPPY } from './lib/motion';
 import { playTimerAlarmChime } from './lib/soundEffects';
 import {
   ChatApiError,
@@ -271,14 +275,14 @@ const SettingToggleRow: React.FC<SettingToggleRowProps> = ({
       <p className="text-xs text-[#6B6259] mt-0.5">{description}</p>
     </div>
     <span
-      className={`w-12 h-7 rounded-full p-1 transition-colors shrink-0 flex items-center ${
-        checked ? 'clay-btn-teal' : 'clay-inset'
+      className={`w-12 h-7 rounded-full p-1 transition-colors duration-200 shrink-0 flex items-center ${
+        checked ? 'clay-btn-teal justify-end' : 'clay-inset justify-start'
       }`}
     >
-      <span
-        className={`w-5 h-5 rounded-full bg-[#FFFDF9] shadow-sm transition-transform ${
-          checked ? 'translate-x-5' : 'translate-x-0'
-        }`}
+      <motion.span
+        layout
+        transition={SPRING_SNAPPY}
+        className="w-5 h-5 rounded-full bg-[#FFFDF9] shadow-sm"
       />
     </span>
   </button>
@@ -427,6 +431,17 @@ function JarvisShell() {
     (category: MemoryCategory, content: string, importance: number) => {
       setMemories((prev) => addManualMemory(prev, category, content, importance));
       showMemoryToast('Memory saved');
+    },
+    [showMemoryToast]
+  );
+
+  const handleUpdateMemory = useCallback(
+    (
+      id: string,
+      updates: { category: MemoryCategory; content: string; importance: number }
+    ) => {
+      setMemories((prev) => updateMemoryById(prev, id, updates));
+      showMemoryToast('Memory updated');
     },
     [showMemoryToast]
   );
@@ -661,7 +676,7 @@ function JarvisShell() {
             ...m,
             automationLogs: m.automationLogs.map((log) =>
               log.id === logId
-                ? { ...log, status: 'cancelled', summary: 'Cancelled by Rupam Sir.' }
+                ? { ...log, status: 'cancelled', summary: 'Cancelled by user.' }
                 : log
             ),
           };
@@ -865,7 +880,7 @@ function JarvisShell() {
                   response: {
                     status: 'awaiting_user_confirmation',
                     message:
-                      'A confirmation card has been displayed in chat. Ask Rupam Sir to tap Confirm & Run to execute this sensitive PC command.',
+                      'A confirmation card has been displayed in chat. Ask the user to tap Confirm & Run to execute this sensitive PC command.',
                   },
                 },
               });
@@ -939,7 +954,22 @@ function JarvisShell() {
         }
 
         if (!controller.signal.aborted) {
-          // Throttled autonomous self-learning loop: personal fact/correction cue AND max 1x per 5 turns
+          // 1. Instant local user-name capture so JARVIS remembers the user's name immediately
+          if (settingsRef.current.memory) {
+            const instantName = extractInstantNameCandidate(targetUserMessage.text);
+            if (instantName) {
+              const { memories: updated, changedCount } = mergeLearnedMemories(
+                memoriesRef.current,
+                [instantName]
+              );
+              if (changedCount > 0) {
+                setMemories(updated);
+                showMemoryToast('Name remembered');
+              }
+            }
+          }
+
+          // 2. Throttled autonomous self-learning loop: personal fact/correction cue AND max 1x per 5 turns
           if (
             !skipLearningCount &&
             settingsRef.current.memory &&
@@ -1249,6 +1279,7 @@ function JarvisShell() {
   };
 
   const liveMemoryContext = useMemo(() => buildMemoryPromptBlock(memories, '', 10), [memories]);
+  const savedUserName = useMemo(() => extractUserNameFromMemories(memories), [memories]);
 
   const latestAiMessage = [...messages]
     .reverse()
@@ -1339,40 +1370,57 @@ function JarvisShell() {
       </AnimatePresence>
 
       {/* Active In-App Countdown Timer Bar */}
-      {activeTimers.length > 0 && (
-        <div className="shrink-0 px-3 sm:px-6 py-2 bg-[#F6F2EA]/95 border-b border-[#1F1B18]/[0.07]">
-          <div className="max-w-7xl mx-auto flex flex-wrap items-center gap-2">
-            {activeTimers.map((t) => {
-              const remaining = t.endsAt - nowTick;
-              return (
-                <div
-                  key={t.id}
-                  className={`rounded-2xl px-3 py-1.5 flex items-center gap-2 text-xs font-medium ${
-                    t.completed ? 'clay-btn-primary text-white' : 'clay-card text-[#1F1B18]'
-                  }`}
-                >
-                  <Timer size={13} />
-                  <span className="truncate max-w-[140px]">{t.label}</span>
-                  <span className="font-mono tabular-nums font-semibold">
-                    {t.completed ? 'Done!' : formatRemainingCountdown(remaining)}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      haptics.light();
-                      setActiveTimers((prev) => prev.filter((item) => item.id !== t.id));
-                    }}
-                    aria-label={`Dismiss ${t.label}`}
-                    className="ml-0.5 p-1 rounded-lg hover:bg-black/10"
-                  >
-                    <X size={12} />
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
+      <AnimatePresence initial={false}>
+        {activeTimers.length > 0 && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.24, ease: EASE_OUT_EXPO }}
+            className="shrink-0 overflow-hidden bg-[#F6F2EA]/95 border-b border-[#1F1B18]/[0.07]"
+          >
+            <div className="px-3 sm:px-6 py-2">
+              <div className="max-w-7xl mx-auto flex flex-wrap items-center gap-2">
+                <AnimatePresence initial={false} mode="popLayout">
+                  {activeTimers.map((t) => {
+                    const remaining = t.endsAt - nowTick;
+                    return (
+                      <motion.div
+                        key={t.id}
+                        layout
+                        initial={{ opacity: 0, scale: 0.9, y: -4 }}
+                        animate={{ opacity: 1, scale: 1, y: 0 }}
+                        exit={{ opacity: 0, scale: 0.88, y: -4 }}
+                        transition={SPRING_SNAPPY}
+                        className={`rounded-2xl px-3 py-1.5 flex items-center gap-2 text-xs font-medium ${
+                          t.completed ? 'clay-btn-primary text-white' : 'clay-card text-[#1F1B18]'
+                        }`}
+                      >
+                        <Timer size={13} />
+                        <span className="truncate max-w-[140px]">{t.label}</span>
+                        <span className="font-mono tabular-nums font-semibold">
+                          {t.completed ? 'Done!' : formatRemainingCountdown(remaining)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            haptics.light();
+                            setActiveTimers((prev) => prev.filter((item) => item.id !== t.id));
+                          }}
+                          aria-label={`Dismiss ${t.label}`}
+                          className="ml-0.5 p-1 rounded-lg hover:bg-black/10"
+                        >
+                          <X size={12} />
+                        </button>
+                      </motion.div>
+                    );
+                  })}
+                </AnimatePresence>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Main Responsive Stage: Swipeable 2-pane on Mobile, 2-column split on Desktop */}
       <main
@@ -1387,6 +1435,7 @@ function JarvisShell() {
           }`}
         >
           <VoiceHub
+            userName={savedUserName}
             isListening={dictation.isListening}
             isProcessing={isProcessing}
             liveTranscript={liveTranscript}
@@ -1460,31 +1509,35 @@ function JarvisShell() {
         }}
       />
 
-      {/* Mutually Exclusive Fullscreen Modes (Memory Bank injected) */}
-      {overlay === 'voice' && (
-        <LiveVoiceMode
-          memoryContext={liveMemoryContext}
-          onClose={() => setOverlay('none')}
-          onSwitchToCamera={() => setOverlay('camera')}
-        />
-      )}
+      {/* Mutually Exclusive Fullscreen Modes with Smooth Enter/Exit Transitions */}
+      <AnimatePresence>
+        {overlay === 'voice' && (
+          <LiveVoiceMode
+            key="live-voice-overlay"
+            memoryContext={liveMemoryContext}
+            onClose={closeOverlay}
+            onSwitchToCamera={() => setOverlay('camera')}
+          />
+        )}
 
-      {overlay === 'camera' && (
-        <LiveVisionMode
-          memoryContext={liveMemoryContext}
-          onClose={() => setOverlay('none')}
-          onCaptureToChat={(base64) => {
-            setOverlay('none');
-            setAttachments((prev) =>
-              [...prev, createAttachmentFromCameraBase64(base64)].slice(
-                0,
-                MAX_ATTACHMENTS_PER_MESSAGE
-              )
-            );
-            setActivePane('chat');
-          }}
-        />
-      )}
+        {overlay === 'camera' && (
+          <LiveVisionMode
+            key="live-camera-overlay"
+            memoryContext={liveMemoryContext}
+            onClose={closeOverlay}
+            onCaptureToChat={(base64) => {
+              closeOverlay();
+              setAttachments((prev) =>
+                [...prev, createAttachmentFromCameraBase64(base64)].slice(
+                  0,
+                  MAX_ATTACHMENTS_PER_MESSAGE
+                )
+              );
+              setActivePane('chat');
+            }}
+          />
+        )}
+      </AnimatePresence>
 
       {/* Liquid Water-Morphism Settings Sheet with Smooth Staggered Delay Open & Reverse Close */}
       <MobileBottomSheet
@@ -1560,6 +1613,7 @@ function JarvisShell() {
           <MemoryBankCard
             memories={memories}
             onAddMemory={handleAddMemory}
+            onUpdateMemory={handleUpdateMemory}
             onDeleteMemory={handleDeleteMemory}
             onClearAll={handleClearMemories}
           />
@@ -1657,8 +1711,10 @@ function JarvisShell() {
 
 export default function App() {
   return (
-    <AppErrorBoundary>
-      <JarvisShell />
-    </AppErrorBoundary>
+    <MotionConfig reducedMotion="user">
+      <AppErrorBoundary>
+        <JarvisShell />
+      </AppErrorBoundary>
+    </MotionConfig>
   );
 }

@@ -69,15 +69,16 @@ function buildSystemInstruction(localTime?: string, memoryContext?: string): str
   const timeInfo = localTime || new Date().toLocaleString();
   return [
     `Current local time: ${timeInfo}.`,
-    'You are JARVIS, a sharp, reliable personal AI assistant created for Rupam Sir.',
+    'You are JARVIS, a sharp, reliable personal AI assistant.',
     'Style & Personality:',
-    '- Warm, crisp, loyal, and direct—like a calm, ultra-capable chief of staff and trusted friend.',
+    '- Warm, crisp, loyal, and direct—like a calm, ultra-capable chief of staff and trusted companion.',
+    '- Addressing the user: If the user’s name is stored in the Persistent Memory Bank below (or if they tell you their name during the chat), address them naturally by their name. If no name is known yet, ALWAYS address them respectfully as "Sir" — never invent or guess a name.',
     '- Default language is natural Hinglish (Hindi grammar and verbs with natural English technical/everyday terms), or Benglish if requested. Avoid robotic pure-English replies unless asked.',
     '- Be concise, accurate, and cleanly formatted in Markdown. Never announce internal modes or use cheesy sci-fi filler.',
     '- When asked for entertainment (songs, shayari, jokes), share real, culturally grounded Bollywood/classic/popular content unless explicitly asked to compose something original.',
     '- Always respect and personalize replies using the Persistent Memory Bank below whenever relevant.',
-    '- You have real browser, Android mobile, and Local PC OS automation tools. Whenever Rupam Sir asks to open a site/app, search YouTube, send WhatsApp/SMS, place a call, navigate Maps, set a timer/alarm, copy text, control Android flashlight/volume/settings, or run PC actions, invoke the matching tool directly without asking redundant permission. (Sensitive PC commands like shutdown/scripts automatically prompt an inline confirmation button in the UI.)',
-    '- If the Local PC Bridge responds offline, politely tell Rupam Sir to start `jarvis_os_bridge.py` on his PC (downloadable from Settings -> Local OS Bridge).',
+    '- You have real browser, Android mobile, and Local PC OS automation tools. Whenever the user asks to open a site/app, search YouTube, send WhatsApp/SMS, place a call, navigate Maps, set a timer/alarm, copy text, control Android flashlight/volume/settings, or run PC actions, invoke the matching tool directly without asking redundant permission. (Sensitive PC commands like shutdown/scripts automatically prompt an inline confirmation button in the UI.)',
+    '- If the Local PC Bridge responds offline, politely tell the user to start `jarvis_os_bridge.py` on their PC (downloadable from Settings -> Local OS Bridge).',
     memoryContext ? `\nPersistent Memory Bank & Relevant Context:\n${memoryContext}` : '',
   ]
     .filter(Boolean)
@@ -1012,9 +1013,10 @@ async function startServer() {
     try {
       const ai = createGeminiClient(headerKey);
       const prompt = [
-        'Analyze this interaction between Rupam Sir (the user) and JARVIS (the assistant).',
-        'Extract ONLY durable, genuinely useful long-term personal memories: user profile details, explicit preferences, recurring habits/routines, personal facts, or behavioral corrections for JARVIS.',
+        'Analyze this interaction between the user and JARVIS (the assistant).',
+        'Extract ONLY durable, genuinely useful long-term personal memories: user profile details (especially their name if shared), explicit preferences, recurring habits/routines, personal facts, or behavioral corrections for JARVIS.',
         'Rules:',
+        '- If the user introduces their name or asks to be called a specific name, ALWAYS save it with category "user_profile", importance 5, and replacesTopic "user name" (format: "User\'s name is <Name>.").',
         '- Ignore one-off questions, generic chit-chat, greetings, or temporary queries.',
         '- Do NOT repeat information already stored verbatim in Existing Memories unless the user changed their preference or corrected it (in which case set replacesTopic to a short 2-4 word topic phrase).',
         '- Write each memory concisely in clear English (max 160 chars).',
@@ -1215,10 +1217,10 @@ async function startServer() {
       const rawMemoryParam = (url.searchParams.get('memory') || '').trim().slice(0, 1600);
       const baseInstruction =
         mode === 'camera'
-          ? 'You are JARVIS in live camera vision mode for Rupam Sir. Speak in natural, concise Hinglish. Observe the live camera feed accurately and answer questions directly without sci-fi filler or fabricated telemetry.'
-          : 'You are JARVIS on a live voice call with Rupam Sir. Speak in warm, natural, crisp Hinglish—conversational, fast, and helpful, like a real voice call with a sharp assistant.';
+          ? 'You are JARVIS in live camera vision mode. Speak in natural, concise Hinglish. If the user’s name is in the Persistent Memory Bank below, address them by name; otherwise always address them respectfully as "Sir". Observe the live camera feed accurately and answer questions directly without sci-fi filler or fabricated telemetry.'
+          : 'You are JARVIS on a live voice call. Speak in warm, natural, crisp Hinglish—conversational, fast, and helpful, like a real voice call with a sharp assistant. If the user’s name is in the Persistent Memory Bank below, address them by name; otherwise always address them respectfully as "Sir".';
       const systemInstruction = rawMemoryParam
-        ? `${baseInstruction}\n\nPersistent Memory Bank (remember these about Rupam Sir):\n${rawMemoryParam}`
+        ? `${baseInstruction}\n\nPersistent Memory Bank (remember these about the user):\n${rawMemoryParam}`
         : baseInstruction;
 
       const connectedSession = await ai.live.connect({

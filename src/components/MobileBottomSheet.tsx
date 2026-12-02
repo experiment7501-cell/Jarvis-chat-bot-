@@ -37,14 +37,14 @@ const waterListVariants: Variants = {
   visible: {
     opacity: 1,
     transition: {
-      delayChildren: 0.14,
-      staggerChildren: 0.052,
+      delayChildren: 0.12,
+      staggerChildren: 0.048,
     },
   },
   exit: {
     opacity: 1,
     transition: {
-      staggerChildren: 0.032,
+      staggerChildren: 0.028,
       staggerDirection: -1,
     },
   },
@@ -53,28 +53,25 @@ const waterListVariants: Variants = {
 const waterItemVariants: Variants = {
   hidden: {
     opacity: 0,
-    y: 16,
-    scale: 0.96,
-    filter: 'blur(4px)',
+    y: 14,
+    scale: 0.97,
   },
   visible: {
     opacity: 1,
     y: 0,
     scale: 1,
-    filter: 'blur(0px)',
     transition: {
-      duration: 0.36,
-      ease: [0.22, 1, 0.36, 1],
+      duration: 0.38,
+      ease: [0.19, 1, 0.22, 1],
     },
   },
   exit: {
     opacity: 0,
-    y: -10,
-    scale: 0.95,
-    filter: 'blur(3px)',
+    y: -8,
+    scale: 0.96,
     transition: {
-      duration: 0.2,
-      ease: [0.4, 0, 0.2, 1],
+      duration: 0.19,
+      ease: [0.32, 0.72, 0, 1],
     },
   },
 };
@@ -241,11 +238,11 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
                     scaleY: 0.09,
                     opacity: 0,
                     borderRadius: '48% 52% 44% 56% / 52% 46% 54% 48%',
-                    filter: 'blur(6px)',
+                    filter: 'blur(3px)',
                   }
                 : prefersReduced
                   ? { opacity: 0 }
-                  : { y: '100%', opacity: 0.92 }
+                  : { y: '100%', opacity: 0.94 }
             }
             animate={
               isWater && !prefersReduced
@@ -258,8 +255,8 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
                     borderRadius: '28px',
                     filter: 'blur(0px)',
                     transition: {
-                      duration: 0.52,
-                      ease: [0.22, 1, 0.36, 1],
+                      duration: 0.54,
+                      ease: [0.19, 1, 0.22, 1],
                     },
                   }
                 : prefersReduced
@@ -267,7 +264,7 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
                   : {
                       y: 0,
                       opacity: 1,
-                      transition: { type: 'spring', damping: 32, stiffness: 360 },
+                      transition: { type: 'spring', damping: 34, stiffness: 380, mass: 0.85 },
                     }
             }
             exit={
@@ -279,19 +276,19 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
                     scaleY: 0.08,
                     opacity: 0,
                     borderRadius: '52% 48% 54% 46% / 46% 54% 46% 54%',
-                    filter: 'blur(5px)',
+                    filter: 'blur(3px)',
                     transition: {
-                      delay: 0.14,
-                      duration: 0.42,
-                      ease: [0.4, 0, 0.2, 1],
+                      delay: 0.12,
+                      duration: 0.4,
+                      ease: [0.32, 0.72, 0, 1],
                     },
                   }
                 : prefersReduced
                   ? { opacity: 0, transition: { duration: 0.12 } }
                   : {
                       y: '100%',
-                      opacity: 0.92,
-                      transition: { type: 'spring', damping: 32, stiffness: 360 },
+                      opacity: 0.94,
+                      transition: { duration: 0.28, ease: [0.32, 0.72, 0, 1] },
                     }
             }
             drag="y"

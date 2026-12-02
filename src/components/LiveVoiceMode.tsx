@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import { Mic, MicOff, PhoneOff, Camera, RotateCcw, Subtitles } from 'lucide-react';
 import { LiveAudioEngine } from '../lib/liveAudioEngine';
 import { haptics } from '../lib/haptics';
 import { getCustomApiKey, resolveWsUrl } from '../lib/apiConfig';
 import { connectDirectLiveSession, type DirectLiveController } from '../lib/directGemini';
+import { EASE_OUT_EXPO, SPRING_SNAPPY } from '../lib/motion';
 import { JarvisMark } from './JarvisMark';
 
 interface LiveVoiceModeProps {
@@ -436,10 +437,10 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
 
   return (
     <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.18 }}
+      initial={{ opacity: 0, scale: 0.975 }}
+      animate={{ opacity: 1, scale: 1 }}
+      exit={{ opacity: 0, scale: 0.98 }}
+      transition={{ duration: 0.28, ease: EASE_OUT_EXPO }}
       className="fixed inset-0 z-[100] cotton-canvas text-[#1F1B18] flex flex-col justify-between pt-safe pb-safe"
     >
       {/* Top Call Header */}
@@ -463,8 +464,10 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
                   ? 'Connecting'
                   : 'Paused'}
           </span>
-          <button
+          <motion.button
             type="button"
+            whileTap={{ scale: 0.93 }}
+            transition={SPRING_SNAPPY}
             onClick={() => {
               haptics.light();
               setShowCaptions((v) => !v);
@@ -475,97 +478,156 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
             }`}
           >
             <Subtitles size={18} />
-          </button>
+          </motion.button>
         </div>
       </header>
 
       {/* Center Sculpted Clay Voice Orb */}
       <main className="flex-1 flex flex-col items-center justify-center px-6">
-        {status === 'error' ? (
-          <div className="max-w-xs w-full rounded-3xl clay-card p-6 text-center space-y-4">
-            <p className="text-base font-display font-semibold text-[#1F1B18]">
-              Voice call unavailable
-            </p>
-            <p className="text-sm text-[#6B6259] leading-relaxed">{errorMsg}</p>
-            <div className="flex gap-2.5 pt-1">
-              <button
-                type="button"
-                onClick={handleEndCall}
-                className="flex-1 min-h-[46px] rounded-2xl clay-btn-soft text-sm font-medium text-[#1F1B18]"
-              >
-                Close
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  haptics.medium();
-                  void startSession();
-                }}
-                className="flex-1 min-h-[46px] rounded-2xl clay-btn-primary text-sm font-semibold flex items-center justify-center gap-1.5"
-              >
-                <RotateCcw size={15} />
-                Retry
-              </button>
-            </div>
-          </div>
-        ) : (
-          <>
-            {/* Sculpted Cotton Cradle + Amplitude-Reactive 3D Clay Orb */}
-            <div className="w-52 h-52 rounded-full clay-inset flex items-center justify-center p-5 relative">
-              <div
-                className={`w-full h-full rounded-full flex items-center justify-center transition-transform duration-100 ${
-                  isAiSpeaking
-                    ? 'clay-btn-teal clay-orb-teal'
-                    : isMuted
-                      ? 'clay-btn-soft clay-orb-soft'
-                      : 'clay-btn-primary clay-orb'
-                }`}
-                style={{
-                  transform: `scale(${1 + Math.min(0.14, activeLevel * 0.16)})`,
-                }}
-              >
-                <div className="flex items-center gap-1.5 h-16">
-                  {bars.map((weight, i) => {
-                    const barHeight = Math.max(8, Math.min(54, 10 + activeLevel * 52 * weight));
-                    return (
-                      <div
-                        key={i}
-                        className={`w-1.5 rounded-full transition-all duration-75 ${
-                          isMuted ? 'bg-[#8A8075]' : 'bg-[#FFFDF9]'
-                        }`}
-                        style={{ height: `${barHeight}px` }}
-                      />
-                    );
-                  })}
+        <AnimatePresence mode="wait">
+          {status === 'error' ? (
+            <motion.div
+              key="voice-error"
+              initial={{ opacity: 0, y: 12, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -8, scale: 0.96 }}
+              transition={{ duration: 0.26, ease: EASE_OUT_EXPO }}
+              className="max-w-xs w-full rounded-3xl clay-card p-6 text-center space-y-4"
+            >
+              <p className="text-base font-display font-semibold text-[#1F1B18]">
+                Voice call unavailable
+              </p>
+              <p className="text-sm text-[#6B6259] leading-relaxed">{errorMsg}</p>
+              <div className="flex gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={handleEndCall}
+                  className="flex-1 min-h-[46px] rounded-2xl clay-btn-soft text-sm font-medium text-[#1F1B18]"
+                >
+                  Close
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    haptics.medium();
+                    void startSession();
+                  }}
+                  className="flex-1 min-h-[46px] rounded-2xl clay-btn-primary text-sm font-semibold flex items-center justify-center gap-1.5"
+                >
+                  <RotateCcw size={15} />
+                  Retry
+                </button>
+              </div>
+            </motion.div>
+          ) : (
+            <motion.div
+              key="voice-active"
+              initial={{ opacity: 0, scale: 0.94 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.96 }}
+              transition={{ duration: 0.34, ease: EASE_OUT_EXPO }}
+              className="flex flex-col items-center w-full"
+            >
+              {/* Sculpted Cotton Cradle + Spring-Smoothed Amplitude-Reactive 3D Clay Orb */}
+              <div className="relative flex items-center justify-center">
+                <motion.div
+                  aria-hidden="true"
+                  animate={{
+                    scale: 1.04 + Math.min(0.24, activeLevel * 0.28),
+                    opacity: activeLevel > 0.03 ? 0.55 : 0.22,
+                  }}
+                  transition={{ type: 'spring', stiffness: 220, damping: 24 }}
+                  className={`absolute w-56 h-56 rounded-full border pointer-events-none ${
+                    isAiSpeaking
+                      ? 'border-[#317474]/45 bg-[#317474]/8'
+                      : isMuted
+                        ? 'border-[#8A8075]/20 bg-transparent'
+                        : 'border-[#DC5537]/40 bg-[#DC5537]/8'
+                  }`}
+                />
+
+                <div className="w-52 h-52 rounded-full clay-inset flex items-center justify-center p-5 relative z-10">
+                  <motion.div
+                    animate={{
+                      scale: 1 + Math.min(0.14, activeLevel * 0.16),
+                    }}
+                    transition={{ type: 'spring', stiffness: 320, damping: 26, mass: 0.6 }}
+                    className={`w-full h-full rounded-full flex items-center justify-center ${
+                      isAiSpeaking
+                        ? 'clay-btn-teal clay-orb-teal'
+                        : isMuted
+                          ? 'clay-btn-soft clay-orb-soft'
+                          : 'clay-btn-primary clay-orb'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5 h-16">
+                      {bars.map((weight, i) => {
+                        const barHeight = Math.max(8, Math.min(54, 10 + activeLevel * 52 * weight));
+                        return (
+                          <motion.div
+                            key={i}
+                            animate={{ height: barHeight }}
+                            transition={{ type: 'spring', stiffness: 420, damping: 28, mass: 0.45 }}
+                            className={`w-1.5 rounded-full ${
+                              isMuted ? 'bg-[#8A8075]' : 'bg-[#FFFDF9]'
+                            }`}
+                          />
+                        );
+                      })}
+                    </div>
+                  </motion.div>
                 </div>
               </div>
-            </div>
 
-            <p className="mt-7 text-sm font-medium text-[#5E544B]">{statusText}</p>
-
-            {/* Live Captions Card */}
-            {showCaptions && (userCaption || aiCaption) && (
-              <div className="mt-7 w-full max-w-md rounded-3xl clay-card px-4 py-3.5 space-y-2 text-left">
-                {userCaption && (
-                  <p className="text-xs text-[#6B6259] leading-relaxed">
-                    <span className="font-semibold text-[#5E544B] mr-1.5">You:</span>
-                    {userCaption}
-                  </p>
-                )}
-                {aiCaption && (
-                  <p className="text-sm text-[#1F1B18] font-medium leading-relaxed">{aiCaption}</p>
-                )}
+              <div className="mt-7 h-5 flex items-center justify-center overflow-hidden">
+                <AnimatePresence mode="wait" initial={false}>
+                  <motion.p
+                    key={statusText}
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -6 }}
+                    transition={{ duration: 0.18, ease: EASE_OUT_EXPO }}
+                    className="text-sm font-medium text-[#5E544B]"
+                  >
+                    {statusText}
+                  </motion.p>
+                </AnimatePresence>
               </div>
-            )}
-          </>
-        )}
+
+              {/* Live Captions Card */}
+              <AnimatePresence>
+                {showCaptions && (userCaption || aiCaption) && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 10, scale: 0.98 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: 6, scale: 0.98 }}
+                    transition={{ duration: 0.24, ease: EASE_OUT_EXPO }}
+                    className="mt-7 w-full max-w-md rounded-3xl clay-card px-4 py-3.5 space-y-2 text-left"
+                  >
+                    {userCaption && (
+                      <p className="text-xs text-[#6B6259] leading-relaxed">
+                        <span className="font-semibold text-[#5E544B] mr-1.5">You:</span>
+                        {userCaption}
+                      </p>
+                    )}
+                    {aiCaption && (
+                      <p className="text-sm text-[#1F1B18] font-medium leading-relaxed">{aiCaption}</p>
+                    )}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </main>
 
       {/* Bottom Sculpted Clay Call Controls */}
       <footer className="px-6 pb-8 pt-4">
         <div className="max-w-xs mx-auto flex items-center justify-around">
-          <button
+          <motion.button
             type="button"
+            whileTap={{ scale: 0.92 }}
+            transition={SPRING_SNAPPY}
             onClick={toggleMute}
             aria-label={isMuted ? 'Unmute microphone' : 'Mute microphone'}
             className="flex flex-col items-center gap-2"
@@ -580,10 +642,12 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
             <span className="text-xs font-medium text-[#6B6259]">
               {isMuted ? 'Unmute' : 'Mute'}
             </span>
-          </button>
+          </motion.button>
 
-          <button
+          <motion.button
             type="button"
+            whileTap={{ scale: 0.92 }}
+            transition={SPRING_SNAPPY}
             onClick={handleEndCall}
             aria-label="End voice call"
             className="flex flex-col items-center gap-2"
@@ -592,10 +656,12 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
               <PhoneOff size={24} />
             </span>
             <span className="text-xs font-medium text-[#6B6259]">End</span>
-          </button>
+          </motion.button>
 
-          <button
+          <motion.button
             type="button"
+            whileTap={{ scale: 0.92 }}
+            transition={SPRING_SNAPPY}
             onClick={handleSwitchCamera}
             aria-label="Switch to live camera"
             className="flex flex-col items-center gap-2"
@@ -604,7 +670,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
               <Camera size={21} />
             </span>
             <span className="text-xs font-medium text-[#6B6259]">Camera</span>
-          </button>
+          </motion.button>
         </div>
       </footer>
     </motion.div>

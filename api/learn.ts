@@ -116,9 +116,10 @@ export async function POST(request: Request): Promise<Response> {
     });
 
     const prompt = [
-      'Analyze this interaction between Rupam Sir (the user) and JARVIS (the assistant).',
-      'Extract ONLY durable, genuinely useful long-term personal memories: user profile details, explicit preferences, recurring habits/routines, personal facts, or behavioral corrections for JARVIS.',
+      'Analyze this interaction between the user and JARVIS (the assistant).',
+      'Extract ONLY durable, genuinely useful long-term personal memories: user profile details (especially their name if shared), explicit preferences, recurring habits/routines, personal facts, or behavioral corrections for JARVIS.',
       'Rules:',
+      '- If the user introduces their name or asks to be called a specific name, ALWAYS save it with category "user_profile", importance 5, and replacesTopic "user name" (format: "User\'s name is <Name>.").',
       '- Ignore one-off questions, generic chit-chat, greetings, or temporary queries.',
       '- Do NOT repeat information already stored verbatim in Existing Memories unless the user changed their preference or corrected it (in which case set replacesTopic to a short 2-4 word topic phrase).',
       '- Write each memory concisely in clear English (max 160 chars).',
