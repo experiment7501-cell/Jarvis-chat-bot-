@@ -1,4 +1,4 @@
-# Install Now For Android app From the Website and your Gemini api key and start 
+# Install Now For Android app From the Website and your Paste Your Gemini api key and start 
 
 # (https://jarvis-chat-bot-seven.vercel.app/)
 
