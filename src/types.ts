@@ -34,6 +34,7 @@ export interface AutomationLaunchAction {
   appName?: string;
   packageName?: string;
   requiresTap?: boolean;
+  actionType?: 'native_uri' | 'open_settings' | 'open_contacts';
 }
 
 export interface AutomationLogEntry {

@@ -1,6 +1,17 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Mic, MicOff, PhoneOff, Camera, RotateCcw, Subtitles, Zap, ExternalLink } from 'lucide-react';
+import {
+  Mic,
+  MicOff,
+  PhoneOff,
+  Camera,
+  RotateCcw,
+  Subtitles,
+  Zap,
+  ExternalLink,
+  Settings,
+  Users,
+} from 'lucide-react';
 import type {
   AutomationLaunchAction,
   ChatContentPart,
@@ -31,6 +42,8 @@ interface LiveVoiceModeProps {
   voiceEngine?: VoiceEngineType;
   autoStartedFromUrl?: boolean;
   onScheduleTimer?: (durationSeconds: number, label: string) => void;
+  onOpenSettings?: () => void;
+  onOpenContacts?: (query?: string) => void;
   onClose: () => void;
   onSwitchToCamera?: () => void;
 }
@@ -52,6 +65,8 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
   voiceEngine = 'piper',
   autoStartedFromUrl = false,
   onScheduleTimer,
+  onOpenSettings,
+  onOpenContacts,
   onClose,
   onSwitchToCamera,
 }) => {
@@ -81,9 +96,12 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
   const connectTimeoutRef = useRef<number | null>(null);
   const toolBannerTimerRef = useRef<number | null>(null);
   const launchActionTimerRef = useRef<number | null>(null);
+  const lastMeterUpdateRef = useRef(0);
   const memoryContextRef = useRef(memoryContext);
   const voiceEngineRef = useRef<VoiceEngineType>(voiceEngine);
   const onScheduleTimerRef = useRef(onScheduleTimer);
+  const onOpenSettingsRef = useRef(onOpenSettings);
+  const onOpenContactsRef = useRef(onOpenContacts);
 
   // Automatic Speech-Loop Fallback refs
   const speechLoopActiveRef = useRef(false);
@@ -107,7 +125,17 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
 
   useEffect(() => {
     onScheduleTimerRef.current = onScheduleTimer;
-  }, [onScheduleTimer]);
+    onOpenSettingsRef.current = onOpenSettings;
+    onOpenContactsRef.current = onOpenContacts;
+  }, [onScheduleTimer, onOpenSettings, onOpenContacts]);
+
+  const setOutputLevelThrottled = useCallback((lvl: number) => {
+    const now = performance.now();
+    if (lvl === 0 || now - lastMeterUpdateRef.current >= 65) {
+      lastMeterUpdateRef.current = now;
+      if (mountedRef.current) setOutputLevel(lvl);
+    }
+  }, []);
 
   const showTransientToolBanner = useCallback((text: string) => {
     if (!mountedRef.current) return;
@@ -150,11 +178,18 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
           onScheduleTimer: (durationSeconds, labelText) => {
             onScheduleTimerRef.current?.(durationSeconds, labelText);
           },
+          onOpenContacts: (query) => {
+            onOpenContactsRef.current?.(query);
+          },
         });
 
         showTransientToolBanner(`${label}: ${execResult.summary}`);
-        if (execResult.launchAction && isSafeNativeLaunchUri(execResult.launchAction.uri)) {
-          setPendingLaunchAction(execResult.launchAction);
+        const launchAct = execResult.launchAction;
+        const isInAppLaunch =
+          launchAct?.actionType === 'open_settings' ||
+          launchAct?.actionType === 'open_contacts';
+        if (launchAct && (isInAppLaunch || isSafeNativeLaunchUri(launchAct.uri))) {
+          setPendingLaunchAction(launchAct);
           if (launchActionTimerRef.current !== null) {
             window.clearTimeout(launchActionTimerRef.current);
           }
@@ -637,9 +672,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
             if (audioEngineRef.current?.isAudioSuspended()) {
               setNeedsGestureOverlay(true);
             }
-            audioEngineRef.current?.enqueueOutputChunk(data, (lvl) => {
-              if (mountedRef.current) setOutputLevel(lvl);
-            });
+            audioEngineRef.current?.enqueueOutputChunk(data, setOutputLevelThrottled);
           },
           onInterrupted: () => {
             if (!mountedRef.current) return;
@@ -732,9 +765,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
           if (audioEngineRef.current?.isAudioSuspended()) {
             setNeedsGestureOverlay(true);
           }
-          audioEngineRef.current?.enqueueOutputChunk(msg.data, (lvl) => {
-            if (mountedRef.current) setOutputLevel(lvl);
-          });
+          audioEngineRef.current?.enqueueOutputChunk(msg.data, setOutputLevelThrottled);
         } else if (msg.type === 'interrupted') {
           audioEngineRef.current?.interrupt();
           setOutputLevel(0);
@@ -980,21 +1011,21 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
       animate={{ opacity: 1, scale: 1 }}
       exit={{ opacity: 0, scale: 0.98 }}
       transition={{ duration: 0.28, ease: EASE_OUT_EXPO }}
-      className="fixed inset-0 z-[100] cotton-canvas text-[#1F1B18] flex flex-col justify-between pt-safe pb-safe"
+      className="fixed inset-0 z-[100] cotton-canvas text-[#1F1B18] dark:text-[#F4EEE6] flex flex-col justify-between pt-safe pb-safe"
     >
       {/* Top Call Header */}
       <header className="px-5 pt-4 pb-3 flex items-center justify-between">
         <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-2xl clay-card flex items-center justify-center text-[#C94B30]">
+          <div className="w-9 h-9 rounded-2xl clay-card flex items-center justify-center text-[#C94B30] dark:text-[#F07A5B]">
             <JarvisMark size={18} />
           </div>
-          <span className="font-display font-semibold text-base tracking-tight text-[#1F1B18]">
+          <span className="font-display font-semibold text-base tracking-tight text-[#1F1B18] dark:text-[#F4EEE6]">
             JARVIS
           </span>
         </div>
 
         <div className="flex items-center gap-3">
-          <span className="text-xs font-mono tabular-nums font-medium text-[#6B6259]">
+          <span className="text-xs font-mono tabular-nums font-medium text-[#6B6259] dark:text-[#A89C8E]">
             {status === 'connected'
               ? formatDuration(elapsedSeconds)
               : status === 'reconnecting'
@@ -1013,7 +1044,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
             }}
             aria-label="Toggle live captions"
             className={`min-h-[44px] min-w-[44px] rounded-2xl flex items-center justify-center ${
-              showCaptions ? 'clay-btn-teal' : 'clay-btn-soft text-[#6B6259]'
+              showCaptions ? 'clay-btn-teal' : 'clay-btn-soft text-[#6B6259] dark:text-[#A89C8E]'
             }`}
           >
             <Subtitles size={18} />
@@ -1033,15 +1064,15 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
               transition={{ duration: 0.26, ease: EASE_OUT_EXPO }}
               className="max-w-xs w-full rounded-3xl clay-card p-6 text-center space-y-4"
             >
-              <p className="text-base font-display font-semibold text-[#1F1B18]">
+              <p className="text-base font-display font-semibold text-[#1F1B18] dark:text-[#F4EEE6]">
                 Voice call unavailable
               </p>
-              <p className="text-sm text-[#6B6259] leading-relaxed">{errorMsg}</p>
+              <p className="text-sm text-[#6B6259] dark:text-[#A89C8E] leading-relaxed">{errorMsg}</p>
               <div className="flex gap-2.5 pt-1">
                 <button
                   type="button"
                   onClick={handleEndCall}
-                  className="flex-1 min-h-[46px] rounded-2xl clay-btn-soft text-sm font-medium text-[#1F1B18]"
+                  className="flex-1 min-h-[46px] rounded-2xl clay-btn-soft text-sm font-medium text-[#1F1B18] dark:text-[#F4EEE6]"
                 >
                   Close
                 </button>
@@ -1129,7 +1160,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -5 }}
                     transition={{ duration: 0.14, ease: EASE_OUT_EXPO }}
-                    className="text-sm font-medium text-[#5E544B] transform-gpu"
+                    className="text-sm font-medium text-[#5E544B] dark:text-[#D4C9BC] transform-gpu"
                   >
                     {statusText}
                   </motion.p>
@@ -1144,34 +1175,63 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: -4, scale: 0.96 }}
                     transition={{ duration: 0.2, ease: EASE_OUT_EXPO }}
-                    className="mt-3 px-3.5 py-1.5 rounded-2xl clay-surface-soft text-[#1F1B18] text-xs font-medium flex items-center gap-1.5 max-w-xs text-center"
+                    className="mt-3 px-3.5 py-1.5 rounded-2xl clay-surface-soft text-[#1F1B18] dark:text-[#F4EEE6] text-xs font-medium flex items-center gap-1.5 max-w-xs text-center"
                   >
-                    <Zap size={13} className="shrink-0 text-[#C94B30]" />
+                    <Zap size={13} className="shrink-0 text-[#C94B30] dark:text-[#F07A5B]" />
                     <span className="truncate">{toolStatusBanner}</span>
                   </motion.div>
                 )}
               </AnimatePresence>
 
-              {/* 1-Tap Native Android App Launch Button (fresh user gesture for Chrome/PWA) */}
+              {/* 1-Tap Native Android App Launch or In-App Setup / Contacts Button */}
               <AnimatePresence>
-                {pendingLaunchAction && isSafeNativeLaunchUri(pendingLaunchAction.uri) && (
-                  <motion.a
-                    key={pendingLaunchAction.uri}
-                    href={pendingLaunchAction.uri}
-                    onClick={() => {
-                      haptics.medium();
-                      setPendingLaunchAction(null);
-                    }}
-                    initial={{ opacity: 0, y: 8, scale: 0.95 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: -4, scale: 0.95 }}
-                    transition={{ duration: 0.2, ease: EASE_OUT_EXPO }}
-                    className="mt-2.5 min-h-[42px] px-4 rounded-2xl clay-btn-teal text-xs font-semibold inline-flex items-center justify-center gap-2 active:scale-[0.97]"
-                  >
-                    <ExternalLink size={14} className="shrink-0" />
-                    <span>{pendingLaunchAction.label}</span>
-                  </motion.a>
-                )}
+                {pendingLaunchAction &&
+                  (pendingLaunchAction.actionType === 'open_settings' ||
+                  pendingLaunchAction.actionType === 'open_contacts' ? (
+                    <motion.button
+                      key={pendingLaunchAction.uri}
+                      type="button"
+                      onClick={() => {
+                        haptics.medium();
+                        const actType = pendingLaunchAction.actionType;
+                        setPendingLaunchAction(null);
+                        if (actType === 'open_settings') {
+                          onOpenSettingsRef.current?.();
+                        } else if (actType === 'open_contacts') {
+                          onOpenContactsRef.current?.();
+                        }
+                      }}
+                      initial={{ opacity: 0, y: 8, scale: 0.95 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: -4, scale: 0.95 }}
+                      transition={{ duration: 0.2, ease: EASE_OUT_EXPO }}
+                      className="mt-2.5 min-h-[42px] px-4 rounded-2xl clay-btn-teal text-xs font-semibold inline-flex items-center justify-center gap-2 active:scale-[0.97]"
+                    >
+                      {pendingLaunchAction.actionType === 'open_settings' ? (
+                        <Settings size={14} className="shrink-0" />
+                      ) : (
+                        <Users size={14} className="shrink-0" />
+                      )}
+                      <span>{pendingLaunchAction.label}</span>
+                    </motion.button>
+                  ) : isSafeNativeLaunchUri(pendingLaunchAction.uri) ? (
+                    <motion.a
+                      key={pendingLaunchAction.uri}
+                      href={pendingLaunchAction.uri}
+                      onClick={() => {
+                        haptics.medium();
+                        setPendingLaunchAction(null);
+                      }}
+                      initial={{ opacity: 0, y: 8, scale: 0.95 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: -4, scale: 0.95 }}
+                      transition={{ duration: 0.2, ease: EASE_OUT_EXPO }}
+                      className="mt-2.5 min-h-[42px] px-4 rounded-2xl clay-btn-teal text-xs font-semibold inline-flex items-center justify-center gap-2 active:scale-[0.97]"
+                    >
+                      <ExternalLink size={14} className="shrink-0" />
+                      <span>{pendingLaunchAction.label}</span>
+                    </motion.a>
+                  ) : null)}
               </AnimatePresence>
 
               {/* Live Captions Card */}
@@ -1185,13 +1245,13 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
                     className="mt-6 w-full max-w-md rounded-3xl clay-card px-4 py-3.5 space-y-2 text-left"
                   >
                     {userCaption && (
-                      <p className="text-xs text-[#6B6259] leading-relaxed">
-                        <span className="font-semibold text-[#5E544B] mr-1.5">You:</span>
+                      <p className="text-xs text-[#6B6259] dark:text-[#A89C8E] leading-relaxed">
+                        <span className="font-semibold text-[#5E544B] dark:text-[#D4C9BC] mr-1.5">You:</span>
                         {userCaption}
                       </p>
                     )}
                     {aiCaption && (
-                      <p className="text-sm text-[#1F1B18] font-medium leading-relaxed">{aiCaption}</p>
+                      <p className="text-sm text-[#1F1B18] dark:text-[#F4EEE6] font-medium leading-relaxed">{aiCaption}</p>
                     )}
                   </motion.div>
                 )}
@@ -1214,12 +1274,12 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
           >
             <span
               className={`w-14 h-14 rounded-full flex items-center justify-center ${
-                isMuted ? 'clay-btn-primary' : 'clay-btn-soft text-[#1F1B18]'
+                isMuted ? 'clay-btn-primary' : 'clay-btn-soft text-[#1F1B18] dark:text-[#F4EEE6]'
               }`}
             >
               {isMuted ? <MicOff size={21} /> : <Mic size={21} />}
             </span>
-            <span className="text-xs font-medium text-[#6B6259]">
+            <span className="text-xs font-medium text-[#6B6259] dark:text-[#A89C8E]">
               {isMuted ? 'Unmute' : 'Mute'}
             </span>
           </motion.button>
@@ -1235,7 +1295,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
             <span className="w-16 h-16 rounded-full clay-btn-danger flex items-center justify-center">
               <PhoneOff size={24} />
             </span>
-            <span className="text-xs font-medium text-[#6B6259]">End</span>
+            <span className="text-xs font-medium text-[#6B6259] dark:text-[#A89C8E]">End</span>
           </motion.button>
 
           <motion.button
@@ -1246,10 +1306,10 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
             aria-label="Switch to live camera"
             className="flex flex-col items-center gap-2"
           >
-            <span className="w-14 h-14 rounded-full clay-btn-soft text-[#1F1B18] flex items-center justify-center">
+            <span className="w-14 h-14 rounded-full clay-btn-soft text-[#1F1B18] dark:text-[#F4EEE6] flex items-center justify-center">
               <Camera size={21} />
             </span>
-            <span className="text-xs font-medium text-[#6B6259]">Camera</span>
+            <span className="text-xs font-medium text-[#6B6259] dark:text-[#A89C8E]">Camera</span>
           </motion.button>
         </div>
       </footer>
@@ -1272,7 +1332,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
               }
             }}
             aria-label="Tap anywhere to connect Jarvis"
-            className="fixed inset-0 z-[120] bg-[#F6F2EA]/88 backdrop-blur-md flex flex-col items-center justify-center px-6 text-center cursor-pointer"
+            className="fixed inset-0 z-[120] bg-[#F6F2EA]/88 dark:bg-[#191512]/90 backdrop-blur-md flex flex-col items-center justify-center px-6 text-center cursor-pointer"
           >
             <motion.div
               initial={{ scale: 0.92, opacity: 0 }}
@@ -1284,10 +1344,10 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
                 <Mic size={28} />
               </div>
               <div className="space-y-1.5">
-                <p className="font-display text-lg font-semibold text-[#1F1B18]">
+                <p className="font-display text-lg font-semibold text-[#1F1B18] dark:text-[#F4EEE6]">
                   Tap anywhere to connect Jarvis
                 </p>
-                <p className="text-xs text-[#6B6259] leading-relaxed">
+                <p className="text-xs text-[#6B6259] dark:text-[#A89C8E] leading-relaxed">
                   Android blocked background autoplay audio. Tap once to unlock live microphone &amp; speaker output.
                 </p>
               </div>

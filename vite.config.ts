@@ -170,6 +170,28 @@ export default defineConfig({
   optimizeDeps: {
     exclude: ['onnxruntime-web'],
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return;
+          if (id.includes('firebase')) return 'vendor-firebase';
+          if (id.includes('@google/genai')) return 'vendor-genai';
+          if (id.includes('motion')) return 'vendor-motion';
+          if (
+            id.includes('highlight.js') ||
+            id.includes('react-markdown') ||
+            id.includes('rehype-') ||
+            id.includes('remark-') ||
+            id.includes('lowlight')
+          ) {
+            return 'vendor-markdown';
+          }
+          if (id.includes('lucide-react')) return 'vendor-icons';
+        },
+      },
+    },
+  },
   resolve: {
     alias: {
       '@': path.resolve(__dirname, '.'),

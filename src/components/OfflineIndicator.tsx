@@ -16,10 +16,10 @@ export const OfflineIndicator: React.FC = () => {
           transition={{ duration: 0.2 }}
           role="status"
           aria-live="polite"
-          className="fixed left-1/2 -translate-x-1/2 z-[80] px-4 py-2 rounded-2xl clay-card text-[#1F1B18] text-xs font-medium flex items-center gap-2 whitespace-nowrap"
+          className="fixed left-1/2 -translate-x-1/2 z-[80] px-4 py-2 rounded-2xl clay-card text-[#1F1B18] dark:text-[#F4EEE6] text-xs font-medium flex items-center gap-2 whitespace-nowrap"
           style={{ top: 'calc(env(safe-area-inset-top, 0px) + 58px)' }}
         >
-          <WifiOff size={14} className="text-[#C94B30] shrink-0" />
+          <WifiOff size={14} className="text-[#C94B30] dark:text-[#F07A5B] shrink-0" />
           <span>Offline · Cached history available</span>
         </motion.div>
       )}

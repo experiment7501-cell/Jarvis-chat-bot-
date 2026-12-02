@@ -87,8 +87,8 @@ export const VoiceEngineCard: React.FC<VoiceEngineCardProps> = ({
     <div className="rounded-3xl clay-card p-4 space-y-3.5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="text-sm font-semibold text-[#1F1B18]">Voice Engine</h3>
-          <p className="text-xs text-[#6B6259] mt-0.5">
+          <h3 className="text-sm font-semibold text-[#1F1B18] dark:text-[#F4EEE6]">Voice Engine</h3>
+          <p className="text-xs text-[#6B6259] dark:text-[#A89C8E] mt-0.5">
             Offline Piper runs locally in your browser and automatically falls back to built-in speech while downloading
           </p>
         </div>
@@ -103,11 +103,11 @@ export const VoiceEngineCard: React.FC<VoiceEngineCardProps> = ({
               haptics.light();
               onPreviewVoice(selectedEngine);
             }}
-            className="min-h-[38px] px-3 rounded-xl clay-btn-soft text-xs font-semibold text-[#1F1B18] flex items-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-65"
+            className="min-h-[38px] px-3 rounded-xl clay-btn-soft text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6] flex items-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-65"
           >
             {isBusyTesting ? (
               <>
-                <RefreshCw size={13} className="text-[#2C6769] animate-spin" />
+                <RefreshCw size={13} className="text-[#2C6769] dark:text-[#63BEB9] animate-spin" />
                 <span>
                   {isDownloading
                     ? `Caching ${piperState.progressPercent}%`
@@ -116,7 +116,7 @@ export const VoiceEngineCard: React.FC<VoiceEngineCardProps> = ({
               </>
             ) : (
               <>
-                <Volume2 size={13} className="text-[#2C6769]" />
+                <Volume2 size={13} className="text-[#2C6769] dark:text-[#63BEB9]" />
                 <span>Test Voice</span>
               </>
             )}
@@ -145,7 +145,7 @@ export const VoiceEngineCard: React.FC<VoiceEngineCardProps> = ({
                 }
               }}
               className={`w-full min-h-[60px] px-3.5 py-2.5 rounded-2xl flex items-center justify-between gap-3 text-left transition-colors ${
-                isSelected ? 'clay-inset border border-[#2C6769]/25' : 'clay-btn-soft'
+                isSelected ? 'clay-inset border border-[#2C6769]/25 dark:border-[#63BEB9]/35' : 'clay-btn-soft'
               }`}
             >
               <div className="flex items-center gap-3 min-w-0">
@@ -153,16 +153,16 @@ export const VoiceEngineCard: React.FC<VoiceEngineCardProps> = ({
                   className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
                     isSelected
                       ? 'clay-btn-teal text-white'
-                      : 'clay-inset text-[#5A5148]'
+                      : 'clay-inset text-[#5A5148] dark:text-[#C9BEB0]'
                   }`}
                 >
                   <Icon size={16} />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-xs sm:text-sm font-semibold text-[#1F1B18] truncate">
+                  <p className="text-xs sm:text-sm font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate">
                     {opt.title}
                   </p>
-                  <p className="text-[11px] text-[#6B6259] truncate mt-0.5">
+                  <p className="text-[11px] text-[#6B6259] dark:text-[#A89C8E] truncate mt-0.5">
                     {opt.subtitle}
                   </p>
                 </div>
@@ -171,8 +171,8 @@ export const VoiceEngineCard: React.FC<VoiceEngineCardProps> = ({
               <div
                 className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 transition-colors ${
                   isSelected
-                    ? 'bg-[#2C6769] text-white'
-                    : 'border border-[#1F1B18]/20 bg-transparent'
+                    ? 'bg-[#2C6769] dark:bg-[#4BA3A0] text-white'
+                    : 'border border-[#1F1B18]/20 dark:border-[#F4EEE6]/25 bg-transparent'
                 }`}
               >
                 {isSelected && <Check size={12} strokeWidth={2.6} />}
@@ -185,10 +185,10 @@ export const VoiceEngineCard: React.FC<VoiceEngineCardProps> = ({
       {/* Offline Piper Model Cache & Progress Status Bar */}
       <div className="rounded-2xl clay-inset p-3.5 space-y-2.5">
         <div className="flex items-center justify-between gap-2 text-xs">
-          <span className="font-semibold text-[#1F1B18] truncate">
+          <span className="font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate">
             Model: {PIPER_VOICE_ID}
           </span>
-          <span className="text-[#6B6259] font-mono tabular-nums whitespace-nowrap shrink-0">
+          <span className="text-[#6B6259] dark:text-[#A89C8E] font-mono tabular-nums whitespace-nowrap shrink-0">
             {isCached
               ? `Cached offline · ${formatMegabytes(piperState.totalBytes)}`
               : isDownloading
@@ -208,7 +208,7 @@ export const VoiceEngineCard: React.FC<VoiceEngineCardProps> = ({
               transition={{ duration: 0.16, ease: EASE_OUT_EXPO }}
               className="overflow-hidden"
             >
-              <div className="w-full h-2.5 rounded-full bg-[#1F1B18]/10 overflow-hidden">
+              <div className="w-full h-2.5 rounded-full bg-[#1F1B18]/10 dark:bg-[#F4EEE6]/12 overflow-hidden">
                 <motion.div
                   initial={{ scaleX: 0.03 }}
                   animate={{ scaleX: Math.max(0.03, piperState.progressPercent / 100) }}
@@ -216,7 +216,7 @@ export const VoiceEngineCard: React.FC<VoiceEngineCardProps> = ({
                   className="w-full h-full rounded-full clay-btn-teal origin-left will-change-transform"
                 />
               </div>
-              <p className="text-[11px] text-[#6B6259] mt-1.5">
+              <p className="text-[11px] text-[#6B6259] dark:text-[#A89C8E] mt-1.5">
                 Caching voice model in browser OPFS / IndexedDB. Replies use built-in voice until complete.
               </p>
             </motion.div>
@@ -224,7 +224,7 @@ export const VoiceEngineCard: React.FC<VoiceEngineCardProps> = ({
         </AnimatePresence>
 
         {piperState.errorMessage && !isDownloading && (
-          <p className="text-[11px] text-[#C94B30] leading-relaxed">
+          <p className="text-[11px] text-[#C94B30] dark:text-[#F07A5B] leading-relaxed">
             {piperState.errorMessage} — Using built-in browser voice automatically.
           </p>
         )}
@@ -256,7 +256,7 @@ export const VoiceEngineCard: React.FC<VoiceEngineCardProps> = ({
             </motion.button>
           ) : (
             <div className="w-full flex items-center justify-between gap-2">
-              <span className="text-[11px] text-[#2C6769] font-medium">
+              <span className="text-[11px] text-[#2C6769] dark:text-[#63BEB9] font-medium">
                 Ready for 100% offline speech synthesis
               </span>
               <motion.button
@@ -268,7 +268,7 @@ export const VoiceEngineCard: React.FC<VoiceEngineCardProps> = ({
                   void removeCachedPiperVoiceModel();
                 }}
                 aria-label="Remove cached Piper model"
-                className="min-h-[36px] px-3 rounded-xl clay-btn-soft text-[11px] font-semibold text-[#6B6259] hover:text-[#C94B30] flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                className="min-h-[36px] px-3 rounded-xl clay-btn-soft text-[11px] font-semibold text-[#6B6259] hover:text-[#C94B30] dark:text-[#A89C8E] dark:hover:text-[#F07A5B] flex items-center gap-1.5 whitespace-nowrap shrink-0"
               >
                 <Trash2 size={12} />
                 <span>Clear Cache</span>

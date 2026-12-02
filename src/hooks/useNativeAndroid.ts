@@ -5,8 +5,9 @@ import { SplashScreen } from '@capacitor/splash-screen';
 import { isNativeApp } from '../lib/apiConfig';
 
 interface UseNativeAndroidOptions {
-  overlay: 'none' | 'voice' | 'camera' | 'settings' | 'history';
+  overlay: 'none' | 'voice' | 'camera' | 'settings' | 'history' | 'contacts';
   activePane: 'hub' | 'chat';
+  isDark?: boolean;
   onCloseOverlay: () => void;
   onGoToHub: () => void;
 }
@@ -14,12 +15,13 @@ interface UseNativeAndroidOptions {
 /**
  * Integrates native Android behaviors when running inside the Capacitor APK:
  * - Hardware back button: overlay -> chat -> hub -> exit app
- * - StatusBar dynamic styling: Warm Cotton light bar normally, obsidian dark bar during Live Camera
+ * - StatusBar dynamic styling: syncs with Warm Cotton Light, Warm Espresso Dark, and Live Camera
  * - SplashScreen smooth dismissal after React mounts
  */
 export function useNativeAndroid({
   overlay,
   activePane,
+  isDark = false,
   onCloseOverlay,
   onGoToHub,
 }: UseNativeAndroidOptions): void {
@@ -57,13 +59,13 @@ export function useNativeAndroid({
   useEffect(() => {
     if (!isNativeApp()) return;
 
-    const isDarkCamera = overlay === 'camera';
+    const useDarkBar = overlay === 'camera' || isDark;
     void StatusBar.setOverlaysWebView({ overlay: false }).catch(() => {});
     void StatusBar.setBackgroundColor({
-      color: isDarkCamera ? '#181512' : '#F6F2EA',
+      color: overlay === 'camera' ? '#181512' : isDark ? '#191512' : '#F6F2EA',
     }).catch(() => {});
     void StatusBar.setStyle({
-      style: isDarkCamera ? Style.Dark : Style.Light,
+      style: useDarkBar ? Style.Dark : Style.Light,
     }).catch(() => {});
-  }, [overlay]);
+  }, [overlay, isDark]);
 }

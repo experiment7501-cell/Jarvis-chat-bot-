@@ -14,8 +14,29 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <title>Jarvis Operating System</title>
-    <script type="module" crossorigin src="/assets/index-bD--09Cb.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-C7gHur5o.css">
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('jarvis_theme_v1');
+          var isDark =
+            saved === 'dark' ||
+            (saved !== 'light' &&
+              window.matchMedia &&
+              window.matchMedia('(prefers-color-scheme: dark)').matches);
+          var root = document.documentElement;
+          root.classList.toggle('dark', isDark);
+          root.style.colorScheme = isDark ? 'dark' : 'light';
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', isDark ? '#191512' : '#F6F2EA');
+        } catch (e) {}
+      })();
+    </script>
+    <script type="module" crossorigin src="/assets/index-D1dbIJRK.js"></script>
+    <link rel="modulepreload" crossorigin href="/assets/vendor-motion-CMWHd819.js">
+    <link rel="modulepreload" crossorigin href="/assets/vendor-genai-DDA1pPv0.js">
+    <link rel="modulepreload" crossorigin href="/assets/vendor-icons-hW4gRzBV.js">
+    <link rel="modulepreload" crossorigin href="/assets/vendor-markdown-ByIrXuz_.js">
+    <link rel="stylesheet" crossorigin href="/assets/index-D1ByeuuZ.css">
   <link rel="manifest" href="/manifest.webmanifest"></head>
   <body>
     <div id="root"></div>

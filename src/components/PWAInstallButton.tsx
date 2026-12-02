@@ -45,12 +45,12 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'c
       ) : (
         <div className="rounded-3xl clay-card p-4 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-2xl clay-inset flex items-center justify-center shrink-0 text-[#C94B30]">
+            <div className="w-10 h-10 rounded-2xl clay-inset flex items-center justify-center shrink-0 text-[#C94B30] dark:text-[#F07A5B]">
               <Smartphone size={18} />
             </div>
             <div className="min-w-0">
-              <p className="text-sm font-semibold text-[#1F1B18] truncate">Install JARVIS</p>
-              <p className="text-xs text-[#6B6259] truncate">
+              <p className="text-sm font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate">Install JARVIS</p>
+              <p className="text-xs text-[#6B6259] dark:text-[#A89C8E] truncate">
                 {isIOS ? 'Add to Home Screen on iOS' : 'Home screen icon, offline & shortcuts'}
               </p>
             </div>
@@ -85,25 +85,25 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'c
       >
         <div className="space-y-3 py-1">
           <div className="flex items-start gap-3.5 p-3.5 rounded-2xl clay-card">
-            <div className="w-9 h-9 rounded-xl clay-inset text-[#C94B30] flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-xl clay-inset text-[#C94B30] dark:text-[#F07A5B] flex items-center justify-center shrink-0">
               <Share size={17} />
             </div>
             <div>
-              <p className="text-sm font-semibold text-[#1F1B18]">1. Tap the Share button</p>
-              <p className="text-xs text-[#6B6259] mt-0.5 leading-relaxed">
+              <p className="text-sm font-semibold text-[#1F1B18] dark:text-[#F4EEE6]">1. Tap the Share button</p>
+              <p className="text-xs text-[#6B6259] dark:text-[#A89C8E] mt-0.5 leading-relaxed">
                 Look for the Share icon at the bottom of Safari&apos;s toolbar.
               </p>
             </div>
           </div>
 
           <div className="flex items-start gap-3.5 p-3.5 rounded-2xl clay-card">
-            <div className="w-9 h-9 rounded-xl clay-inset text-[#2C6769] flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-xl clay-inset text-[#2C6769] dark:text-[#63BEB9] flex items-center justify-center shrink-0">
               <PlusSquare size={17} />
             </div>
             <div>
-              <p className="text-sm font-semibold text-[#1F1B18]">2. Select Add to Home Screen</p>
-              <p className="text-xs text-[#6B6259] mt-0.5 leading-relaxed">
-                Scroll down the share sheet, tap <strong className="text-[#1F1B18]">Add to Home Screen</strong>, then tap <strong className="text-[#1F1B18]">Add</strong>.
+              <p className="text-sm font-semibold text-[#1F1B18] dark:text-[#F4EEE6]">2. Select Add to Home Screen</p>
+              <p className="text-xs text-[#6B6259] dark:text-[#A89C8E] mt-0.5 leading-relaxed">
+                Scroll down the share sheet, tap <strong className="text-[#1F1B18] dark:text-[#F4EEE6]">Add to Home Screen</strong>, then tap <strong className="text-[#1F1B18] dark:text-[#F4EEE6]">Add</strong>.
               </p>
             </div>
           </div>

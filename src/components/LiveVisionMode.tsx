@@ -502,7 +502,7 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({
           transition={SPRING_SNAPPY}
           onClick={handleClose}
           aria-label="Close live camera"
-          className="min-h-[44px] min-w-[44px] rounded-full clay-btn-soft text-[#1F1B18] flex items-center justify-center"
+          className="min-h-[44px] min-w-[44px] rounded-full clay-btn-soft text-[#1F1B18] dark:text-[#F4EEE6] flex items-center justify-center"
         >
           <X size={20} />
         </motion.button>
@@ -523,7 +523,7 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({
           transition={SPRING_SNAPPY}
           onClick={handleFlipCamera}
           aria-label="Flip camera"
-          className="min-h-[44px] min-w-[44px] rounded-full clay-btn-soft text-[#1F1B18] flex items-center justify-center"
+          className="min-h-[44px] min-w-[44px] rounded-full clay-btn-soft text-[#1F1B18] dark:text-[#F4EEE6] flex items-center justify-center"
         >
           <SwitchCamera size={20} />
         </motion.button>
@@ -540,13 +540,13 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({
             className="relative z-20 px-6 my-auto"
           >
             <div className="max-w-xs mx-auto rounded-3xl clay-card p-6 text-center space-y-4">
-              <p className="text-base font-display font-semibold text-[#1F1B18]">Camera unavailable</p>
-              <p className="text-sm text-[#6B6259] leading-relaxed">{errorMsg}</p>
+              <p className="text-base font-display font-semibold text-[#1F1B18] dark:text-[#F4EEE6]">Camera unavailable</p>
+              <p className="text-sm text-[#6B6259] dark:text-[#A89C8E] leading-relaxed">{errorMsg}</p>
               <div className="flex gap-2.5 pt-1">
                 <button
                   type="button"
                   onClick={handleClose}
-                  className="flex-1 min-h-[46px] rounded-2xl clay-btn-soft text-sm font-medium text-[#1F1B18]"
+                  className="flex-1 min-h-[46px] rounded-2xl clay-btn-soft text-sm font-medium text-[#1F1B18] dark:text-[#F4EEE6]"
                 >
                   Close
                 </button>
@@ -576,7 +576,7 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 6, scale: 0.98 }}
               transition={{ duration: 0.22, ease: EASE_OUT_EXPO }}
-              className="max-w-md mx-auto rounded-3xl bg-[#FCFBF8]/95 text-[#1F1B18] shadow-xl px-4 py-3 border border-white/80"
+              className="max-w-md mx-auto rounded-3xl bg-[#FCFBF8]/95 dark:bg-[#231E1A]/95 text-[#1F1B18] dark:text-[#F4EEE6] shadow-xl px-4 py-3 border border-white/80 dark:border-[#3D342C]/80"
             >
               <p className="text-sm font-medium leading-relaxed">{caption}</p>
             </motion.div>
@@ -594,7 +594,7 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({
           >
             <span
               className={`w-14 h-14 rounded-full flex items-center justify-center ${
-                isMuted ? 'clay-btn-primary' : 'clay-btn-soft text-[#1F1B18]'
+                isMuted ? 'clay-btn-primary' : 'clay-btn-soft text-[#1F1B18] dark:text-[#F4EEE6]'
               }`}
             >
               {isMuted ? <MicOff size={20} /> : <Mic size={20} />}

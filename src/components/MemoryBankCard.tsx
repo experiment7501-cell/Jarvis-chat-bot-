@@ -92,12 +92,12 @@ export const MemoryBankCard: React.FC<MemoryBankCardProps> = ({
     <div className="rounded-3xl clay-card p-4 space-y-3.5">
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-9 h-9 rounded-2xl clay-inset flex items-center justify-center text-[#C94B30] shrink-0">
+          <div className="w-9 h-9 rounded-2xl clay-inset flex items-center justify-center text-[#C94B30] dark:text-[#F07A5B] shrink-0">
             <Brain size={16} />
           </div>
           <div className="min-w-0">
-            <p className="text-sm font-semibold text-[#1F1B18]">Memory Bank</p>
-            <p className="text-xs text-[#6B6259] mt-0.5 tabular-nums">
+            <p className="text-sm font-semibold text-[#1F1B18] dark:text-[#F4EEE6]">Memory Bank</p>
+            <p className="text-xs text-[#6B6259] dark:text-[#A89C8E] mt-0.5 tabular-nums">
               {memories.length} saved {memories.length === 1 ? 'memory' : 'memories'} · Editable &amp; local
             </p>
           </div>
@@ -112,7 +112,7 @@ export const MemoryBankCard: React.FC<MemoryBankCardProps> = ({
             setEditingId(null);
             setIsAdding((v) => !v);
           }}
-          className="min-h-[38px] px-3 rounded-xl clay-btn-soft text-xs font-semibold text-[#1F1B18] flex items-center gap-1.5 shrink-0 whitespace-nowrap"
+          className="min-h-[38px] px-3 rounded-xl clay-btn-soft text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6] flex items-center gap-1.5 shrink-0 whitespace-nowrap"
         >
           <motion.span
             animate={{ rotate: isAdding ? 45 : 0 }}
@@ -143,7 +143,7 @@ export const MemoryBankCard: React.FC<MemoryBankCardProps> = ({
                   value={newCategory}
                   onChange={(e) => setNewCategory(e.target.value as MemoryCategory)}
                   aria-label="Memory category"
-                  className="min-h-[40px] rounded-xl bg-[#FCFBF8] border border-[#1F1B18]/10 px-2.5 text-xs font-medium text-[#1F1B18] outline-none"
+                  className="min-h-[40px] rounded-xl bg-[#FCFBF8] dark:bg-[#1B1714] border border-[#1F1B18]/10 dark:border-[#F4EEE6]/14 px-2.5 text-xs font-medium text-[#1F1B18] dark:text-[#F4EEE6] outline-none"
                 >
                   <option value="user_profile">User Profile</option>
                   <option value="preferences">Preferences</option>
@@ -156,7 +156,7 @@ export const MemoryBankCard: React.FC<MemoryBankCardProps> = ({
                   value={newImportance}
                   onChange={(e) => setNewImportance(Number(e.target.value))}
                   aria-label="Memory importance"
-                  className="min-h-[40px] rounded-xl bg-[#FCFBF8] border border-[#1F1B18]/10 px-2.5 text-xs font-medium text-[#1F1B18] outline-none"
+                  className="min-h-[40px] rounded-xl bg-[#FCFBF8] dark:bg-[#1B1714] border border-[#1F1B18]/10 dark:border-[#F4EEE6]/14 px-2.5 text-xs font-medium text-[#1F1B18] dark:text-[#F4EEE6] outline-none"
                 >
                   <option value={5}>Priority 5 · Core</option>
                   <option value={4}>Priority 4 · High</option>
@@ -181,7 +181,7 @@ export const MemoryBankCard: React.FC<MemoryBankCardProps> = ({
                 rows={2}
                 placeholder="e.g., My name is Alex, or I prefer concise Hinglish replies"
                 maxLength={220}
-                className="w-full rounded-xl bg-[#FCFBF8] border border-[#1F1B18]/10 px-3 py-2 text-xs text-[#1F1B18] placeholder-[#8A8075] outline-none resize-none leading-relaxed"
+                className="w-full rounded-xl bg-[#FCFBF8] dark:bg-[#1B1714] border border-[#1F1B18]/10 dark:border-[#F4EEE6]/14 px-3 py-2 text-xs text-[#1F1B18] dark:text-[#F4EEE6] placeholder-[#8A8075] dark:placeholder-[#8E8275] outline-none resize-none leading-relaxed"
               />
 
               <button
@@ -210,7 +210,9 @@ export const MemoryBankCard: React.FC<MemoryBankCardProps> = ({
                 setFilter(cat.id);
               }}
               className={`relative min-h-[34px] px-2.5 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
-                active ? 'text-white' : 'bg-[#EDE7DC]/70 text-[#5E544B] hover:text-[#1F1B18]'
+                active
+                  ? 'text-white'
+                  : 'bg-[#EDE7DC]/70 dark:bg-[#2A231E] text-[#5E544B] hover:text-[#1F1B18] dark:text-[#C9BEB0] dark:hover:text-[#F4EEE6]'
               }`}
             >
               {active && (
@@ -235,12 +237,12 @@ export const MemoryBankCard: React.FC<MemoryBankCardProps> = ({
           transition={{ duration: 0.22, ease: EASE_FLUID }}
           className="rounded-2xl clay-inset px-3.5 py-4 text-center space-y-1"
         >
-          <p className="text-xs font-medium text-[#4A4139]">
+          <p className="text-xs font-medium text-[#4A4139] dark:text-[#EAE2D7]">
             {memories.length === 0
               ? 'Memory Bank is empty'
               : 'No memories saved in this category yet.'}
           </p>
-          <p className="text-[11px] text-[#73685E] leading-relaxed">
+          <p className="text-[11px] text-[#73685E] dark:text-[#A89C8E] leading-relaxed">
             {memories.length === 0
               ? 'Tell JARVIS your name or preferences in chat, or tap Add to store your own details. Until then, JARVIS addresses you as Sir.'
               : 'Tap Add above to save a memory under this category.'}
@@ -271,7 +273,7 @@ export const MemoryBankCard: React.FC<MemoryBankCardProps> = ({
                           value={editCategory}
                           onChange={(e) => setEditCategory(e.target.value as MemoryCategory)}
                           aria-label="Edit memory category"
-                          className="min-h-[38px] rounded-xl bg-[#FCFBF8] border border-[#1F1B18]/10 px-2.5 text-xs font-medium text-[#1F1B18] outline-none"
+                          className="min-h-[38px] rounded-xl bg-[#FCFBF8] dark:bg-[#1B1714] border border-[#1F1B18]/10 dark:border-[#F4EEE6]/14 px-2.5 text-xs font-medium text-[#1F1B18] dark:text-[#F4EEE6] outline-none"
                         >
                           <option value="user_profile">User Profile</option>
                           <option value="preferences">Preferences</option>
@@ -284,7 +286,7 @@ export const MemoryBankCard: React.FC<MemoryBankCardProps> = ({
                           value={editImportance}
                           onChange={(e) => setEditImportance(Number(e.target.value))}
                           aria-label="Edit memory priority"
-                          className="min-h-[38px] rounded-xl bg-[#FCFBF8] border border-[#1F1B18]/10 px-2.5 text-xs font-medium text-[#1F1B18] outline-none"
+                          className="min-h-[38px] rounded-xl bg-[#FCFBF8] dark:bg-[#1B1714] border border-[#1F1B18]/10 dark:border-[#F4EEE6]/14 px-2.5 text-xs font-medium text-[#1F1B18] dark:text-[#F4EEE6] outline-none"
                         >
                           <option value={5}>Priority 5 · Core</option>
                           <option value={4}>Priority 4 · High</option>
@@ -310,14 +312,14 @@ export const MemoryBankCard: React.FC<MemoryBankCardProps> = ({
                         maxLength={220}
                         aria-label="Edit memory text"
                         autoFocus
-                        className="w-full rounded-xl bg-[#FCFBF8] border border-[#1F1B18]/12 px-3 py-2 text-xs text-[#1F1B18] outline-none resize-none leading-relaxed"
+                        className="w-full rounded-xl bg-[#FCFBF8] dark:bg-[#1B1714] border border-[#1F1B18]/12 dark:border-[#F4EEE6]/14 px-3 py-2 text-xs text-[#1F1B18] dark:text-[#F4EEE6] outline-none resize-none leading-relaxed"
                       />
 
                       <div className="flex items-center justify-end gap-1.5">
                         <button
                           type="button"
                           onClick={cancelEditing}
-                          className="min-h-[34px] px-3 rounded-xl clay-btn-soft text-[11px] font-semibold text-[#5A5148] flex items-center gap-1"
+                          className="min-h-[34px] px-3 rounded-xl clay-btn-soft text-[11px] font-semibold text-[#5A5148] dark:text-[#C9BEB0] flex items-center gap-1"
                         >
                           <X size={12} />
                           <span>Cancel</span>
@@ -335,12 +337,12 @@ export const MemoryBankCard: React.FC<MemoryBankCardProps> = ({
                   ) : (
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0 flex-1">
-                        <p className="text-[11px] text-[#6B6259] font-medium">
+                        <p className="text-[11px] text-[#6B6259] dark:text-[#A89C8E] font-medium">
                           <span>{MEMORY_CATEGORY_LABELS[item.category]}</span>
                           <span aria-hidden="true"> · </span>
                           <span className="font-mono tabular-nums">P{item.importance}/5</span>
                         </p>
-                        <p className="text-xs text-[#1F1B18] leading-relaxed mt-0.5 break-words">
+                        <p className="text-xs text-[#1F1B18] dark:text-[#F4EEE6] leading-relaxed mt-0.5 break-words">
                           {item.content}
                         </p>
                       </div>
@@ -350,7 +352,7 @@ export const MemoryBankCard: React.FC<MemoryBankCardProps> = ({
                           type="button"
                           onClick={() => startEditing(item)}
                           aria-label="Edit memory"
-                          className="min-h-[36px] min-w-[36px] rounded-xl text-[#7A7066] hover:text-[#1F1B18] hover:bg-[#1F1B18]/[0.06] flex items-center justify-center transition-colors"
+                          className="min-h-[36px] min-w-[36px] rounded-xl text-[#7A7066] hover:text-[#1F1B18] hover:bg-[#1F1B18]/[0.06] dark:text-[#A89C8E] dark:hover:text-[#F4EEE6] dark:hover:bg-[#F4EEE6]/[0.08] flex items-center justify-center transition-colors"
                         >
                           <Pencil size={13} />
                         </button>
@@ -361,7 +363,7 @@ export const MemoryBankCard: React.FC<MemoryBankCardProps> = ({
                             onDeleteMemory(item.id);
                           }}
                           aria-label="Delete memory"
-                          className="min-h-[36px] min-w-[36px] rounded-xl text-[#8A8075] hover:text-[#B93232] hover:bg-[#C93B3B]/10 flex items-center justify-center transition-colors"
+                          className="min-h-[36px] min-w-[36px] rounded-xl text-[#8A8075] hover:text-[#B93232] hover:bg-[#C93B3B]/10 dark:text-[#9A8E80] dark:hover:text-[#F27D76] dark:hover:bg-[#F27D76]/14 flex items-center justify-center transition-colors"
                         >
                           <Trash2 size={14} />
                         </button>
@@ -378,7 +380,7 @@ export const MemoryBankCard: React.FC<MemoryBankCardProps> = ({
       {/* Footer Clear Action */}
       {memories.length > 0 && (
         <div className="pt-1 flex items-center justify-between gap-2">
-          <span className="text-[11px] text-[#7D7369]">
+          <span className="text-[11px] text-[#7D7369] dark:text-[#9A8E80]">
             Auto-injected into Chat, Voice Call &amp; Camera
           </span>
           {confirmClear ? (
@@ -386,7 +388,7 @@ export const MemoryBankCard: React.FC<MemoryBankCardProps> = ({
               <button
                 type="button"
                 onClick={() => setConfirmClear(false)}
-                className="min-h-[34px] px-2.5 rounded-xl clay-btn-soft text-[11px] font-medium text-[#5A5148]"
+                className="min-h-[34px] px-2.5 rounded-xl clay-btn-soft text-[11px] font-medium text-[#5A5148] dark:text-[#C9BEB0]"
               >
                 Cancel
               </button>
@@ -410,7 +412,7 @@ export const MemoryBankCard: React.FC<MemoryBankCardProps> = ({
                 haptics.light();
                 setConfirmClear(true);
               }}
-              className="min-h-[34px] px-2.5 rounded-xl text-[11px] font-medium text-[#8E2A1C] hover:bg-[#C93B3B]/10 transition-colors"
+              className="min-h-[34px] px-2.5 rounded-xl text-[11px] font-medium text-[#8E2A1C] hover:bg-[#C93B3B]/10 dark:text-[#F27D76] dark:hover:bg-[#F27D76]/14 transition-colors"
             >
               Clear All
             </button>

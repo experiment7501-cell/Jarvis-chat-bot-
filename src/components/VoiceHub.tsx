@@ -40,7 +40,7 @@ interface VoiceHubProps {
   onSelectSuggestion: (prompt: string) => void;
 }
 
-export const VoiceHub: React.FC<VoiceHubProps> = ({
+export const VoiceHub: React.FC<VoiceHubProps> = React.memo(({
   userName = null,
   isListening,
   isProcessing,
@@ -119,7 +119,7 @@ export const VoiceHub: React.FC<VoiceHubProps> = ({
                   ? 'clay-btn-primary text-white'
                   : wakeWordEnabled
                     ? 'clay-btn-teal text-white'
-                    : 'clay-btn-soft text-[#5A5148]'
+                    : 'clay-btn-soft text-[#5A5148] dark:text-[#D4C9BC]'
               }`}
             >
               {wakeWordEnabled ? <Radio size={14} /> : <MicOff size={14} />}
@@ -146,16 +146,16 @@ export const VoiceHub: React.FC<VoiceHubProps> = ({
               transition={{ duration: 0.16, ease: EASE_OUT_EXPO }}
               className="w-full max-w-xs rounded-2xl clay-card px-3.5 py-2 space-y-1.5 transform-gpu"
             >
-              <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-[#1F1B18]">
+              <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-[#1F1B18] dark:text-[#F4EEE6]">
                 <span className="flex items-center gap-1.5 truncate">
-                  <Download size={12} className="text-[#2C6769] shrink-0" />
+                  <Download size={12} className="text-[#2C6769] dark:text-[#63BEB9] shrink-0" />
                   <span className="truncate">Caching {PIPER_VOICE_ID}</span>
                 </span>
-                <span className="font-mono tabular-nums text-[#2C6769] shrink-0">
+                <span className="font-mono tabular-nums text-[#2C6769] dark:text-[#63BEB9] shrink-0">
                   {piperState.progressPercent}%
                 </span>
               </div>
-              <div className="w-full h-1.5 rounded-full bg-[#1F1B18]/10 overflow-hidden">
+              <div className="w-full h-1.5 rounded-full bg-[#1F1B18]/10 dark:bg-[#F4EEE6]/12 overflow-hidden">
                 <motion.div
                   initial={{ scaleX: 0.03 }}
                   animate={{ scaleX: Math.max(0.03, piperState.progressPercent / 100) }}
@@ -176,7 +176,7 @@ export const VoiceHub: React.FC<VoiceHubProps> = ({
           transition={{ duration: 0.22, ease: EASE_OUT_EXPO }}
           className="text-center mb-7 transform-gpu"
         >
-          <h1 className="font-display text-2xl sm:text-[28px] font-semibold tracking-tight text-[#1F1B18] [text-wrap:balance]">
+          <h1 className="font-display text-2xl sm:text-[28px] font-semibold tracking-tight text-[#1F1B18] dark:text-[#F4EEE6] [text-wrap:balance]">
             Good to see you, {greetingName}
           </h1>
           <div className="h-5 mt-1 flex items-center justify-center overflow-hidden relative">
@@ -187,7 +187,7 @@ export const VoiceHub: React.FC<VoiceHubProps> = ({
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -5 }}
                 transition={{ duration: 0.14, ease: EASE_OUT_EXPO }}
-                className="text-sm text-[#6B6259] transform-gpu"
+                className="text-sm text-[#6B6259] dark:text-[#A89C8E] transform-gpu"
               >
                 {statusLabel}
               </motion.p>
@@ -291,7 +291,7 @@ export const VoiceHub: React.FC<VoiceHubProps> = ({
                       ? 'Interrupt and speak'
                       : 'Tap to speak'
                 }
-                className={`w-32 h-32 rounded-full flex flex-col items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D95336] focus-visible:ring-offset-4 focus-visible:ring-offset-[#F6F2EA] ${
+                className={`w-32 h-32 rounded-full flex flex-col items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D95336] focus-visible:ring-offset-4 focus-visible:ring-offset-[#F6F2EA] dark:focus-visible:ring-offset-[#191512] ${
                   isActivelyHearing
                     ? 'clay-btn-danger clay-orb'
                     : isProcessing || isSpeakingTts
@@ -390,7 +390,7 @@ export const VoiceHub: React.FC<VoiceHubProps> = ({
                 transition={{ duration: 0.15, ease: EASE_OUT_EXPO }}
                 className="w-full rounded-2xl clay-card px-4 py-3 text-center transform-gpu"
               >
-                <p className="text-sm font-medium text-[#1F1B18] leading-relaxed">
+                <p className="text-sm font-medium text-[#1F1B18] dark:text-[#F4EEE6] leading-relaxed">
                   &ldquo;{activeCaption}&rdquo;
                 </p>
               </motion.div>
@@ -409,16 +409,16 @@ export const VoiceHub: React.FC<VoiceHubProps> = ({
                 }}
                 className="w-full text-left rounded-2xl clay-btn-soft px-4 py-3 flex items-center gap-3 transform-gpu"
               >
-                <div className="w-9 h-9 rounded-xl clay-inset flex items-center justify-center shrink-0 text-[#2C6769]">
+                <div className="w-9 h-9 rounded-xl clay-inset flex items-center justify-center shrink-0 text-[#2C6769] dark:text-[#63BEB9]">
                   <Volume2 size={16} />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-xs text-[#6B6259]">Latest reply · Swipe left for chat</p>
-                  <p className="text-sm font-medium text-[#1F1B18] truncate mt-0.5">
+                  <p className="text-xs text-[#6B6259] dark:text-[#A89C8E]">Latest reply · Swipe left for chat</p>
+                  <p className="text-sm font-medium text-[#1F1B18] dark:text-[#F4EEE6] truncate mt-0.5">
                     {latestAiMessage}
                   </p>
                 </div>
-                <ChevronRight size={17} className="text-[#8A8075] shrink-0" />
+                <ChevronRight size={17} className="text-[#8A8075] dark:text-[#8E8275] shrink-0" />
               </motion.button>
             ) : (
               <motion.p
@@ -427,7 +427,7 @@ export const VoiceHub: React.FC<VoiceHubProps> = ({
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.14 }}
-                className="text-xs text-[#7D7369] text-center"
+                className="text-xs text-[#7D7369] dark:text-[#9A8E80] text-center"
               >
                 Swipe left for keyboard chat, or launch a live session below
               </motion.p>
@@ -473,18 +473,18 @@ export const VoiceHub: React.FC<VoiceHubProps> = ({
             }}
             className="min-h-[62px] px-4 py-3 rounded-2xl clay-btn-soft flex items-center gap-3 text-left"
           >
-            <div className="w-9 h-9 rounded-xl clay-inset flex items-center justify-center shrink-0 text-[#C94B30]">
+            <div className="w-9 h-9 rounded-xl clay-inset flex items-center justify-center shrink-0 text-[#C94B30] dark:text-[#F07A5B]">
               <Camera size={17} strokeWidth={2} />
             </div>
             <div className="min-w-0">
-              <p className="text-sm font-semibold truncate text-[#1F1B18]">Live Camera</p>
-              <p className="text-[11px] text-[#6B6259] truncate">Visual assist</p>
+              <p className="text-sm font-semibold truncate text-[#1F1B18] dark:text-[#F4EEE6]">Live Camera</p>
+              <p className="text-[11px] text-[#6B6259] dark:text-[#A89C8E] truncate">Visual assist</p>
             </div>
           </motion.button>
         </div>
 
         {/* Sculpted Starter Prompts List */}
-        <div className="rounded-3xl clay-card divide-y divide-[#1F1B18]/[0.06] overflow-hidden">
+        <div className="rounded-3xl clay-card divide-y divide-[#1F1B18]/[0.06] dark:divide-[#F4EEE6]/[0.08] overflow-hidden">
           {suggestions.map((item, idx) => (
             <motion.button
               key={idx}
@@ -495,12 +495,12 @@ export const VoiceHub: React.FC<VoiceHubProps> = ({
                 haptics.light();
                 onSelectSuggestion(item.prompt);
               }}
-              className="group w-full min-h-[48px] px-4 py-3 hover:bg-[#1F1B18]/[0.03] active:bg-[#1F1B18]/[0.06] flex items-center justify-between gap-3 text-left transition-colors"
+              className="group w-full min-h-[48px] px-4 py-3 hover:bg-[#1F1B18]/[0.03] active:bg-[#1F1B18]/[0.06] dark:hover:bg-[#F4EEE6]/[0.05] dark:active:bg-[#F4EEE6]/[0.08] flex items-center justify-between gap-3 text-left transition-colors"
             >
-              <span className="text-sm font-medium text-[#2A2420] truncate">{item.label}</span>
+              <span className="text-sm font-medium text-[#2A2420] dark:text-[#EAE2D7] truncate">{item.label}</span>
               <ChevronRight
                 size={15}
-                className="text-[#8A8075] shrink-0 transition-transform duration-200 group-hover:translate-x-0.5"
+                className="text-[#8A8075] dark:text-[#8E8275] shrink-0 transition-transform duration-200 group-hover:translate-x-0.5"
               />
             </motion.button>
           ))}
@@ -512,7 +512,7 @@ export const VoiceHub: React.FC<VoiceHubProps> = ({
             haptics.light();
             onOpenChat();
           }}
-          className="lg:hidden w-full min-h-[44px] rounded-xl px-3 flex items-center justify-between text-xs font-medium text-[#6B6259] hover:text-[#1F1B18] transition-colors"
+          className="lg:hidden w-full min-h-[44px] rounded-xl px-3 flex items-center justify-between text-xs font-medium text-[#6B6259] hover:text-[#1F1B18] dark:text-[#A89C8E] dark:hover:text-[#F4EEE6] transition-colors"
         >
           <span className="flex items-center gap-2">
             <MessageSquare size={15} />
@@ -523,4 +523,6 @@ export const VoiceHub: React.FC<VoiceHubProps> = ({
       </motion.div>
     </div>
   );
-};
+});
+
+VoiceHub.displayName = 'VoiceHub';
