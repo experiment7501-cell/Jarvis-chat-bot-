@@ -82,6 +82,61 @@ export interface DetectedWebhookUrlInfo {
   summary: string;
 }
 
+const MACRODROID_RESERVED_QUERY_KEYS = new Set(['action', 'app', 'value', 'package']);
+
+function validateAndEncodeMacroDroidTrigger(rawSegment: string): string | null {
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(rawSegment);
+  } catch {
+    return null;
+  }
+  const trimmed = decoded.trim();
+  if (!trimmed || trimmed.length > 80) return null;
+  if (
+    trimmed.includes('..') ||
+    trimmed.includes('/') ||
+    trimmed.includes('\\') ||
+    /[\x00-\x1f\x7f]/.test(trimmed)
+  ) {
+    return null;
+  }
+  if (!/^[a-zA-Z0-9 _.-]{1,80}$/.test(trimmed)) return null;
+  return encodeURIComponent(trimmed);
+}
+
+function encodeMacroDroidQuery(entries: Array<[string, string]>): string {
+  return entries
+    .map(([key, val]) => `${encodeURIComponent(key)}=${encodeURIComponent(val)}`)
+    .join('&');
+}
+
+function extractSafeCustomQueryEntries(
+  search: string,
+  excludeReserved: boolean
+): Array<[string, string]> {
+  if (!search || search.length <= 1) return [];
+  const entries: Array<[string, string]> = [];
+  const parsedParams = new URLSearchParams(search);
+  for (const [key, val] of parsedParams.entries()) {
+    const cleanKey = key.trim();
+    if (!cleanKey || !/^[a-zA-Z0-9_-]{1,32}$/.test(cleanKey)) continue;
+    if (excludeReserved && MACRODROID_RESERVED_QUERY_KEYS.has(cleanKey.toLowerCase())) continue;
+    entries.push([cleanKey, val.slice(0, 200)]);
+    if (entries.length >= 8) break;
+  }
+  return entries;
+}
+
+export function toMacroDroidAppSlug(rawKey: string): string {
+  const cleaned = rawKey
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  return cleaned || rawKey.trim().toLowerCase().replace(/\s+/g, '_');
+}
+
 export function detectWebhookUrlMode(rawUrl: string): DetectedWebhookUrlInfo {
   const trimmed = rawUrl.trim();
   if (!trimmed) {
@@ -120,22 +175,24 @@ export function detectWebhookUrlMode(rawUrl: string): DetectedWebhookUrlInfo {
 
   const hostLower = parsed.hostname.toLowerCase();
   const cleanPath = parsed.pathname.replace(/\/+$/, '');
-  const cleanUrl = `${parsed.origin}${cleanPath}`;
+  const preservedQueryEntries = extractSafeCustomQueryEntries(parsed.search, true);
+  const preservedSearch =
+    preservedQueryEntries.length > 0 ? `?${encodeMacroDroidQuery(preservedQueryEntries)}` : '';
+  const cleanUrl = `${parsed.origin}${cleanPath}${preservedSearch}`;
 
   if (hostLower === 'trigger.macrodroid.com') {
     const segments = cleanPath.split('/').filter(Boolean);
-    if (
-      segments.length === 2 &&
-      /^[a-zA-Z0-9_-]{8,80}$/.test(segments[0]) &&
-      /^[a-zA-Z0-9_-]{1,64}$/.test(segments[1])
-    ) {
-      return {
-        mode: 'full_single',
-        cleanUrl: `https://trigger.macrodroid.com/${segments[0]}/${segments[1]}`,
-        deviceBaseUrl: `https://trigger.macrodroid.com/${segments[0]}`,
-        isMacroDroidCloud: true,
-        summary: 'Full Single URL · sends ?action=...&app=...&value=...',
-      };
+    if (segments.length === 2 && /^[a-zA-Z0-9_-]{8,80}$/.test(segments[0])) {
+      const encodedTrigger = validateAndEncodeMacroDroidTrigger(segments[1]);
+      if (encodedTrigger) {
+        return {
+          mode: 'full_single',
+          cleanUrl: `https://trigger.macrodroid.com/${segments[0]}/${encodedTrigger}${preservedSearch}`,
+          deviceBaseUrl: `https://trigger.macrodroid.com/${segments[0]}`,
+          isMacroDroidCloud: true,
+          summary: 'Full Single URL · sends ?action=...&app=...&value=...',
+        };
+      }
     }
     if (segments.length === 1 && /^[a-zA-Z0-9_-]{8,80}$/.test(segments[0])) {
       return {
@@ -290,7 +347,9 @@ const AndroidAutomation = registerPlugin<AndroidAutomationPluginInterface>('Andr
 
 export function hasMobileWebhookConfigured(): boolean {
   const url = getMobileWebhookUrl();
-  return Boolean(url && !url.includes('YOUR_DEVICE_ID'));
+  if (!url || url.includes('YOUR_DEVICE_ID')) return false;
+  const detected = detectWebhookUrlMode(url);
+  return detected.mode === 'full_single' || detected.mode === 'device_base';
 }
 
 export interface AppWebhookEntry {
@@ -391,17 +450,26 @@ export function saveAppWebhook(
         return { ok: false, error: 'Replace YOUR_DEVICE_ID with your real MacroDroid Device ID.' };
       }
       const cleanPath = parsed.pathname.replace(/\/+$/, '');
-      if (
-        parsed.hostname.toLowerCase() === 'trigger.macrodroid.com' &&
-        !/^\/[a-zA-Z0-9_-]{8,80}\/[a-zA-Z0-9_-]{1,64}$/.test(cleanPath)
-      ) {
-        return {
-          ok: false,
-          error:
-            'Include the app trigger at the end, e.g. https://trigger.macrodroid.com/YOUR_ID/bgmi',
-        };
+      const customQueryEntries = extractSafeCustomQueryEntries(parsed.search, false);
+      const encodedSearch =
+        customQueryEntries.length > 0 ? `?${encodeMacroDroidQuery(customQueryEntries)}` : '';
+      if (parsed.hostname.toLowerCase() === 'trigger.macrodroid.com') {
+        const segments = cleanPath.split('/').filter(Boolean);
+        const encodedTrigger =
+          segments.length === 2 && /^[a-zA-Z0-9_-]{8,80}$/.test(segments[0])
+            ? validateAndEncodeMacroDroidTrigger(segments[1])
+            : null;
+        if (!encodedTrigger) {
+          return {
+            ok: false,
+            error:
+              'Include the app trigger at the end, e.g. https://trigger.macrodroid.com/YOUR_ID/bgmi',
+          };
+        }
+        resolvedUrl = `https://trigger.macrodroid.com/${segments[0]}/${encodedTrigger}${encodedSearch}`;
+      } else {
+        resolvedUrl = `${parsed.origin}${cleanPath}${parsed.search}`;
       }
-      resolvedUrl = `${parsed.origin}${cleanPath}${parsed.search}`;
     } catch {
       return {
         ok: false,
@@ -410,11 +478,12 @@ export function saveAppWebhook(
       };
     }
   } else {
-    // Short trigger slug (e.g. "bgmi" or "open_whatsapp") — derive Device Base URL from saved Master URL
-    if (!/^[a-zA-Z0-9_-]{1,64}$/.test(rawInput)) {
+    // Short trigger slug (e.g. "bgmi" or "open bgmi") — derive Device Base URL from saved Master URL
+    const encodedSlug = validateAndEncodeMacroDroidTrigger(rawInput);
+    if (!encodedSlug) {
       return {
         ok: false,
-        error: 'Trigger name can only contain letters, numbers, hyphens, and underscores.',
+        error: 'Trigger name can only contain letters, numbers, spaces, dots, hyphens, and underscores.',
       };
     }
     const savedMaster = getMobileWebhookUrl();
@@ -425,11 +494,11 @@ export function saveAppWebhook(
         ok: false,
         error:
           'Paste the full MacroDroid URL (https://trigger.macrodroid.com/YOUR_ID/' +
-          rawInput +
+          encodedSlug +
           ') or save your Single Master Webhook URL above first.',
       };
     }
-    resolvedUrl = `${derivedBase}/${encodeURIComponent(rawInput)}`;
+    resolvedUrl = `${derivedBase}/${encodedSlug}`;
   }
 
   const existing = getAppWebhooks();
@@ -842,16 +911,27 @@ export interface MobileBridgeTestResult {
   error?: string;
 }
 
-function isFullMacroDroidTriggerUrl(rawUrl: string): boolean {
+function normalizeFullMacroDroidTriggerUrl(rawUrl: string): string | null {
   try {
-    const parsed = new URL(rawUrl);
-    return (
-      parsed.protocol === 'https:' &&
-      parsed.hostname.toLowerCase() === 'trigger.macrodroid.com' &&
-      /^\/[a-zA-Z0-9_-]{8,80}\/[a-zA-Z0-9_-]{1,64}$/.test(parsed.pathname.replace(/\/+$/, ''))
-    );
+    const withScheme = /^https?:\/\//i.test(rawUrl.trim()) ? rawUrl.trim() : `https://${rawUrl.trim()}`;
+    const parsed = new URL(withScheme);
+    if (
+      (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') ||
+      parsed.hostname.toLowerCase() !== 'trigger.macrodroid.com'
+    ) {
+      return null;
+    }
+    const segments = parsed.pathname.replace(/\/+$/, '').split('/').filter(Boolean);
+    if (segments.length !== 2 || !/^[a-zA-Z0-9_-]{8,80}$/.test(segments[0])) {
+      return null;
+    }
+    const encodedTrigger = validateAndEncodeMacroDroidTrigger(segments[1]);
+    if (!encodedTrigger) return null;
+    const customEntries = extractSafeCustomQueryEntries(parsed.search, false);
+    const encodedSearch = customEntries.length > 0 ? `?${encodeMacroDroidQuery(customEntries)}` : '';
+    return `https://trigger.macrodroid.com/${segments[0]}/${encodedTrigger}${encodedSearch}`;
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -862,6 +942,8 @@ interface RawWebhookDispatchResult {
   endpointUrl: string;
   statusCode: 'success' | 'not_installed' | 'macro_not_found' | 'unreachable' | 'timeout' | 'http_error';
   viaRelay?: boolean;
+  unverifiedNoCors?: boolean;
+  relayError?: string;
 }
 
 function inspectWebhookBodyStatus(
@@ -917,6 +999,38 @@ function inspectWebhookBodyStatus(
   };
 }
 
+function buildMasterTargetUrl(
+  cleanUrl: string,
+  mode: WebhookUrlMode,
+  action: string,
+  app?: string,
+  value?: string,
+  packageName?: string
+): string {
+  const queryEntries: Array<[string, string]> = [];
+  let baseWithoutQuery = cleanUrl;
+  try {
+    const parsed = new URL(cleanUrl);
+    baseWithoutQuery = `${parsed.origin}${parsed.pathname.replace(/\/+$/, '')}`;
+    queryEntries.push(...extractSafeCustomQueryEntries(parsed.search, true));
+  } catch {
+    const qIdx = cleanUrl.indexOf('?');
+    if (qIdx >= 0) {
+      baseWithoutQuery = cleanUrl.slice(0, qIdx).replace(/\/+$/, '');
+    }
+  }
+
+  queryEntries.push(['action', action]);
+  if (app) queryEntries.push(['app', app]);
+  if (value) queryEntries.push(['value', value]);
+  if (packageName) queryEntries.push(['package', packageName]);
+
+  const encodedQuery = encodeMacroDroidQuery(queryEntries);
+  return mode === 'full_single'
+    ? `${baseWithoutQuery}?${encodedQuery}`
+    : `${baseWithoutQuery}/${encodeURIComponent(action)}?${encodedQuery}`;
+}
+
 async function dispatchRawMobileWebhook(params: {
   baseUrl: string;
   action: string;
@@ -925,26 +1039,17 @@ async function dispatchRawMobileWebhook(params: {
   packageName?: string;
   timeoutMs?: number;
 }): Promise<RawWebhookDispatchResult> {
-  const { baseUrl, action, app, value, packageName, timeoutMs = 4500 } = params;
+  const { baseUrl, action, app, value, packageName, timeoutMs = 6000 } = params;
   const detected = detectWebhookUrlMode(baseUrl);
   const cleanUrl = detected.cleanUrl || baseUrl.trim().replace(/\/+$/, '');
-
-  const query = new URLSearchParams();
-  query.set('action', action);
-  if (app) {
-    query.set('app', app);
-  }
-  if (value) {
-    query.set('value', value);
-  }
-  if (packageName) {
-    query.set('package', packageName);
-  }
-
-  const targetUrl =
-    detected.mode === 'full_single'
-      ? `${cleanUrl}?${query.toString()}`
-      : `${cleanUrl}/${encodeURIComponent(action)}?${query.toString()}`;
+  const targetUrl = buildMasterTargetUrl(
+    cleanUrl,
+    detected.mode,
+    action,
+    app,
+    value,
+    packageName
+  );
 
   // 1. For MacroDroid Cloud URLs (both Full Single Trigger URLs & Device Base URLs),
   // use our strictly allowlisted backend relay so we receive real HTTP 200 vs 404 & body text.
@@ -981,26 +1086,86 @@ async function dispatchRawMobileWebhook(params: {
           ok?: boolean;
           httpStatus?: number;
           body?: string;
+          error?: string;
+          dispatchedUrl?: string;
         } | null;
-        if (data && typeof data.httpStatus === 'number') {
+        if (data) {
+          const resolvedEndpoint =
+            typeof data.dispatchedUrl === 'string' && data.dispatchedUrl
+              ? data.dispatchedUrl
+              : targetUrl;
+          const resolvedStatus =
+            typeof data.httpStatus === 'number' ? data.httpStatus : relayRes.status;
+          const bodyStr = String(data.body || '').trim();
+          const relayError = typeof data.error === 'string' ? data.error.trim() : undefined;
+
+          if (resolvedStatus === 504) {
+            return {
+              ok: false,
+              httpStatus: 504,
+              bodyText: bodyStr,
+              endpointUrl: resolvedEndpoint,
+              statusCode: 'timeout',
+              viaRelay: true,
+              relayError: relayError || 'Timed out waiting for MacroDroid Cloud.',
+            };
+          }
+          if (resolvedStatus === 502 && !bodyStr) {
+            return {
+              ok: false,
+              httpStatus: 502,
+              bodyText: '',
+              endpointUrl: resolvedEndpoint,
+              statusCode: 'unreachable',
+              viaRelay: true,
+              relayError: relayError || 'Relay could not reach MacroDroid Cloud.',
+            };
+          }
           const inspected = inspectWebhookBodyStatus(
             Boolean(data.ok),
-            data.httpStatus,
-            String(data.body || '').trim(),
-            targetUrl
+            resolvedStatus,
+            bodyStr,
+            resolvedEndpoint
           );
-          return { ...inspected, viaRelay: true };
+          return {
+            ...inspected,
+            viaRelay: true,
+            ...(relayError ? { relayError } : {}),
+          };
         }
       }
-    } catch {
-      // Fall through to fast direct fetch only if relay failed/offline
+      // If the relay returned an explicit non-404 error (e.g. 400/403/500/502/504) without JSON,
+      // do NOT double-fire via no-cors! Only fall back to direct fetch if /api/mobile-webhook itself is 404.
+      if (relayRes.status !== 404) {
+        return {
+          ok: false,
+          httpStatus: relayRes.status,
+          bodyText: '',
+          endpointUrl: targetUrl,
+          statusCode: relayRes.status === 504 ? 'timeout' : 'http_error',
+          viaRelay: true,
+          relayError: `Webhook relay returned HTTP ${relayRes.status}.`,
+        };
+      }
+    } catch (relayErr) {
+      if (relayErr instanceof Error && relayErr.name === 'AbortError') {
+        return {
+          ok: false,
+          bodyText: '',
+          endpointUrl: targetUrl,
+          statusCode: 'timeout',
+          viaRelay: true,
+          relayError: 'Timed out waiting for MacroDroid webhook relay.',
+        };
+      }
+      // Fall through to direct fetch ONLY when relay endpoint itself is unreachable/offline
     } finally {
       window.clearTimeout(relayTimer);
     }
   }
 
-  // 2. Direct client-side fetch (fast timeout for local phone Tasker/MacroDroid 127.0.0.1 servers or fallback)
-  const directTimeoutMs = Math.min(timeoutMs, 2600);
+  // 2. Direct client-side fetch (fast timeout for local phone Tasker/MacroDroid 127.0.0.1 servers or relay-missing fallback)
+  const directTimeoutMs = Math.min(timeoutMs, 2800);
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), directTimeoutMs);
   try {
@@ -1026,6 +1191,7 @@ async function dispatchRawMobileWebhook(params: {
         bodyText: '',
         endpointUrl: targetUrl,
         statusCode: 'success',
+        unverifiedNoCors: true,
       };
     }
   } catch (err) {
@@ -1082,7 +1248,7 @@ export async function testMobileWebhookBridge(
     baseUrl: detected.cleanUrl,
     action: 'battery_status',
     value: 'jarvis_test',
-    timeoutMs: 5500,
+    timeoutMs: 6500,
   });
   const latencyMs = Math.max(1, Math.round(performance.now() - started));
 
@@ -1093,8 +1259,8 @@ export async function testMobileWebhookBridge(
       endpointUrl: dispatched.endpointUrl,
       message: dispatched.bodyText
         ? `Master Webhook Connected (${latencyMs}ms) · "${dispatched.bodyText}"`
-        : dispatched.httpStatus === 0
-          ? `Master Webhook Ping Sent (${latencyMs}ms)`
+        : dispatched.unverifiedNoCors || dispatched.httpStatus === 0
+          ? `Ping Sent via Browser Fallback (${latencyMs}ms · response unverified)`
           : `Master Webhook Connected (${latencyMs}ms · HTTP ${dispatched.httpStatus})`,
     };
   }
@@ -1122,11 +1288,14 @@ export async function testMobileWebhookBridge(
     message:
       dispatched.statusCode === 'http_error'
         ? `Webhook returned HTTP ${dispatched.httpStatus}`
-        : 'Master Webhook Unreachable',
+        : dispatched.statusCode === 'timeout'
+          ? 'Master Webhook Timed Out'
+          : 'Master Webhook Unreachable',
     error:
-      dispatched.statusCode === 'timeout'
-        ? 'Timed out waiting for Master Webhook Bridge (5.5s).'
-        : 'Could not reach the Webhook URL. Check your URL or local Tasker server.',
+      dispatched.relayError ||
+      (dispatched.statusCode === 'timeout'
+        ? 'Timed out waiting for Master Webhook Bridge.'
+        : 'Could not reach the Webhook URL. Check your URL or local Tasker server.'),
   };
 }
 
@@ -1160,16 +1329,17 @@ export async function testMasterAppWebhook(
 
   const matched = findKnownAndroidApp(appName);
   const canonicalKey = matched?.key || normalizeAppWebhookKey(appName) || appName.trim().toLowerCase();
+  const appSlug = toMacroDroidAppSlug(canonicalKey);
   const displayName = matched?.spec.displayName || appName.trim() || 'App';
   const pkg = matched?.spec.packageName;
 
   const dispatched = await dispatchRawMobileWebhook({
     baseUrl: detected.cleanUrl,
     action: 'open_app',
-    app: canonicalKey,
+    app: appSlug,
     value: displayName,
     packageName: pkg,
-    timeoutMs: 5500,
+    timeoutMs: 6500,
   });
   const latencyMs = Math.max(1, Math.round(performance.now() - started));
 
@@ -1178,7 +1348,10 @@ export async function testMasterAppWebhook(
       online: true,
       latencyMs,
       endpointUrl: dispatched.endpointUrl,
-      message: `Sent ${displayName} launch (app=${canonicalKey}) · ${latencyMs}ms · HTTP ${dispatched.httpStatus || 200}`,
+      message:
+        dispatched.unverifiedNoCors || dispatched.httpStatus === 0
+          ? `Sent ${displayName} launch via Browser Fallback (app=${appSlug}) · ${latencyMs}ms`
+          : `Sent ${displayName} launch (app=${appSlug}) · ${latencyMs}ms · HTTP ${dispatched.httpStatus || 200}`,
     };
   }
 
@@ -1202,20 +1375,25 @@ export async function testMasterAppWebhook(
     online: false,
     latencyMs,
     endpointUrl: dispatched.endpointUrl,
-    message: `Could not send ${displayName} test (HTTP ${dispatched.httpStatus || 'ERR'})`,
-    error: 'Verify your Master Webhook URL and internet connection.',
+    message:
+      dispatched.statusCode === 'timeout'
+        ? `Timed out testing ${displayName}`
+        : `Could not send ${displayName} test (HTTP ${dispatched.httpStatus || 'ERR'})`,
+    error: dispatched.relayError || 'Verify your Master Webhook URL and internet connection.',
   };
 }
 
 async function dispatchDirectWebhookUrl(
   fullUrl: string,
-  timeoutMs = 5000
+  timeoutMs = 6000
 ): Promise<RawWebhookDispatchResult> {
-  const cleanUrl = fullUrl.trim();
+  const rawClean = fullUrl.trim();
+  const normalizedMacroDroidUrl = normalizeFullMacroDroidTriggerUrl(rawClean);
+  const targetUrl = normalizedMacroDroidUrl || rawClean;
 
   // 1. For MacroDroid Cloud full trigger URLs, route through our strictly allowlisted backend relay
   // so we receive real HTTP 200 vs 404 status without browser CORS blindness.
-  if (isFullMacroDroidTriggerUrl(cleanUrl)) {
+  if (normalizedMacroDroidUrl) {
     const relayController = new AbortController();
     const relayTimer = window.setTimeout(() => relayController.abort(), timeoutMs);
     try {
@@ -1223,7 +1401,7 @@ async function dispatchDirectWebhookUrl(
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         signal: relayController.signal,
-        body: JSON.stringify({ fullWebhookUrl: cleanUrl }),
+        body: JSON.stringify({ fullWebhookUrl: normalizedMacroDroidUrl }),
       });
       const contentType = relayRes.headers.get('content-type') || '';
       if (contentType.includes('application/json')) {
@@ -1231,45 +1409,110 @@ async function dispatchDirectWebhookUrl(
           ok?: boolean;
           httpStatus?: number;
           body?: string;
+          error?: string;
+          dispatchedUrl?: string;
         } | null;
-        if (data && typeof data.httpStatus === 'number') {
+        if (data) {
+          const resolvedEndpoint =
+            typeof data.dispatchedUrl === 'string' && data.dispatchedUrl
+              ? data.dispatchedUrl
+              : normalizedMacroDroidUrl;
+          const resolvedStatus =
+            typeof data.httpStatus === 'number' ? data.httpStatus : relayRes.status;
+          const bodyStr = String(data.body || '').trim();
+          const relayError = typeof data.error === 'string' ? data.error.trim() : undefined;
+
+          if (resolvedStatus === 504) {
+            return {
+              ok: false,
+              httpStatus: 504,
+              bodyText: bodyStr,
+              endpointUrl: resolvedEndpoint,
+              statusCode: 'timeout',
+              viaRelay: true,
+              relayError: relayError || 'Timed out waiting for MacroDroid Cloud.',
+            };
+          }
+          if (resolvedStatus === 502 && !bodyStr) {
+            return {
+              ok: false,
+              httpStatus: 502,
+              bodyText: '',
+              endpointUrl: resolvedEndpoint,
+              statusCode: 'unreachable',
+              viaRelay: true,
+              relayError: relayError || 'Relay could not reach MacroDroid Cloud.',
+            };
+          }
           const inspected = inspectWebhookBodyStatus(
             Boolean(data.ok),
-            data.httpStatus,
-            String(data.body || '').trim(),
-            cleanUrl
+            resolvedStatus,
+            bodyStr,
+            resolvedEndpoint
           );
-          return { ...inspected, viaRelay: true };
+          return {
+            ...inspected,
+            viaRelay: true,
+            ...(relayError ? { relayError } : {}),
+          };
         }
       }
-    } catch {
-      // Fall through to fast direct fetch only if relay failed/offline
+      if (relayRes.status !== 404) {
+        return {
+          ok: false,
+          httpStatus: relayRes.status,
+          bodyText: '',
+          endpointUrl: targetUrl,
+          statusCode: relayRes.status === 504 ? 'timeout' : 'http_error',
+          viaRelay: true,
+          relayError: `Webhook relay returned HTTP ${relayRes.status}.`,
+        };
+      }
+    } catch (relayErr) {
+      if (relayErr instanceof Error && relayErr.name === 'AbortError') {
+        return {
+          ok: false,
+          bodyText: '',
+          endpointUrl: targetUrl,
+          statusCode: 'timeout',
+          viaRelay: true,
+          relayError: 'Timed out waiting for MacroDroid webhook relay.',
+        };
+      }
+      // Fall through to direct fetch ONLY if relay route itself is unreachable/offline
     } finally {
       window.clearTimeout(relayTimer);
     }
   }
 
-  // 2. Direct client-side GET (for local phone Tasker servers or relay fallback)
-  const directTimeoutMs = Math.min(timeoutMs, 2600);
+  // 2. Direct client-side GET (for local phone Tasker servers or relay-missing fallback)
+  const directTimeoutMs = Math.min(timeoutMs, 2800);
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), directTimeoutMs);
   try {
     try {
-      const res = await fetch(cleanUrl, { method: 'GET', signal: controller.signal });
+      const res = await fetch(targetUrl, { method: 'GET', signal: controller.signal });
       const bodyText = (await res.text().catch(() => '')).trim().slice(0, 240);
-      return inspectWebhookBodyStatus(res.ok, res.status, bodyText, cleanUrl);
+      return inspectWebhookBodyStatus(res.ok, res.status, bodyText, targetUrl);
     } catch (fetchErr) {
       if (fetchErr instanceof Error && fetchErr.name === 'AbortError') {
-        return { ok: false, bodyText: '', endpointUrl: cleanUrl, statusCode: 'timeout' };
+        return { ok: false, bodyText: '', endpointUrl: targetUrl, statusCode: 'timeout' };
       }
-      await fetch(cleanUrl, { method: 'GET', mode: 'no-cors', signal: controller.signal });
-      return { ok: true, httpStatus: 0, bodyText: '', endpointUrl: cleanUrl, statusCode: 'success' };
+      await fetch(targetUrl, { method: 'GET', mode: 'no-cors', signal: controller.signal });
+      return {
+        ok: true,
+        httpStatus: 0,
+        bodyText: '',
+        endpointUrl: targetUrl,
+        statusCode: 'success',
+        unverifiedNoCors: true,
+      };
     }
   } catch (err) {
     return {
       ok: false,
       bodyText: '',
-      endpointUrl: cleanUrl,
+      endpointUrl: targetUrl,
       statusCode: err instanceof Error && err.name === 'AbortError' ? 'timeout' : 'unreachable',
     };
   } finally {
@@ -1294,15 +1537,18 @@ export async function testPerAppWebhook(
     };
   }
 
-  const dispatched = await dispatchDirectWebhookUrl(cleanUrl, 6000);
+  const dispatched = await dispatchDirectWebhookUrl(cleanUrl, 6500);
   const latencyMs = Math.max(1, Math.round(performance.now() - started));
 
   if (dispatched.ok) {
     return {
       online: true,
       latencyMs,
-      endpointUrl: cleanUrl,
-      message: `Triggered ${appName} (${latencyMs}ms · HTTP ${dispatched.httpStatus || 200})`,
+      endpointUrl: dispatched.endpointUrl,
+      message:
+        dispatched.unverifiedNoCors || dispatched.httpStatus === 0
+          ? `Sent ${appName} via Browser Fallback (${latencyMs}ms · response unverified)`
+          : `Triggered ${appName} (${latencyMs}ms · HTTP ${dispatched.httpStatus || 200})`,
     };
   }
 
@@ -1310,7 +1556,7 @@ export async function testPerAppWebhook(
     return {
       online: false,
       latencyMs,
-      endpointUrl: cleanUrl,
+      endpointUrl: dispatched.endpointUrl,
       message: `Trigger not found for ${appName} (HTTP ${dispatched.httpStatus || 404})`,
       error: 'Verify the MacroDroid macro is enabled and its Webhook URL matches exactly.',
     };
@@ -1319,13 +1565,94 @@ export async function testPerAppWebhook(
   return {
     online: false,
     latencyMs,
-    endpointUrl: cleanUrl,
+    endpointUrl: dispatched.endpointUrl,
     message:
       dispatched.statusCode === 'timeout'
         ? `Timed out calling ${appName} webhook`
         : `Failed to trigger ${appName} (HTTP ${dispatched.httpStatus || 'ERR'})`,
-    error: 'Check your phone internet connection and Webhook URL.',
+    error: dispatched.relayError || 'Check your phone internet connection and Webhook URL.',
   };
+}
+
+function normalizeMacroDroidHardwareAction(
+  rawAction: string,
+  rawValue: string
+): { action: string; value: string } {
+  const lower = rawAction.trim().toLowerCase().replace(/[\s-]+/g, '_');
+  const valLower = rawValue.trim().toLowerCase();
+
+  switch (lower) {
+    case 'flashlight_on':
+    case 'torch_on':
+    case 'turn_on_flashlight':
+    case 'flashlight_enable':
+      return { action: 'torch_on', value: rawValue };
+    case 'flashlight_off':
+    case 'torch_off':
+    case 'turn_off_flashlight':
+    case 'flashlight_disable':
+      return { action: 'torch_off', value: rawValue };
+    case 'flashlight':
+    case 'torch':
+      return {
+        action: /^(off|false|0|disable)$/.test(valLower) ? 'torch_off' : 'torch_on',
+        value: rawValue,
+      };
+    case 'set_volume':
+    case 'volume_set':
+    case 'volume':
+      return { action: 'volume_set', value: rawValue };
+    case 'volume_up':
+      return { action: 'volume_set', value: rawValue || 'up' };
+    case 'volume_down':
+      return { action: 'volume_set', value: rawValue || 'down' };
+    case 'mute':
+    case 'volume_mute':
+      return { action: 'volume_set', value: '0' };
+    case 'set_brightness':
+    case 'brightness_set':
+    case 'brightness':
+      return { action: 'brightness_set', value: rawValue };
+    case 'wifi_toggle':
+    case 'toggle_wifi':
+    case 'wifi':
+      return { action: 'wifi_toggle', value: rawValue };
+    case 'wifi_on':
+      return { action: 'wifi_toggle', value: rawValue || 'on' };
+    case 'wifi_off':
+      return { action: 'wifi_toggle', value: rawValue || 'off' };
+    case 'bluetooth_toggle':
+    case 'toggle_bluetooth':
+    case 'bluetooth':
+      return { action: 'bluetooth_toggle', value: rawValue };
+    case 'bluetooth_on':
+      return { action: 'bluetooth_toggle', value: rawValue || 'on' };
+    case 'bluetooth_off':
+      return { action: 'bluetooth_toggle', value: rawValue || 'off' };
+    case 'dnd_on':
+    case 'do_not_disturb_on':
+    case 'silent_mode':
+      return { action: 'dnd_on', value: rawValue || 'on' };
+    case 'dnd_off':
+    case 'do_not_disturb_off':
+      return { action: 'dnd_off', value: rawValue || 'off' };
+    case 'dnd':
+    case 'do_not_disturb':
+      return {
+        action: /^(off|false|0|disable)$/.test(valLower) ? 'dnd_off' : 'dnd_on',
+        value: rawValue,
+      };
+    case 'lock_screen':
+    case 'screen_lock':
+    case 'lock':
+      return { action: 'lock_screen', value: rawValue };
+    case 'battery_status':
+    case 'device_status':
+    case 'battery':
+      return { action: 'battery_status', value: rawValue };
+    default:
+      return { action: lower, value: rawValue };
+  }
 }
 
 export async function executeMobileWebhookAction(
@@ -1333,10 +1660,18 @@ export async function executeMobileWebhookAction(
   rawValue?: unknown,
   extraParams?: { packageName?: string; userUtterance?: string }
 ): Promise<AutomationExecutionResult> {
-  const action = rawAction.trim().toLowerCase();
-  const value =
+  const initialValue =
     rawValue !== undefined && rawValue !== null ? String(rawValue).trim() : '';
+  const normalized = normalizeMacroDroidHardwareAction(rawAction, initialValue);
+  const action = normalized.action;
+  const value = normalized.value;
   const webhookUrl = getMobileWebhookUrl().replace(/\/+$/, '');
+  const settingsLaunchAction: AutomationLaunchAction = {
+    uri: '#open_macrodroid_setup',
+    label: 'Open Webhook Settings',
+    requiresTap: true,
+    actionType: 'open_settings',
+  };
 
   // Route any legacy `open_app` tool call through the unified per-app webhook / native launcher.
   if (action === 'open_app' && value) {
@@ -1344,7 +1679,7 @@ export async function executeMobileWebhookAction(
   }
 
   // If running inside the Native Capacitor Android APK and no webhook is configured, execute supported hardware actions natively
-  if ((!webhookUrl || webhookUrl.includes('YOUR_DEVICE_ID')) && isNativeApp()) {
+  if (!hasMobileWebhookConfigured() && isNativeApp()) {
     try {
       if (action === 'battery_status') {
         const statusRes = await AndroidAutomation.getDeviceStatus();
@@ -1379,9 +1714,9 @@ export async function executeMobileWebhookAction(
     }
   }
 
-  if (!webhookUrl || webhookUrl.includes('YOUR_DEVICE_ID')) {
+  if (!hasMobileWebhookConfigured() || !webhookUrl) {
     const setupMsg =
-      'Mobile Automation Bridge (MacroDroid / Tasker) Webhook URL is not configured yet. Please open Settings → "Mobile Automation Bridge (MacroDroid / Tasker)" and save your Single Master Webhook URL (e.g. https://trigger.macrodroid.com/YOUR_DEVICE_ID/jarvis) or Device Base URL to run this Android OS action.';
+      'Mobile Automation Bridge (MacroDroid / Tasker) Webhook URL is not configured yet. Tap "Open Webhook Settings" below and save your Single Master Webhook URL (e.g. https://trigger.macrodroid.com/YOUR_DEVICE_ID/jarvis) or Device Base URL.';
     return {
       ok: false,
       tier: 'android',
@@ -1392,6 +1727,7 @@ export async function executeMobileWebhookAction(
         value,
         message: setupMsg,
       },
+      launchAction: settingsLaunchAction,
     };
   }
 
@@ -1401,7 +1737,7 @@ export async function executeMobileWebhookAction(
     action,
     value,
     packageName: extraParams?.packageName,
-    timeoutMs: 4200,
+    timeoutMs: 6000,
   });
 
   if (dispatched.statusCode === 'not_installed') {
@@ -1439,16 +1775,18 @@ export async function executeMobileWebhookAction(
         webhookResponse: dispatched.bodyText,
         message: msg,
       },
+      launchAction: settingsLaunchAction,
     };
   }
 
   if (!dispatched.ok) {
     const errMsg =
-      dispatched.statusCode === 'timeout'
+      dispatched.relayError ||
+      (dispatched.statusCode === 'timeout'
         ? `Timed out calling Mobile Webhook Bridge for "${action}".`
         : dispatched.statusCode === 'http_error'
           ? `MacroDroid / Tasker Webhook returned HTTP ${dispatched.httpStatus} for action "${action}".`
-          : `Could not reach the configured MacroDroid / Tasker Webhook URL for "${action}". Please verify your Single Master Webhook URL in Settings.`;
+          : `Could not reach the configured MacroDroid / Tasker Webhook URL for "${action}". Please verify your Single Master Webhook URL in Settings.`);
     return {
       ok: false,
       tier: 'android',
@@ -1460,6 +1798,7 @@ export async function executeMobileWebhookAction(
         httpStatus: dispatched.httpStatus,
         message: errMsg,
       },
+      launchAction: settingsLaunchAction,
     };
   }
 
@@ -1475,6 +1814,7 @@ export async function executeMobileWebhookAction(
       status: 'success',
       action,
       value,
+      ...(dispatched.unverifiedNoCors ? { unverifiedNoCors: true } : {}),
       webhookResponse: dispatched.bodyText || 'Triggered',
       message: summary,
     },
@@ -2437,6 +2777,7 @@ async function openAndroidAppSmart(
   const matched = findKnownAndroidApp(effectiveAppName);
   const canonicalKey =
     matched?.key || savedAppWebhook?.normalizedKey || effectiveAppName.trim().toLowerCase();
+  const appSlug = toMacroDroidAppSlug(canonicalKey);
   const displayName =
     savedAppWebhook?.appName || matched?.spec.displayName || effectiveAppName.trim() || 'App';
   const pkg = explicitPackage?.trim() || matched?.spec.packageName;
@@ -2459,8 +2800,12 @@ async function openAndroidAppSmart(
 
   const androidContext =
     isAndroidDevice() || hasMobileWebhookConfigured() || hasAnyAppWebhookConfigured();
+  const hasWebhookFallback =
+    Boolean(savedAppWebhook) || (hasMobileWebhookConfigured() && getMasterWebhookControlsApps());
 
-  // 1. Inside Native Android APK -> Invoke Capacitor PackageManager plugin directly
+  // 1. Inside Native Android APK -> Invoke Capacitor PackageManager plugin directly.
+  // If PackageManager cannot find the app (e.g. OEM package visibility restriction),
+  // fall through to configured Per-App / Single Master webhooks before reporting not_installed.
   if (isNativeApp()) {
     try {
       const res = await AndroidAutomation.openApp({ appName: canonicalKey, packageName: pkg });
@@ -2478,40 +2823,46 @@ async function openAndroidAppSmart(
           },
         };
       }
-      const notInstalledMsg = `${displayName} is not installed on your Android device.`;
-      return {
-        ok: false,
-        tier: 'android',
-        summary: notInstalledMsg,
-        response: {
-          status: 'not_installed',
-          appName: displayName,
-          packageName: pkg,
-          message: notInstalledMsg,
-        },
-      };
+      if (!hasWebhookFallback) {
+        const notInstalledMsg = `${displayName} is not installed on your Android device.`;
+        return {
+          ok: false,
+          tier: 'android',
+          summary: notInstalledMsg,
+          response: {
+            status: 'not_installed',
+            appName: displayName,
+            packageName: pkg,
+            message: notInstalledMsg,
+          },
+        };
+      }
     } catch {
-      const errMsg = `Could not launch ${displayName} natively. Please verify it is installed on your device.`;
-      return {
-        ok: false,
-        tier: 'android',
-        summary: errMsg,
-        response: {
-          status: 'not_installed',
-          appName: displayName,
-          packageName: pkg,
-          message: errMsg,
-        },
-      };
+      if (!hasWebhookFallback) {
+        const errMsg = `Could not launch ${displayName} natively. Please verify it is installed on your device.`;
+        return {
+          ok: false,
+          tier: 'android',
+          summary: errMsg,
+          response: {
+            status: 'not_installed',
+            appName: displayName,
+            packageName: pkg,
+            message: errMsg,
+          },
+        };
+      }
     }
   }
 
   // 2. Dedicated Per-App Webhook URL (FIRST priority on Android Chrome / PWA):
   // Fires the user's exact saved Webhook URL for this specific app (zero if-clauses, zero Magic Text!).
   if (savedAppWebhook) {
-    const dispatched = await dispatchDirectWebhookUrl(savedAppWebhook.webhookUrl, 5200);
+    const dispatched = await dispatchDirectWebhookUrl(savedAppWebhook.webhookUrl, 6000);
     if (dispatched.ok) {
-      const summary = `Launched ${displayName} via dedicated app webhook.`;
+      const summary = dispatched.unverifiedNoCors
+        ? `Sent ${displayName} launch via dedicated app webhook (browser fallback).`
+        : `Launched ${displayName} via dedicated app webhook.`;
       return {
         ok: true,
         tier: 'android',
@@ -2521,6 +2872,7 @@ async function openAndroidAppSmart(
           appName: displayName,
           packageName: pkg,
           viaPerAppWebhook: true,
+          ...(dispatched.unverifiedNoCors ? { unverifiedNoCors: true } : {}),
           httpStatus: dispatched.httpStatus || 200,
           message: summary,
         },
@@ -2559,9 +2911,10 @@ async function openAndroidAppSmart(
     // for Class B apps, report the exact failure cleanly with a Settings button.
     if (!safeLaunchAction) {
       const errMsg =
-        dispatched.statusCode === 'timeout'
+        dispatched.relayError ||
+        (dispatched.statusCode === 'timeout'
           ? `Timed out calling the dedicated Webhook URL for ${displayName}.`
-          : `Could not reach the dedicated Webhook URL for ${displayName}. Please check it in Settings.`;
+          : `Could not reach the dedicated Webhook URL for ${displayName}. Please check it in Settings.`);
       return {
         ok: false,
         tier: 'android',
@@ -2586,21 +2939,23 @@ async function openAndroidAppSmart(
 
   // 3. Single Master Webhook URL (Priority 2 on Android Chrome / PWA):
   // Controls all unlisted apps via one Master URL (auto-detecting Full Single URL vs Device Base URL)
-  // sending action=open_app, app=<normalized_slug>, value=<display_name>, and package=<pkg>.
+  // sending action=open_app, app=<space_free_slug>, value=<display_name>, and package=<pkg>.
   const masterWebhookUrl = getMobileWebhookUrl();
   if (hasMobileWebhookConfigured() && getMasterWebhookControlsApps() && masterWebhookUrl) {
     const masterMode = detectWebhookUrlMode(masterWebhookUrl);
     const dispatched = await dispatchRawMobileWebhook({
       baseUrl: masterWebhookUrl,
       action: 'open_app',
-      app: canonicalKey,
+      app: appSlug,
       value: displayName,
       packageName: pkg,
-      timeoutMs: 4800,
+      timeoutMs: 6000,
     });
 
     if (dispatched.ok) {
-      const summary = `Launched ${displayName} via Single Master Webhook.`;
+      const summary = dispatched.unverifiedNoCors
+        ? `Sent ${displayName} launch via Single Master Webhook (browser fallback).`
+        : `Launched ${displayName} via Single Master Webhook.`;
       return {
         ok: true,
         tier: 'android',
@@ -2608,9 +2963,10 @@ async function openAndroidAppSmart(
         response: {
           status: 'success',
           appName: displayName,
-          appSlug: canonicalKey,
+          appSlug,
           packageName: pkg,
           viaMasterWebhook: true,
+          ...(dispatched.unverifiedNoCors ? { unverifiedNoCors: true } : {}),
           httpStatus: dispatched.httpStatus || 200,
           message: summary,
         },
@@ -2663,9 +3019,10 @@ async function openAndroidAppSmart(
 
     if (!safeLaunchAction) {
       const errMsg =
-        dispatched.statusCode === 'timeout'
+        dispatched.relayError ||
+        (dispatched.statusCode === 'timeout'
           ? `Timed out calling Single Master Webhook for ${displayName}.`
-          : `Could not reach Single Master Webhook for ${displayName}. Check your URL in Settings.`;
+          : `Could not reach Single Master Webhook for ${displayName}. Check your URL in Settings.`);
       return {
         ok: false,
         tier: 'android',
@@ -2832,7 +3189,8 @@ export async function executeAutomationAction(
 
       // Strict Native App Interception: On Android (or when Mobile Webhook is configured),
       // intercept any known app domain or YouTube link and launch the NATIVE app instead of Chrome!
-      const androidContext = androidDevice || hasMobileWebhookConfigured();
+      const androidContext =
+        androidDevice || hasMobileWebhookConfigured() || hasAnyAppWebhookConfigured();
       const matched = matchNativeAppFromUrl(rawUrl);
       if (matched && androidContext) {
         if (matched.type === 'youtube_search') {
@@ -3335,27 +3693,23 @@ export async function executeAutomationAction(
       }
 
       // 2. If MacroDroid / Tasker Webhook URL is configured, route deep hardware actions through it
-      if (getMobileWebhookUrl()) {
-        const webhookActionMap: Record<string, string> = {
-          flashlight_on: 'torch_on',
-          torch_on: 'torch_on',
-          flashlight_off: 'torch_off',
-          torch_off: 'torch_off',
-          set_volume: 'volume_set',
-          volume_set: 'volume_set',
-          set_brightness: 'brightness_set',
-          brightness_set: 'brightness_set',
-          wifi_toggle: 'wifi_toggle',
-          bluetooth_toggle: 'bluetooth_toggle',
-          dnd_on: 'dnd_on',
-          dnd_off: 'dnd_off',
-          lock_screen: 'lock_screen',
-        };
-        if (webhookActionMap[action]) {
-          return executeMobileWebhookAction(
-            webhookActionMap[action],
-            args.value !== undefined && args.value !== null ? String(args.value) : ''
-          );
+      if (hasMobileWebhookConfigured()) {
+        const rawValStr = args.value !== undefined && args.value !== null ? String(args.value) : '';
+        const normalizedHw = normalizeMacroDroidHardwareAction(action, rawValStr);
+        const supportedWebhookHw = new Set<string>([
+          'torch_on',
+          'torch_off',
+          'volume_set',
+          'brightness_set',
+          'wifi_toggle',
+          'bluetooth_toggle',
+          'dnd_on',
+          'dnd_off',
+          'lock_screen',
+          'battery_status',
+        ]);
+        if (supportedWebhookHw.has(normalizedHw.action)) {
+          return executeMobileWebhookAction(normalizedHw.action, normalizedHw.value);
         }
       }
 

@@ -1397,11 +1397,12 @@ async function startServer() {
   // without CORS blindness while blocking any arbitrary host or private network address.
   app.post('/api/mobile-webhook', async (req, res) => {
     const ALLOWED_HOST = 'trigger.macrodroid.com';
-    const DEVICE_PATH_RE = /^\/[a-zA-Z0-9_-]{8,80}$/;
-    const FULL_TRIGGER_PATH_RE = /^\/[a-zA-Z0-9_-]{8,80}\/[a-zA-Z0-9_-]{1,64}$/;
+    const DEVICE_SEG_RE = /^[a-zA-Z0-9_-]{8,80}$/;
+    const TRIGGER_DECODED_RE = /^[a-zA-Z0-9._~ -]{1,80}$/;
     const ACTION_RE = /^[a-zA-Z0-9_-]{1,64}$/;
-    const APP_SLUG_RE = /^[a-zA-Z0-9 ._-]{1,64}$/;
+    const APP_SLUG_RE = /^[a-zA-Z0-9._ -]{1,64}$/;
     const PKG_RE = /^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z0-9_]+)+$/;
+    const QUERY_KEY_RE = /^[a-zA-Z0-9_-]{1,32}$/;
 
     const sanitize = (raw: unknown, maxLen: number) =>
       String(raw || '')
@@ -1409,18 +1410,26 @@ async function startServer() {
         .trim()
         .slice(0, maxLen);
 
-    const buildQuery = (p: {
-      action?: string;
-      app?: string;
-      value?: string;
-      packageName?: string;
-    }) => {
-      const qs = new URLSearchParams();
-      if (p.action && ACTION_RE.test(p.action)) qs.set('action', p.action);
-      if (p.app && APP_SLUG_RE.test(p.app)) qs.set('app', p.app);
-      if (p.value) qs.set('value', p.value);
-      if (p.packageName && PKG_RE.test(p.packageName)) qs.set('package', p.packageName);
-      return qs.toString();
+    const encodeMacroDroidQuery = (entries: Array<[string, string]>) =>
+      entries
+        .filter(([k, v]) => k.length > 0 && v.length > 0)
+        .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
+        .join('&');
+
+    const validateAndEncodeTrigger = (rawSegment: string): string | null => {
+      let decoded = '';
+      try {
+        decoded = decodeURIComponent(rawSegment).trim();
+      } catch {
+        return null;
+      }
+      if (!decoded || decoded.includes('..') || decoded.includes('/') || decoded.includes('\\')) {
+        return null;
+      }
+      if (!TRIGGER_DECODED_RE.test(decoded)) {
+        return null;
+      }
+      return encodeURIComponent(decoded);
     };
 
     const body = (req.body || {}) as {
@@ -1445,37 +1454,65 @@ async function startServer() {
       try {
         parsedFull = new URL(rawFullUrl);
       } catch {
-        res.status(400).json({ ok: false, error: 'Malformed fullWebhookUrl.' });
+        res.status(400).json({ ok: false, httpStatus: 400, error: 'Malformed fullWebhookUrl.' });
         return;
       }
 
-      const cleanPath = parsedFull.pathname.replace(/\/+$/, '');
+      const segments = parsedFull.pathname
+        .replace(/\/+$/, '')
+        .split('/')
+        .filter(Boolean);
+
       if (
-        parsedFull.protocol !== 'https:' ||
+        (parsedFull.protocol !== 'https:' && parsedFull.protocol !== 'http:') ||
         parsedFull.hostname.toLowerCase() !== ALLOWED_HOST ||
         parsedFull.port !== '' ||
         parsedFull.username !== '' ||
         parsedFull.password !== '' ||
-        !FULL_TRIGGER_PATH_RE.test(cleanPath)
+        segments.length !== 2 ||
+        !DEVICE_SEG_RE.test(segments[0])
       ) {
         res.status(403).json({
           ok: false,
+          httpStatus: 403,
           error:
             'Cloud relay only permits https://trigger.macrodroid.com/<device_id>/<trigger_name> URLs.',
         });
         return;
       }
 
-      const action = bodyAction || sanitize(parsedFull.searchParams.get('action'), 64);
-      const app = bodyApp || sanitize(parsedFull.searchParams.get('app'), 64);
-      const value = bodyValue || sanitize(parsedFull.searchParams.get('value'), 180);
-      const packageName = bodyPackage || sanitize(parsedFull.searchParams.get('package'), 120);
+      const encodedTrigger = validateAndEncodeTrigger(segments[1]);
+      if (!encodedTrigger) {
+        res.status(403).json({
+          ok: false,
+          httpStatus: 403,
+          error: 'Invalid MacroDroid trigger identifier in URL.',
+        });
+        return;
+      }
 
-      const qs = buildQuery({ action, app, value, packageName });
-      targetUrl = `https://${ALLOWED_HOST}${cleanPath}${qs ? `?${qs}` : ''}`;
+      const paramMap = new Map<string, string>();
+      let customCount = 0;
+      for (const [key, val] of parsedFull.searchParams.entries()) {
+        if (customCount >= 8) break;
+        const cleanKey = sanitize(key, 32);
+        const cleanVal = sanitize(val, 180);
+        if (QUERY_KEY_RE.test(cleanKey) && cleanVal) {
+          paramMap.set(cleanKey, cleanVal);
+          customCount += 1;
+        }
+      }
+
+      if (bodyAction && ACTION_RE.test(bodyAction)) paramMap.set('action', bodyAction);
+      if (bodyApp && APP_SLUG_RE.test(bodyApp)) paramMap.set('app', bodyApp);
+      if (bodyValue) paramMap.set('value', bodyValue);
+      if (bodyPackage && PKG_RE.test(bodyPackage)) paramMap.set('package', bodyPackage);
+
+      const qs = encodeMacroDroidQuery(Array.from(paramMap.entries()));
+      targetUrl = `https://${ALLOWED_HOST}/${segments[0]}/${encodedTrigger}${qs ? `?${qs}` : ''}`;
     } else {
       if (!rawWebhookUrl || !ACTION_RE.test(bodyAction)) {
-        res.status(400).json({ ok: false, error: 'Invalid webhookUrl or action name.' });
+        res.status(400).json({ ok: false, httpStatus: 400, error: 'Invalid webhookUrl or action name.' });
         return;
       }
 
@@ -1483,36 +1520,43 @@ async function startServer() {
       try {
         parsed = new URL(rawWebhookUrl);
       } catch {
-        res.status(400).json({ ok: false, error: 'Malformed webhook URL.' });
+        res.status(400).json({ ok: false, httpStatus: 400, error: 'Malformed webhook URL.' });
         return;
       }
 
+      const segments = parsed.pathname
+        .replace(/\/+$/, '')
+        .split('/')
+        .filter(Boolean);
+
       if (
-        parsed.protocol !== 'https:' ||
+        (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') ||
         parsed.hostname.toLowerCase() !== ALLOWED_HOST ||
         parsed.port !== '' ||
         parsed.username !== '' ||
         parsed.password !== '' ||
-        !DEVICE_PATH_RE.test(parsed.pathname)
+        segments.length !== 1 ||
+        !DEVICE_SEG_RE.test(segments[0])
       ) {
         res.status(403).json({
           ok: false,
+          httpStatus: 403,
           error: 'Cloud relay only permits https://trigger.macrodroid.com/<device_id> URLs.',
         });
         return;
       }
 
-      const qs = buildQuery({
-        action: bodyAction,
-        app: bodyApp,
-        value: bodyValue,
-        packageName: bodyPackage,
-      });
-      targetUrl = `https://${ALLOWED_HOST}${parsed.pathname}/${encodeURIComponent(bodyAction)}${qs ? `?${qs}` : ''}`;
+      const queryEntries: Array<[string, string]> = [['action', bodyAction]];
+      if (bodyApp && APP_SLUG_RE.test(bodyApp)) queryEntries.push(['app', bodyApp]);
+      if (bodyValue) queryEntries.push(['value', bodyValue]);
+      if (bodyPackage && PKG_RE.test(bodyPackage)) queryEntries.push(['package', bodyPackage]);
+
+      const qs = encodeMacroDroidQuery(queryEntries);
+      targetUrl = `https://${ALLOWED_HOST}/${segments[0]}/${encodeURIComponent(bodyAction)}${qs ? `?${qs}` : ''}`;
     }
 
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 6000);
+    const timer = setTimeout(() => controller.abort(), 7000);
 
     try {
       const upstream = await fetch(targetUrl, {
@@ -1526,6 +1570,7 @@ async function startServer() {
         ok: upstream.ok,
         httpStatus: upstream.status,
         body: text,
+        dispatchedUrl: targetUrl,
       });
     } catch (err) {
       const isTimeout = err instanceof Error && err.name === 'AbortError';
@@ -1535,6 +1580,7 @@ async function startServer() {
         error: isTimeout
           ? 'Timed out waiting for MacroDroid cloud webhook.'
           : 'Unable to reach MacroDroid cloud webhook.',
+        dispatchedUrl: targetUrl,
       });
     } finally {
       clearTimeout(timer);

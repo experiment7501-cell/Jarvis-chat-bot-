@@ -1,4 +1,4 @@
-import { Z as WebPlugin } from "./index-djzEpKmC.js";
+import { Z as WebPlugin } from "./index-DjD3fZxx.js";
 import "./vendor-motion-CMWHd819.js";
 import "./vendor-genai-DDA1pPv0.js";
 import "./vendor-icons-DS7LAwAR.js";

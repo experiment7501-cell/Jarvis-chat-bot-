@@ -10,6 +10,7 @@ import {
   Copy,
   Play,
   Plus,
+  Pencil,
   Trash2,
   Link2,
   Layers,
@@ -44,13 +45,14 @@ const QUICK_APP_SUGGESTIONS = [
 
 const MASTER_QUERY_PARAMS = [
   { key: 'action', desc: 'open_app or hardware action name (e.g. torch_on)' },
-  { key: 'app', desc: 'Clean app slug (e.g. bgmi, whatsapp, youtube)' },
+  { key: 'app', desc: 'Space-free app slug (e.g. bgmi, whatsapp, free_fire)' },
   { key: 'value', desc: 'Display app name or numeric level (0-100)' },
   { key: 'package', desc: 'Android package ID (e.g. com.pubg.imobile)' },
 ] as const;
 
 export const MobileAutomationBridgeCard: React.FC = () => {
   // Section 1: Single Master Webhook URL (All Apps + Hardware)
+  const [savedMasterUrl, setSavedMasterUrl] = useState<string>(() => getMobileWebhookUrl());
   const [urlInput, setUrlInput] = useState<string>(() => getMobileWebhookUrl());
   const [masterControlsApps, setMasterControlsApps] = useState<boolean>(() =>
     getMasterWebhookControlsApps()
@@ -75,6 +77,36 @@ export const MobileAutomationBridgeCard: React.FC = () => {
   const [copiedToken, setCopiedToken] = useState<string | null>(null);
 
   const detectedMasterInfo = useMemo(() => detectWebhookUrlMode(urlInput), [urlInput]);
+  const hasUnsavedMasterChanges = useMemo(() => {
+    const trimmed = urlInput.trim();
+    if (!trimmed && !savedMasterUrl) return false;
+    const comparable =
+      detectedMasterInfo.mode === 'full_single' || detectedMasterInfo.mode === 'device_base'
+        ? detectedMasterInfo.cleanUrl
+        : trimmed;
+    return comparable !== savedMasterUrl;
+  }, [urlInput, savedMasterUrl, detectedMasterInfo]);
+
+  const persistValidMasterUrlIfChanged = (silent = false): string => {
+    const trimmed = urlInput.trim();
+    if (!trimmed) return '';
+    const res = setMobileWebhookUrl(trimmed);
+    if (res.ok && res.value) {
+      setSavedMasterUrl(res.value);
+      setUrlInput(res.value);
+      setSaveError(null);
+      if (!silent) {
+        setSaveMessage(
+          res.mode === 'full_single'
+            ? 'Saved Single Master Webhook URL.'
+            : 'Saved Device Base Webhook URL.'
+        );
+        window.setTimeout(() => setSaveMessage(null), 2600);
+      }
+      return res.value;
+    }
+    return trimmed;
+  };
 
   const handleSaveMasterUrl = () => {
     const res = setMobileWebhookUrl(urlInput);
@@ -84,6 +116,7 @@ export const MobileAutomationBridgeCard: React.FC = () => {
       setSaveMessage(null);
       return;
     }
+    setSavedMasterUrl(res.value);
     setUrlInput(res.value);
     setSaveError(null);
     setSaveMessage(
@@ -108,7 +141,8 @@ export const MobileAutomationBridgeCard: React.FC = () => {
     haptics.light();
     setTestingPing(true);
     setSaveError(null);
-    const result = await testMobileWebhookBridge(urlInput);
+    const activeUrl = persistValidMasterUrlIfChanged(true);
+    const result = await testMobileWebhookBridge(activeUrl || urlInput);
     setMasterTestResult(result);
     setTestingPing(false);
     if (result.online) haptics.success();
@@ -119,7 +153,8 @@ export const MobileAutomationBridgeCard: React.FC = () => {
     haptics.medium();
     setTestingMasterApp(appName);
     setSaveError(null);
-    const result = await testMasterAppWebhook(appName, urlInput);
+    const activeUrl = persistValidMasterUrlIfChanged(true);
+    const result = await testMasterAppWebhook(appName, activeUrl || urlInput);
     setMasterTestResult(result);
     setTestingMasterApp(null);
     if (result.online) haptics.success();
@@ -130,6 +165,15 @@ export const MobileAutomationBridgeCard: React.FC = () => {
     haptics.light();
     setAppNameInput(name);
     setAppFormError(null);
+    appUrlInputRef.current?.focus();
+  };
+
+  const handleEditSavedApp = (entry: AppWebhookEntry) => {
+    haptics.light();
+    setAppNameInput(entry.appName);
+    setAppUrlInput(entry.webhookUrl);
+    setAppFormError(null);
+    setAppFormMessage(`Editing ${entry.appName} — update the URL and tap Save.`);
     appUrlInputRef.current?.focus();
   };
 
@@ -210,15 +254,31 @@ export const MobileAutomationBridgeCard: React.FC = () => {
             <Layers size={13} className="text-[#2C6769] dark:text-[#63BEB9]" />
             <span>Single Master Webhook URL</span>
           </label>
-          <span className="text-[11px] text-[#6B6259] dark:text-[#A89C8E] whitespace-nowrap">
-            All apps &amp; hardware
+          <span
+            className={`text-[11px] whitespace-nowrap ${
+              hasUnsavedMasterChanges
+                ? 'font-medium text-[#C94B30] dark:text-[#F07A5B]'
+                : savedMasterUrl
+                  ? 'text-[#2C6E63] dark:text-[#63BEB9]'
+                  : 'text-[#6B6259] dark:text-[#A89C8E]'
+            }`}
+          >
+            {hasUnsavedMasterChanges
+              ? 'Unsaved changes'
+              : savedMasterUrl
+                ? 'Saved · All apps & hardware'
+                : 'All apps & hardware'}
           </span>
         </div>
 
         <div className="space-y-1.5">
           <input
             id="jarvis-master-wh-url"
-            type="url"
+            type="text"
+            inputMode="url"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
             value={urlInput}
             onChange={(e) => {
               setUrlInput(e.target.value);
@@ -416,8 +476,9 @@ export const MobileAutomationBridgeCard: React.FC = () => {
             <p className="text-[11px] text-[#5E544B] dark:text-[#C9BEB0]">
               <strong>Reliability Tip:</strong> Inside your single macro, check{' '}
               <code className="font-mono">[lv=action] = open_app</code> and match{' '}
-              <code className="font-mono">[lv=app]</code> (e.g. <code className="font-mono">bgmi</code>,{' '}
-              <code className="font-mono">whatsapp</code>) with{' '}
+              <code className="font-mono">[lv=app]</code> (space-free lowercase like{' '}
+              <code className="font-mono">bgmi</code>, <code className="font-mono">whatsapp</code>,{' '}
+              <code className="font-mono">free_fire</code>) with{' '}
               <strong>Launch Application &rarr; Select Application</strong> so Android never falls back to the Phone app.
             </p>
 
@@ -520,6 +581,10 @@ export const MobileAutomationBridgeCard: React.FC = () => {
               ref={appUrlInputRef}
               id="jarvis-app-wh-url"
               type="text"
+              inputMode="url"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               value={appUrlInput}
               onChange={(e) => {
                 setAppUrlInput(e.target.value);
@@ -586,6 +651,14 @@ export const MobileAutomationBridgeCard: React.FC = () => {
                           <Play size={11} className="text-[#2C6769] dark:text-[#63BEB9]" />
                         )}
                         <span>Test</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleEditSavedApp(entry)}
+                        aria-label={`Edit ${entry.appName} webhook`}
+                        className="min-h-[44px] min-w-[44px] rounded-xl clay-btn-soft text-[#7D7369] hover:text-[#2C6769] dark:text-[#9A8E80] dark:hover:text-[#63BEB9] flex items-center justify-center transition-colors"
+                      >
+                        <Pencil size={14} />
                       </button>
                       <button
                         type="button"

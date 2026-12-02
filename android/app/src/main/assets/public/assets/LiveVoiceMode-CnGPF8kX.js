@@ -1,6 +1,6 @@
 import { r as reactExports, j as jsxRuntimeExports, m as motion, A as AnimatePresence } from "./vendor-motion-CMWHd819.js";
 import { L as LiveAudioEngine } from "./liveAudioEngine-Bd65IGwT.js";
-import { h as haptics, e as executeAutomationAction, i as isSafeNativeLaunchUri, s as stopSpokenReply, g as getCustomApiKey, c as connectDirectLiveSession, r as resolveWsUrl, p as playWakeAcknowledgementTone, E as EASE_OUT_EXPO, J as JarvisMark, S as SPRING_SNAPPY, f as formatActionDisplayLabel, a as createStreamingSpeechSession, b as streamChat } from "./index-djzEpKmC.js";
+import { h as haptics, e as executeAutomationAction, i as isSafeNativeLaunchUri, s as stopSpokenReply, g as getCustomApiKey, c as connectDirectLiveSession, r as resolveWsUrl, p as playWakeAcknowledgementTone, E as EASE_OUT_EXPO, J as JarvisMark, S as SPRING_SNAPPY, f as formatActionDisplayLabel, a as createStreamingSpeechSession, b as streamChat } from "./index-DjD3fZxx.js";
 import { y as Captions, e as RotateCcw, Z as Zap, j as Settings, U as Users, E as ExternalLink, M as MicOff, a as Mic, z as PhoneOff, b as Camera } from "./vendor-icons-DS7LAwAR.js";
 import "./vendor-genai-DDA1pPv0.js";
 import "./vendor-markdown-ByIrXuz_.js";

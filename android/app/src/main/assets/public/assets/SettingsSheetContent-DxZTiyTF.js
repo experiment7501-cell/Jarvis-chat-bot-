@@ -1,5 +1,5 @@
 import { r as reactExports, j as jsxRuntimeExports, m as motion, A as AnimatePresence, R as React } from "./vendor-motion-CMWHd819.js";
-import { d as getPiperEngineSnapshot, j as subscribePiperEngine, k as checkPiperModelCached, l as downloadPiperVoiceModel, S as SPRING_SNAPPY, h as haptics, P as PIPER_VOICE_ID, E as EASE_OUT_EXPO, m as removeCachedPiperVoiceModel, n as EASE_FLUID, M as MEMORY_CATEGORY_LABELS, o as isNativeApp, g as getCustomApiKey, q as getCustomBackendUrl, D as DEFAULT_NATIVE_BACKEND_URL, t as setCustomApiKey, u as clearCustomApiKey, v as setCustomBackendUrl, w as checkBackendHealth, x as getMobileWebhookUrl, y as getMasterWebhookControlsApps, z as getAppWebhooks, A as detectWebhookUrlMode, B as EXAMPLE_SINGLE_MASTER_URL, C as MACRODROID_SUPPORTED_ACTIONS, F as setMasterWebhookControlsApps, G as setMobileWebhookUrl, H as testMobileWebhookBridge, I as testMasterAppWebhook, K as saveAppWebhook, L as testPerAppWebhook, N as removeAppWebhook, O as getBridgeUrl, Q as getBridgeToken, R as DEFAULT_LOCAL_BRIDGE_URL, _ as __vitePreload, T as setBridgeUrl, U as setBridgeToken, V as testLocalBridgeHealth, W as PWAInstallButton } from "./index-djzEpKmC.js";
+import { d as getPiperEngineSnapshot, j as subscribePiperEngine, k as checkPiperModelCached, l as downloadPiperVoiceModel, S as SPRING_SNAPPY, h as haptics, P as PIPER_VOICE_ID, E as EASE_OUT_EXPO, m as removeCachedPiperVoiceModel, n as EASE_FLUID, M as MEMORY_CATEGORY_LABELS, o as isNativeApp, g as getCustomApiKey, q as getCustomBackendUrl, D as DEFAULT_NATIVE_BACKEND_URL, t as setCustomApiKey, u as clearCustomApiKey, v as setCustomBackendUrl, w as checkBackendHealth, x as getMobileWebhookUrl, y as getMasterWebhookControlsApps, z as getAppWebhooks, A as detectWebhookUrlMode, B as EXAMPLE_SINGLE_MASTER_URL, C as MACRODROID_SUPPORTED_ACTIONS, F as setMasterWebhookControlsApps, G as setMobileWebhookUrl, H as testMobileWebhookBridge, I as testMasterAppWebhook, K as saveAppWebhook, L as testPerAppWebhook, N as removeAppWebhook, O as getBridgeUrl, Q as getBridgeToken, R as DEFAULT_LOCAL_BRIDGE_URL, _ as __vitePreload, T as setBridgeUrl, U as setBridgeToken, V as testLocalBridgeHealth, W as PWAInstallButton } from "./index-DjD3fZxx.js";
 import { u as RefreshCw, V as Volume2, K as Cpu, N as Cloud, l as Check, D as Download, T as Trash2, B as Brain, O as Plus, X, g as Pencil, Q as KeyRound, Y as EyeOff, _ as Eye, $ as Server, e as RotateCcw, L as LoaderCircle, h as CircleCheck, f as CircleAlert, q as Smartphone, a0 as Layers, a1 as Play, a2 as ChevronUp, a3 as ChevronDown, m as Copy, a4 as Link2, a5 as Terminal, U as Users, C as ChevronRight } from "./vendor-icons-DS7LAwAR.js";
 import "./vendor-genai-DDA1pPv0.js";
 import "./vendor-markdown-ByIrXuz_.js";
@@ -874,11 +874,12 @@ const QUICK_APP_SUGGESTIONS = [
 ];
 const MASTER_QUERY_PARAMS = [
   { key: "action", desc: "open_app or hardware action name (e.g. torch_on)" },
-  { key: "app", desc: "Clean app slug (e.g. bgmi, whatsapp, youtube)" },
+  { key: "app", desc: "Space-free app slug (e.g. bgmi, whatsapp, free_fire)" },
   { key: "value", desc: "Display app name or numeric level (0-100)" },
   { key: "package", desc: "Android package ID (e.g. com.pubg.imobile)" }
 ];
 const MobileAutomationBridgeCard = () => {
+  const [savedMasterUrl, setSavedMasterUrl] = reactExports.useState(() => getMobileWebhookUrl());
   const [urlInput, setUrlInput] = reactExports.useState(() => getMobileWebhookUrl());
   const [masterControlsApps, setMasterControlsApps] = reactExports.useState(
     () => getMasterWebhookControlsApps()
@@ -899,6 +900,30 @@ const MobileAutomationBridgeCard = () => {
   const appUrlInputRef = reactExports.useRef(null);
   const [copiedToken, setCopiedToken] = reactExports.useState(null);
   const detectedMasterInfo = reactExports.useMemo(() => detectWebhookUrlMode(urlInput), [urlInput]);
+  const hasUnsavedMasterChanges = reactExports.useMemo(() => {
+    const trimmed = urlInput.trim();
+    if (!trimmed && !savedMasterUrl) return false;
+    const comparable = detectedMasterInfo.mode === "full_single" || detectedMasterInfo.mode === "device_base" ? detectedMasterInfo.cleanUrl : trimmed;
+    return comparable !== savedMasterUrl;
+  }, [urlInput, savedMasterUrl, detectedMasterInfo]);
+  const persistValidMasterUrlIfChanged = (silent = false) => {
+    const trimmed = urlInput.trim();
+    if (!trimmed) return "";
+    const res = setMobileWebhookUrl(trimmed);
+    if (res.ok && res.value) {
+      setSavedMasterUrl(res.value);
+      setUrlInput(res.value);
+      setSaveError(null);
+      if (!silent) {
+        setSaveMessage(
+          res.mode === "full_single" ? "Saved Single Master Webhook URL." : "Saved Device Base Webhook URL."
+        );
+        window.setTimeout(() => setSaveMessage(null), 2600);
+      }
+      return res.value;
+    }
+    return trimmed;
+  };
   const handleSaveMasterUrl = () => {
     const res = setMobileWebhookUrl(urlInput);
     if (!res.ok) {
@@ -907,6 +932,7 @@ const MobileAutomationBridgeCard = () => {
       setSaveMessage(null);
       return;
     }
+    setSavedMasterUrl(res.value);
     setUrlInput(res.value);
     setSaveError(null);
     setSaveMessage(
@@ -925,7 +951,8 @@ const MobileAutomationBridgeCard = () => {
     haptics.light();
     setTestingPing(true);
     setSaveError(null);
-    const result = await testMobileWebhookBridge(urlInput);
+    const activeUrl = persistValidMasterUrlIfChanged(true);
+    const result = await testMobileWebhookBridge(activeUrl || urlInput);
     setMasterTestResult(result);
     setTestingPing(false);
     if (result.online) haptics.success();
@@ -935,7 +962,8 @@ const MobileAutomationBridgeCard = () => {
     haptics.medium();
     setTestingMasterApp(appName);
     setSaveError(null);
-    const result = await testMasterAppWebhook(appName, urlInput);
+    const activeUrl = persistValidMasterUrlIfChanged(true);
+    const result = await testMasterAppWebhook(appName, activeUrl || urlInput);
     setMasterTestResult(result);
     setTestingMasterApp(null);
     if (result.online) haptics.success();
@@ -946,6 +974,15 @@ const MobileAutomationBridgeCard = () => {
     haptics.light();
     setAppNameInput(name);
     setAppFormError(null);
+    (_a = appUrlInputRef.current) == null ? void 0 : _a.focus();
+  };
+  const handleEditSavedApp = (entry) => {
+    var _a;
+    haptics.light();
+    setAppNameInput(entry.appName);
+    setAppUrlInput(entry.webhookUrl);
+    setAppFormError(null);
+    setAppFormMessage(`Editing ${entry.appName} — update the URL and tap Save.`);
     (_a = appUrlInputRef.current) == null ? void 0 : _a.focus();
   };
   const handleAddAppWebhook = (e) => {
@@ -1015,14 +1052,24 @@ const MobileAutomationBridgeCard = () => {
             ]
           }
         ),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-[11px] text-[#6B6259] dark:text-[#A89C8E] whitespace-nowrap", children: "All apps & hardware" })
+        /* @__PURE__ */ jsxRuntimeExports.jsx(
+          "span",
+          {
+            className: `text-[11px] whitespace-nowrap ${hasUnsavedMasterChanges ? "font-medium text-[#C94B30] dark:text-[#F07A5B]" : savedMasterUrl ? "text-[#2C6E63] dark:text-[#63BEB9]" : "text-[#6B6259] dark:text-[#A89C8E]"}`,
+            children: hasUnsavedMasterChanges ? "Unsaved changes" : savedMasterUrl ? "Saved · All apps & hardware" : "All apps & hardware"
+          }
+        )
       ] }),
       /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "space-y-1.5", children: [
         /* @__PURE__ */ jsxRuntimeExports.jsx(
           "input",
           {
             id: "jarvis-master-wh-url",
-            type: "url",
+            type: "text",
+            inputMode: "url",
+            autoCapitalize: "none",
+            autoCorrect: "off",
+            spellCheck: false,
             value: urlInput,
             onChange: (e) => {
               setUrlInput(e.target.value);
@@ -1199,11 +1246,14 @@ const MobileAutomationBridgeCard = () => {
           " and match",
           " ",
           /* @__PURE__ */ jsxRuntimeExports.jsx("code", { className: "font-mono", children: "[lv=app]" }),
-          " (e.g. ",
+          " (space-free lowercase like",
+          " ",
           /* @__PURE__ */ jsxRuntimeExports.jsx("code", { className: "font-mono", children: "bgmi" }),
+          ", ",
+          /* @__PURE__ */ jsxRuntimeExports.jsx("code", { className: "font-mono", children: "whatsapp" }),
           ",",
           " ",
-          /* @__PURE__ */ jsxRuntimeExports.jsx("code", { className: "font-mono", children: "whatsapp" }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("code", { className: "font-mono", children: "free_fire" }),
           ") with",
           " ",
           /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: "Launch Application → Select Application" }),
@@ -1301,6 +1351,10 @@ const MobileAutomationBridgeCard = () => {
               ref: appUrlInputRef,
               id: "jarvis-app-wh-url",
               type: "text",
+              inputMode: "url",
+              autoCapitalize: "none",
+              autoCorrect: "off",
+              spellCheck: false,
               value: appUrlInput,
               onChange: (e) => {
                 setAppUrlInput(e.target.value);
@@ -1359,6 +1413,16 @@ const MobileAutomationBridgeCard = () => {
                         isTestingRow ? /* @__PURE__ */ jsxRuntimeExports.jsx(LoaderCircle, { size: 12, className: "animate-spin" }) : /* @__PURE__ */ jsxRuntimeExports.jsx(Play, { size: 11, className: "text-[#2C6769] dark:text-[#63BEB9]" }),
                         /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Test" })
                       ]
+                    }
+                  ),
+                  /* @__PURE__ */ jsxRuntimeExports.jsx(
+                    "button",
+                    {
+                      type: "button",
+                      onClick: () => handleEditSavedApp(entry),
+                      "aria-label": `Edit ${entry.appName} webhook`,
+                      className: "min-h-[44px] min-w-[44px] rounded-xl clay-btn-soft text-[#7D7369] hover:text-[#2C6769] dark:text-[#9A8E80] dark:hover:text-[#63BEB9] flex items-center justify-center transition-colors",
+                      children: /* @__PURE__ */ jsxRuntimeExports.jsx(Pencil, { size: 14 })
                     }
                   ),
                   /* @__PURE__ */ jsxRuntimeExports.jsx(
