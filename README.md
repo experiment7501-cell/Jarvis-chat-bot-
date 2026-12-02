@@ -1,4 +1,10 @@
-# Jarvis OS
+Install Now From the Website and your Gemini api key 
+
+
+
+
+
+# Jarvis Premium Chat Bot 
 
 Personal AI assistant with a Warm Cotton & Sculpted 3D Clay interface, Gemini streaming chat with multi-model failover, Live Voice calls, Live Camera vision, PWA support, and a standalone native Android app (`com.jarvis.assistant`).
 
