@@ -1,7 +1,13 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Mic, MicOff, PhoneOff, Camera, RotateCcw, Subtitles, Zap } from 'lucide-react';
-import type { ChatContentPart, ChatContentTurn, ToolCallItem, VoiceEngineType } from '../types';
+import { Mic, MicOff, PhoneOff, Camera, RotateCcw, Subtitles, Zap, ExternalLink } from 'lucide-react';
+import type {
+  AutomationLaunchAction,
+  ChatContentPart,
+  ChatContentTurn,
+  ToolCallItem,
+  VoiceEngineType,
+} from '../types';
 import { LiveAudioEngine } from '../lib/liveAudioEngine';
 import { haptics } from '../lib/haptics';
 import { getCustomApiKey, resolveWsUrl } from '../lib/apiConfig';
@@ -9,6 +15,7 @@ import { connectDirectLiveSession, type DirectLiveController } from '../lib/dire
 import {
   executeAutomationAction,
   formatActionDisplayLabel,
+  isSafeNativeLaunchUri,
 } from '../lib/automationBridge';
 import { playWakeAcknowledgementTone } from '../lib/soundEffects';
 import { EASE_OUT_EXPO, SPRING_SNAPPY } from '../lib/motion';
@@ -60,6 +67,9 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
   const [aiCaption, setAiCaption] = useState('');
   const [needsGestureOverlay, setNeedsGestureOverlay] = useState(false);
   const [toolStatusBanner, setToolStatusBanner] = useState<string | null>(null);
+  const [pendingLaunchAction, setPendingLaunchAction] = useState<AutomationLaunchAction | null>(
+    null
+  );
 
   const wsRef = useRef<WebSocket | null>(null);
   const directSessionRef = useRef<DirectLiveController | null>(null);
@@ -70,6 +80,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
   const isMutedRef = useRef(false);
   const connectTimeoutRef = useRef<number | null>(null);
   const toolBannerTimerRef = useRef<number | null>(null);
+  const launchActionTimerRef = useRef<number | null>(null);
   const memoryContextRef = useRef(memoryContext);
   const voiceEngineRef = useRef<VoiceEngineType>(voiceEngine);
   const onScheduleTimerRef = useRef(onScheduleTimer);
@@ -142,6 +153,18 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
         });
 
         showTransientToolBanner(`${label}: ${execResult.summary}`);
+        if (execResult.launchAction && isSafeNativeLaunchUri(execResult.launchAction.uri)) {
+          setPendingLaunchAction(execResult.launchAction);
+          if (launchActionTimerRef.current !== null) {
+            window.clearTimeout(launchActionTimerRef.current);
+          }
+          launchActionTimerRef.current = window.setTimeout(() => {
+            launchActionTimerRef.current = null;
+            if (mountedRef.current) {
+              setPendingLaunchAction(null);
+            }
+          }, 15000);
+        }
         if (execResult.ok) {
           haptics.success();
         } else {
@@ -153,7 +176,9 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
           name: callName,
           response: {
             ...execResult.response,
-            status: execResult.ok ? 'executed' : 'failed',
+            status: execResult.ok
+              ? execResult.response.status || 'executed'
+              : execResult.response.status || 'failed',
             result: execResult.summary,
           },
         });
@@ -187,6 +212,10 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
     if (toolBannerTimerRef.current !== null) {
       window.clearTimeout(toolBannerTimerRef.current);
       toolBannerTimerRef.current = null;
+    }
+    if (launchActionTimerRef.current !== null) {
+      window.clearTimeout(launchActionTimerRef.current);
+      launchActionTimerRef.current = null;
     }
   }, []);
 
@@ -1115,11 +1144,33 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: -4, scale: 0.96 }}
                     transition={{ duration: 0.2, ease: EASE_OUT_EXPO }}
-                    className="mt-3 px-3.5 py-1.5 rounded-full clay-btn-teal text-xs font-medium flex items-center gap-1.5 max-w-xs text-center"
+                    className="mt-3 px-3.5 py-1.5 rounded-2xl clay-surface-soft text-[#1F1B18] text-xs font-medium flex items-center gap-1.5 max-w-xs text-center"
                   >
-                    <Zap size={13} className="shrink-0" />
+                    <Zap size={13} className="shrink-0 text-[#C94B30]" />
                     <span className="truncate">{toolStatusBanner}</span>
                   </motion.div>
+                )}
+              </AnimatePresence>
+
+              {/* 1-Tap Native Android App Launch Button (fresh user gesture for Chrome/PWA) */}
+              <AnimatePresence>
+                {pendingLaunchAction && isSafeNativeLaunchUri(pendingLaunchAction.uri) && (
+                  <motion.a
+                    key={pendingLaunchAction.uri}
+                    href={pendingLaunchAction.uri}
+                    onClick={() => {
+                      haptics.medium();
+                      setPendingLaunchAction(null);
+                    }}
+                    initial={{ opacity: 0, y: 8, scale: 0.95 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -4, scale: 0.95 }}
+                    transition={{ duration: 0.2, ease: EASE_OUT_EXPO }}
+                    className="mt-2.5 min-h-[42px] px-4 rounded-2xl clay-btn-teal text-xs font-semibold inline-flex items-center justify-center gap-2 active:scale-[0.97]"
+                  >
+                    <ExternalLink size={14} className="shrink-0" />
+                    <span>{pendingLaunchAction.label}</span>
+                  </motion.a>
                 )}
               </AnimatePresence>
 

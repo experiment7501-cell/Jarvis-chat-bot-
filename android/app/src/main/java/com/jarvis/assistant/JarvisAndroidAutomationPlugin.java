@@ -95,6 +95,8 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
         KNOWN_PACKAGES.put("calendar", "com.google.android.calendar");
         KNOWN_PACKAGES.put("clock", "com.google.android.deskclock");
         KNOWN_PACKAGES.put("alarm", "com.google.android.deskclock");
+        KNOWN_PACKAGES.put("alarms", "com.google.android.deskclock");
+        KNOWN_PACKAGES.put("clock/alarms", "com.google.android.deskclock");
         KNOWN_PACKAGES.put("calculator", "com.google.android.calculator");
         KNOWN_PACKAGES.put("camera", "com.android.camera");
         KNOWN_PACKAGES.put("settings", "com.android.settings");
@@ -104,14 +106,16 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
         KNOWN_PACKAGES.put("dialer", "com.google.android.dialer");
         KNOWN_PACKAGES.put("contacts", "com.google.android.contacts");
 
-        // Payments, Shopping, Food & Ride Apps (India & Global)
+        // Payments, Shopping, Food, Ride & Gaming Apps (India & Global)
         KNOWN_PACKAGES.put("gpay", "com.google.android.apps.nbu.paisa.user");
         KNOWN_PACKAGES.put("google pay", "com.google.android.apps.nbu.paisa.user");
         KNOWN_PACKAGES.put("phonepe", "com.phonepe.app");
         KNOWN_PACKAGES.put("paytm", "net.one97.paytm");
+        KNOWN_PACKAGES.put("cred", "com.dreamplug.androidapp");
         KNOWN_PACKAGES.put("amazon", "in.amazon.mShop.android.shopping");
         KNOWN_PACKAGES.put("flipkart", "com.flipkart.android");
         KNOWN_PACKAGES.put("myntra", "com.myntra.android");
+        KNOWN_PACKAGES.put("meesho", "com.meesho.supply");
         KNOWN_PACKAGES.put("swiggy", "in.swiggy.android");
         KNOWN_PACKAGES.put("zomato", "com.application.zomato");
         KNOWN_PACKAGES.put("blinkit", "com.grofers.customerapp");
@@ -119,7 +123,14 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
         KNOWN_PACKAGES.put("uber", "com.ubercab");
         KNOWN_PACKAGES.put("ola", "com.olacabs.customer");
         KNOWN_PACKAGES.put("rapido", "com.rapido.passenger");
+        KNOWN_PACKAGES.put("truecaller", "com.truecaller");
+        KNOWN_PACKAGES.put("jiohotstar", "in.startv.hotstar");
         KNOWN_PACKAGES.put("chatgpt", "com.openai.chatgpt");
+        KNOWN_PACKAGES.put("bgmi", "com.pubg.imobile");
+        KNOWN_PACKAGES.put("pubg", "com.pubg.imobile");
+        KNOWN_PACKAGES.put("battlegrounds mobile india", "com.pubg.imobile");
+        KNOWN_PACKAGES.put("brave", "com.brave.browser");
+        KNOWN_PACKAGES.put("edge", "com.microsoft.emmx");
     }
 
     @PluginMethod

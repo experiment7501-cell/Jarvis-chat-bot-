@@ -734,6 +734,7 @@ function JarvisShell() {
         status: res.ok ? 'success' : 'error',
         summary: res.summary,
         timestamp: Date.now(),
+        ...(res.launchAction ? { launchAction: res.launchAction } : {}),
       });
       if (res.ok) haptics.success();
       else haptics.error();
@@ -1046,6 +1047,7 @@ function JarvisShell() {
               summary: result.summary,
               params: callArgs,
               timestamp: Date.now(),
+              ...(result.launchAction ? { launchAction: result.launchAction } : {}),
             });
 
             responseParts.push({

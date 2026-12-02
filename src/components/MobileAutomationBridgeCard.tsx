@@ -81,7 +81,7 @@ export const MobileAutomationBridgeCard: React.FC = () => {
               Mobile Automation Bridge (MacroDroid / Tasker)
             </p>
             <p className="text-xs text-[#6B6259] mt-0.5">
-              Torch, volume, brightness, Wi-Fi, Bluetooth, DND &amp; screen lock
+              Native app launcher, torch, volume, brightness, Wi-Fi, Bluetooth &amp; lock screen
             </p>
           </div>
         </div>
@@ -210,6 +210,18 @@ export const MobileAutomationBridgeCard: React.FC = () => {
                 </button>
               );
             })}
+          </div>
+
+          <div className="pt-2 border-t border-[#1F1B18]/[0.08] space-y-1.5">
+            <p className="font-semibold text-[#1F1B18]">
+              Zero-Tap Native App Launching (<code className="font-mono">open_app</code>)
+            </p>
+            <p>
+              Create <strong>one</strong> MacroDroid macro with Webhook identifier <code className="font-mono">open_app</code>. JARVIS automatically sends both <code className="font-mono">?value=youtube</code> (app name) and <code className="font-mono">&amp;package=com.google.android.youtube</code> (Android package ID).
+            </p>
+            <p>
+              Set the macro action to <strong>Launch Application &rarr; By Package Name &rarr; <code className="font-mono">{'{lv=package}'}</code></strong> (or match <code className="font-mono">{'{lv=value}'}</code>). If an app is missing, return <code className="font-mono">not_installed</code> as the HTTP response so JARVIS tells you directly—never Chrome web.
+            </p>
           </div>
         </div>
       )}

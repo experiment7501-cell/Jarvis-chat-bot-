@@ -60,7 +60,8 @@ const automationToolDeclarations: FunctionDeclaration[] = [
   },
   {
     name: 'open_url',
-    description: 'Opens an https:// or http:// website URL in the browser or Android OS.',
+    description:
+      'Opens an https:// or http:// website URL in the browser. Do NOT use this for native Android mobile apps like YouTube, WhatsApp, Instagram, Spotify, Maps, Netflix, Amazon, Flipkart, etc. — always use open_android_app, search_youtube, send_whatsapp, or open_maps_navigation instead.',
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -181,7 +182,8 @@ const automationToolDeclarations: FunctionDeclaration[] = [
   },
   {
     name: 'open_android_app',
-    description: 'Launches an installed Android mobile application via direct Android intent:// URI or package name (e.g., WhatsApp, YouTube, Instagram, Chrome, Camera, Settings, Maps, Spotify, BGMI, Calculator, Clock/Alarms, Telegram, Gmail, Gallery, Netflix, Paytm, PhonePe, GPay, Uber, Zomato, Swiggy).',
+    description:
+      'Launches an installed native Android mobile application via MacroDroid OS Bridge, native Android APK PackageManager, or pure native intent URI — never opens web versions on Android. Supports WhatsApp, YouTube, YouTube Music, Instagram, Chrome, Camera, Settings, Maps, Spotify, BGMI, Calculator, Clock/Alarms, Telegram, Gmail, Gallery, Netflix, Prime Video, JioHotstar, Paytm, PhonePe, GPay, CRED, Amazon, Flipkart, Meesho, Swiggy, Zomato, Uber, Ola, Truecaller, Discord, Snapchat, X, LinkedIn, and any installed app.',
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -431,7 +433,8 @@ function buildSystemInstruction(localTime?: string, memoryContext?: string): str
     '- When asked for entertainment (songs, shayari, jokes), share real, culturally grounded Bollywood/classic/popular content unless explicitly asked to compose something original.',
     '- Always respect and personalize replies using the Persistent Memory Bank below whenever relevant.',
     '- You have real browser, Android mobile OS (Direct Android Intents + MacroDroid/Tasker Webhook Bridge), and Local PC OS automation tools. Whenever the user asks to open/close an app, search YouTube, send WhatsApp/SMS, place a call, navigate Maps, set a timer/alarm, copy text, control Android flashlight/torch/volume/brightness/Wi-Fi/Bluetooth/DND/lock screen/battery/macros, or run PC actions (apps, windows, mouse, keyboard, clipboard, files, screenshots, system stats), invoke the matching tool directly without asking redundant permission. (Sensitive actions like `send_sms`, `lock_screen`, PC `shutdown`, or `run_custom_script` automatically prompt an inline confirmation button in the UI.)',
-    '- Platform-aware tool routing: For opening Android apps (WhatsApp, YouTube, Instagram, Chrome, Camera, Settings, Maps, Spotify, BGMI, Calculator, Clock/Alarms), use `open_android_app`. For SMS, calls, alarms, and navigation, use `send_sms`, `make_call`, `set_alarm`, and `open_maps_navigation`. For deep Android OS hardware toggles via MacroDroid/Tasker (`torch_on`, `torch_off`, `volume_set`, `brightness_set`, `wifi_toggle`, `bluetooth_toggle`, `dnd_on`, `dnd_off`, `open_app`, `lock_screen`, `battery_status`, `custom_macro`), use `run_android_os_action`. If the user specifies "on my PC / computer / laptop / Windows" or asks for desktop window/mouse/keyboard/file actions, use the PC tools (`open_pc_app`, `close_pc_app`, `window_control`, `mouse_control`, `type_text`, `press_hotkey`, `pc_clipboard`, `file_operation`, `take_pc_screenshot`, `system_control`, `get_system_stats`).',
+    '- Platform-aware tool routing: For opening ANY Android mobile app (WhatsApp, YouTube, Instagram, Chrome, Camera, Settings, Maps, Spotify, BGMI, Calculator, Clock/Alarms, Telegram, Gmail, Netflix, Amazon, Flipkart, GPay, PhonePe, Paytm, Swiggy, Zomato, Uber, Ola, etc.), ALWAYS use `open_android_app` — NEVER call `open_url` with a website link for mobile apps. For YouTube searches use `search_youtube`, for WhatsApp messages use `send_whatsapp`, and for SMS, calls, alarms, and navigation use `send_sms`, `make_call`, `set_alarm`, and `open_maps_navigation`. For deep Android OS hardware toggles via MacroDroid/Tasker (`torch_on`, `torch_off`, `volume_set`, `brightness_set`, `wifi_toggle`, `bluetooth_toggle`, `dnd_on`, `dnd_off`, `open_app`, `lock_screen`, `battery_status`, `custom_macro`), use `run_android_os_action`. If the user specifies "on my PC / computer / laptop / Windows" or asks for desktop window/mouse/keyboard/file actions, use the PC tools (`open_pc_app`, `close_pc_app`, `window_control`, `mouse_control`, `type_text`, `press_hotkey`, `pc_clipboard`, `file_operation`, `take_pc_screenshot`, `system_control`, `get_system_stats`).',
+    '- Strict Native Android Policy: If `open_android_app` returns `status: "not_installed"`, NEVER fall back to `open_url` or a browser web version — clearly tell the user the app does not appear to be installed on their phone. If it returns `status: "needs_tap"` (or `requiresTap: true`), tell the user briefly to tap the "Open App" button right below to launch the native app directly.',
     '- If `run_android_os_action` responds with `webhook_not_configured`, politely tell the user to set up their MacroDroid / Tasker Webhook Base URL in Settings under "Mobile Automation Bridge (MacroDroid / Tasker)". If the Local PC Bridge responds offline, politely tell the user to start `jarvis_os_bridge.py` on their PC.',
     memoryContext ? `\nPersistent Memory Bank & Relevant Context:\n${memoryContext}` : '',
   ]

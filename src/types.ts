@@ -28,6 +28,14 @@ export type AutomationStatus =
   | 'error'
   | 'cancelled';
 
+export interface AutomationLaunchAction {
+  uri: string;
+  label: string;
+  appName?: string;
+  packageName?: string;
+  requiresTap?: boolean;
+}
+
 export interface AutomationLogEntry {
   id: string;
   action: string;
@@ -36,6 +44,7 @@ export interface AutomationLogEntry {
   status: AutomationStatus;
   summary: string;
   timestamp: number;
+  launchAction?: AutomationLaunchAction;
 }
 
 export interface ActiveTimerItem {

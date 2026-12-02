@@ -1,12 +1,15 @@
 package com.jarvis.assistant;
 
 import android.Manifest;
+import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.WindowManager;
 import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 
@@ -14,6 +17,7 @@ import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.BridgeWebViewClient;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -89,7 +93,67 @@ public class MainActivity extends BridgeActivity {
                     }
                 }
             });
+
+            // Intercept native Android intent:// and custom app deep-link schemes directly in the OS
+            // without ever falling back to Chrome web versions.
+            this.bridge.setWebViewClient(new BridgeWebViewClient(this.bridge) {
+                @Override
+                public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                    Uri uri = request != null ? request.getUrl() : null;
+                    if (uri != null && handleNativeSchemeUri(uri.toString())) {
+                        return true;
+                    }
+                    return super.shouldOverrideUrlLoading(view, request);
+                }
+
+                @Override
+                @SuppressWarnings("deprecation")
+                public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                    if (url != null && handleNativeSchemeUri(url)) {
+                        return true;
+                    }
+                    return super.shouldOverrideUrlLoading(view, url);
+                }
+            });
         } catch (Exception ignored) {
+        }
+    }
+
+    private boolean handleNativeSchemeUri(String url) {
+        if (url == null) return false;
+        String lower = url.trim().toLowerCase();
+        if (lower.startsWith("http://") || lower.startsWith("https://") || lower.startsWith("capacitor://") || lower.startsWith("about:")) {
+            return false;
+        }
+        try {
+            Intent intent;
+            if (lower.startsWith("intent:")) {
+                intent = Intent.parseUri(url, Intent.URI_INTENT_SCHEME);
+                intent.removeExtra("browser_fallback_url");
+            } else if (
+                lower.startsWith("whatsapp:") ||
+                lower.startsWith("vnd.youtube:") ||
+                lower.startsWith("spotify:") ||
+                lower.startsWith("instagram:") ||
+                lower.startsWith("tg:") ||
+                lower.startsWith("google.navigation:") ||
+                lower.startsWith("geo:") ||
+                lower.startsWith("tel:") ||
+                lower.startsWith("smsto:") ||
+                lower.startsWith("mailto:") ||
+                lower.startsWith("market:")
+            ) {
+                intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            } else {
+                return false;
+            }
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            if (intent.resolveActivity(getPackageManager()) != null) {
+                startActivity(intent);
+            }
+            return true;
+        } catch (Exception ignored) {
+            return true;
         }
     }
 

@@ -25,11 +25,13 @@ import {
   Clock,
   Settings,
   Volume2,
+  ExternalLink,
 } from 'lucide-react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeHighlight from 'rehype-highlight';
 import type { AutomationLogEntry, ChatMediaAttachment, Message } from '../types';
+import { isSafeNativeLaunchUri } from '../lib/automationBridge';
 import { haptics } from '../lib/haptics';
 import { formatFileSize } from '../lib/mediaAttachments';
 import { EASE_OUT_EXPO, SPRING_SNAPPY } from '../lib/motion';
@@ -704,6 +706,25 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                                         )}
                                       </div>
                                     </div>
+
+                                      {log.launchAction &&
+                                        log.status === 'success' &&
+                                        isSafeNativeLaunchUri(log.launchAction.uri) && (
+                                          <div className="pt-1">
+                                            <a
+                                              href={log.launchAction.uri}
+                                              onClick={() => haptics.medium()}
+                                              className={`inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3.5 rounded-xl text-xs font-semibold transition-transform active:scale-[0.98] ${
+                                                log.launchAction.requiresTap
+                                                  ? 'clay-btn-teal'
+                                                  : 'clay-btn-soft text-[#1F1B18]'
+                                              }`}
+                                            >
+                                              <ExternalLink size={13} className="shrink-0" />
+                                              <span>{log.launchAction.label}</span>
+                                            </a>
+                                          </div>
+                                        )}
 
                                     {log.status === 'pending_confirm' &&
                                       onConfirmAutomation &&

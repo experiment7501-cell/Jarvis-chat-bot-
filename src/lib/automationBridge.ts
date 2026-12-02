@@ -1,6 +1,6 @@
 import { registerPlugin } from '@capacitor/core';
-import type { AutomationTier } from '../types';
-import { isNativeApp } from './apiConfig';
+import type { AutomationLaunchAction, AutomationTier } from '../types';
+import { isNativeApp, resolveApiUrl } from './apiConfig';
 
 const STORAGE_BRIDGE_URL_KEY = 'jarvis_local_bridge_url_v1';
 const STORAGE_BRIDGE_TOKEN_KEY = 'jarvis_local_bridge_token_v1';
@@ -157,10 +157,64 @@ export interface AndroidAutomationPluginInterface {
 
 const AndroidAutomation = registerPlugin<AndroidAutomationPluginInterface>('AndroidAutomation');
 
+export function hasMobileWebhookConfigured(): boolean {
+  const url = getMobileWebhookUrl();
+  return Boolean(url && !url.includes('YOUR_DEVICE_ID'));
+}
+
+const SAFE_NATIVE_LAUNCH_SCHEMES = [
+  'intent:',
+  'whatsapp:',
+  'vnd.youtube:',
+  'spotify:',
+  'instagram:',
+  'tg:',
+  'google.navigation:',
+  'geo:',
+  'tel:',
+  'smsto:',
+  'mailto:',
+  'market:',
+] as const;
+
+/**
+ * Validates that a 1-tap launch URI uses an allowlisted native Android scheme
+ * (blocks javascript:, data:, http:, https:, and arbitrary unsafe protocols).
+ */
+export function isSafeNativeLaunchUri(uri?: string | null): boolean {
+  if (!uri || typeof uri !== 'string') return false;
+  const trimmed = uri.trim();
+  if (!trimmed || trimmed.length > 2048) return false;
+  if (/[\r\n\0]/.test(trimmed)) return false;
+  const lower = trimmed.toLowerCase();
+  return SAFE_NATIVE_LAUNCH_SCHEMES.some((scheme) => lower.startsWith(scheme));
+}
+
 export function isAndroidDevice(): boolean {
   if (isNativeApp()) return true;
   if (typeof navigator === 'undefined') return false;
-  return /android/i.test(navigator.userAgent || '');
+  const ua = navigator.userAgent || '';
+  if (/android/i.test(ua)) return true;
+
+  // Modern Chromium Client Hints API (survives some UA reductions)
+  const uaDataPlatform = (navigator as Navigator & { userAgentData?: { platform?: string } })
+    .userAgentData?.platform;
+  if (typeof uaDataPlatform === 'string' && /android/i.test(uaDataPlatform)) {
+    return true;
+  }
+
+  // Handle Android Chrome with "Desktop site" toggled ON (reports X11; Linux x86_64 + touch screen)
+  const isLinuxUa = /\blinux\b/i.test(ua) && !/\bwin(dows|32|64)\b/i.test(ua) && !/\bmac\b/i.test(ua);
+  const hasTouch = (navigator.maxTouchPoints || 0) > 0;
+  const hasCoarsePointer =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(pointer: coarse)').matches;
+  if (isLinuxUa && hasTouch && hasCoarsePointer) {
+    return true;
+  }
+
+  return false;
 }
 
 export async function setNativeHandsFreeBackgroundService(
@@ -190,6 +244,7 @@ export interface AutomationExecutionResult {
   summary: string;
   response: Record<string, unknown>;
   inlineImageBase64?: string;
+  launchAction?: AutomationLaunchAction;
 }
 
 export interface AutomationExecutionCallbacks {
@@ -432,6 +487,172 @@ export interface MobileBridgeTestResult {
   error?: string;
 }
 
+function isMacroDroidCloudUrl(rawBaseUrl: string): boolean {
+  try {
+    const parsed = new URL(rawBaseUrl);
+    return (
+      parsed.protocol === 'https:' &&
+      parsed.hostname.toLowerCase() === 'trigger.macrodroid.com' &&
+      /^\/[a-zA-Z0-9_-]{8,80}$/.test(parsed.pathname.replace(/\/+$/, ''))
+    );
+  } catch {
+    return false;
+  }
+}
+
+interface RawWebhookDispatchResult {
+  ok: boolean;
+  httpStatus?: number;
+  bodyText: string;
+  statusCode: 'success' | 'not_installed' | 'macro_not_found' | 'unreachable' | 'timeout' | 'http_error';
+  viaRelay?: boolean;
+}
+
+async function dispatchRawMobileWebhook(params: {
+  baseUrl: string;
+  action: string;
+  value: string;
+  packageName?: string;
+  timeoutMs?: number;
+}): Promise<RawWebhookDispatchResult> {
+  const { baseUrl, action, value, packageName, timeoutMs = 6500 } = params;
+  const cleanBase = baseUrl.replace(/\/+$/, '');
+  const query = new URLSearchParams();
+  query.set('value', value);
+  if (packageName) {
+    query.set('package', packageName);
+  }
+  const targetUrl = `${cleanBase}/${encodeURIComponent(action)}?${query.toString()}`;
+
+  const inspectBodyStatus = (
+    httpOk: boolean,
+    httpStatus: number,
+    bodyText: string
+  ): RawWebhookDispatchResult => {
+    const lowerBody = bodyText.toLowerCase();
+    if (
+      lowerBody.includes('not_installed') ||
+      lowerBody.includes('not installed') ||
+      lowerBody.includes('app_not_found') ||
+      lowerBody.includes('app not found')
+    ) {
+      return {
+        ok: false,
+        httpStatus,
+        bodyText,
+        statusCode: 'not_installed',
+      };
+    }
+    if (
+      httpStatus === 404 ||
+      lowerBody.includes('no matching trigger') ||
+      lowerBody.includes('trigger not found') ||
+      lowerBody.includes('macro not found')
+    ) {
+      return {
+        ok: false,
+        httpStatus,
+        bodyText,
+        statusCode: 'macro_not_found',
+      };
+    }
+    if (!httpOk) {
+      return {
+        ok: false,
+        httpStatus,
+        bodyText,
+        statusCode: 'http_error',
+      };
+    }
+    return {
+      ok: true,
+      httpStatus,
+      bodyText,
+      statusCode: 'success',
+    };
+  };
+
+  // 1. For MacroDroid Cloud URLs (https://trigger.macrodroid.com/<device_id>), use our strictly
+  // allowlisted backend relay so we receive the real HTTP status & response body (200 vs 404 vs "not_installed")
+  // instead of being blinded by browser CORS restrictions.
+  if (isMacroDroidCloudUrl(cleanBase)) {
+    const relayController = new AbortController();
+    const relayTimer = window.setTimeout(() => relayController.abort(), timeoutMs);
+    try {
+      const relayRes = await fetch(resolveApiUrl('/api/mobile-webhook'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: relayController.signal,
+        body: JSON.stringify({
+          webhookUrl: cleanBase,
+          action,
+          value,
+          ...(packageName ? { packageName } : {}),
+        }),
+      });
+      const contentType = relayRes.headers.get('content-type') || '';
+      if (contentType.includes('application/json')) {
+        const data = (await relayRes.json().catch(() => null)) as {
+          ok?: boolean;
+          httpStatus?: number;
+          body?: string;
+        } | null;
+        if (data && typeof data.httpStatus === 'number') {
+          const inspected = inspectBodyStatus(
+            Boolean(data.ok),
+            data.httpStatus,
+            String(data.body || '').trim()
+          );
+          return { ...inspected, viaRelay: true };
+        }
+      }
+    } catch {
+      // Fall through to direct client-side fetch if relay is unavailable (e.g., offline static host)
+    } finally {
+      window.clearTimeout(relayTimer);
+    }
+  }
+
+  // 2. Direct client-side fetch (required for local phone Tasker/MacroDroid 127.0.0.1 servers,
+  // LAN servers, or when relay is unavailable)
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    try {
+      const res = await fetch(targetUrl, {
+        method: 'GET',
+        signal: controller.signal,
+      });
+      const bodyText = (await res.text().catch(() => '')).trim().slice(0, 240);
+      return inspectBodyStatus(res.ok, res.status, bodyText);
+    } catch (fetchErr) {
+      if (fetchErr instanceof Error && fetchErr.name === 'AbortError') {
+        return { ok: false, bodyText: '', statusCode: 'timeout' };
+      }
+      // Fallback to no-cors GET for webhook servers that do not attach Access-Control-Allow-Origin headers
+      await fetch(targetUrl, {
+        method: 'GET',
+        mode: 'no-cors',
+        signal: controller.signal,
+      });
+      return {
+        ok: true,
+        httpStatus: 0,
+        bodyText: '',
+        statusCode: 'success',
+      };
+    }
+  } catch (err) {
+    return {
+      ok: false,
+      bodyText: '',
+      statusCode: err instanceof Error && err.name === 'AbortError' ? 'timeout' : 'unreachable',
+    };
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 export async function testMobileWebhookBridge(
   overrideUrl?: string
 ): Promise<MobileBridgeTestResult> {
@@ -475,83 +696,71 @@ export async function testMobileWebhookBridge(
   }
 
   const testUrl = `${baseUrl}/battery_status?value=${encodeURIComponent('jarvis_test')}`;
-  const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), 5000);
+  const dispatched = await dispatchRawMobileWebhook({
+    baseUrl,
+    action: 'battery_status',
+    value: 'jarvis_test',
+    timeoutMs: 5500,
+  });
+  const latencyMs = Math.max(1, Math.round(performance.now() - started));
 
-  try {
-    const res = await fetch(testUrl, {
-      method: 'GET',
-      signal: controller.signal,
-    });
-    const latencyMs = Math.max(1, Math.round(performance.now() - started));
-    if (!res.ok) {
-      return {
-        online: false,
-        latencyMs,
-        endpointUrl: testUrl,
-        message: `Webhook returned HTTP ${res.status}`,
-        error: `Endpoint responded with HTTP ${res.status}. Verify your MacroDroid/Tasker webhook trigger path.`,
-      };
-    }
-    const bodyText = (await res.text().catch(() => '')).trim().slice(0, 180);
+  if (dispatched.ok) {
     return {
       online: true,
       latencyMs,
       endpointUrl: testUrl,
-      message: bodyText
-        ? `Mobile Bridge Connected (${latencyMs}ms) · "${bodyText}"`
-        : `Mobile Bridge Connected (${latencyMs}ms)`,
+      message: dispatched.bodyText
+        ? `Mobile Bridge Connected (${latencyMs}ms) · "${dispatched.bodyText}"`
+        : dispatched.httpStatus === 0
+          ? `Mobile Webhook Trigger Sent (${latencyMs}ms)`
+          : `Mobile Bridge Connected (${latencyMs}ms)`,
     };
-  } catch (err) {
-    // Some MacroDroid / Tasker endpoints do not send CORS headers on GET but still accept no-cors triggers
-    try {
-      await fetch(testUrl, {
-        method: 'GET',
-        mode: 'no-cors',
-        signal: controller.signal,
-      });
-      const latencyMs = Math.max(1, Math.round(performance.now() - started));
-      return {
-        online: true,
-        latencyMs,
-        endpointUrl: testUrl,
-        message: `Mobile Webhook Trigger Sent (${latencyMs}ms)`,
-      };
-    } catch {
-      const latencyMs = Math.max(1, Math.round(performance.now() - started));
-      return {
-        online: false,
-        latencyMs,
-        endpointUrl: testUrl,
-        message: 'Mobile Bridge Unreachable',
-        error:
-          err instanceof Error && err.name === 'AbortError'
-            ? 'Timed out waiting for Mobile Webhook Bridge (5s).'
-            : 'Could not reach the Mobile Webhook URL. Check your URL or local Tasker server.',
-      };
-    }
-  } finally {
-    window.clearTimeout(timer);
   }
+
+  if (dispatched.statusCode === 'macro_not_found') {
+    return {
+      online: false,
+      latencyMs,
+      endpointUrl: testUrl,
+      message: `Webhook reachable, but "battery_status" macro not found (HTTP ${dispatched.httpStatus || 404})`,
+      error:
+        'Your MacroDroid Device ID is valid, but create a MacroDroid Webhook trigger named "battery_status" (and "open_app" for launching native apps).',
+    };
+  }
+
+  return {
+    online: false,
+    latencyMs,
+    endpointUrl: testUrl,
+    message:
+      dispatched.statusCode === 'http_error'
+        ? `Webhook returned HTTP ${dispatched.httpStatus}`
+        : 'Mobile Bridge Unreachable',
+    error:
+      dispatched.statusCode === 'timeout'
+        ? 'Timed out waiting for Mobile Webhook Bridge (5.5s).'
+        : 'Could not reach the Mobile Webhook URL. Check your URL or local Tasker server.',
+  };
 }
 
 export async function executeMobileWebhookAction(
   rawAction: string,
-  rawValue?: unknown
+  rawValue?: unknown,
+  extraParams?: { packageName?: string; skipOpenAppRedirect?: boolean }
 ): Promise<AutomationExecutionResult> {
   const action = rawAction.trim().toLowerCase();
   const value =
     rawValue !== undefined && rawValue !== null ? String(rawValue).trim() : '';
   const webhookUrl = getMobileWebhookUrl().replace(/\/+$/, '');
 
-  // If action is `open_app` and a value (app name) is provided, also launch via direct Android intent
-  // if no webhook is configured!
-  if (!webhookUrl && action === 'open_app' && value) {
-    return openAndroidAppSmart(value);
+  // Always route `open_app` through the unified native Android launcher so it resolves exact package names,
+  // avoids web fallbacks, and attaches a 1-tap native backup button automatically.
+  if (!extraParams?.skipOpenAppRedirect && action === 'open_app' && value) {
+    return openAndroidAppSmart(value, extraParams?.packageName);
   }
 
   // If running inside the Native Capacitor Android APK and no webhook is configured, execute supported hardware actions natively
-  if (!webhookUrl && isNativeApp()) {
+  if ((!webhookUrl || webhookUrl.includes('YOUR_DEVICE_ID')) && isNativeApp()) {
     try {
       if (action === 'battery_status') {
         const statusRes = await AndroidAutomation.getDeviceStatus();
@@ -602,380 +811,499 @@ export async function executeMobileWebhookAction(
     };
   }
 
-  const targetUrl = `${webhookUrl}/${encodeURIComponent(action)}?value=${encodeURIComponent(value || '')}`;
-  const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), 6500);
+  const dispatched = await dispatchRawMobileWebhook({
+    baseUrl: webhookUrl,
+    action,
+    value,
+    packageName: extraParams?.packageName,
+    timeoutMs: 6500,
+  });
 
-  try {
-    let responseText = '';
-    try {
-      const res = await fetch(targetUrl, {
-        method: 'GET',
-        signal: controller.signal,
-      });
-      if (!res.ok) {
-        const errMsg = `MacroDroid / Tasker Webhook returned HTTP ${res.status} for action "${action}".`;
-        return {
-          ok: false,
-          tier: 'android',
-          summary: errMsg,
-          response: { status: 'error', action, value, httpStatus: res.status, message: errMsg },
-        };
-      }
-      responseText = (await res.text().catch(() => '')).trim().slice(0, 240);
-    } catch (fetchErr) {
-      if (fetchErr instanceof Error && fetchErr.name === 'AbortError') {
-        throw fetchErr;
-      }
-      // Fallback to no-cors GET for webhook servers that do not attach Access-Control-Allow-Origin headers
-      await fetch(targetUrl, {
-        method: 'GET',
-        mode: 'no-cors',
-        signal: controller.signal,
-      });
-    }
-
-    const summary = value
-      ? `Triggered Android OS action "${action}" (value: ${value}) via Mobile Webhook Bridge.`
-      : `Triggered Android OS action "${action}" via Mobile Webhook Bridge.`;
-
+  if (dispatched.statusCode === 'not_installed') {
+    const msg = value
+      ? `${value} is not installed on your Android device.`
+      : 'The requested app is not installed on your Android device.';
     return {
-      ok: true,
+      ok: false,
       tier: 'android',
-      summary: responseText ? `${summary} (${responseText})` : summary,
+      summary: msg,
       response: {
-        status: 'success',
+        status: 'not_installed',
         action,
         value,
-        webhookResponse: responseText || 'Triggered',
-        message: summary,
+        webhookResponse: dispatched.bodyText,
+        message: msg,
       },
     };
-  } catch (err) {
+  }
+
+  if (dispatched.statusCode === 'macro_not_found') {
+    const msg = `MacroDroid Webhook trigger "${action}" was not found on your phone (HTTP ${dispatched.httpStatus || 404}). Create a Webhook trigger named "${action}" in MacroDroid.`;
+    return {
+      ok: false,
+      tier: 'android',
+      summary: msg,
+      response: {
+        status: 'macro_not_found',
+        action,
+        value,
+        httpStatus: dispatched.httpStatus || 404,
+        webhookResponse: dispatched.bodyText,
+        message: msg,
+      },
+    };
+  }
+
+  if (!dispatched.ok) {
     const errMsg =
-      err instanceof Error && err.name === 'AbortError'
+      dispatched.statusCode === 'timeout'
         ? `Timed out calling Mobile Webhook Bridge for "${action}".`
-        : `Could not reach the configured MacroDroid / Tasker Webhook URL for "${action}". Please verify your Webhook Base URL in Settings.`;
+        : dispatched.statusCode === 'http_error'
+          ? `MacroDroid / Tasker Webhook returned HTTP ${dispatched.httpStatus} for action "${action}".`
+          : `Could not reach the configured MacroDroid / Tasker Webhook URL for "${action}". Please verify your Webhook Base URL in Settings.`;
     return {
       ok: false,
       tier: 'android',
       summary: errMsg,
-      response: { status: 'error', action, value, message: errMsg },
+      response: {
+        status: 'error',
+        action,
+        value,
+        httpStatus: dispatched.httpStatus,
+        message: errMsg,
+      },
     };
-  } finally {
-    window.clearTimeout(timer);
   }
+
+  const summary = value
+    ? `Triggered Android OS action "${action}" (${value}) via Mobile Webhook Bridge.`
+    : `Triggered Android OS action "${action}" via Mobile Webhook Bridge.`;
+
+  return {
+    ok: true,
+    tier: 'android',
+    summary: dispatched.bodyText ? `${summary} (${dispatched.bodyText})` : summary,
+    response: {
+      status: 'success',
+      action,
+      value,
+      webhookResponse: dispatched.bodyText || 'Triggered',
+      message: summary,
+    },
+  };
 }
 
 // ============================================================================
-// Android Native Intent URI & App Mapping (Works on Android Chrome/PWA + APK)
+// Pure Native Android Intent URI & App Registry (ZERO S.browser_fallback_url, ZERO web fallbacks!)
 // ============================================================================
 
 interface AndroidAppSpec {
+  displayName: string;
   packageName: string;
-  intentUri?: string;
-  webFallbackUrl: string;
+  nativeUri: string;
 }
 
 const KNOWN_ANDROID_APPS: Record<string, AndroidAppSpec> = {
   whatsapp: {
+    displayName: 'WhatsApp',
     packageName: 'com.whatsapp',
-    intentUri: 'intent://send#Intent;scheme=whatsapp;package=com.whatsapp;end',
-    webFallbackUrl: 'https://wa.me/',
+    nativeUri: 'intent://send#Intent;scheme=whatsapp;package=com.whatsapp;end',
   },
   'whatsapp business': {
+    displayName: 'WhatsApp Business',
     packageName: 'com.whatsapp.w4b',
-    intentUri: 'intent://send#Intent;scheme=whatsapp;package=com.whatsapp.w4b;end',
-    webFallbackUrl: 'https://wa.me/',
+    nativeUri: 'intent://send#Intent;scheme=whatsapp;package=com.whatsapp.w4b;end',
   },
   youtube: {
+    displayName: 'YouTube',
     packageName: 'com.google.android.youtube',
-    intentUri:
-      'intent://www.youtube.com/#Intent;scheme=https;package=com.google.android.youtube;S.browser_fallback_url=https%3A%2F%2Fm.youtube.com;end',
-    webFallbackUrl: 'https://m.youtube.com',
+    nativeUri: 'intent://www.youtube.com/#Intent;scheme=vnd.youtube;package=com.google.android.youtube;end',
   },
   'youtube music': {
+    displayName: 'YouTube Music',
     packageName: 'com.google.android.apps.youtube.music',
-    intentUri:
-      'intent://music.youtube.com/#Intent;scheme=https;package=com.google.android.apps.youtube.music;S.browser_fallback_url=https%3A%2F%2Fmusic.youtube.com;end',
-    webFallbackUrl: 'https://music.youtube.com',
+    nativeUri: 'intent://music.youtube.com/#Intent;scheme=vnd.youtube.music;package=com.google.android.apps.youtube.music;end',
+  },
+  'yt music': {
+    displayName: 'YouTube Music',
+    packageName: 'com.google.android.apps.youtube.music',
+    nativeUri: 'intent://music.youtube.com/#Intent;scheme=vnd.youtube.music;package=com.google.android.apps.youtube.music;end',
   },
   spotify: {
+    displayName: 'Spotify',
     packageName: 'com.spotify.music',
-    intentUri:
-      'intent://open.spotify.com/#Intent;scheme=https;package=com.spotify.music;S.browser_fallback_url=https%3A%2F%2Fopen.spotify.com;end',
-    webFallbackUrl: 'https://open.spotify.com',
+    nativeUri: 'intent://home#Intent;scheme=spotify;package=com.spotify.music;end',
   },
   instagram: {
+    displayName: 'Instagram',
     packageName: 'com.instagram.android',
-    intentUri:
-      'intent://instagram.com/#Intent;scheme=https;package=com.instagram.android;S.browser_fallback_url=https%3A%2F%2Fwww.instagram.com;end',
-    webFallbackUrl: 'https://www.instagram.com',
+    nativeUri: 'intent://app#Intent;scheme=instagram;package=com.instagram.android;end',
   },
   telegram: {
+    displayName: 'Telegram',
     packageName: 'org.telegram.messenger',
-    intentUri:
-      'intent://resolve#Intent;scheme=tg;package=org.telegram.messenger;S.browser_fallback_url=https%3A%2F%2Fweb.telegram.org;end',
-    webFallbackUrl: 'https://web.telegram.org',
+    nativeUri: 'intent://open#Intent;scheme=tg;package=org.telegram.messenger;end',
   },
   maps: {
+    displayName: 'Google Maps',
     packageName: 'com.google.android.apps.maps',
-    intentUri:
-      'intent://maps.google.com/#Intent;scheme=https;package=com.google.android.apps.maps;S.browser_fallback_url=https%3A%2F%2Fmaps.google.com;end',
-    webFallbackUrl: 'https://maps.google.com',
+    nativeUri: 'geo:0,0',
   },
   'google maps': {
+    displayName: 'Google Maps',
     packageName: 'com.google.android.apps.maps',
-    intentUri:
-      'intent://maps.google.com/#Intent;scheme=https;package=com.google.android.apps.maps;S.browser_fallback_url=https%3A%2F%2Fmaps.google.com;end',
-    webFallbackUrl: 'https://maps.google.com',
+    nativeUri: 'geo:0,0',
   },
   gmail: {
+    displayName: 'Gmail',
     packageName: 'com.google.android.gm',
-    intentUri:
-      'intent://mail.google.com/#Intent;scheme=https;package=com.google.android.gm;S.browser_fallback_url=https%3A%2F%2Fmail.google.com;end',
-    webFallbackUrl: 'https://mail.google.com',
+    nativeUri: 'intent://#Intent;scheme=googlegmail;package=com.google.android.gm;end',
+  },
+  mail: {
+    displayName: 'Gmail',
+    packageName: 'com.google.android.gm',
+    nativeUri: 'intent://#Intent;scheme=googlegmail;package=com.google.android.gm;end',
   },
   chrome: {
+    displayName: 'Chrome',
     packageName: 'com.android.chrome',
-    intentUri: 'intent://www.google.com/#Intent;scheme=https;package=com.android.chrome;end',
-    webFallbackUrl: 'https://www.google.com',
+    nativeUri: 'intent://#Intent;package=com.android.chrome;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;end',
   },
   calendar: {
+    displayName: 'Calendar',
     packageName: 'com.google.android.calendar',
-    intentUri:
-      'intent://calendar.google.com/#Intent;scheme=https;package=com.google.android.calendar;S.browser_fallback_url=https%3A%2F%2Fcalendar.google.com;end',
-    webFallbackUrl: 'https://calendar.google.com',
+    nativeUri: 'intent://#Intent;package=com.google.android.calendar;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;end',
   },
   clock: {
+    displayName: 'Clock',
     packageName: 'com.google.android.deskclock',
-    intentUri: 'intent://#Intent;action=android.intent.action.SHOW_ALARMS;end',
-    webFallbackUrl: 'https://www.google.com/search?q=timer',
+    nativeUri: 'intent://#Intent;action=android.intent.action.SHOW_ALARMS;end',
   },
   alarm: {
+    displayName: 'Clock & Alarms',
     packageName: 'com.google.android.deskclock',
-    intentUri: 'intent://#Intent;action=android.intent.action.SHOW_ALARMS;end',
-    webFallbackUrl: 'https://www.google.com/search?q=alarm',
-  },
-  calculator: {
-    packageName: 'com.google.android.calculator',
-    intentUri:
-      'intent://#Intent;action=android.intent.action.MAIN;category=android.intent.category.APP_CALCULATOR;end',
-    webFallbackUrl: 'https://www.google.com/search?q=calculator',
-  },
-  camera: {
-    packageName: 'com.android.camera',
-    intentUri: 'intent://#Intent;action=android.media.action.STILL_IMAGE_CAMERA;end',
-    webFallbackUrl: '',
-  },
-  settings: {
-    packageName: 'com.android.settings',
-    intentUri: 'intent://#Intent;action=android.settings.SETTINGS;end',
-    webFallbackUrl: '',
-  },
-  messages: {
-    packageName: 'com.google.android.apps.messaging',
-    intentUri: 'smsto:',
-    webFallbackUrl: '',
-  },
-  sms: {
-    packageName: 'com.google.android.apps.messaging',
-    intentUri: 'smsto:',
-    webFallbackUrl: '',
-  },
-  phone: {
-    packageName: 'com.google.android.dialer',
-    intentUri: 'tel:',
-    webFallbackUrl: '',
-  },
-  dialer: {
-    packageName: 'com.google.android.dialer',
-    intentUri: 'tel:',
-    webFallbackUrl: '',
-  },
-  contacts: {
-    packageName: 'com.google.android.contacts',
-    intentUri:
-      'intent://#Intent;action=android.intent.action.MAIN;category=android.intent.category.APP_CONTACTS;end',
-    webFallbackUrl: 'https://contacts.google.com',
-  },
-  photos: {
-    packageName: 'com.google.android.apps.photos',
-    intentUri:
-      'intent://photos.google.com/#Intent;scheme=https;package=com.google.android.apps.photos;S.browser_fallback_url=https%3A%2F%2Fphotos.google.com;end',
-    webFallbackUrl: 'https://photos.google.com',
-  },
-  gallery: {
-    packageName: 'com.google.android.apps.photos',
-    intentUri:
-      'intent://#Intent;action=android.intent.action.MAIN;category=android.intent.category.APP_GALLERY;end',
-    webFallbackUrl: 'https://photos.google.com',
-  },
-  files: {
-    packageName: 'com.google.android.apps.nbu.files',
-    intentUri:
-      'intent://#Intent;package=com.google.android.apps.nbu.files;action=android.intent.action.MAIN;end',
-    webFallbackUrl: 'https://drive.google.com',
-  },
-  drive: {
-    packageName: 'com.google.android.apps.docs',
-    intentUri:
-      'intent://drive.google.com/#Intent;scheme=https;package=com.google.android.apps.docs;S.browser_fallback_url=https%3A%2F%2Fdrive.google.com;end',
-    webFallbackUrl: 'https://drive.google.com',
-  },
-  keep: {
-    packageName: 'com.google.android.keep',
-    intentUri:
-      'intent://keep.google.com/#Intent;scheme=https;package=com.google.android.keep;S.browser_fallback_url=https%3A%2F%2Fkeep.google.com;end',
-    webFallbackUrl: 'https://keep.google.com',
-  },
-  notes: {
-    packageName: 'com.google.android.keep',
-    intentUri:
-      'intent://keep.google.com/#Intent;scheme=https;package=com.google.android.keep;S.browser_fallback_url=https%3A%2F%2Fkeep.google.com;end',
-    webFallbackUrl: 'https://keep.google.com',
-  },
-  netflix: {
-    packageName: 'com.netflix.mediaclient',
-    intentUri:
-      'intent://www.netflix.com/#Intent;scheme=https;package=com.netflix.mediaclient;S.browser_fallback_url=https%3A%2F%2Fwww.netflix.com;end',
-    webFallbackUrl: 'https://www.netflix.com',
-  },
-  'prime video': {
-    packageName: 'com.amazon.avod.thirdpartyclient',
-    intentUri:
-      'intent://app.primevideo.com/#Intent;scheme=https;package=com.amazon.avod.thirdpartyclient;S.browser_fallback_url=https%3A%2F%2Fwww.primevideo.com;end',
-    webFallbackUrl: 'https://www.primevideo.com',
-  },
-  facebook: {
-    packageName: 'com.facebook.katana',
-    intentUri:
-      'intent://www.facebook.com/#Intent;scheme=https;package=com.facebook.katana;S.browser_fallback_url=https%3A%2F%2Fm.facebook.com;end',
-    webFallbackUrl: 'https://m.facebook.com',
-  },
-  twitter: {
-    packageName: 'com.twitter.android',
-    intentUri:
-      'intent://x.com/#Intent;scheme=https;package=com.twitter.android;S.browser_fallback_url=https%3A%2F%2Fx.com;end',
-    webFallbackUrl: 'https://x.com',
-  },
-  x: {
-    packageName: 'com.twitter.android',
-    intentUri:
-      'intent://x.com/#Intent;scheme=https;package=com.twitter.android;S.browser_fallback_url=https%3A%2F%2Fx.com;end',
-    webFallbackUrl: 'https://x.com',
-  },
-  snapchat: {
-    packageName: 'com.snapchat.android',
-    intentUri:
-      'intent://www.snapchat.com/#Intent;scheme=https;package=com.snapchat.android;S.browser_fallback_url=https%3A%2F%2Fwww.snapchat.com;end',
-    webFallbackUrl: 'https://www.snapchat.com',
-  },
-  linkedin: {
-    packageName: 'com.linkedin.android',
-    intentUri:
-      'intent://www.linkedin.com/#Intent;scheme=https;package=com.linkedin.android;S.browser_fallback_url=https%3A%2F%2Fwww.linkedin.com;end',
-    webFallbackUrl: 'https://www.linkedin.com',
-  },
-  discord: {
-    packageName: 'com.discord',
-    intentUri:
-      'intent://discord.com/#Intent;scheme=https;package=com.discord;S.browser_fallback_url=https%3A%2F%2Fdiscord.com;end',
-    webFallbackUrl: 'https://discord.com',
-  },
-  gpay: {
-    packageName: 'com.google.android.apps.nbu.paisa.user',
-    intentUri:
-      'intent://upi#Intent;scheme=tez;package=com.google.android.apps.nbu.paisa.user;end',
-    webFallbackUrl: 'https://pay.google.com',
-  },
-  'google pay': {
-    packageName: 'com.google.android.apps.nbu.paisa.user',
-    intentUri:
-      'intent://upi#Intent;scheme=tez;package=com.google.android.apps.nbu.paisa.user;end',
-    webFallbackUrl: 'https://pay.google.com',
-  },
-  phonepe: {
-    packageName: 'com.phonepe.app',
-    intentUri: 'intent://#Intent;package=com.phonepe.app;action=android.intent.action.MAIN;end',
-    webFallbackUrl: 'https://www.phonepe.com',
-  },
-  paytm: {
-    packageName: 'net.one97.paytm',
-    intentUri: 'intent://#Intent;package=net.one97.paytm;action=android.intent.action.MAIN;end',
-    webFallbackUrl: 'https://paytm.com',
-  },
-  amazon: {
-    packageName: 'in.amazon.mShop.android.shopping',
-    intentUri:
-      'intent://www.amazon.in/#Intent;scheme=https;package=in.amazon.mShop.android.shopping;S.browser_fallback_url=https%3A%2F%2Fwww.amazon.in;end',
-    webFallbackUrl: 'https://www.amazon.in',
-  },
-  flipkart: {
-    packageName: 'com.flipkart.android',
-    intentUri:
-      'intent://www.flipkart.com/#Intent;scheme=https;package=com.flipkart.android;S.browser_fallback_url=https%3A%2F%2Fwww.flipkart.com;end',
-    webFallbackUrl: 'https://www.flipkart.com',
-  },
-  swiggy: {
-    packageName: 'in.swiggy.android',
-    intentUri:
-      'intent://www.swiggy.com/#Intent;scheme=https;package=in.swiggy.android;S.browser_fallback_url=https%3A%2F%2Fwww.swiggy.com;end',
-    webFallbackUrl: 'https://www.swiggy.com',
-  },
-  zomato: {
-    packageName: 'com.application.zomato',
-    intentUri:
-      'intent://www.zomato.com/#Intent;scheme=https;package=com.application.zomato;S.browser_fallback_url=https%3A%2F%2Fwww.zomato.com;end',
-    webFallbackUrl: 'https://www.zomato.com',
-  },
-  uber: {
-    packageName: 'com.ubercab',
-    intentUri:
-      'intent://m.uber.com/#Intent;scheme=https;package=com.ubercab;S.browser_fallback_url=https%3A%2F%2Fm.uber.com;end',
-    webFallbackUrl: 'https://m.uber.com',
-  },
-  ola: {
-    packageName: 'com.olacabs.customer',
-    intentUri:
-      'intent://book.olacabs.com/#Intent;scheme=https;package=com.olacabs.customer;S.browser_fallback_url=https%3A%2F%2Fbook.olacabs.com;end',
-    webFallbackUrl: 'https://book.olacabs.com',
-  },
-  'play store': {
-    packageName: 'com.android.vending',
-    intentUri:
-      'intent://play.google.com/store#Intent;scheme=https;package=com.android.vending;S.browser_fallback_url=https%3A%2F%2Fplay.google.com;end',
-    webFallbackUrl: 'https://play.google.com',
-  },
-  bgmi: {
-    packageName: 'com.pubg.imobile',
-    intentUri:
-      'intent://#Intent;package=com.pubg.imobile;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;S.browser_fallback_url=https%3A%2F%2Fplay.google.com%2Fstore%2Fapps%2Fdetails%3Fid%3Dcom.pubg.imobile;end',
-    webFallbackUrl: 'https://play.google.com/store/apps/details?id=com.pubg.imobile',
-  },
-  'battlegrounds mobile india': {
-    packageName: 'com.pubg.imobile',
-    intentUri:
-      'intent://#Intent;package=com.pubg.imobile;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;S.browser_fallback_url=https%3A%2F%2Fplay.google.com%2Fstore%2Fapps%2Fdetails%3Fid%3Dcom.pubg.imobile;end',
-    webFallbackUrl: 'https://play.google.com/store/apps/details?id=com.pubg.imobile',
-  },
-  pubg: {
-    packageName: 'com.pubg.imobile',
-    intentUri:
-      'intent://#Intent;package=com.pubg.imobile;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;S.browser_fallback_url=https%3A%2F%2Fplay.google.com%2Fstore%2Fapps%2Fdetails%3Fid%3Dcom.pubg.imobile;end',
-    webFallbackUrl: 'https://play.google.com/store/apps/details?id=com.pubg.imobile',
+    nativeUri: 'intent://#Intent;action=android.intent.action.SHOW_ALARMS;end',
   },
   alarms: {
+    displayName: 'Clock & Alarms',
     packageName: 'com.google.android.deskclock',
-    intentUri: 'intent://#Intent;action=android.intent.action.SHOW_ALARMS;end',
-    webFallbackUrl: 'https://www.google.com/search?q=alarm',
+    nativeUri: 'intent://#Intent;action=android.intent.action.SHOW_ALARMS;end',
   },
   'clock/alarms': {
+    displayName: 'Clock & Alarms',
     packageName: 'com.google.android.deskclock',
-    intentUri: 'intent://#Intent;action=android.intent.action.SHOW_ALARMS;end',
-    webFallbackUrl: 'https://www.google.com/search?q=alarm',
+    nativeUri: 'intent://#Intent;action=android.intent.action.SHOW_ALARMS;end',
+  },
+  calculator: {
+    displayName: 'Calculator',
+    packageName: 'com.google.android.calculator',
+    nativeUri: 'intent://#Intent;action=android.intent.action.MAIN;category=android.intent.category.APP_CALCULATOR;end',
+  },
+  camera: {
+    displayName: 'Camera',
+    packageName: 'com.android.camera',
+    nativeUri: 'intent://#Intent;action=android.media.action.STILL_IMAGE_CAMERA;end',
+  },
+  settings: {
+    displayName: 'Settings',
+    packageName: 'com.android.settings',
+    nativeUri: 'intent://#Intent;action=android.settings.SETTINGS;end',
+  },
+  messages: {
+    displayName: 'Messages',
+    packageName: 'com.google.android.apps.messaging',
+    nativeUri: 'smsto:',
+  },
+  sms: {
+    displayName: 'Messages',
+    packageName: 'com.google.android.apps.messaging',
+    nativeUri: 'smsto:',
+  },
+  phone: {
+    displayName: 'Phone',
+    packageName: 'com.google.android.dialer',
+    nativeUri: 'tel:',
+  },
+  dialer: {
+    displayName: 'Phone',
+    packageName: 'com.google.android.dialer',
+    nativeUri: 'tel:',
+  },
+  contacts: {
+    displayName: 'Contacts',
+    packageName: 'com.google.android.contacts',
+    nativeUri: 'intent://#Intent;action=android.intent.action.MAIN;category=android.intent.category.APP_CONTACTS;end',
+  },
+  photos: {
+    displayName: 'Google Photos',
+    packageName: 'com.google.android.apps.photos',
+    nativeUri: 'intent://#Intent;package=com.google.android.apps.photos;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;end',
+  },
+  'google photos': {
+    displayName: 'Google Photos',
+    packageName: 'com.google.android.apps.photos',
+    nativeUri: 'intent://#Intent;package=com.google.android.apps.photos;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;end',
+  },
+  gallery: {
+    displayName: 'Gallery',
+    packageName: 'com.google.android.apps.photos',
+    nativeUri: 'intent://#Intent;action=android.intent.action.MAIN;category=android.intent.category.APP_GALLERY;end',
+  },
+  files: {
+    displayName: 'Files',
+    packageName: 'com.google.android.apps.nbu.files',
+    nativeUri: 'intent://#Intent;package=com.google.android.apps.nbu.files;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;end',
+  },
+  'file manager': {
+    displayName: 'Files',
+    packageName: 'com.google.android.apps.nbu.files',
+    nativeUri: 'intent://#Intent;package=com.google.android.apps.nbu.files;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;end',
+  },
+  drive: {
+    displayName: 'Google Drive',
+    packageName: 'com.google.android.apps.docs',
+    nativeUri: 'intent://#Intent;package=com.google.android.apps.docs;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;end',
+  },
+  'google drive': {
+    displayName: 'Google Drive',
+    packageName: 'com.google.android.apps.docs',
+    nativeUri: 'intent://#Intent;package=com.google.android.apps.docs;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;end',
+  },
+  keep: {
+    displayName: 'Google Keep',
+    packageName: 'com.google.android.keep',
+    nativeUri: 'intent://#Intent;package=com.google.android.keep;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;end',
+  },
+  notes: {
+    displayName: 'Notes',
+    packageName: 'com.google.android.keep',
+    nativeUri: 'intent://#Intent;package=com.google.android.keep;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;end',
+  },
+  netflix: {
+    displayName: 'Netflix',
+    packageName: 'com.netflix.mediaclient',
+    nativeUri: 'intent://browse#Intent;scheme=nflx;package=com.netflix.mediaclient;end',
+  },
+  'prime video': {
+    displayName: 'Prime Video',
+    packageName: 'com.amazon.avod.thirdpartyclient',
+    nativeUri: 'intent://#Intent;scheme=primevideo;package=com.amazon.avod.thirdpartyclient;end',
+  },
+  hotstar: {
+    displayName: 'JioHotstar',
+    packageName: 'in.startv.hotstar',
+    nativeUri: 'intent://#Intent;scheme=hotstar;package=in.startv.hotstar;end',
+  },
+  jiohotstar: {
+    displayName: 'JioHotstar',
+    packageName: 'in.startv.hotstar',
+    nativeUri: 'intent://#Intent;scheme=hotstar;package=in.startv.hotstar;end',
+  },
+  jiocinema: {
+    displayName: 'JioCinema',
+    packageName: 'com.jio.media.ondemand',
+    nativeUri: 'intent://#Intent;package=com.jio.media.ondemand;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;end',
+  },
+  facebook: {
+    displayName: 'Facebook',
+    packageName: 'com.facebook.katana',
+    nativeUri: 'intent://feed#Intent;scheme=fb;package=com.facebook.katana;end',
+  },
+  messenger: {
+    displayName: 'Messenger',
+    packageName: 'com.facebook.orca',
+    nativeUri: 'intent://#Intent;scheme=fb-messenger;package=com.facebook.orca;end',
+  },
+  twitter: {
+    displayName: 'X',
+    packageName: 'com.twitter.android',
+    nativeUri: 'intent://timeline#Intent;scheme=twitter;package=com.twitter.android;end',
+  },
+  x: {
+    displayName: 'X',
+    packageName: 'com.twitter.android',
+    nativeUri: 'intent://timeline#Intent;scheme=twitter;package=com.twitter.android;end',
+  },
+  snapchat: {
+    displayName: 'Snapchat',
+    packageName: 'com.snapchat.android',
+    nativeUri: 'intent://#Intent;scheme=snapchat;package=com.snapchat.android;end',
+  },
+  linkedin: {
+    displayName: 'LinkedIn',
+    packageName: 'com.linkedin.android',
+    nativeUri: 'intent://feed#Intent;scheme=linkedin;package=com.linkedin.android;end',
+  },
+  discord: {
+    displayName: 'Discord',
+    packageName: 'com.discord',
+    nativeUri: 'intent://#Intent;scheme=discord;package=com.discord;end',
+  },
+  reddit: {
+    displayName: 'Reddit',
+    packageName: 'com.reddit.frontpage',
+    nativeUri: 'intent://#Intent;scheme=reddit;package=com.reddit.frontpage;end',
+  },
+  threads: {
+    displayName: 'Threads',
+    packageName: 'com.instagram.barcelona',
+    nativeUri: 'intent://#Intent;scheme=barcelona;package=com.instagram.barcelona;end',
+  },
+  gpay: {
+    displayName: 'Google Pay',
+    packageName: 'com.google.android.apps.nbu.paisa.user',
+    nativeUri: 'intent://upi#Intent;scheme=tez;package=com.google.android.apps.nbu.paisa.user;end',
+  },
+  'google pay': {
+    displayName: 'Google Pay',
+    packageName: 'com.google.android.apps.nbu.paisa.user',
+    nativeUri: 'intent://upi#Intent;scheme=tez;package=com.google.android.apps.nbu.paisa.user;end',
+  },
+  phonepe: {
+    displayName: 'PhonePe',
+    packageName: 'com.phonepe.app',
+    nativeUri: 'intent://pay#Intent;scheme=phonepe;package=com.phonepe.app;end',
+  },
+  paytm: {
+    displayName: 'Paytm',
+    packageName: 'net.one97.paytm',
+    nativeUri: 'intent://#Intent;scheme=paytmmp;package=net.one97.paytm;end',
+  },
+  cred: {
+    displayName: 'CRED',
+    packageName: 'com.dreamplug.androidapp',
+    nativeUri: 'intent://#Intent;scheme=credpay;package=com.dreamplug.androidapp;end',
+  },
+  amazon: {
+    displayName: 'Amazon',
+    packageName: 'in.amazon.mShop.android.shopping',
+    nativeUri: 'intent://#Intent;scheme=com.amazon.mobile.shopping;package=in.amazon.mShop.android.shopping;end',
+  },
+  flipkart: {
+    displayName: 'Flipkart',
+    packageName: 'com.flipkart.android',
+    nativeUri: 'intent://#Intent;scheme=flipkart;package=com.flipkart.android;end',
+  },
+  myntra: {
+    displayName: 'Myntra',
+    packageName: 'com.myntra.android',
+    nativeUri: 'intent://#Intent;scheme=myntra;package=com.myntra.android;end',
+  },
+  meesho: {
+    displayName: 'Meesho',
+    packageName: 'com.meesho.supply',
+    nativeUri: 'intent://#Intent;scheme=meesho;package=com.meesho.supply;end',
+  },
+  swiggy: {
+    displayName: 'Swiggy',
+    packageName: 'in.swiggy.android',
+    nativeUri: 'intent://#Intent;scheme=swiggy;package=in.swiggy.android;end',
+  },
+  zomato: {
+    displayName: 'Zomato',
+    packageName: 'com.application.zomato',
+    nativeUri: 'intent://#Intent;scheme=zomato;package=com.application.zomato;end',
+  },
+  blinkit: {
+    displayName: 'Blinkit',
+    packageName: 'com.grofers.customerapp',
+    nativeUri: 'intent://#Intent;scheme=grofers;package=com.grofers.customerapp;end',
+  },
+  zepto: {
+    displayName: 'Zepto',
+    packageName: 'com.zeptoconsumerapp',
+    nativeUri: 'intent://#Intent;scheme=zepto;package=com.zeptoconsumerapp;end',
+  },
+  uber: {
+    displayName: 'Uber',
+    packageName: 'com.ubercab',
+    nativeUri: 'intent://#Intent;scheme=uber;package=com.ubercab;end',
+  },
+  ola: {
+    displayName: 'Ola',
+    packageName: 'com.olacabs.customer',
+    nativeUri: 'intent://#Intent;scheme=olacabs;package=com.olacabs.customer;end',
+  },
+  rapido: {
+    displayName: 'Rapido',
+    packageName: 'com.rapido.passenger',
+    nativeUri: 'intent://#Intent;scheme=rapido;package=com.rapido.passenger;end',
+  },
+  truecaller: {
+    displayName: 'Truecaller',
+    packageName: 'com.truecaller',
+    nativeUri: 'intent://#Intent;scheme=truecaller;package=com.truecaller;end',
+  },
+  chatgpt: {
+    displayName: 'ChatGPT',
+    packageName: 'com.openai.chatgpt',
+    nativeUri: 'intent://#Intent;package=com.openai.chatgpt;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;end',
+  },
+  vlc: {
+    displayName: 'VLC',
+    packageName: 'org.videolan.vlc',
+    nativeUri: 'intent://#Intent;package=org.videolan.vlc;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;end',
+  },
+  'play store': {
+    displayName: 'Play Store',
+    packageName: 'com.android.vending',
+    nativeUri: 'market://details?id=com.android.vending',
+  },
+  bgmi: {
+    displayName: 'BGMI',
+    packageName: 'com.pubg.imobile',
+    nativeUri: 'intent://#Intent;package=com.pubg.imobile;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;end',
+  },
+  'battlegrounds mobile india': {
+    displayName: 'BGMI',
+    packageName: 'com.pubg.imobile',
+    nativeUri: 'intent://#Intent;package=com.pubg.imobile;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;end',
+  },
+  pubg: {
+    displayName: 'BGMI',
+    packageName: 'com.pubg.imobile',
+    nativeUri: 'intent://#Intent;package=com.pubg.imobile;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;end',
   },
 };
+
+function findKnownAndroidApp(rawAppName: string): { key: string; spec: AndroidAppSpec } | null {
+  const cleaned = rawAppName
+    .trim()
+    .toLowerCase()
+    .replace(/\b(open|launch|start|app|application|android|mobile|native)\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (KNOWN_ANDROID_APPS[rawAppName.trim().toLowerCase()]) {
+    const exactKey = rawAppName.trim().toLowerCase();
+    return { key: exactKey, spec: KNOWN_ANDROID_APPS[exactKey] };
+  }
+  if (cleaned && KNOWN_ANDROID_APPS[cleaned]) {
+    return { key: cleaned, spec: KNOWN_ANDROID_APPS[cleaned] };
+  }
+  // Handle common spoken variants (e.g. "insta", "wp", "yt", "gmaps")
+  const shorthandAliases: Record<string, string> = {
+    insta: 'instagram',
+    ig: 'instagram',
+    wp: 'whatsapp',
+    wa: 'whatsapp',
+    yt: 'youtube',
+    gmaps: 'maps',
+    calc: 'calculator',
+    cam: 'camera',
+    tele: 'telegram',
+    tg: 'telegram',
+    fb: 'facebook',
+    snap: 'snapchat',
+    playstore: 'play store',
+    'google play': 'play store',
+  };
+  if (cleaned && shorthandAliases[cleaned]) {
+    const target = shorthandAliases[cleaned];
+    return { key: target, spec: KNOWN_ANDROID_APPS[target] };
+  }
+  return null;
+}
 
 const ANDROID_SETTINGS_INTENTS: Record<string, string> = {
   settings: 'intent://#Intent;action=android.settings.SETTINGS;end',
@@ -998,7 +1326,8 @@ const ANDROID_SETTINGS_INTENTS: Record<string, string> = {
 function triggerExternalLink(url: string, newTab = true): void {
   const a = document.createElement('a');
   a.href = url;
-  if (newTab && !url.startsWith('intent:') && !url.startsWith('tel:') && !url.startsWith('smsto:') && !url.startsWith('whatsapp:') && !url.startsWith('google.navigation:')) {
+  const isNativeScheme = isSafeNativeLaunchUri(url);
+  if (newTab && !isNativeScheme) {
     a.target = '_blank';
     a.rel = 'noopener noreferrer';
   }
@@ -1008,32 +1337,70 @@ function triggerExternalLink(url: string, newTab = true): void {
   document.body.removeChild(a);
 }
 
+type MatchedNativeUrl =
+  | { type: 'youtube_search'; query: string }
+  | { type: 'youtube_video'; videoId: string }
+  | { type: 'app'; appName: string };
+
 /**
- * Detects if a URL passed to `open_url` actually corresponds to a known native app
- * (e.g. youtube.com, instagram.com, whatsapp.com, spotify.com, maps.google.com)
- * so Android devices launch the native app instead of a browser tab!
+ * Detects if a URL passed to `open_url` corresponds to a known native Android app or YouTube link
+ * so Android devices ALWAYS route to the native app instead of Chrome web!
  */
-function matchNativeAppFromUrl(rawUrl: string): string | null {
-  const lower = rawUrl.toLowerCase();
-  if (lower.includes('youtube.com/results') || lower.includes('youtu.be')) return null;
-  if (lower.includes('music.youtube.com')) return 'youtube music';
-  if (lower.includes('youtube.com')) return 'youtube';
-  if (lower.includes('instagram.com')) return 'instagram';
-  if (lower.includes('whatsapp.com') || lower.includes('wa.me')) return 'whatsapp';
-  if (lower.includes('spotify.com')) return 'spotify';
-  if (lower.includes('maps.google.com') || lower.includes('google.com/maps')) return 'maps';
-  if (lower.includes('mail.google.com') || lower.includes('gmail.com')) return 'gmail';
-  if (lower.includes('telegram.org') || lower.includes('t.me')) return 'telegram';
-  if (lower.includes('netflix.com')) return 'netflix';
-  if (lower.includes('facebook.com')) return 'facebook';
-  if (lower.includes('twitter.com') || lower.includes('//x.com')) return 'x';
-  if (lower.includes('linkedin.com')) return 'linkedin';
-  if (lower.includes('discord.com')) return 'discord';
-  if (lower.includes('amazon.in') || lower.includes('amazon.com')) return 'amazon';
-  if (lower.includes('flipkart.com')) return 'flipkart';
-  if (lower.includes('swiggy.com')) return 'swiggy';
-  if (lower.includes('zomato.com')) return 'zomato';
-  if (lower.includes('uber.com')) return 'uber';
+function matchNativeAppFromUrl(rawUrl: string): MatchedNativeUrl | null {
+  const normalized = /^https?:\/\//i.test(rawUrl.trim()) ? rawUrl.trim() : `https://${rawUrl.trim()}`;
+  try {
+    const parsed = new URL(normalized);
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, '').replace(/^m\./, '');
+
+    if (host === 'youtube.com' || host === 'youtu.be') {
+      if (parsed.pathname.startsWith('/results')) {
+        const q = parsed.searchParams.get('search_query') || parsed.searchParams.get('q') || '';
+        if (q.trim()) return { type: 'youtube_search', query: q.trim() };
+      }
+      if (host === 'youtu.be' && parsed.pathname.length > 1) {
+        const vid = parsed.pathname.slice(1).split('/')[0];
+        if (vid) return { type: 'youtube_video', videoId: vid };
+      }
+      if (parsed.pathname === '/watch') {
+        const vid = parsed.searchParams.get('v');
+        if (vid) return { type: 'youtube_video', videoId: vid };
+      }
+      if (parsed.pathname.startsWith('/shorts/')) {
+        const vid = parsed.pathname.replace('/shorts/', '').split('/')[0];
+        if (vid) return { type: 'youtube_video', videoId: vid };
+      }
+      return { type: 'app', appName: 'youtube' };
+    }
+    if (host === 'music.youtube.com') return { type: 'app', appName: 'youtube music' };
+    if (host.includes('instagram.com')) return { type: 'app', appName: 'instagram' };
+    if (host.includes('whatsapp.com') || host === 'wa.me') return { type: 'app', appName: 'whatsapp' };
+    if (host.includes('spotify.com')) return { type: 'app', appName: 'spotify' };
+    if (host === 'maps.google.com' || (host === 'google.com' && parsed.pathname.startsWith('/maps'))) {
+      return { type: 'app', appName: 'maps' };
+    }
+    if (host === 'mail.google.com' || host === 'gmail.com') return { type: 'app', appName: 'gmail' };
+    if (host.includes('telegram.org') || host === 't.me') return { type: 'app', appName: 'telegram' };
+    if (host.includes('netflix.com')) return { type: 'app', appName: 'netflix' };
+    if (host.includes('primevideo.com')) return { type: 'app', appName: 'prime video' };
+    if (host.includes('hotstar.com') || host.includes('jiohotstar.com')) return { type: 'app', appName: 'jiohotstar' };
+    if (host.includes('facebook.com')) return { type: 'app', appName: 'facebook' };
+    if (host === 'twitter.com' || host === 'x.com') return { type: 'app', appName: 'x' };
+    if (host.includes('snapchat.com')) return { type: 'app', appName: 'snapchat' };
+    if (host.includes('linkedin.com')) return { type: 'app', appName: 'linkedin' };
+    if (host.includes('discord.com')) return { type: 'app', appName: 'discord' };
+    if (host.includes('reddit.com')) return { type: 'app', appName: 'reddit' };
+    if (host.includes('amazon.in') || host.includes('amazon.com')) return { type: 'app', appName: 'amazon' };
+    if (host.includes('flipkart.com')) return { type: 'app', appName: 'flipkart' };
+    if (host.includes('myntra.com')) return { type: 'app', appName: 'myntra' };
+    if (host.includes('meesho.com')) return { type: 'app', appName: 'meesho' };
+    if (host.includes('swiggy.com')) return { type: 'app', appName: 'swiggy' };
+    if (host.includes('zomato.com')) return { type: 'app', appName: 'zomato' };
+    if (host.includes('uber.com')) return { type: 'app', appName: 'uber' };
+    if (host.includes('olacabs.com')) return { type: 'app', appName: 'ola' };
+    if (host === 'play.google.com') return { type: 'app', appName: 'play store' };
+  } catch {
+    // ignore malformed URL
+  }
   return null;
 }
 
@@ -1154,80 +1521,179 @@ async function openAndroidAppSmart(
   rawAppName: string,
   explicitPackage?: string
 ): Promise<AutomationExecutionResult> {
-  const appKey = rawAppName.trim().toLowerCase();
-  const known = KNOWN_ANDROID_APPS[appKey];
-  const pkg = explicitPackage?.trim() || known?.packageName;
+  const matched = findKnownAndroidApp(rawAppName);
+  const canonicalKey = matched?.key || rawAppName.trim().toLowerCase();
+  const displayName = matched?.spec.displayName || rawAppName.trim() || 'App';
+  const pkg = explicitPackage?.trim() || matched?.spec.packageName;
+  const nativeUri =
+    matched?.spec.nativeUri ||
+    (pkg
+      ? `intent://#Intent;package=${pkg};action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;end`
+      : null);
+
+  const safeLaunchAction: AutomationLaunchAction | undefined =
+    nativeUri && isSafeNativeLaunchUri(nativeUri)
+      ? {
+          uri: nativeUri,
+          label: `Open ${displayName} App`,
+          appName: displayName,
+          packageName: pkg,
+          requiresTap: true,
+        }
+      : undefined;
+
+  const webhookConfigured = hasMobileWebhookConfigured();
+  const androidContext = isAndroidDevice() || webhookConfigured;
 
   // 1. Inside Native Android APK -> Invoke Capacitor PackageManager plugin directly
   if (isNativeApp()) {
     try {
-      const res = await AndroidAutomation.openApp({ appName: appKey, packageName: pkg });
+      const res = await AndroidAutomation.openApp({ appName: canonicalKey, packageName: pkg });
       if (res.success) {
         return {
           ok: true,
           tier: 'android',
-          summary: res.message || `Launched ${rawAppName} on Android.`,
-          response: { status: 'success', appName: rawAppName, native: true, message: res.message },
+          summary: res.message || `Launched native ${displayName} on Android.`,
+          response: {
+            status: 'success',
+            appName: displayName,
+            packageName: pkg,
+            native: true,
+            message: res.message,
+          },
         };
       }
-    } catch {
-      // Fall through to intent URI
-    }
-  }
-
-  // 2. On Android Mobile Browser / PWA -> Launch native Android `intent://` deep link!
-  if (isAndroidDevice()) {
-    const intentUri =
-      known?.intentUri ||
-      (pkg
-        ? `intent://#Intent;package=${pkg};action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;end`
-        : null);
-    if (intentUri) {
-      triggerExternalLink(intentUri, false);
-      const summary = `Launched native Android app: ${rawAppName}.`;
+      // Strict Zero-Web-Fallback Policy: Never open Chrome web if the native app is not installed!
+      const notInstalledMsg = `${displayName} is not installed on your Android device.`;
       return {
-        ok: true,
+        ok: false,
         tier: 'android',
-        summary,
-        response: { status: 'success', appName: rawAppName, nativeIntent: true },
+        summary: notInstalledMsg,
+        response: {
+          status: 'not_installed',
+          appName: displayName,
+          packageName: pkg,
+          message: notInstalledMsg,
+        },
+      };
+    } catch {
+      const errMsg = `Could not launch ${displayName} natively. Please verify it is installed on your device.`;
+      return {
+        ok: false,
+        tier: 'android',
+        summary: errMsg,
+        response: {
+          status: 'not_installed',
+          appName: displayName,
+          packageName: pkg,
+          message: errMsg,
+        },
       };
     }
   }
 
-  // 3. If a MacroDroid / Tasker Webhook URL is configured, trigger `open_app` via the webhook bridge
-  if (getMobileWebhookUrl()) {
-    const whRes = await executeMobileWebhookAction('open_app', rawAppName);
+  // 2. MacroDroid / Tasker Webhook Bridge FIRST on Chrome/PWA!
+  // Launches apps directly at the Android OS level without Chrome's background user-gesture blocking.
+  let macroFallbackNote = '';
+  if (webhookConfigured) {
+    const whRes = await executeMobileWebhookAction('open_app', canonicalKey, {
+      packageName: pkg,
+      skipOpenAppRedirect: true,
+    });
+
     if (whRes.ok) {
-      return whRes;
+      return {
+        ok: true,
+        tier: 'android',
+        summary: `Launched native ${displayName} via MacroDroid Bridge.`,
+        response: {
+          ...whRes.response,
+          status: 'success',
+          appName: displayName,
+          packageName: pkg,
+          viaMacroDroid: true,
+        },
+        // Keep a subtle 1-tap backup launch button available on the card in case the user wants to re-open directly
+        ...(safeLaunchAction
+          ? { launchAction: { ...safeLaunchAction, requiresTap: false } }
+          : {}),
+      };
     }
+
+    // Strict Zero-Web-Fallback Policy: If MacroDroid explicitly reported the app is not installed, stop here!
+    if (whRes.response.status === 'not_installed') {
+      const notInstalledMsg = `${displayName} is not installed on your phone.`;
+      return {
+        ok: false,
+        tier: 'android',
+        summary: notInstalledMsg,
+        response: {
+          status: 'not_installed',
+          appName: displayName,
+          packageName: pkg,
+          message: notInstalledMsg,
+        },
+      };
+    }
+
+    macroFallbackNote =
+      whRes.response.status === 'macro_not_found'
+        ? ' (Tip: Create an "open_app" Webhook macro in MacroDroid for automatic zero-tap launching.)'
+        : ' (MacroDroid could not be reached.)';
   }
 
-  // 4. On Desktop PC -> Check if Local PC Bridge is online to launch the desktop app!
-  if (!isAndroidDevice()) {
-    const pcRes = await executeBridgeCommand('open_pc_app', { appName: rawAppName });
-    if (pcRes.ok) {
-      return pcRes;
+  // 3. Android Chrome / PWA -> Pure Native Intent URI (NO S.browser_fallback_url, NO web fallback!)
+  // + 1-Tap Native Launch Button so a fresh user tap guarantees direct OS handoff if Chrome blocks async launch.
+  if (androidContext) {
+    if (safeLaunchAction) {
+      triggerExternalLink(safeLaunchAction.uri, false);
+      const summary = `Tap "${safeLaunchAction.label}" below to launch ${displayName} natively.${macroFallbackNote}`;
+      return {
+        ok: true,
+        tier: 'android',
+        summary,
+        response: {
+          status: 'needs_tap',
+          requiresTap: true,
+          appName: displayName,
+          packageName: pkg,
+          nativeIntent: true,
+          message: summary,
+        },
+        launchAction: safeLaunchAction,
+      };
     }
-  }
 
-  // 5. Web fallback if neither Android nor PC Bridge is available
-  if (known?.webFallbackUrl) {
-    triggerExternalLink(known.webFallbackUrl);
-    const summary = `Opened ${rawAppName}.`;
+    // App is not in our known native package registry and MacroDroid could not open it -> NEVER open web!
+    const notInstalledMsg = `${displayName} does not appear to be installed or mapped as a native Android app.${
+      webhookConfigured
+        ? ' Make sure your MacroDroid "open_app" macro is configured to launch apps by name or package.'
+        : ' Configure MacroDroid in Settings to launch any installed app automatically.'
+    }`;
     return {
-      ok: true,
-      tier: 'web',
-      summary,
-      response: { status: 'success', appName: rawAppName, url: known.webFallbackUrl },
+      ok: false,
+      tier: 'android',
+      summary: notInstalledMsg,
+      response: {
+        status: 'not_installed',
+        appName: displayName,
+        message: notInstalledMsg,
+      },
     };
   }
 
-  const msg = `Could not find native app "${rawAppName}" on this device.`;
+  // 4. Desktop PC ONLY (Non-Android without Mobile Webhook) -> Try Local PC Companion Bridge
+  const pcRes = await executeBridgeCommand('open_pc_app', { appName: rawAppName });
+  if (pcRes.ok) {
+    return pcRes;
+  }
+
+  const msg = `Could not launch native app "${displayName}" on this device.`;
   return {
     ok: false,
     tier: 'android',
     summary: msg,
-    response: { status: 'error', message: msg },
+    response: { status: 'not_installed', appName: displayName, message: msg },
   };
 }
 
@@ -1307,11 +1773,33 @@ export async function executeAutomationAction(
         };
       }
 
-      // Smart Native App Interception: If the user is on Android and Gemini passed a known app root domain
-      // (like https://youtube.com or https://instagram.com), launch the native Android app!
-      const matchedApp = matchNativeAppFromUrl(rawUrl);
-      if (matchedApp && androidDevice) {
-        return openAndroidAppSmart(matchedApp);
+      // Strict Native App Interception: On Android (or when Mobile Webhook is configured),
+      // intercept any known app domain or YouTube link and launch the NATIVE app instead of Chrome!
+      const androidContext = androidDevice || hasMobileWebhookConfigured();
+      const matched = matchNativeAppFromUrl(rawUrl);
+      if (matched && androidContext) {
+        if (matched.type === 'youtube_search') {
+          return executeAutomationAction('search_youtube', { query: matched.query }, callbacks);
+        }
+        if (matched.type === 'youtube_video') {
+          const ytVideoUri = `vnd.youtube://${encodeURIComponent(matched.videoId)}`;
+          triggerExternalLink(ytVideoUri, false);
+          const summary = 'Tap "Open in YouTube App" below to watch in native YouTube.';
+          return {
+            ok: true,
+            tier: 'android',
+            summary,
+            response: { status: 'needs_tap', requiresTap: true, videoId: matched.videoId, nativeIntent: true },
+            launchAction: {
+              uri: ytVideoUri,
+              label: 'Open in YouTube App',
+              appName: 'YouTube',
+              packageName: 'com.google.android.youtube',
+              requiresTap: true,
+            },
+          };
+        }
+        return openAndroidAppSmart(matched.appName);
       }
 
       const normalizedUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
@@ -1351,21 +1839,34 @@ export async function executeAutomationAction(
               response: { status: 'success', query, native: true },
             };
           }
+          return {
+            ok: false,
+            tier: 'android',
+            summary: 'YouTube app is not installed on your Android device.',
+            response: { status: 'not_installed', appName: 'YouTube', query },
+          };
         } catch {
           // fall through
         }
       }
-      if (androidDevice) {
+      if (androidDevice || hasMobileWebhookConfigured()) {
         const encoded = encodeURIComponent(query);
-        const fallback = encodeURIComponent(`https://m.youtube.com/results?search_query=${encoded}`);
-        const intentUri = `intent://www.youtube.com/results?search_query=${encoded}#Intent;scheme=https;package=com.google.android.youtube;S.browser_fallback_url=${fallback};end`;
+        // Pure native YouTube intent — ZERO S.browser_fallback_url so Chrome NEVER opens m.youtube.com!
+        const intentUri = `intent://www.youtube.com/results?search_query=${encoded}#Intent;scheme=vnd.youtube;package=com.google.android.youtube;end`;
         triggerExternalLink(intentUri, false);
-        const summary = `Searching native YouTube app for "${query}"`;
+        const summary = `Tap "Open in YouTube App" below to search "${query}" in native YouTube.`;
         return {
           ok: true,
           tier: 'android',
           summary,
-          response: { status: 'success', query, nativeIntent: true },
+          response: { status: 'needs_tap', requiresTap: true, query, nativeIntent: true },
+          launchAction: {
+            uri: intentUri,
+            label: 'Open in YouTube App',
+            appName: 'YouTube',
+            packageName: 'com.google.android.youtube',
+            requiresTap: true,
+          },
         };
       }
       const ytUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`;
@@ -1393,21 +1894,34 @@ export async function executeAutomationAction(
               response: { status: 'success', phone, text, native: true },
             };
           }
+          return {
+            ok: false,
+            tier: 'android',
+            summary: 'WhatsApp is not installed on your Android device.',
+            response: { status: 'not_installed', appName: 'WhatsApp', phone, text },
+          };
         } catch {
           // fall through
         }
       }
-      if (androidDevice) {
+      if (androidDevice || hasMobileWebhookConfigured()) {
         const waDeepLink = `whatsapp://send?${phone ? `phone=${phone}&` : ''}text=${encodeURIComponent(text)}`;
         triggerExternalLink(waDeepLink, false);
         const summary = phone
-          ? `Opened native WhatsApp chat with ${phone}`
-          : 'Opened native WhatsApp with message';
+          ? `Ready to open native WhatsApp chat with ${phone}.`
+          : 'Ready to open native WhatsApp with your message.';
         return {
           ok: true,
           tier: 'android',
           summary,
-          response: { status: 'success', phone, text, nativeIntent: true },
+          response: { status: 'needs_tap', requiresTap: true, phone, text, nativeIntent: true },
+          launchAction: {
+            uri: waDeepLink,
+            label: 'Open WhatsApp App',
+            appName: 'WhatsApp',
+            packageName: 'com.whatsapp',
+            requiresTap: true,
+          },
         };
       }
       const waUrl = phone
@@ -1440,13 +1954,20 @@ export async function executeAutomationAction(
           // fall through to tel:
         }
       }
-      triggerExternalLink(`tel:${encodeURIComponent(phoneNumber)}`, false);
+      const telUri = `tel:${encodeURIComponent(phoneNumber)}`;
+      triggerExternalLink(telUri, false);
       const summary = `Launched phone dialer for ${phoneNumber}`;
       return {
         ok: true,
         tier: 'android',
         summary,
-        response: { status: 'success', phoneNumber },
+        response: { status: 'needs_tap', requiresTap: true, phoneNumber },
+        launchAction: {
+          uri: telUri,
+          label: `Call ${phoneNumber}`,
+          appName: 'Phone',
+          requiresTap: true,
+        },
       };
     }
 
@@ -1477,7 +1998,13 @@ export async function executeAutomationAction(
         ok: true,
         tier: 'android',
         summary,
-        response: { status: 'success', phoneNumber, message },
+        response: { status: 'needs_tap', requiresTap: true, phoneNumber, message },
+        launchAction: {
+          uri: smsUri,
+          label: 'Open SMS App',
+          appName: 'Messages',
+          requiresTap: true,
+        },
       };
     }
 
@@ -1495,19 +2022,32 @@ export async function executeAutomationAction(
               response: { status: 'success', destination, native: true },
             };
           }
+          return {
+            ok: false,
+            tier: 'android',
+            summary: 'Google Maps is not installed on your Android device.',
+            response: { status: 'not_installed', appName: 'Google Maps', destination },
+          };
         } catch {
           // fall through
         }
       }
-      if (androidDevice) {
+      if (androidDevice || hasMobileWebhookConfigured()) {
         const navUri = `google.navigation:q=${encodeURIComponent(destination)}`;
         triggerExternalLink(navUri, false);
-        const summary = `Started Google Maps navigation to ${destination}`;
+        const summary = `Ready to start Google Maps navigation to ${destination}.`;
         return {
           ok: true,
           tier: 'android',
           summary,
-          response: { status: 'success', destination, nativeIntent: true },
+          response: { status: 'needs_tap', requiresTap: true, destination, nativeIntent: true },
+          launchAction: {
+            uri: navUri,
+            label: 'Start Maps Navigation',
+            appName: 'Google Maps',
+            packageName: 'com.google.android.apps.maps',
+            requiresTap: true,
+          },
         };
       }
       const mapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(
@@ -1583,11 +2123,18 @@ export async function executeAutomationAction(
         }
       }
 
-      if (androidDevice) {
+      let alarmLaunchAction: AutomationLaunchAction | undefined;
+      if (androidDevice || hasMobileWebhookConfigured()) {
         const setAlarmIntent = `intent://#Intent;action=android.intent.action.SET_ALARM;i.android.intent.extra.alarm.HOUR=${hour};i.android.intent.extra.alarm.MINUTES=${minute};S.android.intent.extra.alarm.MESSAGE=${encodeURIComponent(
           label
         )};B.android.intent.extra.alarm.SKIP_UI=false;end`;
         triggerExternalLink(setAlarmIntent, false);
+        alarmLaunchAction = {
+          uri: setAlarmIntent,
+          label: `Set Alarm (${paddedTime})`,
+          appName: 'Clock',
+          requiresTap: true,
+        };
       }
 
       const summary = `Scheduled native Android alarm for ${paddedTime} (${label}).`;
@@ -1595,7 +2142,16 @@ export async function executeAutomationAction(
         ok: true,
         tier: 'android',
         summary,
-        response: { status: 'success', type: 'alarm', hour, minute, time: paddedTime, label },
+        response: {
+          status: alarmLaunchAction ? 'needs_tap' : 'success',
+          requiresTap: Boolean(alarmLaunchAction),
+          type: 'alarm',
+          hour,
+          minute,
+          time: paddedTime,
+          label,
+        },
+        ...(alarmLaunchAction ? { launchAction: alarmLaunchAction } : {}),
       };
     }
 
@@ -1647,18 +2203,32 @@ export async function executeAutomationAction(
       }
 
       const paddedTime = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
-      if (androidDevice) {
+      let alarmLaunchAction: AutomationLaunchAction | undefined;
+      if (androidDevice || hasMobileWebhookConfigured()) {
         const setAlarmIntent = `intent://#Intent;action=android.intent.action.SET_ALARM;i.android.intent.extra.alarm.HOUR=${hour};i.android.intent.extra.alarm.MINUTES=${minute};S.android.intent.extra.alarm.MESSAGE=${encodeURIComponent(
           label
         )};B.android.intent.extra.alarm.SKIP_UI=false;end`;
         triggerExternalLink(setAlarmIntent, false);
+        alarmLaunchAction = {
+          uri: setAlarmIntent,
+          label: `Set Alarm (${paddedTime})`,
+          appName: 'Clock',
+          requiresTap: true,
+        };
       }
       const summary = `Alarm scheduled for ${paddedTime} (${label}).`;
       return {
         ok: true,
         tier: 'android',
         summary,
-        response: { status: 'success', type: 'alarm', time: paddedTime, label },
+        response: {
+          status: alarmLaunchAction ? 'needs_tap' : 'success',
+          requiresTap: Boolean(alarmLaunchAction),
+          type: 'alarm',
+          time: paddedTime,
+          label,
+        },
+        ...(alarmLaunchAction ? { launchAction: alarmLaunchAction } : {}),
       };
     }
 
@@ -1792,14 +2362,22 @@ export async function executeAutomationAction(
         }
       }
 
-      if (androidDevice && ANDROID_SETTINGS_INTENTS[action]) {
-        triggerExternalLink(ANDROID_SETTINGS_INTENTS[action], false);
-        const summary = `Opened native Android ${action.replace(/_/g, ' ')} panel.`;
+      if ((androidDevice || hasMobileWebhookConfigured()) && ANDROID_SETTINGS_INTENTS[action]) {
+        const settingsUri = ANDROID_SETTINGS_INTENTS[action];
+        triggerExternalLink(settingsUri, false);
+        const prettyAction = action.replace(/_/g, ' ');
+        const summary = `Opened native Android ${prettyAction} panel.`;
         return {
           ok: true,
           tier: 'android',
           summary,
-          response: { status: 'success', action, nativeIntent: true },
+          response: { status: 'needs_tap', requiresTap: true, action, nativeIntent: true },
+          launchAction: {
+            uri: settingsUri,
+            label: `Open ${prettyAction.replace(/\b\w/g, (c) => c.toUpperCase())}`,
+            appName: 'Settings',
+            requiresTap: true,
+          },
         };
       }
 
@@ -1844,10 +2422,11 @@ export async function executeAutomationAction(
     }
 
     case 'open_pc_app': {
-      // If user is actually on Android mobile and Gemini mistakenly called open_pc_app, route to Android app launcher!
-      if (androidDevice) {
+      // If user is on Android mobile (or has Mobile Webhook configured) and Gemini called open_pc_app,
+      // route straight to the native Android app launcher!
+      if (androidDevice || hasMobileWebhookConfigured()) {
         const appName = String(args.app_name || args.appName || '').trim();
-        if (KNOWN_ANDROID_APPS[appName.toLowerCase()] || isNativeApp() || getMobileWebhookUrl()) {
+        if (appName) {
           return openAndroidAppSmart(appName);
         }
       }
