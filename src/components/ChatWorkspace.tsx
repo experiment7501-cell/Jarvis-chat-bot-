@@ -24,6 +24,7 @@ import {
   Film,
   Clock,
   Settings,
+  Volume2,
 } from 'lucide-react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -47,12 +48,15 @@ interface ChatWorkspaceProps {
   isPreparingMedia: boolean;
   isListening: boolean;
   isProcessing: boolean;
+  isSpeakingTts?: boolean;
+  speakingMessageId?: string | null;
   activeToolLabel: string | null;
   isOnline: boolean;
   onInputChange: (val: string) => void;
   onSend: () => void;
   onStopGeneration: () => void;
   onToggleListening: () => void;
+  onToggleSpeakMessage?: (message: Message) => void;
   onClearChat: () => void;
   onOpenCamera: () => void;
   onSelectMediaFiles: (files: FileList) => void;
@@ -193,12 +197,15 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
   isPreparingMedia,
   isListening,
   isProcessing,
+  isSpeakingTts = false,
+  speakingMessageId = null,
   activeToolLabel,
   isOnline,
   onInputChange,
   onSend,
   onStopGeneration,
   onToggleListening,
+  onToggleSpeakMessage,
   onClearChat,
   onOpenCamera,
   onSelectMediaFiles,
@@ -216,6 +223,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const editTextareaRef = useRef<HTMLTextAreaElement>(null);
   const shouldAutoScrollRef = useRef(true);
+  const scrollRafRef = useRef<number | null>(null);
 
   const [showScrollBottom, setShowScrollBottom] = useState(false);
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
@@ -232,9 +240,23 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
   }, [messages.length]);
 
   useEffect(() => {
-    if (shouldAutoScrollRef.current) {
-      endRef.current?.scrollIntoView({ behavior: isProcessing ? 'auto' : 'smooth' });
+    if (!shouldAutoScrollRef.current) return;
+    if (scrollRafRef.current !== null) {
+      cancelAnimationFrame(scrollRafRef.current);
     }
+    scrollRafRef.current = requestAnimationFrame(() => {
+      scrollRafRef.current = null;
+      const el = scrollContainerRef.current;
+      if (el) {
+        el.scrollTop = el.scrollHeight;
+      }
+    });
+    return () => {
+      if (scrollRafRef.current !== null) {
+        cancelAnimationFrame(scrollRafRef.current);
+        scrollRafRef.current = null;
+      }
+    };
   }, [messages, isProcessing]);
 
   useEffect(() => {
@@ -380,13 +402,13 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                   key={msg.id}
                   initial={{
                     opacity: 0,
-                    y: 10,
-                    scale: 0.985,
+                    y: 6,
+                    scale: 0.99,
                   }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.97, y: -4 }}
-                  transition={{ duration: 0.24, ease: EASE_OUT_EXPO }}
-                  className={`flex w-full ${
+                  exit={{ opacity: 0, scale: 0.985, y: -3 }}
+                  transition={{ duration: 0.16, ease: EASE_OUT_EXPO }}
+                  className={`flex w-full transform-gpu ${
                     msg.role === 'user'
                       ? 'justify-end'
                       : msg.role === 'system'
@@ -716,9 +738,40 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                           )}
                         </div>
 
-                        {/* Action bar below every AI message (Retry + Copy) */}
+                        {/* Action bar below every AI message (Listen/Stop + Retry + Copy) */}
                         {!isActivePending && !msg.isRateLimited && (
                           <div className="flex items-center gap-1 pl-1">
+                            {!msg.isError && msg.text.trim() && onToggleSpeakMessage && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  haptics.light();
+                                  onToggleSpeakMessage(msg);
+                                }}
+                                aria-label={
+                                  isSpeakingTts && speakingMessageId === msg.id
+                                    ? 'Stop reading reply'
+                                    : 'Listen to reply'
+                                }
+                                className={`min-h-[30px] px-2.5 rounded-xl text-[11px] font-medium flex items-center gap-1 transition-colors ${
+                                  isSpeakingTts && speakingMessageId === msg.id
+                                    ? 'bg-[#2C6769]/12 text-[#2C6769] font-semibold'
+                                    : 'text-[#73685E] hover:text-[#2C6769] hover:bg-[#2C6769]/[0.07]'
+                                }`}
+                              >
+                                {isSpeakingTts && speakingMessageId === msg.id ? (
+                                  <>
+                                    <Square size={10} fill="currentColor" />
+                                    <span>Stop</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Volume2 size={12} />
+                                    <span>Listen</span>
+                                  </>
+                                )}
+                              </button>
+                            )}
                             <button
                               type="button"
                               disabled={isProcessing}

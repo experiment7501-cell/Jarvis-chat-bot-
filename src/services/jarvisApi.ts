@@ -288,13 +288,73 @@ export async function extractLearnedMemories(params: {
   }
 }
 
-// Clean WAV Audio TTS player with instant cancellation, playback-end Promise,
-// silent 429 cooldown, and seamless browser speechSynthesis fallback.
+// Clean, Zero-Latency Pipelined WAV Audio TTS Player & Live Streaming Speech Queue
+// Supports Offline Piper (`hi_IN-pratham-medium`), Gemini Cloud TTS (`/api/tts`),
+// and Browser Built-in (`speechSynthesis`), with persistent Web Audio API AudioContext,
+// pre-decoded AudioBuffer 3-chunk lookahead, and real-time streaming speech playback.
+import type { VoiceEngineType } from '../types';
+import {
+  cleanTextForSpeech,
+  extractCompletedStreamingSpeechChunks,
+  getPiperEngineSnapshot,
+  prewarmOfflinePiperSentence,
+  splitSpeechIntoProgressiveChunks,
+  synthesizeWithOfflinePiper,
+} from '../lib/piperTts';
+
+let sharedTtsAudioContext: AudioContext | null = null;
+let activeBufferSourceNode: AudioBufferSourceNode | null = null;
 let activeAudioElement: HTMLAudioElement | null = null;
+let activeAudioObjectUrl: string | null = null;
 let activeTtsAbort: AbortController | null = null;
 let activePlaybackResolver: (() => void) | null = null;
 let activePlaybackWatchdog: ReturnType<typeof setTimeout> | null = null;
+let activeBrowserKeepAliveTimer: ReturnType<typeof setInterval> | null = null;
+let activeStreamingSessionAbort: (() => void) | null = null;
 let ttsRateLimitedUntil = 0;
+
+// Client-side LRU cache for Gemini TTS sentence WAV blobs (including in-flight promises for pre-warming)
+const geminiTtsBlobCache = new Map<string, Blob>();
+const geminiTtsInFlight = new Map<string, Promise<Blob | null>>();
+const GEMINI_TTS_CACHE_MAX = 60;
+
+interface PreparedAudioChunk {
+  wavBlob: Blob | null;
+  audioBuffer: AudioBuffer | null;
+}
+
+function getOrCreateTtsAudioContext(): AudioContext | null {
+  if (typeof window === 'undefined') return null;
+  if (!sharedTtsAudioContext) {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (AudioCtx) {
+      try {
+        sharedTtsAudioContext = new AudioCtx();
+      } catch {
+        sharedTtsAudioContext = null;
+      }
+    }
+  }
+  if (sharedTtsAudioContext && sharedTtsAudioContext.state === 'suspended') {
+    void sharedTtsAudioContext.resume().catch(() => {});
+  }
+  return sharedTtsAudioContext;
+}
+
+// Unlock AudioContext on user interactions so async TTS playback never hits autoplay blocks
+if (typeof window !== 'undefined') {
+  const unlockAudio = () => {
+    const ctx = getOrCreateTtsAudioContext();
+    if (ctx && ctx.state === 'suspended') {
+      void ctx.resume().catch(() => {});
+    }
+  };
+  window.addEventListener('pointerdown', unlockAudio, { passive: true });
+  window.addEventListener('keydown', unlockAudio, { passive: true });
+  window.addEventListener('touchstart', unlockAudio, { passive: true });
+}
 
 function clearPlaybackWatchdog(): void {
   if (activePlaybackWatchdog !== null) {
@@ -303,8 +363,28 @@ function clearPlaybackWatchdog(): void {
   }
 }
 
+function clearBrowserKeepAlive(): void {
+  if (activeBrowserKeepAliveTimer !== null) {
+    clearInterval(activeBrowserKeepAliveTimer);
+    activeBrowserKeepAliveTimer = null;
+  }
+}
+
+function revokeActiveAudioObjectUrl(): void {
+  if (activeAudioObjectUrl) {
+    try {
+      URL.revokeObjectURL(activeAudioObjectUrl);
+    } catch {
+      // ignore
+    }
+    activeAudioObjectUrl = null;
+  }
+}
+
 function resolveActivePlayback(): void {
   clearPlaybackWatchdog();
+  clearBrowserKeepAlive();
+  revokeActiveAudioObjectUrl();
   if (activePlaybackResolver) {
     const fn = activePlaybackResolver;
     activePlaybackResolver = null;
@@ -314,9 +394,25 @@ function resolveActivePlayback(): void {
 
 export function stopSpokenReply(): void {
   clearPlaybackWatchdog();
+  clearBrowserKeepAlive();
+  if (activeStreamingSessionAbort) {
+    const cancelStream = activeStreamingSessionAbort;
+    activeStreamingSessionAbort = null;
+    cancelStream();
+  }
   if (activeTtsAbort) {
     activeTtsAbort.abort();
     activeTtsAbort = null;
+  }
+  if (activeBufferSourceNode) {
+    try {
+      activeBufferSourceNode.onended = null;
+      activeBufferSourceNode.stop();
+      activeBufferSourceNode.disconnect();
+    } catch {
+      // ignore
+    }
+    activeBufferSourceNode = null;
   }
   if (activeAudioElement) {
     activeAudioElement.onended = null;
@@ -325,36 +421,197 @@ export function stopSpokenReply(): void {
     activeAudioElement.src = '';
     activeAudioElement = null;
   }
+  revokeActiveAudioObjectUrl();
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-    window.speechSynthesis.cancel();
+    try {
+      if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+        window.speechSynthesis.cancel();
+      }
+    } catch {
+      // ignore
+    }
   }
   resolveActivePlayback();
 }
 
-function speakWithBrowserSynthesis(cleanText: string): Promise<void> {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+/**
+ * Pre-decodes a WAV Blob into a Web Audio `AudioBuffer` in parallel while the previous
+ * sentence is still playing, so sentence-to-sentence transitions start in 0.0ms.
+ */
+async function decodeWavBlobToAudioBuffer(
+  wavBlob: Blob | null,
+  signal?: AbortSignal
+): Promise<PreparedAudioChunk> {
+  if (!wavBlob || wavBlob.size <= 44 || signal?.aborted) {
+    return { wavBlob: null, audioBuffer: null };
+  }
+  const ctx = getOrCreateTtsAudioContext();
+  if (!ctx) {
+    return { wavBlob, audioBuffer: null };
+  }
+  try {
+    const rawBuffer = await wavBlob.arrayBuffer();
+    if (signal?.aborted) return { wavBlob: null, audioBuffer: null };
+    const audioBuffer = await ctx.decodeAudioData(rawBuffer.slice(0));
+    if (signal?.aborted) return { wavBlob: null, audioBuffer: null };
+    return { wavBlob, audioBuffer };
+  } catch {
+    return { wavBlob, audioBuffer: null };
+  }
+}
+
+/**
+ * Plays a pre-decoded `AudioBuffer` (or falls back to decoding / `HTMLAudioElement`)
+ * using the persistent unlocked Web Audio API `AudioContext` for zero-gap playback.
+ */
+async function playPreparedAudioChunk(
+  prepared: PreparedAudioChunk,
+  signal?: AbortSignal
+): Promise<boolean> {
+  if (signal?.aborted) return false;
+  if (!prepared.wavBlob || prepared.wavBlob.size <= 44) return false;
+
+  const ctx = getOrCreateTtsAudioContext();
+  if (ctx) {
+    try {
+      if (ctx.state === 'suspended') {
+        await ctx.resume();
+      }
+      let audioBuffer = prepared.audioBuffer;
+      if (!audioBuffer) {
+        const rawBuffer = await prepared.wavBlob.arrayBuffer();
+        if (signal?.aborted) return false;
+        audioBuffer = await ctx.decodeAudioData(rawBuffer.slice(0));
+      }
+      if (signal?.aborted || !audioBuffer) return false;
+
+      return await new Promise<boolean>((resolve) => {
+        let settled = false;
+        const source = ctx.createBufferSource();
+        source.buffer = audioBuffer;
+        source.connect(ctx.destination);
+        activeBufferSourceNode = source;
+
+        const done = (ok = true) => {
+          if (settled) return;
+          settled = true;
+          clearPlaybackWatchdog();
+          if (activeBufferSourceNode === source) {
+            source.onended = null;
+            activeBufferSourceNode = null;
+          }
+          if (activePlaybackResolver === resolveVoid) {
+            activePlaybackResolver = null;
+          }
+          resolve(ok);
+        };
+
+        const resolveVoid = () => done(true);
+        activePlaybackResolver = resolveVoid;
+        source.onended = () => done(true);
+
+        const durationMs = Math.ceil(audioBuffer.duration * 1000) + 2500;
+        clearPlaybackWatchdog();
+        activePlaybackWatchdog = setTimeout(() => {
+          try {
+            source.stop();
+          } catch {
+            // ignore
+          }
+          done(true);
+        }, Math.max(5000, durationMs));
+
+        try {
+          source.start(0);
+        } catch {
+          done(false);
+        }
+      });
+    } catch {
+      // Fall through to HTMLAudioElement fallback
+    }
+  }
+
+  if (signal?.aborted) return false;
+  const objectUrl = URL.createObjectURL(prepared.wavBlob);
+  return playAudioSourceUrl(objectUrl, true);
+}
+
+function playAudioSourceUrl(audioSrc: string, isObjectUrl = false): Promise<boolean> {
+  return new Promise<boolean>((resolve) => {
+    let settled = false;
+    if (isObjectUrl) {
+      activeAudioObjectUrl = audioSrc;
+    }
+    const audio = new Audio(audioSrc);
+    activeAudioElement = audio;
+
+    const done = (ok = true) => {
+      if (settled) return;
+      settled = true;
+      clearPlaybackWatchdog();
+      if (activeAudioElement === audio) {
+        audio.onended = null;
+        audio.onerror = null;
+        activeAudioElement = null;
+      }
+      revokeActiveAudioObjectUrl();
+      if (activePlaybackResolver === resolveVoid) activePlaybackResolver = null;
+      resolve(ok);
+    };
+
+    const resolveVoid = () => done(true);
+    activePlaybackResolver = resolveVoid;
+    audio.onended = () => done(true);
+    audio.onerror = () => done(false);
+
+    clearPlaybackWatchdog();
+    activePlaybackWatchdog = setTimeout(() => {
+      try {
+        audio.pause();
+        audio.src = '';
+      } catch {
+        // ignore
+      }
+      done(true);
+    }, 60_000);
+
+    audio.play().catch(() => done(false));
+  });
+}
+
+function speakSingleSentenceWithBrowser(spoken: string, signal?: AbortSignal): Promise<void> {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window) || !spoken || signal?.aborted) {
     return Promise.resolve();
   }
-  const spoken = cleanText
-    .replace(/```[\s\S]*?```/g, ' code snippet ')
-    .replace(/https?:\/\/\S+/gi, '')
-    .replace(/[#*_`>[\]()]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 400);
-
-  if (!spoken) return Promise.resolve();
 
   return new Promise<void>((resolve) => {
     let settled = false;
     const utterance = new SpeechSynthesisUtterance(spoken);
-    utterance.lang = 'en-IN';
-    utterance.rate = 1.02;
+    utterance.lang = 'hi-IN';
+    utterance.rate = 1.03;
+
+    try {
+      const voices = window.speechSynthesis.getVoices();
+      const preferred =
+        voices.find((v) => /hi[-_]IN/i.test(v.lang)) ||
+        voices.find((v) => /en[-_]IN/i.test(v.lang)) ||
+        voices.find((v) => /en[-_](GB|US)/i.test(v.lang));
+      if (preferred) {
+        utterance.voice = preferred;
+        utterance.lang = preferred.lang;
+      } else {
+        utterance.lang = 'en-IN';
+      }
+    } catch {
+      utterance.lang = 'en-IN';
+    }
 
     const done = () => {
       if (settled) return;
       settled = true;
       clearPlaybackWatchdog();
+      clearBrowserKeepAlive();
       if (activePlaybackResolver === done) activePlaybackResolver = null;
       resolve();
     };
@@ -363,12 +620,25 @@ function speakWithBrowserSynthesis(cleanText: string): Promise<void> {
     utterance.onend = done;
     utterance.onerror = done;
 
-    // Chrome speechSynthesis occasionally stalls without firing onend; guarantee Wake-Word resumes
-    const watchdogMs = Math.max(8000, Math.min(35000, spoken.length * 110));
+    // Chrome bug workaround: periodically call resume() every 4s so long utterances never freeze at 14s
+    clearBrowserKeepAlive();
+    activeBrowserKeepAliveTimer = setInterval(() => {
+      try {
+        if (window.speechSynthesis.speaking && window.speechSynthesis.paused) {
+          window.speechSynthesis.resume();
+        }
+      } catch {
+        // ignore
+      }
+    }, 4000);
+
+    const watchdogMs = Math.max(8000, Math.min(35000, spoken.length * 115));
     clearPlaybackWatchdog();
     activePlaybackWatchdog = setTimeout(() => {
       try {
-        window.speechSynthesis.cancel();
+        if (window.speechSynthesis.speaking) {
+          window.speechSynthesis.cancel();
+        }
       } catch {
         // ignore
       }
@@ -376,6 +646,9 @@ function speakWithBrowserSynthesis(cleanText: string): Promise<void> {
     }, watchdogMs);
 
     try {
+      if (window.speechSynthesis.paused) {
+        window.speechSynthesis.resume();
+      }
       window.speechSynthesis.speak(utterance);
     } catch {
       done();
@@ -383,91 +656,545 @@ function speakWithBrowserSynthesis(cleanText: string): Promise<void> {
   });
 }
 
-export async function speakReply(text: string): Promise<void> {
-  stopSpokenReply();
-  const cleanText = text.trim();
-  if (!cleanText) return;
-
-  // If cloud TTS recently hit HTTP 429, silently use browser speechSynthesis during cooldown
-  if (Date.now() < ttsRateLimitedUntil) {
-    await speakWithBrowserSynthesis(cleanText);
+async function speakWithBrowserSynthesis(rawText: string, signal?: AbortSignal): Promise<void> {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
     return;
   }
+  const chunks = splitSpeechIntoProgressiveChunks(rawText);
+  if (chunks.length === 0) return;
+
+  for (const chunk of chunks) {
+    if (signal?.aborted) return;
+    await speakSingleSentenceWithBrowser(chunk, signal);
+  }
+}
+
+export function base64ToWavBlob(base64Data: string, rawMimeType?: string): Blob {
+  const binaryStr = atob(base64Data);
+  const len = binaryStr.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i += 1) {
+    bytes[i] = binaryStr.charCodeAt(i);
+  }
+
+  // Check if already a valid RIFF/WAVE file
+  if (
+    len >= 44 &&
+    bytes[0] === 0x52 && // R
+    bytes[1] === 0x49 && // I
+    bytes[2] === 0x46 && // F
+    bytes[3] === 0x46 && // F
+    bytes[8] === 0x57 && // W
+    bytes[9] === 0x41 && // A
+    bytes[10] === 0x56 && // V
+    bytes[11] === 0x45 // E
+  ) {
+    return new Blob([bytes], { type: 'audio/wav' });
+  }
+
+  // Wrap raw 16-bit mono PCM (e.g., audio/L16;codec=pcm;rate=24000) in a 44-byte RIFF WAV header
+  const rateMatch = (rawMimeType || '').match(/rate=(\d+)/i);
+  const sampleRate = rateMatch ? Number(rateMatch[1]) || 24000 : 24000;
+  const numChannels = 1;
+  const bitsPerSample = 16;
+  const byteRate = (sampleRate * numChannels * bitsPerSample) / 8;
+  const blockAlign = (numChannels * bitsPerSample) / 8;
+
+  const wavBuffer = new ArrayBuffer(44 + len);
+  const view = new DataView(wavBuffer);
+  view.setUint32(0, 0x52494646, false); // "RIFF"
+  view.setUint32(4, 36 + len, true);
+  view.setUint32(8, 0x57415645, false); // "WAVE"
+  view.setUint32(12, 0x666d7420, false); // "fmt "
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true); // PCM
+  view.setUint16(22, numChannels, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, byteRate, true);
+  view.setUint16(32, blockAlign, true);
+  view.setUint16(34, bitsPerSample, true);
+  view.setUint32(36, 0x64617461, false); // "data"
+  view.setUint32(40, len, true);
+
+  new Uint8Array(wavBuffer, 44).set(bytes);
+  return new Blob([wavBuffer], { type: 'audio/wav' });
+}
+
+async function synthesizeGeminiTtsDirect(
+  apiKey: string,
+  cleanedText: string,
+  signal?: AbortSignal
+): Promise<{ audio: string; mimeType: string } | null> {
+  const ttsModels = [
+    'gemini-3.8-flash-lite-tts',
+    'gemini-3.8-flash-tts',
+    'gemini-2.5-flash-preview-tts',
+  ] as const;
+
+  for (const model of ttsModels) {
+    if (signal?.aborted) return null;
+    try {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
+        apiKey
+      )}`;
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal,
+        body: JSON.stringify({
+          contents: [
+            {
+              role: 'user',
+              parts: [{ text: cleanedText }],
+            },
+          ],
+          generationConfig: {
+            responseModalities: ['AUDIO'],
+            speechConfig: {
+              voiceConfig: {
+                prebuiltVoiceConfig: { voiceName: 'Puck' },
+              },
+            },
+          },
+        }),
+      });
+
+      if (!res.ok) continue;
+      const json = await res.json();
+      const parts = json?.candidates?.[0]?.content?.parts || [];
+      const inline = parts.find((p: any) => p?.inlineData?.data)?.inlineData;
+      if (inline?.data) {
+        return {
+          audio: inline.data,
+          mimeType: inline.mimeType || 'audio/wav',
+        };
+      }
+    } catch (err) {
+      if ((err as Error)?.name === 'AbortError') return null;
+    }
+  }
+  return null;
+}
+
+async function fetchGeminiTtsWavBlob(
+  cleanedChunk: string,
+  signal?: AbortSignal
+): Promise<Blob | null> {
+  const key = cleanedChunk.trim();
+  if (!key) return null;
+
+  const cached = geminiTtsBlobCache.get(key);
+  if (cached) return cached;
+
+  const existingInFlight = geminiTtsInFlight.get(key);
+  if (existingInFlight) {
+    return existingInFlight;
+  }
+
+  const customKey = getCustomApiKey();
+  if (!customKey && Date.now() < ttsRateLimitedUntil) {
+    return null;
+  }
+
+  const promise = (async (): Promise<Blob | null> => {
+    try {
+      const res = await fetch(resolveApiUrl('/api/tts'), {
+        method: 'POST',
+        headers: getApiRequestHeaders({ 'Content-Type': 'application/json' }),
+        signal,
+        body: JSON.stringify({ text: key, voiceName: 'Puck' }),
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.audio) {
+          const wavBlob = base64ToWavBlob(data.audio, data.mimeType);
+          if (geminiTtsBlobCache.size >= GEMINI_TTS_CACHE_MAX) {
+            const first = geminiTtsBlobCache.keys().next().value;
+            if (first) geminiTtsBlobCache.delete(first);
+          }
+          geminiTtsBlobCache.set(key, wavBlob);
+          return wavBlob;
+        }
+      } else if (res.status === 429 && !customKey) {
+        ttsRateLimitedUntil = Date.now() + 12_000;
+      }
+
+      if (customKey && !signal?.aborted) {
+        const directAudio = await synthesizeGeminiTtsDirect(customKey, key, signal);
+        if (directAudio?.audio) {
+          const wavBlob = base64ToWavBlob(directAudio.audio, directAudio.mimeType);
+          geminiTtsBlobCache.set(key, wavBlob);
+          return wavBlob;
+        }
+      }
+      return null;
+    } catch {
+      if (customKey && !signal?.aborted) {
+        const directAudio = await synthesizeGeminiTtsDirect(customKey, key, signal);
+        if (directAudio?.audio) {
+          const wavBlob = base64ToWavBlob(directAudio.audio, directAudio.mimeType);
+          geminiTtsBlobCache.set(key, wavBlob);
+          return wavBlob;
+        }
+      }
+      return null;
+    } finally {
+      geminiTtsInFlight.delete(key);
+    }
+  })();
+
+  geminiTtsInFlight.set(key, promise);
+  return promise;
+}
+
+/**
+ * Pre-warms (synthesizes into RAM cache) completed sentence(s) of a streaming chat reply
+ * in the background while the rest of the text is still streaming from `/api/chat`.
+ */
+export function prewarmSpeechChunk(
+  rawChunkText: string,
+  voiceEngine: VoiceEngineType = 'piper'
+): void {
+  const cleaned = cleanTextForSpeech(rawChunkText);
+  if (!cleaned || cleaned.length < 2) return;
+
+  if (voiceEngine === 'piper') {
+    const piperSnapshot = getPiperEngineSnapshot();
+    if (piperSnapshot.status === 'cached') {
+      void prewarmOfflinePiperSentence(cleaned).catch(() => {});
+    } else {
+      void fetchGeminiTtsWavBlob(cleaned).catch(() => {});
+    }
+  } else if (voiceEngine === 'gemini') {
+    void fetchGeminiTtsWavBlob(cleaned).catch(() => {});
+  }
+}
+
+async function prepareSingleChunkForEngine(
+  chunkText: string,
+  voiceEngine: VoiceEngineType,
+  signal: AbortSignal,
+  awaitModelDownload?: boolean
+): Promise<{
+  mode: 'audio' | 'browser' | 'skip';
+  prepared?: PreparedAudioChunk;
+  text: string;
+}> {
+  const cleaned = cleanTextForSpeech(chunkText);
+  if (!cleaned) return { mode: 'skip', text: '' };
+
+  if (voiceEngine === 'browser') {
+    return { mode: 'browser', text: cleaned };
+  }
+
+  if (voiceEngine === 'piper') {
+    const piperBlob = await synthesizeWithOfflinePiper(cleaned, {
+      awaitDownload: awaitModelDownload,
+    });
+    if (signal.aborted) return { mode: 'skip', text: cleaned };
+    if (piperBlob && piperBlob.size > 44) {
+      const prepared = await decodeWavBlobToAudioBuffer(piperBlob, signal);
+      return { mode: 'audio', prepared, text: cleaned };
+    }
+    // If Piper model is already cached and this tiny fragment had no phonemes, skip it without switching voices
+    if (getPiperEngineSnapshot().status === 'cached') {
+      return { mode: 'skip', text: cleaned };
+    }
+    // Otherwise Piper is still downloading -> cascade to Gemini Cloud TTS
+  }
+
+  const geminiBlob = await fetchGeminiTtsWavBlob(cleaned, signal);
+  if (signal.aborted) return { mode: 'skip', text: cleaned };
+  if (geminiBlob && geminiBlob.size > 44) {
+    const prepared = await decodeWavBlobToAudioBuffer(geminiBlob, signal);
+    return { mode: 'audio', prepared, text: cleaned };
+  }
+
+  return { mode: 'browser', text: cleaned };
+}
+
+async function speakChunksWithLookaheadPipeline(
+  chunks: string[],
+  voiceEngine: VoiceEngineType,
+  signal: AbortSignal,
+  awaitModelDownload?: boolean
+): Promise<void> {
+  if (chunks.length === 0 || signal.aborted) return;
+
+  if (voiceEngine === 'browser') {
+    for (const chunk of chunks) {
+      if (signal.aborted) return;
+      await speakSingleSentenceWithBrowser(chunk, signal);
+    }
+    return;
+  }
+
+  const LOOKAHEAD = 3;
+  const preparedPromises = new Map<
+    number,
+    Promise<{
+      mode: 'audio' | 'browser' | 'skip';
+      prepared?: PreparedAudioChunk;
+      text: string;
+    }>
+  >();
+
+  const ensureScheduled = (index: number) => {
+    if (index >= chunks.length || preparedPromises.has(index) || signal.aborted) return;
+    preparedPromises.set(
+      index,
+      prepareSingleChunkForEngine(
+        chunks[index],
+        voiceEngine,
+        signal,
+        index === 0 ? awaitModelDownload : false
+      )
+    );
+  };
+
+  for (let k = 0; k < Math.min(LOOKAHEAD, chunks.length); k += 1) {
+    ensureScheduled(k);
+  }
+
+  for (let i = 0; i < chunks.length; i += 1) {
+    if (signal.aborted) return;
+
+    // Schedule lookahead chunks (i + 1 .. i + LOOKAHEAD) BEFORE awaiting current chunk playback
+    for (let ahead = 1; ahead <= LOOKAHEAD; ahead += 1) {
+      ensureScheduled(i + ahead);
+    }
+
+    const currentTask = preparedPromises.get(i);
+    preparedPromises.delete(i);
+    if (!currentTask) continue;
+
+    const item = await currentTask;
+    if (signal.aborted) return;
+
+    if (item.mode === 'skip') {
+      continue;
+    }
+
+    if (item.mode === 'audio' && item.prepared) {
+      const played = await playPreparedAudioChunk(item.prepared, signal);
+      if (played || signal.aborted) continue;
+    }
+
+    // Seamless per-chunk fallback to Browser speechSynthesis so long replies never cut off
+    await speakSingleSentenceWithBrowser(item.text, signal);
+  }
+}
+
+export interface StreamingSpeechSession {
+  /** Feed the latest accumulated streaming text from `onDelta` to start speaking completed sentences immediately. */
+  pushStreamingText: (accumulatedText: string) => void;
+  /** Call when `streamChat` finishes to enqueue the final sentence(s) and await completion of all speech. */
+  finalizeAndAwait: (finalFullText: string) => Promise<void>;
+  /** Abort speech immediately. */
+  cancel: () => void;
+}
+
+/**
+ * Creates a live streaming speech session that starts speaking the first completed
+ * sentence/clause as soon as it arrives during LLM streaming, while pipelining and
+ * pre-decoding subsequent sentences 3 chunks ahead for smooth, uninterrupted long-reply reading.
+ */
+export function createStreamingSpeechSession(
+  voiceEngine: VoiceEngineType = 'piper',
+  callbacks?: {
+    onStartSpeaking?: () => void;
+    onStopSpeaking?: () => void;
+  }
+): StreamingSpeechSession {
+  stopSpokenReply();
+  getOrCreateTtsAudioContext();
+
+  const controller = new AbortController();
+  activeTtsAbort = controller;
+  const { signal } = controller;
+
+  const LOOKAHEAD = 3;
+  const queuedChunks: string[] = [];
+  const preparedPromises = new Map<
+    number,
+    Promise<{
+      mode: 'audio' | 'browser' | 'skip';
+      prepared?: PreparedAudioChunk;
+      text: string;
+    }>
+  >();
+
+  let playIndex = 0;
+  let isFinalized = false;
+  let hasNotifiedStart = false;
+  let wakeConsumer: (() => void) | null = null;
+
+  const scheduleLookaheadFrom = (baseIdx: number) => {
+    if (signal.aborted) return;
+    const limit = Math.min(queuedChunks.length, baseIdx + LOOKAHEAD + 1);
+    for (let idx = baseIdx; idx < limit; idx += 1) {
+      if (!preparedPromises.has(idx)) {
+        preparedPromises.set(
+          idx,
+          prepareSingleChunkForEngine(queuedChunks[idx], voiceEngine, signal, false)
+        );
+      }
+    }
+  };
+
+  const enqueueChunks = (newChunksList: string[]) => {
+    if (signal.aborted) return;
+    let added = false;
+    for (let i = queuedChunks.length; i < newChunksList.length; i += 1) {
+      const candidate = newChunksList[i]?.trim();
+      if (candidate) {
+        queuedChunks.push(candidate);
+        added = true;
+      }
+    }
+    if (added) {
+      scheduleLookaheadFrom(playIndex);
+      if (wakeConsumer) {
+        const wake = wakeConsumer;
+        wakeConsumer = null;
+        wake();
+      }
+    }
+  };
+
+  const consumerPromise = (async () => {
+    try {
+      while (!signal.aborted) {
+        if (playIndex < queuedChunks.length) {
+          if (!hasNotifiedStart) {
+            hasNotifiedStart = true;
+            callbacks?.onStartSpeaking?.();
+          }
+
+          scheduleLookaheadFrom(playIndex);
+          const currentIdx = playIndex;
+          playIndex += 1;
+
+          let task = preparedPromises.get(currentIdx);
+          if (!task) {
+            task = prepareSingleChunkForEngine(
+              queuedChunks[currentIdx],
+              voiceEngine,
+              signal,
+              false
+            );
+          }
+          preparedPromises.delete(currentIdx);
+
+          const item = await task;
+          if (signal.aborted) break;
+
+          // Keep lookahead warm while current sentence plays
+          scheduleLookaheadFrom(playIndex);
+
+          if (item.mode === 'skip') {
+            continue;
+          }
+          if (item.mode === 'audio' && item.prepared) {
+            const played = await playPreparedAudioChunk(item.prepared, signal);
+            if (played || signal.aborted) continue;
+          }
+          await speakSingleSentenceWithBrowser(item.text, signal);
+          continue;
+        }
+
+        if (isFinalized) {
+          break;
+        }
+
+        await new Promise<void>((resolve) => {
+          wakeConsumer = resolve;
+        });
+      }
+    } finally {
+      if (activeStreamingSessionAbort === cancelSession) {
+        activeStreamingSessionAbort = null;
+      }
+      if (hasNotifiedStart) {
+        callbacks?.onStopSpeaking?.();
+      }
+    }
+  })();
+
+  const cancelSession = () => {
+    isFinalized = true;
+    if (!controller.signal.aborted) {
+      controller.abort();
+    }
+    if (wakeConsumer) {
+      const wake = wakeConsumer;
+      wakeConsumer = null;
+      wake();
+    }
+  };
+
+  activeStreamingSessionAbort = cancelSession;
+
+  return {
+    pushStreamingText: (accumulatedText: string) => {
+      if (signal.aborted || isFinalized) return;
+      const completed = extractCompletedStreamingSpeechChunks(accumulatedText);
+      if (completed.length > queuedChunks.length) {
+        enqueueChunks(completed);
+      }
+    },
+    finalizeAndAwait: async (finalFullText: string) => {
+      if (signal.aborted) return;
+      const allChunks = splitSpeechIntoProgressiveChunks(finalFullText);
+      if (allChunks.length > queuedChunks.length) {
+        enqueueChunks(allChunks);
+      } else if (queuedChunks.length === 0 && finalFullText.trim()) {
+        const cleaned = cleanTextForSpeech(finalFullText);
+        if (cleaned) enqueueChunks([cleaned]);
+      }
+      isFinalized = true;
+      if (wakeConsumer) {
+        const wake = wakeConsumer;
+        wakeConsumer = null;
+        wake();
+      }
+      await consumerPromise;
+    },
+    cancel: () => {
+      stopSpokenReply();
+    },
+  };
+}
+
+export async function speakReply(
+  text: string,
+  voiceEngine: VoiceEngineType = 'piper',
+  options?: { awaitModelDownload?: boolean }
+): Promise<void> {
+  stopSpokenReply();
+  getOrCreateTtsAudioContext();
+
+  const cleanedText = cleanTextForSpeech(text);
+  if (!cleanedText) return;
+
+  const chunks = splitSpeechIntoProgressiveChunks(cleanedText);
+  if (chunks.length === 0) return;
 
   const controller = new AbortController();
   activeTtsAbort = controller;
 
   try {
-    const res = await fetch(resolveApiUrl('/api/tts'), {
-      method: 'POST',
-      headers: getApiRequestHeaders({ 'Content-Type': 'application/json' }),
-      signal: controller.signal,
-      body: JSON.stringify({ text: cleanText, voiceName: 'Puck' }),
-    });
-
-    if (res.status === 429) {
-      // Silently back off cloud TTS for 60s and fall back to browser speechSynthesis
-      ttsRateLimitedUntil = Date.now() + 60_000;
-      if (!controller.signal.aborted) {
-        await speakWithBrowserSynthesis(cleanText);
-      }
-      return;
-    }
-
-    if (!res.ok) {
-      if (!controller.signal.aborted) {
-        await speakWithBrowserSynthesis(cleanText);
-      }
-      return;
-    }
-
-    const data = await res.json();
+    await speakChunksWithLookaheadPipeline(
+      chunks,
+      voiceEngine,
+      controller.signal,
+      options?.awaitModelDownload
+    );
+  } catch {
     if (controller.signal.aborted) return;
-
-    if (data?.audio) {
-      await new Promise<void>((resolve) => {
-        let settled = false;
-        const audio = new Audio(`data:${data.mimeType || 'audio/wav'};base64,${data.audio}`);
-        activeAudioElement = audio;
-        const done = () => {
-          if (settled) return;
-          settled = true;
-          clearPlaybackWatchdog();
-          if (activeAudioElement === audio) {
-            audio.onended = null;
-            audio.onerror = null;
-            activeAudioElement = null;
-          }
-          if (activePlaybackResolver === done) activePlaybackResolver = null;
-          resolve();
-        };
-        activePlaybackResolver = done;
-        audio.onended = done;
-        audio.onerror = done;
-
-        clearPlaybackWatchdog();
-        activePlaybackWatchdog = setTimeout(() => {
-          try {
-            audio.pause();
-            audio.src = '';
-          } catch {
-            // ignore
-          }
-          done();
-        }, 60_000);
-
-        audio.play().catch(done);
-      });
-      return;
-    }
-
-    // No audio returned -> silently use browser synthesis
-    if (!controller.signal.aborted) {
-      await speakWithBrowserSynthesis(cleanText);
-    }
-  } catch (err) {
-    if ((err as Error)?.name === 'AbortError') return;
-    // Silent fallback to browser speech synthesis when offline or TTS unavailable
-    await speakWithBrowserSynthesis(cleanText);
+    await speakWithBrowserSynthesis(cleanedText, controller.signal);
   }
 }
+
+

@@ -55,6 +55,8 @@ export function playWakeChime(): void {
   }
 }
 
+export const playWakeAcknowledgementTone = playWakeChime;
+
 /**
  * Pleasant 3-pulse chime when an in-app timer or alarm finishes.
  */

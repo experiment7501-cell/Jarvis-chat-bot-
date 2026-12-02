@@ -75,13 +75,17 @@ export interface Message {
   retryReadyAt?: number;
 }
 
+export type VoiceEngineType = 'piper' | 'browser' | 'gemini';
+
 export interface AppSettings {
   webSearch: boolean;
   memory: boolean;
   hardwareTools: boolean;
   spokenReplies: boolean;
+  voiceEngine: VoiceEngineType;
   haptics: boolean;
   wakeWord: boolean;
+  keepAwake: boolean;
 }
 
 export interface ToolCallItem {

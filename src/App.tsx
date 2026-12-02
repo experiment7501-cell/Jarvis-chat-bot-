@@ -30,6 +30,7 @@ import type {
   MemoryItem,
   Message,
   ToolCallItem,
+  VoiceEngineType,
 } from './types';
 import { haptics, isHapticsEnabled, setHapticsEnabled } from './lib/haptics';
 import { getCustomApiKey } from './lib/apiConfig';
@@ -60,13 +61,19 @@ import {
   updateMemoryById,
 } from './lib/memoryBank';
 import { EASE_OUT_EXPO, SPRING_SNAPPY } from './lib/motion';
-import { playTimerAlarmChime } from './lib/soundEffects';
+import {
+  checkPiperModelCached,
+  downloadPiperVoiceModel,
+} from './lib/piperTts';
+import { playTimerAlarmChime, playWakeAcknowledgementTone } from './lib/soundEffects';
 import {
   ChatApiError,
+  createStreamingSpeechSession,
   extractLearnedMemories,
   streamChat,
   speakReply,
   stopSpokenReply,
+  type StreamingSpeechSession,
 } from './services/jarvisApi';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import { useSpeechDictation } from './hooks/useSpeechDictation';
@@ -88,18 +95,24 @@ import { OfflineIndicator } from './components/OfflineIndicator';
 import { ServerConnectionCard } from './components/ServerConnectionCard';
 import { MemoryBankCard } from './components/MemoryBankCard';
 import { LocalBridgeCard } from './components/LocalBridgeCard';
+import { MobileAutomationBridgeCard } from './components/MobileAutomationBridgeCard';
+import { VoiceEngineCard } from './components/VoiceEngineCard';
 import { GlassCottonDock, type DockTabId } from './components/GlassCottonDock';
 
 const STORAGE_MESSAGES_KEY = 'jarvis_messages_v2';
-const STORAGE_SETTINGS_KEY = 'jarvis_settings_v3';
+const STORAGE_SETTINGS_KEY = 'jarvis_settings_v5';
+const LEGACY_SETTINGS_KEY_V4 = 'jarvis_settings_v4';
+const LEGACY_SETTINGS_KEY_V3 = 'jarvis_settings_v3';
 
 const DEFAULT_SETTINGS: AppSettings = {
   webSearch: false,
   memory: true,
   hardwareTools: true,
-  spokenReplies: false,
+  spokenReplies: true,
+  voiceEngine: 'piper',
   haptics: true,
   wakeWord: false,
+  keepAwake: true,
 };
 
 const QUICK_SUGGESTIONS: SuggestionItem[] = [
@@ -187,11 +200,25 @@ function persistMessages(messages: Message[]): void {
 
 function loadSavedSettings(): AppSettings {
   try {
-    const raw = localStorage.getItem(STORAGE_SETTINGS_KEY);
+    const v5Raw = localStorage.getItem(STORAGE_SETTINGS_KEY);
+    const legacyRaw =
+      localStorage.getItem(LEGACY_SETTINGS_KEY_V4) ||
+      localStorage.getItem(LEGACY_SETTINGS_KEY_V3);
+    const raw = v5Raw || legacyRaw;
     const parsed = raw ? JSON.parse(raw) : {};
+    const validEngine: VoiceEngineType =
+      parsed.voiceEngine === 'piper' ||
+      parsed.voiceEngine === 'browser' ||
+      parsed.voiceEngine === 'gemini'
+        ? parsed.voiceEngine
+        : 'piper';
     return {
       ...DEFAULT_SETTINGS,
       ...parsed,
+      // Ensure users migrating from v3/v4 get automatic spoken replies enabled by default
+      spokenReplies: v5Raw ? Boolean(parsed.spokenReplies ?? true) : true,
+      keepAwake: parsed.keepAwake !== undefined ? Boolean(parsed.keepAwake) : true,
+      voiceEngine: validEngine,
       haptics: isHapticsEnabled(),
     };
   } catch {
@@ -275,14 +302,15 @@ const SettingToggleRow: React.FC<SettingToggleRowProps> = ({
       <p className="text-xs text-[#6B6259] mt-0.5">{description}</p>
     </div>
     <span
-      className={`w-12 h-7 rounded-full p-1 transition-colors duration-200 shrink-0 flex items-center ${
-        checked ? 'clay-btn-teal justify-end' : 'clay-inset justify-start'
+      className={`w-12 h-7 rounded-full p-1 transition-colors duration-150 shrink-0 flex items-center justify-start ${
+        checked ? 'clay-btn-teal' : 'clay-inset'
       }`}
     >
       <motion.span
-        layout
+        initial={false}
+        animate={{ x: checked ? 20 : 0 }}
         transition={SPRING_SNAPPY}
-        className="w-5 h-5 rounded-full bg-[#FFFDF9] shadow-sm"
+        className="w-5 h-5 rounded-full bg-[#FFFDF9] shadow-sm will-change-transform"
       />
     </span>
   </button>
@@ -299,6 +327,7 @@ function JarvisShell() {
   const [nowTick, setNowTick] = useState(() => Date.now());
   const [activePane, setActivePane] = useState<ActivePane>('hub');
   const [overlay, setOverlay] = useState<ActiveOverlay>('none');
+  const [voiceAutoStartedFromUrl, setVoiceAutoStartedFromUrl] = useState(false);
   const [settingsOriginRect, setSettingsOriginRect] = useState<OriginRect | null>(null);
   const [settingsRippleKey, setSettingsRippleKey] = useState(0);
   const [input, setInput] = useState('');
@@ -308,6 +337,7 @@ function JarvisShell() {
   const [isPreparingMedia, setIsPreparingMedia] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [isSpeakingTts, setIsSpeakingTts] = useState(false);
+  const [speakingMessageId, setSpeakingMessageId] = useState<string | null>(null);
   const [activeToolLabel, setActiveToolLabel] = useState<string | null>(null);
 
   const messagesRef = useRef(messages);
@@ -367,17 +397,14 @@ function JarvisShell() {
     return () => window.clearInterval(interval);
   }, [activeTimers.length]);
 
-  // Handle PWA Home-Screen Quick-Launch Shortcuts (?shortcut=voice | ?shortcut=camera)
+  // Check local OPFS / IndexedDB cache status for Offline Piper (`hi_IN-pratham-medium`) on mount
+  // and begin background caching automatically if Offline Piper is the active voice engine
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const shortcut = params.get('shortcut');
-    if (shortcut === 'voice') {
-      setOverlay('voice');
-      window.history.replaceState({}, '', window.location.pathname);
-    } else if (shortcut === 'camera') {
-      setOverlay('camera');
-      window.history.replaceState({}, '', window.location.pathname);
-    }
+    void checkPiperModelCached().then((isCached) => {
+      if (!isCached && settingsRef.current.voiceEngine === 'piper') {
+        void downloadPiperVoiceModel();
+      }
+    });
   }, []);
 
   useNativeAndroid({
@@ -461,8 +488,13 @@ function JarvisShell() {
     if (key === 'spokenReplies' && !value) {
       stopSpokenReply();
       setIsSpeakingTts(false);
+      setSpeakingMessageId(null);
     }
-    setSettings((prev) => ({ ...prev, [key]: value }));
+    setSettings((prev) => ({
+      ...prev,
+      [key]: value,
+      ...(key === 'wakeWord' && value === true ? { keepAwake: true } : {}),
+    }));
   }, []);
 
   const appendSystemNote = useCallback((text: string, isError = false) => {
@@ -477,6 +509,7 @@ function JarvisShell() {
     abortControllerRef.current = null;
     stopSpokenReply();
     setIsSpeakingTts(false);
+    setSpeakingMessageId(null);
     setIsProcessing(false);
     setActiveToolLabel(null);
   }, []);
@@ -532,6 +565,7 @@ function JarvisShell() {
 
   const closeOverlay = useCallback(() => {
     setOverlay('none');
+    setVoiceAutoStartedFromUrl(false);
     if (getCustomApiKey()) {
       setAttachmentNotice((prev) => (prev?.showSettingsCta ? null : prev));
     }
@@ -541,6 +575,9 @@ function JarvisShell() {
     (next: ActiveOverlay) => {
       if (next === 'voice' || next === 'camera') {
         handleStopGeneration();
+      }
+      if (next !== 'voice') {
+        setVoiceAutoStartedFromUrl(false);
       }
       if (next === 'settings' && settingsBtnRef.current) {
         const rect = settingsBtnRef.current.getBoundingClientRect();
@@ -557,14 +594,43 @@ function JarvisShell() {
     [handleStopGeneration]
   );
 
-  const speakAndTrack = useCallback(async (text: string) => {
-    setIsSpeakingTts(true);
-    try {
-      await speakReply(text);
-    } finally {
-      setIsSpeakingTts(false);
-    }
-  }, []);
+  const speakAndTrack = useCallback(
+    async (
+      text: string,
+      engineOverride?: VoiceEngineType,
+      options?: { awaitModelDownload?: boolean; messageId?: string | null }
+    ) => {
+      setIsSpeakingTts(true);
+      setSpeakingMessageId(options?.messageId ?? null);
+      try {
+        await speakReply(
+          text,
+          engineOverride ?? settingsRef.current.voiceEngine,
+          options
+        );
+      } finally {
+        setIsSpeakingTts(false);
+        setSpeakingMessageId((prev) =>
+          options?.messageId === undefined || prev === options?.messageId ? null : prev
+        );
+      }
+    },
+    []
+  );
+
+  const handleToggleSpeakMessage = useCallback(
+    (msg: Message) => {
+      if (isSpeakingTts && speakingMessageId === msg.id) {
+        stopSpokenReply();
+        setIsSpeakingTts(false);
+        setSpeakingMessageId(null);
+        return;
+      }
+      if (!msg.text.trim()) return;
+      void speakAndTrack(msg.text, undefined, { messageId: msg.id });
+    },
+    [isSpeakingTts, speakingMessageId, speakAndTrack]
+  );
 
   const recallRelevantMemory = useCallback(
     (queryText: string, sourceMessages?: Message[]): string => {
@@ -650,11 +716,19 @@ function JarvisShell() {
       const runningEntry: AutomationLogEntry = {
         ...logEntry,
         status: 'running',
-        summary: `Running ${logEntry.action} on local PC...`,
+        summary:
+          logEntry.tier === 'pc_bridge'
+            ? `Running ${logEntry.action} on local PC...`
+            : `Running ${logEntry.action} on Android...`,
       };
       updateMessageAutomationLog(messageId, runningEntry);
 
-      const res = await executeBridgeCommand(logEntry.action, logEntry.params || {});
+      const res =
+        logEntry.tier === 'pc_bridge'
+          ? await executeBridgeCommand(logEntry.action, logEntry.params || {})
+          : await executeAutomationAction(logEntry.action, logEntry.params || {}, {
+              onScheduleTimer: handleScheduleTimer,
+            });
       updateMessageAutomationLog(messageId, {
         ...logEntry,
         status: res.ok ? 'success' : 'error',
@@ -664,7 +738,7 @@ function JarvisShell() {
       if (res.ok) haptics.success();
       else haptics.error();
     },
-    [updateMessageAutomationLog]
+    [updateMessageAutomationLog, handleScheduleTimer]
   );
 
   const handleCancelAutomation = useCallback(
@@ -812,6 +886,20 @@ function JarvisShell() {
 
         let pendingTurns = turns;
         let roundTrips = 0;
+        const shouldAutoSpeak = Boolean(forceSpeakReply || settingsRef.current.spokenReplies);
+        let activeSpeechSession: StreamingSpeechSession | null = null;
+        let deltaRafId: number | null = null;
+
+        const flushAccumulatedText = () => {
+          if (deltaRafId !== null) {
+            cancelAnimationFrame(deltaRafId);
+            deltaRafId = null;
+          }
+          const snapshot = accumulatedText;
+          setMessages((prev) =>
+            prev.map((m) => (m.id === aiMessageId ? { ...m, text: snapshot } : m))
+          );
+        };
 
         while (roundTrips < 3) {
           let pendingToolCalls: ToolCallItem[] = [];
@@ -826,10 +914,38 @@ function JarvisShell() {
             signal: controller.signal,
             onDelta: (chunk) => {
               accumulatedText += chunk;
-              const snapshot = accumulatedText;
-              setMessages((prev) =>
-                prev.map((m) => (m.id === aiMessageId ? { ...m, text: snapshot } : m))
-              );
+
+              // Coalesce React DOM state updates to 1x per animation frame (60/120fps)
+              if (deltaRafId === null) {
+                deltaRafId = requestAnimationFrame(() => {
+                  deltaRafId = null;
+                  const snapshot = accumulatedText;
+                  setMessages((prev) =>
+                    prev.map((m) => (m.id === aiMessageId ? { ...m, text: snapshot } : m))
+                  );
+                });
+              }
+
+              // Live Streaming Speech Queue: start synthesizing and speaking completed sentences
+              // immediately while the rest of a long reply is still streaming!
+              if (shouldAutoSpeak && pendingToolCalls.length === 0) {
+                if (!activeSpeechSession) {
+                  activeSpeechSession = createStreamingSpeechSession(
+                    settingsRef.current.voiceEngine,
+                    {
+                      onStartSpeaking: () => {
+                        setIsSpeakingTts(true);
+                        setSpeakingMessageId(aiMessageId);
+                      },
+                      onStopSpeaking: () => {
+                        setIsSpeakingTts(false);
+                        setSpeakingMessageId((prev) => (prev === aiMessageId ? null : prev));
+                      },
+                    }
+                  );
+                }
+                activeSpeechSession.pushStreamingText(accumulatedText);
+              }
             },
             onGrounding: (urls) => {
               groundingUrls = urls;
@@ -843,8 +959,16 @@ function JarvisShell() {
             },
           });
 
+          flushAccumulatedText();
+
           if (pendingToolCalls.length === 0 || controller.signal.aborted) {
             break;
+          }
+
+          // If a tool call was emitted, reset any partial pre-tool speech session before the next round-trip
+          if (activeSpeechSession) {
+            activeSpeechSession.cancel();
+            activeSpeechSession = null;
           }
 
           roundTrips += 1;
@@ -856,12 +980,24 @@ function JarvisShell() {
             const logId = createId();
             const tier = getAutomationTier(callName);
 
-            // Pause sensitive PC commands behind inline user confirmation card
+            // Pause sensitive PC or mobile commands behind inline user confirmation card
             if (isSensitiveBridgeAction(callName, callArgs)) {
+              const phoneTarget = String(
+                callArgs.phone_number || callArgs.phoneNumber || callArgs.phone || ''
+              ).trim();
+              const smsPreview = String(callArgs.message || callArgs.text || '').trim();
               const detail =
-                callName === 'run_custom_script'
-                  ? `Confirm running PC command: ${String(callArgs.command || '')}`
-                  : `Confirm sensitive PC action: ${String(callArgs.command || callName)}`;
+                callName === 'send_sms'
+                  ? `Confirm sending SMS to ${phoneTarget || 'recipient'}${
+                      smsPreview ? `: "${smsPreview.slice(0, 80)}"` : ''
+                    }`
+                  : callName === 'run_android_os_action' || callName === 'android_system_control'
+                    ? `Confirm sensitive Android OS action: ${String(
+                        callArgs.action || callArgs.command || 'lock_screen'
+                      )}`
+                    : callName === 'run_custom_script'
+                      ? `Confirm running PC command: ${String(callArgs.command || '')}`
+                      : `Confirm sensitive PC action: ${String(callArgs.command || callName)}`;
 
               updateMessageAutomationLog(aiMessageId, {
                 id: logId,
@@ -880,7 +1016,7 @@ function JarvisShell() {
                   response: {
                     status: 'awaiting_user_confirmation',
                     message:
-                      'A confirmation card has been displayed in chat. Ask the user to tap Confirm & Run to execute this sensitive PC command.',
+                      'A confirmation card has been displayed in chat. Ask the user to tap Confirm & Run to execute this sensitive action.',
                   },
                 },
               });
@@ -993,12 +1129,15 @@ function JarvisShell() {
             });
           }
 
-          if (
-            (forceSpeakReply || settingsRef.current.spokenReplies) &&
-            accumulatedText.trim()
-          ) {
-            void speakAndTrack(accumulatedText);
+          if (shouldAutoSpeak && accumulatedText.trim()) {
+            if (activeSpeechSession) {
+              void activeSpeechSession.finalizeAndAwait(accumulatedText);
+            } else {
+              void speakAndTrack(accumulatedText, undefined, { messageId: aiMessageId });
+            }
           }
+        } else if (activeSpeechSession) {
+          activeSpeechSession.cancel();
         }
       } catch (err) {
         if ((err as Error)?.name === 'AbortError') {
@@ -1193,7 +1332,7 @@ function JarvisShell() {
         return;
       }
 
-      void sendMessage(transcript, undefined, { forceSpeakReply: fromWakeWord });
+      void sendMessage(transcript, undefined, { forceSpeakReply: true || fromWakeWord });
     },
     [openOverlay, handleClearChat, updateSetting, appendSystemNote, sendMessage]
   );
@@ -1220,6 +1359,7 @@ function JarvisShell() {
 
   const wakeWord = useWakeWord({
     enabled: settings.wakeWord,
+    keepAwake: settings.keepAwake,
     isPaused:
       isProcessing ||
       isSpeakingTts ||
@@ -1228,6 +1368,88 @@ function JarvisShell() {
       overlay === 'camera',
     onCommand: handleWakeCommand,
   });
+
+  const wakeWordRef = useRef(wakeWord);
+  const dictationRef = useRef(dictation);
+  wakeWordRef.current = wakeWord;
+  dictationRef.current = dictation;
+
+  // Detect URL Launch Triggers (?listen=true / #listen, ?live=true / #live, ?shortcut=voice|camera)
+  // on initial load, hash/history changes, and whenever the app regains focus from MacroDroid
+  useEffect(() => {
+    const processUrlLaunchTriggers = () => {
+      const params = new URLSearchParams(window.location.search);
+      const hash = window.location.hash.toLowerCase();
+      const shortcut = params.get('shortcut');
+      const wantsLive =
+        params.get('live') === 'true' ||
+        params.get('live') === '1' ||
+        hash === '#live' ||
+        shortcut === 'voice';
+      const wantsCamera = shortcut === 'camera';
+      const wantsListen =
+        params.get('listen') === 'true' ||
+        params.get('listen') === '1' ||
+        hash === '#listen';
+
+      if (wantsLive) {
+        window.history.replaceState({}, '', window.location.pathname);
+        handleStopGeneration();
+        setVoiceAutoStartedFromUrl(true);
+        setOverlay('voice');
+        return;
+      }
+
+      if (wantsCamera) {
+        window.history.replaceState({}, '', window.location.pathname);
+        handleStopGeneration();
+        setVoiceAutoStartedFromUrl(false);
+        setOverlay('camera');
+        return;
+      }
+
+      if (wantsListen) {
+        window.history.replaceState({}, '', window.location.pathname);
+        stopSpokenReply();
+        setIsSpeakingTts(false);
+        setSpeakingMessageId(null);
+        setOverlay('none');
+        setVoiceAutoStartedFromUrl(false);
+        setSettings((prev) => ({
+          ...prev,
+          wakeWord: true,
+          keepAwake: true,
+        }));
+        playWakeAcknowledgementTone();
+        const ww = wakeWordRef.current;
+        const dic = dictationRef.current;
+        if (ww.isSupported) {
+          ww.activateImmediateListen();
+        } else if (dic.isSupported && !dic.isListening) {
+          dic.start();
+        }
+      }
+    };
+
+    processUrlLaunchTriggers();
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        processUrlLaunchTriggers();
+      }
+    };
+
+    window.addEventListener('hashchange', processUrlLaunchTriggers);
+    window.addEventListener('popstate', processUrlLaunchTriggers);
+    window.addEventListener('focus', processUrlLaunchTriggers);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('hashchange', processUrlLaunchTriggers);
+      window.removeEventListener('popstate', processUrlLaunchTriggers);
+      window.removeEventListener('focus', processUrlLaunchTriggers);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [handleStopGeneration]);
 
   const handleToggleDictation = useCallback(() => {
     stopSpokenReply();
@@ -1438,6 +1660,7 @@ function JarvisShell() {
             userName={savedUserName}
             isListening={dictation.isListening}
             isProcessing={isProcessing}
+            isSpeakingTts={isSpeakingTts}
             liveTranscript={liveTranscript}
             latestAiMessage={latestAiMessage}
             hasConversation={messages.length > 0}
@@ -1447,9 +1670,15 @@ function JarvisShell() {
             wakeWordArmed={wakeWord.isArmed}
             wakeWordSupported={wakeWord.isSupported}
             isWakeActivated={wakeWord.isWakeActivated}
+            isFollowUpMode={wakeWord.isFollowUpMode}
             wakePreview={wakeWord.heardCommandPreview}
             onToggleWakeWord={() => updateSetting('wakeWord', !settings.wakeWord)}
             onToggleListening={handleToggleDictation}
+            onStopSpeaking={() => {
+              stopSpokenReply();
+              setIsSpeakingTts(false);
+              setSpeakingMessageId(null);
+            }}
             onOpenLiveVoice={() => openOverlay('voice')}
             onOpenLiveVision={() => openOverlay('camera')}
             onOpenChat={() => setActivePane('chat')}
@@ -1471,12 +1700,15 @@ function JarvisShell() {
             isPreparingMedia={isPreparingMedia}
             isListening={dictation.isListening}
             isProcessing={isProcessing}
+            isSpeakingTts={isSpeakingTts}
+            speakingMessageId={speakingMessageId}
             activeToolLabel={activeToolLabel}
             isOnline={isOnline}
             onInputChange={setInput}
             onSend={() => void sendMessage()}
             onStopGeneration={handleStopGeneration}
             onToggleListening={handleToggleDictation}
+            onToggleSpeakMessage={handleToggleSpeakMessage}
             onClearChat={handleClearChat}
             onOpenCamera={() => openOverlay('camera')}
             onSelectMediaFiles={(files) => void handleSelectMediaFiles(files)}
@@ -1515,8 +1747,14 @@ function JarvisShell() {
           <LiveVoiceMode
             key="live-voice-overlay"
             memoryContext={liveMemoryContext}
+            voiceEngine={settings.voiceEngine}
+            autoStartedFromUrl={voiceAutoStartedFromUrl}
+            onScheduleTimer={handleScheduleTimer}
             onClose={closeOverlay}
-            onSwitchToCamera={() => setOverlay('camera')}
+            onSwitchToCamera={() => {
+              setVoiceAutoStartedFromUrl(false);
+              setOverlay('camera');
+            }}
           />
         )}
 
@@ -1569,6 +1807,18 @@ function JarvisShell() {
           </WaterStaggerItem>
           <WaterStaggerItem>
             <SettingToggleRow
+              title="Keep Jarvis Awake (Screen Wake Lock)"
+              description={
+                wakeWord.wakeLockActive
+                  ? 'Screen Wake Lock & MediaSession audio keep-alive active'
+                  : 'Prevent screen sleep & keep audio session alive while listening'
+              }
+              checked={settings.keepAwake}
+              onChange={(val) => updateSetting('keepAwake', val)}
+            />
+          </WaterStaggerItem>
+          <WaterStaggerItem>
+            <SettingToggleRow
               title="Web Search Grounding"
               description="Use live Google Search for up-to-date answers"
               checked={settings.webSearch}
@@ -1610,6 +1860,21 @@ function JarvisShell() {
         </WaterStaggerGroup>
 
         <WaterStaggerItem>
+          <VoiceEngineCard
+            selectedEngine={settings.voiceEngine}
+            onChangeEngine={(engine) => updateSetting('voiceEngine', engine)}
+            onPreviewVoice={(engine) => {
+              const name = savedUserName || 'Sir';
+              void speakAndTrack(
+                `Namaste ${name}. Main Jarvis hoon, aapki seva mein haazir.`,
+                engine,
+                { awaitModelDownload: true }
+              );
+            }}
+          />
+        </WaterStaggerItem>
+
+        <WaterStaggerItem>
           <MemoryBankCard
             memories={memories}
             onAddMemory={handleAddMemory}
@@ -1621,6 +1886,10 @@ function JarvisShell() {
 
         <WaterStaggerItem>
           <ServerConnectionCard />
+        </WaterStaggerItem>
+
+        <WaterStaggerItem>
+          <MobileAutomationBridgeCard />
         </WaterStaggerItem>
 
         <WaterStaggerItem>

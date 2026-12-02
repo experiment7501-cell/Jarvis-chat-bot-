@@ -1,11 +1,41 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
 export default defineConfig({
   plugins: [
+    {
+      name: 'serve-piper-wasm-raw',
+      configureServer(server) {
+        server.middlewares.use((req, res, next) => {
+          const rawUrl = req.url?.split('?')[0] || '';
+          if (!rawUrl.startsWith('/piper/')) {
+            next();
+            return;
+          }
+          const relName = path.basename(rawUrl);
+          const candidatePath = path.resolve(__dirname, 'public', 'piper', relName);
+          if (!fs.existsSync(candidatePath) || !fs.statSync(candidatePath).isFile()) {
+            next();
+            return;
+          }
+          if (relName.endsWith('.mjs') || relName.endsWith('.js')) {
+            res.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+          } else if (relName.endsWith('.wasm')) {
+            res.setHeader('Content-Type', 'application/wasm');
+          } else if (relName.endsWith('.json')) {
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          } else {
+            res.setHeader('Content-Type', 'application/octet-stream');
+          }
+          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          fs.createReadStream(candidatePath).pipe(res);
+        });
+      },
+    },
     react(),
     tailwindcss(),
     VitePWA({
@@ -70,9 +100,24 @@ export default defineConfig({
         clientsClaim: true,
         cleanupOutdatedCaches: true,
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+        globIgnores: ['**/piper/**'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-        navigateFallbackDenylist: [/^\/api\//],
+        navigateFallbackDenylist: [/^\/api\//, /^\/piper\//],
         runtimeCaching: [
+          {
+            urlPattern: /^\/piper\/.*/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'local-piper-wasm-cache',
+              expiration: {
+                maxEntries: 15,
+                maxAgeSeconds: 60 * 60 * 24 * 365,
+              },
+              cacheableResponse: {
+                statuses: [0, 200],
+              },
+            },
+          },
           {
             urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
             handler: 'CacheFirst',
@@ -101,6 +146,20 @@ export default defineConfig({
               },
             },
           },
+          {
+            urlPattern: /^https:\/\/cdn\.jsdelivr\.net\/npm\/(?:@diffusionstudio\/piper-wasm|onnxruntime-web)@.*/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'piper-wasm-runtime-cache',
+              expiration: {
+                maxEntries: 20,
+                maxAgeSeconds: 60 * 60 * 24 * 365,
+              },
+              cacheableResponse: {
+                statuses: [0, 200],
+              },
+            },
+          },
         ],
       },
       devOptions: {
@@ -108,6 +167,9 @@ export default defineConfig({
       },
     }),
   ],
+  optimizeDeps: {
+    exclude: ['onnxruntime-web'],
+  },
   resolve: {
     alias: {
       '@': path.resolve(__dirname, '.'),

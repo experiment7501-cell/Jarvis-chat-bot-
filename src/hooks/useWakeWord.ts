@@ -1,258 +1,677 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { playWakeChime } from '../lib/soundEffects';
+import { playWakeAcknowledgementTone } from '../lib/soundEffects';
 import { haptics } from '../lib/haptics';
+import { setNativeHandsFreeBackgroundService } from '../lib/automationBridge';
 
-interface UseWakeWordOptions {
-  enabled: boolean;
-  isPaused: boolean;
-  onCommand: (commandText: string) => void;
+interface SpeechRecognitionAlternative {
+  transcript: string;
 }
 
-interface SpeechRecLike {
+interface SpeechRecognitionResult {
+  isFinal: boolean;
+  length: number;
+  [index: number]: SpeechRecognitionAlternative;
+}
+
+interface SpeechRecognitionResultList {
+  length: number;
+  [index: number]: SpeechRecognitionResult;
+}
+
+interface SpeechRecognitionEvent extends Event {
+  resultIndex: number;
+  results: SpeechRecognitionResultList;
+}
+
+interface SpeechRecognitionErrorEvent extends Event {
+  error: string;
+}
+
+interface SpeechRecognitionInstance extends EventTarget {
   continuous: boolean;
   interimResults: boolean;
   lang: string;
   onstart: (() => void) | null;
-  onresult: ((event: any) => void) | null;
-  onerror: ((event: any) => void) | null;
+  onresult: ((event: SpeechRecognitionEvent) => void) | null;
+  onerror: ((event: SpeechRecognitionErrorEvent) => void) | null;
   onend: (() => void) | null;
   start: () => void;
   stop: () => void;
-  abort: () => void;
+  abort?: () => void;
 }
 
-const WAKE_WORD_REGEX = /\b(?:hey\s+|ok\s+|okay\s+|hello\s+)?(?:jarvis|jarvish|jarvas|jarves)\b[,:\s-]*(.*)/i;
+type SpeechRecognitionConstructor = new () => SpeechRecognitionInstance;
 
-function getSpeechRecognitionCtor(): (new () => SpeechRecLike) | null {
-  if (typeof window === 'undefined') return null;
+function getRecognitionConstructor(): SpeechRecognitionConstructor | undefined {
   const w = window as unknown as {
-    SpeechRecognition?: new () => SpeechRecLike;
-    webkitSpeechRecognition?: new () => SpeechRecLike;
+    SpeechRecognition?: SpeechRecognitionConstructor;
+    webkitSpeechRecognition?: SpeechRecognitionConstructor;
   };
-  return w.SpeechRecognition || w.webkitSpeechRecognition || null;
+  return w.SpeechRecognition || w.webkitSpeechRecognition;
 }
 
-export function useWakeWord({ enabled, isPaused, onCommand }: UseWakeWordOptions) {
-  const [isSupported] = useState(() => Boolean(getSpeechRecognitionCtor()));
+// Match "hey jarvis", "hi jarvis", "ok jarvis", "yo jarvis", "sunno jarvis", "jarvis"
+const WAKE_REGEX =
+  /\b(?:hey\s+jarvis|hi\s+jarvis|hello\s+jarvis|ok(?:ay)?\s+jarvis|yo\s+jarvis|oye\s+jarvis|suno\s+jarvis|jarvis)\b[\s,.:;!?-]*(.*)/i;
+
+// Phrases that explicitly end the multi-turn follow-up conversation window and return to standby
+const SLEEP_PHRASE_REGEX =
+  /^(?:stop\s+listening|go\s+to\s+sleep|sleep\s+now|thank\s+you(?:\s+jarvis)?|thanks(?:\s+jarvis)?|shukriya(?:\s+jarvis)?|dhanyawad(?:\s+jarvis)?|bas(?:\s+jarvis)?|bye(?:\s+jarvis)?|band\s+karo|ruk\s+jao)[\s.!?,]*$/i;
+
+// Duration of active Gemini-style follow-up window after wake word or after JARVIS finishes speaking
+const FOLLOW_UP_WINDOW_MS = 9000;
+// Silence commit delay when browser emits interim speech but delays isFinal on mobile WebViews
+const INTERIM_SILENCE_COMMIT_MS = 1250;
+
+export interface UseWakeWordOptions {
+  enabled: boolean;
+  keepAwake?: boolean;
+  isPaused: boolean;
+  onCommand: (commandText: string) => void;
+  onWakeOnly?: () => void;
+}
+
+export function useWakeWord({
+  enabled,
+  keepAwake = true,
+  isPaused,
+  onCommand,
+  onWakeOnly,
+}: UseWakeWordOptions) {
+  const [isSupported, setIsSupported] = useState(() =>
+    typeof window !== 'undefined' ? Boolean(getRecognitionConstructor()) : false
+  );
   const [isArmed, setIsArmed] = useState(false);
   const [isWakeActivated, setIsWakeActivated] = useState(false);
-  const [heardCommandPreview, setHeardCommandPreview] = useState('');
+  const [isFollowUpMode, setIsFollowUpMode] = useState(false);
   const [permissionDenied, setPermissionDenied] = useState(false);
+  const [heardCommandPreview, setHeardCommandPreview] = useState('');
+  const [wakeLockActive, setWakeLockActive] = useState(false);
 
-  const recRef = useRef<SpeechRecLike | null>(null);
-  const onCommandRef = useRef(onCommand);
-  const enabledRef = useRef(enabled);
-  const pausedRef = useRef(isPaused);
-  const awaitingFollowUpRef = useRef(false);
-  const followUpTimerRef = useRef<number | null>(null);
-  const pulseTimerRef = useRef<number | null>(null);
+  const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
+  const isRunningRef = useRef(false);
   const restartTimerRef = useRef<number | null>(null);
-  const backoffRef = useRef(350);
+  const followUpTimerRef = useRef<number | null>(null);
+  const interimCommitTimerRef = useRef<number | null>(null);
+  const awaitingFollowUpRef = useRef(false);
+  // Tracks whether the current turn was initiated via Hands-Free so we auto-open a follow-up window after TTS finishes
+  const activeConversationSessionRef = useRef(false);
+  const wasPausedRef = useRef(isPaused);
+  const lastDispatchedRef = useRef<{ text: string; time: number }>({ text: '', time: 0 });
+  const latestInterimCommandRef = useRef<string>('');
+  const wakeLockRef = useRef<{
+    released?: boolean;
+    release: () => Promise<void>;
+    addEventListener?: (type: string, listener: () => void) => void;
+  } | null>(null);
+  const keepAliveAudioCtxRef = useRef<AudioContext | null>(null);
+  const keepAliveOscRef = useRef<OscillatorNode | null>(null);
 
-  useEffect(() => {
-    onCommandRef.current = onCommand;
-  }, [onCommand]);
+  const enabledRef = useRef(enabled);
+  const isPausedRef = useRef(isPaused);
+  const onCommandRef = useRef(onCommand);
+  const onWakeOnlyRef = useRef(onWakeOnly);
 
   useEffect(() => {
     enabledRef.current = enabled;
+    if (!enabled) {
+      setPermissionDenied(false);
+      activeConversationSessionRef.current = false;
+      setIsFollowUpMode(false);
+    }
   }, [enabled]);
 
   useEffect(() => {
-    pausedRef.current = isPaused;
+    isPausedRef.current = isPaused;
   }, [isPaused]);
 
+  useEffect(() => {
+    onCommandRef.current = onCommand;
+    onWakeOnlyRef.current = onWakeOnly;
+  }, [onCommand, onWakeOnly]);
+
+  useEffect(() => {
+    setIsSupported(Boolean(getRecognitionConstructor()));
+  }, []);
+
   const clearTimers = useCallback(() => {
-    if (followUpTimerRef.current !== null) {
-      window.clearTimeout(followUpTimerRef.current);
-      followUpTimerRef.current = null;
-    }
-    if (pulseTimerRef.current !== null) {
-      window.clearTimeout(pulseTimerRef.current);
-      pulseTimerRef.current = null;
-    }
     if (restartTimerRef.current !== null) {
       window.clearTimeout(restartTimerRef.current);
       restartTimerRef.current = null;
     }
-  }, []);
-
-  const stopEngine = useCallback(() => {
-    clearTimers();
-    awaitingFollowUpRef.current = false;
-    setIsArmed(false);
-    setIsWakeActivated(false);
-    setHeardCommandPreview('');
-    if (recRef.current) {
-      try {
-        recRef.current.onstart = null;
-        recRef.current.onresult = null;
-        recRef.current.onerror = null;
-        recRef.current.onend = null;
-        recRef.current.abort();
-      } catch {
-        // ignore abort errors
-      }
-      recRef.current = null;
-    }
-  }, [clearTimers]);
-
-  const triggerCommandDispatch = useCallback((command: string) => {
-    const clean = command.trim();
-    if (!clean) return;
-    awaitingFollowUpRef.current = false;
     if (followUpTimerRef.current !== null) {
       window.clearTimeout(followUpTimerRef.current);
       followUpTimerRef.current = null;
     }
-    setHeardCommandPreview('');
-    setIsWakeActivated(true);
-    if (pulseTimerRef.current !== null) window.clearTimeout(pulseTimerRef.current);
-    pulseTimerRef.current = window.setTimeout(() => {
-      setIsWakeActivated(false);
-    }, 1800);
-
-    onCommandRef.current(clean);
+    if (interimCommitTimerRef.current !== null) {
+      window.clearTimeout(interimCommitTimerRef.current);
+      interimCommitTimerRef.current = null;
+    }
   }, []);
 
+  const armFollowUpTimeout = useCallback((durationMs = FOLLOW_UP_WINDOW_MS) => {
+    if (followUpTimerRef.current !== null) {
+      window.clearTimeout(followUpTimerRef.current);
+    }
+    followUpTimerRef.current = window.setTimeout(() => {
+      awaitingFollowUpRef.current = false;
+      activeConversationSessionRef.current = false;
+      latestInterimCommandRef.current = '';
+      setIsWakeActivated(false);
+      setIsFollowUpMode(false);
+      setHeardCommandPreview('');
+    }, durationMs);
+  }, []);
+
+  const triggerCommandDispatch = useCallback(
+    (rawCommand: string) => {
+      const cleaned = rawCommand.replace(/^[,\s.:;!?-]+/, '').trim();
+      if (!cleaned) return;
+
+      if (interimCommitTimerRef.current !== null) {
+        window.clearTimeout(interimCommitTimerRef.current);
+        interimCommitTimerRef.current = null;
+      }
+      latestInterimCommandRef.current = '';
+
+      // Check if user asked JARVIS to stop listening / thank you / go to sleep
+      if (SLEEP_PHRASE_REGEX.test(cleaned)) {
+        awaitingFollowUpRef.current = false;
+        activeConversationSessionRef.current = false;
+        if (followUpTimerRef.current !== null) {
+          window.clearTimeout(followUpTimerRef.current);
+          followUpTimerRef.current = null;
+        }
+        setIsWakeActivated(false);
+        setIsFollowUpMode(false);
+        setHeardCommandPreview('');
+        haptics.light();
+        return;
+      }
+
+      const now = Date.now();
+      if (
+        lastDispatchedRef.current.text.toLowerCase() === cleaned.toLowerCase() &&
+        now - lastDispatchedRef.current.time < 2400
+      ) {
+        return;
+      }
+
+      lastDispatchedRef.current = { text: cleaned, time: now };
+      awaitingFollowUpRef.current = false;
+      // Keep activeConversationSessionRef = true so when JARVIS finishes speaking its reply,
+      // Hands-Free automatically re-opens the microphone for the user's follow-up turn!
+      activeConversationSessionRef.current = true;
+
+      if (followUpTimerRef.current !== null) {
+        window.clearTimeout(followUpTimerRef.current);
+        followUpTimerRef.current = null;
+      }
+
+      setHeardCommandPreview(cleaned);
+      haptics.success();
+
+      // Release Wake-Word recognition immediately before dispatching so TTS/processing doesn't collide
+      try {
+        recognitionRef.current?.stop();
+      } catch {
+        // ignore
+      }
+
+      window.setTimeout(() => {
+        setIsWakeActivated(false);
+        setIsFollowUpMode(false);
+        setHeardCommandPreview('');
+      }, 420);
+
+      onCommandRef.current(cleaned);
+    },
+    []
+  );
+
+  const scheduleInterimSilenceCommit = useCallback(
+    (candidateText: string) => {
+      const cleaned = candidateText.replace(/^[,\s.:;!?-]+/, '').trim();
+      if (!cleaned) return;
+      latestInterimCommandRef.current = cleaned;
+
+      // Refresh follow-up window while user is actively speaking
+      if (awaitingFollowUpRef.current) {
+        armFollowUpTimeout(FOLLOW_UP_WINDOW_MS);
+      }
+
+      if (interimCommitTimerRef.current !== null) {
+        window.clearTimeout(interimCommitTimerRef.current);
+      }
+      interimCommitTimerRef.current = window.setTimeout(() => {
+        interimCommitTimerRef.current = null;
+        const pending = latestInterimCommandRef.current.trim();
+        if (pending && !isPausedRef.current && enabledRef.current) {
+          triggerCommandDispatch(pending);
+        }
+      }, INTERIM_SILENCE_COMMIT_MS);
+    },
+    [armFollowUpTimeout, triggerCommandDispatch]
+  );
+
+  const activateImmediateListen = useCallback(() => {
+    awaitingFollowUpRef.current = true;
+    activeConversationSessionRef.current = true;
+    latestInterimCommandRef.current = '';
+    setIsWakeActivated(true);
+    setIsFollowUpMode(true);
+    setHeardCommandPreview('');
+    playWakeAcknowledgementTone();
+    haptics.medium();
+    onWakeOnlyRef.current?.();
+    armFollowUpTimeout(12000);
+
+    if (recognitionRef.current && !isRunningRef.current && !isPausedRef.current) {
+      try {
+        recognitionRef.current.start();
+      } catch {
+        // ignore InvalidStateError if already started
+      }
+    }
+  }, [armFollowUpTimeout]);
+
+  // Background Keep-Alive: Screen Wake Lock + silent Web Audio session + MediaSession + Android Foreground Service
+  const shouldKeepAlive = enabled || keepAwake;
   useEffect(() => {
-    if (!enabled || isPaused || !isSupported) {
-      stopEngine();
+    if (!shouldKeepAlive) {
+      void setNativeHandsFreeBackgroundService(false);
+      setWakeLockActive(false);
+      if (wakeLockRef.current) {
+        void wakeLockRef.current.release().catch(() => {});
+        wakeLockRef.current = null;
+      }
+      if (keepAliveOscRef.current) {
+        try {
+          keepAliveOscRef.current.stop();
+          keepAliveOscRef.current.disconnect();
+        } catch {
+          // ignore
+        }
+        keepAliveOscRef.current = null;
+      }
+      if (keepAliveAudioCtxRef.current) {
+        void keepAliveAudioCtxRef.current.close().catch(() => {});
+        keepAliveAudioCtxRef.current = null;
+      }
       return;
     }
 
-    let cancelled = false;
+    // 1. Start Native Android Foreground Service (if running inside Capacitor APK)
+    if (enabled) {
+      void setNativeHandsFreeBackgroundService(
+        true,
+        isFollowUpMode
+          ? 'Hands-Free conversation active — speak anytime'
+          : 'Listening for "Hey Jarvis" in background'
+      );
+    }
 
-    const startListening = () => {
-      if (cancelled || !enabledRef.current || pausedRef.current) return;
-      const Ctor = getSpeechRecognitionCtor();
-      if (!Ctor) return;
-
+    // 2. Acquire Screen Wake Lock on supported mobile/desktop browsers
+    const requestWakeLock = async () => {
       try {
-        const rec = new Ctor();
-        rec.continuous = true;
-        rec.interimResults = true;
-        rec.lang = 'en-IN';
-        recRef.current = rec;
-
-        rec.onstart = () => {
-          if (cancelled) return;
-          backoffRef.current = 350;
-          setPermissionDenied(false);
-          setIsArmed(true);
+        const nav = navigator as unknown as {
+          wakeLock?: {
+            request: (type: 'screen') => Promise<{
+              released?: boolean;
+              release: () => Promise<void>;
+              addEventListener?: (type: string, listener: () => void) => void;
+            }>;
+          };
         };
-
-        rec.onresult = (event: any) => {
-          if (cancelled || pausedRef.current) return;
-
-          let latestFinal = '';
-          let latestInterim = '';
-
-          for (let i = event.resultIndex; i < event.results.length; i += 1) {
-            const res = event.results[i];
-            const transcript = String(res[0]?.transcript || '').trim();
-            if (!transcript) continue;
-            if (res.isFinal) {
-              latestFinal += (latestFinal ? ' ' : '') + transcript;
-            } else {
-              latestInterim += (latestInterim ? ' ' : '') + transcript;
-            }
+        if (!nav.wakeLock || document.visibilityState !== 'visible') return;
+        if (wakeLockRef.current && !wakeLockRef.current.released) {
+          setWakeLockActive(true);
+          return;
+        }
+        const sentinel = await nav.wakeLock.request('screen');
+        wakeLockRef.current = sentinel;
+        setWakeLockActive(true);
+        sentinel.addEventListener?.('release', () => {
+          if (wakeLockRef.current === sentinel) {
+            wakeLockRef.current = null;
+            setWakeLockActive(false);
           }
-
-          // Case 1: Already wake-activated and awaiting the user's command phrase
-          if (awaitingFollowUpRef.current) {
-            if (latestInterim) {
-              setHeardCommandPreview(latestInterim);
-            }
-            if (latestFinal) {
-              // Strip repeated wake word if the user said "Jarvis ..." again
-              const stripped = latestFinal.replace(WAKE_WORD_REGEX, '$1').trim() || latestFinal;
-              triggerCommandDispatch(stripped);
-            }
-            return;
-          }
-
-          // Case 2: Scan final or interim speech for "Jarvis" / "Hey Jarvis"
-          const candidate = latestFinal || latestInterim;
-          if (!candidate) return;
-
-          const match = candidate.match(WAKE_WORD_REGEX);
-          if (!match) return;
-
-          const trailingCommand = (match[1] || '').trim();
-
-          if (latestFinal) {
-            playWakeChime();
-            haptics.medium();
-
-            if (trailingCommand.length >= 2) {
-              triggerCommandDispatch(trailingCommand);
-            } else {
-              awaitingFollowUpRef.current = true;
-              setIsWakeActivated(true);
-              setHeardCommandPreview('Listening for your command...');
-              if (followUpTimerRef.current !== null) {
-                window.clearTimeout(followUpTimerRef.current);
-              }
-              followUpTimerRef.current = window.setTimeout(() => {
-                awaitingFollowUpRef.current = false;
-                setIsWakeActivated(false);
-                setHeardCommandPreview('');
-              }, 6500);
-            }
-          } else if (!awaitingFollowUpRef.current) {
-            // Instant visual glow as soon as "Jarvis" is heard mid-sentence
-            setIsWakeActivated(true);
-            if (trailingCommand) {
-              setHeardCommandPreview(trailingCommand);
-            }
-          }
-        };
-
-        rec.onerror = (event: any) => {
-          if (cancelled) return;
-          const code = String(event?.error || '');
-          if (code === 'not-allowed' || code === 'service-not-allowed') {
-            setPermissionDenied(true);
-            setIsArmed(false);
-            cancelled = true;
-            return;
-          }
-          if (code === 'aborted') return;
-          backoffRef.current = Math.min(4000, backoffRef.current * 1.6);
-        };
-
-        rec.onend = () => {
-          setIsArmed(false);
-          if (!awaitingFollowUpRef.current) {
-            setIsWakeActivated(false);
-            setHeardCommandPreview('');
-          }
-          if (cancelled || !enabledRef.current || pausedRef.current) return;
-          restartTimerRef.current = window.setTimeout(() => {
-            startListening();
-          }, backoffRef.current);
-        };
-
-        rec.start();
+        });
       } catch {
-        setIsArmed(false);
+        // Ignore wakeLock permission errors on unsupported browsers
+        setWakeLockActive(false);
+      }
+    };
+    void requestWakeLock();
+
+    // 3. Silent Web Audio oscillator + MediaSession handler so Android treats Jarvis as an active media/voice session
+    const ensureAudioAndMediaSession = () => {
+      try {
+        const AudioCtx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (AudioCtx && !keepAliveAudioCtxRef.current) {
+          const ctx = new AudioCtx();
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.value = 1; // 1 Hz sub-audible keep-alive pulse
+          gain.gain.value = 0.00005;
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start();
+          keepAliveAudioCtxRef.current = ctx;
+          keepAliveOscRef.current = osc;
+        }
+        if (keepAliveAudioCtxRef.current?.state === 'suspended') {
+          void keepAliveAudioCtxRef.current.resume().catch(() => {});
+        }
+        if ('mediaSession' in navigator && navigator.mediaSession) {
+          navigator.mediaSession.metadata = new MediaMetadata({
+            title: 'JARVIS Voice Assistant',
+            artist: isFollowUpMode
+              ? 'Listening for command · Speak Now'
+              : enabled
+                ? 'Hands-Free Active · Say "Hey Jarvis"'
+                : 'Keep-Awake Active · Ready',
+            album: 'JARVIS OS',
+          });
+          navigator.mediaSession.playbackState = 'playing';
+          try {
+            navigator.mediaSession.setActionHandler('play', () => {
+              if (keepAliveAudioCtxRef.current?.state === 'suspended') {
+                void keepAliveAudioCtxRef.current.resume().catch(() => {});
+              }
+              activateImmediateListen();
+            });
+            navigator.mediaSession.setActionHandler('pause', () => {
+              // Keep session alive even if system sends pause
+              if (keepAliveAudioCtxRef.current?.state === 'suspended') {
+                void keepAliveAudioCtxRef.current.resume().catch(() => {});
+              }
+            });
+          } catch {
+            // Ignore unsupported mediaSession action handlers
+          }
+        }
+      } catch {
+        // Ignore Web Audio restrictions until user gesture
+      }
+    };
+    ensureAudioAndMediaSession();
+
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        void requestWakeLock();
+        ensureAudioAndMediaSession();
       }
     };
 
-    startListening();
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+    };
+  }, [shouldKeepAlive, enabled, isFollowUpMode, activateImmediateListen]);
+
+  // Gemini-Style Multi-Turn Follow-Up Window:
+  // When JARVIS finishes processing & speaking its reply (`isPaused` transitions true -> false)
+  // after a Hands-Free turn (`activeConversationSessionRef.current === true`), automatically open
+  // the microphone in follow-up mode so the user doesn't have to say "Hey Jarvis" again!
+  useEffect(() => {
+    const previouslyPaused = wasPausedRef.current;
+    wasPausedRef.current = isPaused;
+
+    if (previouslyPaused && !isPaused && enabled && activeConversationSessionRef.current) {
+      awaitingFollowUpRef.current = true;
+      latestInterimCommandRef.current = '';
+      setIsWakeActivated(true);
+      setIsFollowUpMode(true);
+      setHeardCommandPreview('');
+      playWakeAcknowledgementTone();
+      armFollowUpTimeout(FOLLOW_UP_WINDOW_MS);
+    }
+  }, [isPaused, enabled, armFollowUpTimeout]);
+
+  useEffect(() => {
+    const Ctor = getRecognitionConstructor();
+    if (!Ctor) return;
+
+    if (!enabled || isPaused || permissionDenied) {
+      clearTimers();
+      if (!enabled) {
+        awaitingFollowUpRef.current = false;
+        activeConversationSessionRef.current = false;
+        setIsWakeActivated(false);
+        setIsFollowUpMode(false);
+        setHeardCommandPreview('');
+      }
+      setIsArmed(false);
+      if (recognitionRef.current && isRunningRef.current) {
+        try {
+          recognitionRef.current.stop();
+        } catch {
+          // ignore
+        }
+      }
+      return;
+    }
+
+    let unmounted = false;
+    const recognition = new Ctor();
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.lang = navigator.language?.startsWith('hi') ? 'hi-IN' : 'en-IN';
+    recognitionRef.current = recognition;
+
+    const safeStart = () => {
+      if (
+        unmounted ||
+        !enabledRef.current ||
+        isPausedRef.current ||
+        isRunningRef.current
+      ) {
+        return;
+      }
+      try {
+        recognition.start();
+      } catch {
+        // Ignore InvalidStateError if already started
+      }
+    };
+
+    recognition.onstart = () => {
+      isRunningRef.current = true;
+      if (!unmounted) {
+        setIsArmed(true);
+        setPermissionDenied(false);
+      }
+    };
+
+    recognition.onresult = (event: SpeechRecognitionEvent) => {
+      if (!enabledRef.current || isPausedRef.current) return;
+
+      for (let i = event.resultIndex; i < event.results.length; i += 1) {
+        const result = event.results[i];
+        const transcript = (result[0]?.transcript || '').trim();
+        if (!transcript) continue;
+
+        // Case 1: Already in active wake / Gemini-style multi-turn follow-up window
+        if (awaitingFollowUpRef.current) {
+          // Strip optional redundant "hey jarvis" if the user still said it during follow-up
+          const matchInFollowUp = transcript.match(WAKE_REGEX);
+          const effectiveFollowUp =
+            matchInFollowUp && matchInFollowUp[1]?.trim()
+              ? matchInFollowUp[1].trim()
+              : matchInFollowUp
+                ? ''
+                : transcript;
+
+          if (!effectiveFollowUp) {
+            armFollowUpTimeout(FOLLOW_UP_WINDOW_MS);
+            continue;
+          }
+
+          setHeardCommandPreview(effectiveFollowUp);
+          if (result.isFinal) {
+            triggerCommandDispatch(effectiveFollowUp);
+            return;
+          } else {
+            scheduleInterimSilenceCommit(effectiveFollowUp);
+          }
+          continue;
+        }
+
+        // Case 2: Detect wake phrase ("Hey Jarvis ..." or "Jarvis ...")
+        const match = transcript.match(WAKE_REGEX);
+        if (match) {
+          const trailingCommand = (match[1] || '').trim();
+
+          if (!awaitingFollowUpRef.current) {
+            playWakeAcknowledgementTone();
+            haptics.medium();
+            setIsWakeActivated(true);
+            setIsFollowUpMode(false);
+            onWakeOnlyRef.current?.();
+          }
+
+          if (trailingCommand.length >= 2) {
+            setHeardCommandPreview(trailingCommand);
+            if (result.isFinal) {
+              triggerCommandDispatch(trailingCommand);
+              return;
+            } else {
+              awaitingFollowUpRef.current = true;
+              scheduleInterimSilenceCommit(trailingCommand);
+            }
+          } else {
+            // User said just "Hey Jarvis" or "Jarvis" — open follow-up window
+            awaitingFollowUpRef.current = true;
+            activeConversationSessionRef.current = true;
+            setHeardCommandPreview('');
+            armFollowUpTimeout(FOLLOW_UP_WINDOW_MS);
+          }
+        }
+      }
+    };
+
+    recognition.onerror = (event: SpeechRecognitionErrorEvent) => {
+      if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+        isRunningRef.current = false;
+        setIsArmed(false);
+        setPermissionDenied(true);
+      } else if (event.error === 'aborted' || event.error === 'audio-capture') {
+        isRunningRef.current = false;
+      }
+    };
+
+    recognition.onend = () => {
+      isRunningRef.current = false;
+      if (unmounted || !enabledRef.current || isPausedRef.current) {
+        setIsArmed(false);
+        return;
+      }
+
+      // If there was a pending interim command when mobile SpeechRecognition ended, commit it immediately!
+      const pendingInterim = latestInterimCommandRef.current.trim();
+      if (pendingInterim && awaitingFollowUpRef.current) {
+        triggerCommandDispatch(pendingInterim);
+        return;
+      }
+
+      // Automatically re-arm continuous wake-word listening with minimal gap
+      if (restartTimerRef.current !== null) {
+        window.clearTimeout(restartTimerRef.current);
+      }
+      restartTimerRef.current = window.setTimeout(() => {
+        safeStart();
+      }, 140);
+    };
+
+    safeStart();
+
+    // Watchdog + Visibility Recovery: Ensure SpeechRecognition never silently dies in background/mobile
+    const watchdogInterval = window.setInterval(() => {
+      if (
+        !unmounted &&
+        enabledRef.current &&
+        !isPausedRef.current &&
+        !isRunningRef.current
+      ) {
+        safeStart();
+      }
+    }, 2800);
+
+    const handleResumeCheck = () => {
+      if (
+        !unmounted &&
+        enabledRef.current &&
+        !isPausedRef.current &&
+        !isRunningRef.current
+      ) {
+        safeStart();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleResumeCheck);
+    window.addEventListener('focus', handleResumeCheck);
 
     return () => {
-      cancelled = true;
-      stopEngine();
+      unmounted = true;
+      window.clearInterval(watchdogInterval);
+      document.removeEventListener('visibilitychange', handleResumeCheck);
+      window.removeEventListener('focus', handleResumeCheck);
+      clearTimers();
+      try {
+        recognition.onend = null;
+        recognition.stop();
+      } catch {
+        // ignore
+      }
+      isRunningRef.current = false;
     };
-  }, [enabled, isPaused, isSupported, stopEngine, triggerCommandDispatch]);
+  }, [
+    enabled,
+    isPaused,
+    permissionDenied,
+    clearTimers,
+    triggerCommandDispatch,
+    armFollowUpTimeout,
+    scheduleInterimSilenceCommit,
+  ]);
+
+  const suspendImmediately = useCallback(() => {
+    clearTimers();
+    awaitingFollowUpRef.current = false;
+    activeConversationSessionRef.current = false;
+    latestInterimCommandRef.current = '';
+    setIsWakeActivated(false);
+    setIsFollowUpMode(false);
+    setHeardCommandPreview('');
+    if (recognitionRef.current && isRunningRef.current) {
+      isRunningRef.current = false;
+      try {
+        if (typeof recognitionRef.current.abort === 'function') {
+          recognitionRef.current.abort();
+        } else {
+          recognitionRef.current.stop();
+        }
+      } catch {
+        // ignore
+      }
+    }
+  }, [clearTimers]);
 
   return {
     isSupported,
     isArmed,
     isWakeActivated,
-    heardCommandPreview,
+    isFollowUpMode,
     permissionDenied,
-    suspendImmediately: stopEngine,
+    heardCommandPreview,
+    wakeLockActive,
+    activateImmediateListen,
+    suspendImmediately,
   };
 }

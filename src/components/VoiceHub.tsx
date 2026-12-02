@@ -1,8 +1,14 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Mic, MicOff, Phone, Camera, MessageSquare, ChevronRight, Volume2, Radio } from 'lucide-react';
+import { Mic, MicOff, Phone, Camera, MessageSquare, ChevronRight, Volume2, Radio, Download } from 'lucide-react';
 import { haptics } from '../lib/haptics';
 import { EASE_OUT_EXPO, SPRING_GENTLE, SPRING_SNAPPY } from '../lib/motion';
+import {
+  PIPER_VOICE_ID,
+  getPiperEngineSnapshot,
+  subscribePiperEngine,
+  type PiperEngineSnapshot,
+} from '../lib/piperTts';
 
 export interface SuggestionItem {
   label: string;
@@ -13,6 +19,7 @@ interface VoiceHubProps {
   userName?: string | null;
   isListening: boolean;
   isProcessing: boolean;
+  isSpeakingTts?: boolean;
   liveTranscript: string;
   latestAiMessage?: string;
   hasConversation: boolean;
@@ -22,9 +29,11 @@ interface VoiceHubProps {
   wakeWordArmed?: boolean;
   wakeWordSupported?: boolean;
   isWakeActivated?: boolean;
+  isFollowUpMode?: boolean;
   wakePreview?: string;
   onToggleWakeWord?: () => void;
   onToggleListening: () => void;
+  onStopSpeaking?: () => void;
   onOpenLiveVoice: () => void;
   onOpenLiveVision: () => void;
   onOpenChat: () => void;
@@ -35,6 +44,7 @@ export const VoiceHub: React.FC<VoiceHubProps> = ({
   userName = null,
   isListening,
   isProcessing,
+  isSpeakingTts = false,
   liveTranscript,
   latestAiMessage,
   hasConversation,
@@ -44,25 +54,41 @@ export const VoiceHub: React.FC<VoiceHubProps> = ({
   wakeWordArmed = false,
   wakeWordSupported = false,
   isWakeActivated = false,
+  isFollowUpMode = false,
   wakePreview = '',
   onToggleWakeWord,
   onToggleListening,
+  onStopSpeaking,
   onOpenLiveVoice,
   onOpenLiveVision,
   onOpenChat,
   onSelectSuggestion,
 }) => {
+  const [piperState, setPiperState] = useState<PiperEngineSnapshot>(() =>
+    getPiperEngineSnapshot()
+  );
+
+  useEffect(() => {
+    return subscribePiperEngine(setPiperState);
+  }, []);
+
   const statusLabel = !isOnline
     ? 'Offline · Cached history ready'
-    : isWakeActivated
-      ? 'Wake word heard · Listening for command'
-      : isListening
-        ? 'Listening to your voice'
-        : isProcessing
-          ? 'Preparing your response'
-          : wakeWordEnabled && wakeWordArmed
-            ? 'Hands-free ready · Say “Hey Jarvis”'
-            : 'Ready when you are';
+    : isFollowUpMode
+      ? 'Follow-up active · Keep talking naturally'
+      : isWakeActivated
+        ? 'Wake word heard · Listening for command'
+        : isListening
+          ? 'Listening to your voice'
+          : isSpeakingTts
+            ? 'JARVIS is speaking · Tap orb to interrupt'
+            : isProcessing
+              ? 'Preparing your response'
+              : piperState.status === 'downloading'
+                ? `Caching offline voice (${piperState.progressPercent}%) · Cloud TTS active`
+                : wakeWordEnabled && wakeWordArmed
+                  ? 'Hands-free active · Say “Hey Jarvis” anytime'
+                  : 'Ready when you are';
 
   const activeCaption = liveTranscript || wakePreview;
   const greetingName = userName?.trim() || 'Sir';
@@ -70,63 +96,98 @@ export const VoiceHub: React.FC<VoiceHubProps> = ({
 
   return (
     <div className="h-full w-full flex flex-col justify-between px-4 sm:px-6 pt-4 pb-4 overflow-y-auto custom-scrollbar">
-      {/* Top Quick-Toggle Wake-Word Control */}
-      {wakeWordSupported && onToggleWakeWord && (
-        <motion.div
-          initial={{ opacity: 0, y: -6 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.34, ease: EASE_OUT_EXPO }}
-          className="flex justify-center"
-        >
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.95 }}
-            transition={SPRING_SNAPPY}
-            onClick={() => {
-              haptics.light();
-              onToggleWakeWord();
-            }}
-            aria-pressed={wakeWordEnabled}
-            className={`min-h-[40px] px-3.5 rounded-2xl text-xs font-semibold flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 ${
-              isWakeActivated
-                ? 'clay-btn-primary text-white'
-                : wakeWordEnabled
-                  ? 'clay-btn-teal text-white'
-                  : 'clay-btn-soft text-[#5A5148]'
-            }`}
+      {/* Top Quick-Toggle Wake-Word Control + Offline Voice Download Progress Bar */}
+      <div className="flex flex-col items-center gap-2">
+        {wakeWordSupported && onToggleWakeWord && (
+          <motion.div
+            initial={{ opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.34, ease: EASE_OUT_EXPO }}
+            className="flex justify-center"
           >
-            {wakeWordEnabled ? <Radio size={14} /> : <MicOff size={14} />}
-            <span>
-              {isWakeActivated
-                ? 'Jarvis Awake'
-                : wakeWordEnabled
-                  ? '“Hey Jarvis” Active'
-                  : 'Enable “Hey Jarvis”'}
-            </span>
-          </motion.button>
-        </motion.div>
-      )}
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.95 }}
+              transition={SPRING_SNAPPY}
+              onClick={() => {
+                haptics.light();
+                onToggleWakeWord();
+              }}
+              aria-pressed={wakeWordEnabled}
+              className={`min-h-[40px] px-3.5 rounded-2xl text-xs font-semibold flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 ${
+                isWakeActivated
+                  ? 'clay-btn-primary text-white'
+                  : wakeWordEnabled
+                    ? 'clay-btn-teal text-white'
+                    : 'clay-btn-soft text-[#5A5148]'
+              }`}
+            >
+              {wakeWordEnabled ? <Radio size={14} /> : <MicOff size={14} />}
+              <span>
+                {isFollowUpMode
+                  ? 'Follow-Up Listening'
+                  : isWakeActivated
+                    ? 'Jarvis Awake'
+                    : wakeWordEnabled
+                      ? '“Hey Jarvis” Active'
+                      : 'Enable “Hey Jarvis”'}
+              </span>
+            </motion.button>
+          </motion.div>
+        )}
+
+        <AnimatePresence initial={false}>
+          {piperState.status === 'downloading' && (
+            <motion.div
+              key="voice-bar-piper-progress"
+              initial={{ opacity: 0, y: -6, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -6, scale: 0.96 }}
+              transition={{ duration: 0.16, ease: EASE_OUT_EXPO }}
+              className="w-full max-w-xs rounded-2xl clay-card px-3.5 py-2 space-y-1.5 transform-gpu"
+            >
+              <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-[#1F1B18]">
+                <span className="flex items-center gap-1.5 truncate">
+                  <Download size={12} className="text-[#2C6769] shrink-0" />
+                  <span className="truncate">Caching {PIPER_VOICE_ID}</span>
+                </span>
+                <span className="font-mono tabular-nums text-[#2C6769] shrink-0">
+                  {piperState.progressPercent}%
+                </span>
+              </div>
+              <div className="w-full h-1.5 rounded-full bg-[#1F1B18]/10 overflow-hidden">
+                <motion.div
+                  initial={{ scaleX: 0.03 }}
+                  animate={{ scaleX: Math.max(0.03, piperState.progressPercent / 100) }}
+                  transition={{ duration: 0.16, ease: 'easeOut' }}
+                  className="w-full h-full rounded-full clay-btn-teal origin-left will-change-transform"
+                />
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
 
       {/* Center Focus: Sculpted Tactile Clay Voice Orb */}
       <div className="flex-1 flex flex-col items-center justify-center py-3">
         <motion.div
-          initial={{ opacity: 0, y: 8 }}
+          initial={{ opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.38, ease: EASE_OUT_EXPO }}
-          className="text-center mb-7"
+          transition={{ duration: 0.22, ease: EASE_OUT_EXPO }}
+          className="text-center mb-7 transform-gpu"
         >
           <h1 className="font-display text-2xl sm:text-[28px] font-semibold tracking-tight text-[#1F1B18] [text-wrap:balance]">
             Good to see you, {greetingName}
           </h1>
-          <div className="h-5 mt-1 flex items-center justify-center overflow-hidden">
-            <AnimatePresence mode="wait" initial={false}>
+          <div className="h-5 mt-1 flex items-center justify-center overflow-hidden relative">
+            <AnimatePresence mode="popLayout" initial={false}>
               <motion.p
                 key={statusLabel}
-                initial={{ opacity: 0, y: 6 }}
+                initial={{ opacity: 0, y: 5 }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: 0.2, ease: EASE_OUT_EXPO }}
-                className="text-sm text-[#6B6259]"
+                exit={{ opacity: 0, y: -5 }}
+                transition={{ duration: 0.14, ease: EASE_OUT_EXPO }}
+                className="text-sm text-[#6B6259] transform-gpu"
               >
                 {statusLabel}
               </motion.p>
@@ -136,13 +197,13 @@ export const VoiceHub: React.FC<VoiceHubProps> = ({
 
         {/* Sculpted Clay Recessed Well + Plush 3D Voice Trigger */}
         <motion.div
-          initial={{ opacity: 0, scale: 0.92 }}
+          initial={{ opacity: 0, scale: 0.95 }}
           animate={{ opacity: 1, scale: 1 }}
-          transition={{ duration: 0.44, delay: 0.04, ease: EASE_OUT_EXPO }}
-          className="relative flex items-center justify-center"
+          transition={{ duration: 0.22, ease: EASE_OUT_EXPO }}
+          className="relative flex items-center justify-center transform-gpu"
         >
           {/* Ambient Subtle Breathing Ring when Idle */}
-          {!isActivelyHearing && !isProcessing && (
+          {!isActivelyHearing && !isProcessing && !isSpeakingTts && (
             <div
               aria-hidden="true"
               className="absolute w-48 h-48 rounded-full border border-[#DC5537]/16 bg-radial from-[#EE7952]/10 to-transparent pointer-events-none orb-ambient-ring"
@@ -151,37 +212,41 @@ export const VoiceHub: React.FC<VoiceHubProps> = ({
 
           {/* Dual Acoustic Ripple Rings when Listening or Wake-Activated */}
           <AnimatePresence>
-            {isActivelyHearing && (
+            {(isActivelyHearing || isSpeakingTts) && (
               <>
                 <motion.div
                   key="ripple-1"
                   aria-hidden="true"
-                  initial={{ scale: 0.9, opacity: 0 }}
-                  animate={{ scale: [0.95, 1.24], opacity: [0.65, 0] }}
-                  exit={{ opacity: 0, scale: 1.05 }}
-                  transition={{ duration: 1.5, repeat: Infinity, ease: EASE_OUT_EXPO }}
-                  className="absolute w-48 h-48 rounded-full border-2 border-[#DC5537]/45 pointer-events-none"
+                  initial={{ scale: 0.92, opacity: 0 }}
+                  animate={{ scale: [0.95, 1.24], opacity: [0.62, 0] }}
+                  exit={{ opacity: 0, scale: 1.04 }}
+                  transition={{ duration: 1.35, repeat: Infinity, ease: EASE_OUT_EXPO }}
+                  className={`absolute w-48 h-48 rounded-full border-2 pointer-events-none will-change-transform ${
+                    isSpeakingTts ? 'border-[#317474]/45' : 'border-[#DC5537]/45'
+                  }`}
                 />
                 <motion.div
                   key="ripple-2"
                   aria-hidden="true"
-                  initial={{ scale: 0.9, opacity: 0 }}
-                  animate={{ scale: [0.95, 1.32], opacity: [0.45, 0] }}
-                  exit={{ opacity: 0, scale: 1.05 }}
-                  transition={{ duration: 1.5, delay: 0.55, repeat: Infinity, ease: EASE_OUT_EXPO }}
-                  className="absolute w-48 h-48 rounded-full border border-[#DC5537]/30 pointer-events-none"
+                  initial={{ scale: 0.92, opacity: 0 }}
+                  animate={{ scale: [0.95, 1.3], opacity: [0.42, 0] }}
+                  exit={{ opacity: 0, scale: 1.04 }}
+                  transition={{ duration: 1.35, delay: 0.45, repeat: Infinity, ease: EASE_OUT_EXPO }}
+                  className={`absolute w-48 h-48 rounded-full border pointer-events-none will-change-transform ${
+                    isSpeakingTts ? 'border-[#317474]/30' : 'border-[#DC5537]/30'
+                  }`}
                 />
               </>
             )}
-            {isProcessing && !isActivelyHearing && (
+            {isProcessing && !isActivelyHearing && !isSpeakingTts && (
               <motion.div
                 key="processing-halo"
                 aria-hidden="true"
-                initial={{ scale: 0.94, opacity: 0 }}
-                animate={{ scale: [0.98, 1.12, 0.98], opacity: [0.35, 0.65, 0.35] }}
+                initial={{ scale: 0.95, opacity: 0 }}
+                animate={{ scale: [0.98, 1.1, 0.98], opacity: [0.35, 0.62, 0.35] }}
                 exit={{ opacity: 0 }}
-                transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}
-                className="absolute w-48 h-48 rounded-full border border-[#317474]/40 bg-[#317474]/8 pointer-events-none"
+                transition={{ duration: 1.5, repeat: Infinity, ease: 'easeInOut' }}
+                className="absolute w-48 h-48 rounded-full border border-[#317474]/40 bg-[#317474]/8 pointer-events-none will-change-transform"
               />
             )}
           </AnimatePresence>
@@ -190,49 +255,58 @@ export const VoiceHub: React.FC<VoiceHubProps> = ({
           <div className="w-44 h-44 rounded-full clay-inset flex items-center justify-center p-4 relative z-10">
             <motion.div
               animate={
-                isActivelyHearing
-                  ? { scale: [1, 1.055, 1] }
+                isActivelyHearing || isSpeakingTts
+                  ? { scale: [1, 1.045, 1] }
                   : isProcessing
-                    ? { scale: [1, 1.028, 1] }
+                    ? { scale: [1, 1.024, 1] }
                     : { scale: 1 }
               }
               transition={
-                isActivelyHearing || isProcessing
+                isActivelyHearing || isSpeakingTts || isProcessing
                   ? {
-                      duration: isActivelyHearing ? 1.05 : 1.75,
+                      duration: isActivelyHearing || isSpeakingTts ? 0.95 : 1.5,
                       repeat: Infinity,
                       ease: 'easeInOut',
                     }
                   : SPRING_GENTLE
               }
-              className="w-full h-full rounded-full flex items-center justify-center"
+              className="w-full h-full rounded-full flex items-center justify-center will-change-transform"
             >
               <motion.button
                 type="button"
-                whileHover={{ scale: 1.025 }}
-                whileTap={{ scale: 0.935 }}
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.94 }}
                 transition={SPRING_SNAPPY}
                 onClick={() => {
                   haptics.medium();
+                  if (isSpeakingTts && onStopSpeaking) {
+                    onStopSpeaking();
+                  }
                   onToggleListening();
                 }}
-                aria-label={isListening ? 'Stop listening' : 'Tap to speak'}
+                aria-label={
+                  isListening
+                    ? 'Stop listening'
+                    : isSpeakingTts
+                      ? 'Interrupt and speak'
+                      : 'Tap to speak'
+                }
                 className={`w-32 h-32 rounded-full flex flex-col items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D95336] focus-visible:ring-offset-4 focus-visible:ring-offset-[#F6F2EA] ${
                   isActivelyHearing
                     ? 'clay-btn-danger clay-orb'
-                    : isProcessing
+                    : isProcessing || isSpeakingTts
                       ? 'clay-btn-teal clay-orb-teal'
                       : 'clay-btn-primary clay-orb'
                 }`}
               >
-                <AnimatePresence mode="wait" initial={false}>
-                  {isActivelyHearing ? (
+                <AnimatePresence mode="popLayout" initial={false}>
+                  {isActivelyHearing || isSpeakingTts ? (
                     <motion.div
                       key="bars"
-                      initial={{ opacity: 0, scale: 0.85 }}
+                      initial={{ opacity: 0, scale: 0.88 }}
                       animate={{ opacity: 1, scale: 1 }}
-                      exit={{ opacity: 0, scale: 0.85 }}
-                      transition={{ duration: 0.16, ease: EASE_OUT_EXPO }}
+                      exit={{ opacity: 0, scale: 0.88 }}
+                      transition={{ duration: 0.12, ease: EASE_OUT_EXPO }}
                       className="flex items-center gap-1.5 h-7"
                     >
                       {[0, 1, 2, 3, 4].map((bar) => (
@@ -240,22 +314,22 @@ export const VoiceHub: React.FC<VoiceHubProps> = ({
                           key={bar}
                           animate={{ scaleY: [0.32, 1, 0.32] }}
                           transition={{
-                            duration: 0.56,
+                            duration: 0.52,
                             repeat: Infinity,
-                            delay: bar * 0.08,
+                            delay: bar * 0.06,
                             ease: 'easeInOut',
                           }}
-                          className="w-1.5 h-6 bg-[#FFFDF9] rounded-full origin-center"
+                          className="w-1.5 h-6 bg-[#FFFDF9] rounded-full origin-center will-change-transform"
                         />
                       ))}
                     </motion.div>
                   ) : isProcessing ? (
                     <motion.div
                       key="thinking"
-                      initial={{ opacity: 0, scale: 0.85 }}
+                      initial={{ opacity: 0, scale: 0.88 }}
                       animate={{ opacity: 1, scale: 1 }}
-                      exit={{ opacity: 0, scale: 0.85 }}
-                      transition={{ duration: 0.16, ease: EASE_OUT_EXPO }}
+                      exit={{ opacity: 0, scale: 0.88 }}
+                      transition={{ duration: 0.12, ease: EASE_OUT_EXPO }}
                       className="flex items-center gap-1.5 h-7"
                     >
                       {[0, 1, 2].map((dot) => (
@@ -263,22 +337,22 @@ export const VoiceHub: React.FC<VoiceHubProps> = ({
                           key={dot}
                           animate={{ y: [0, -4, 0], opacity: [0.45, 1, 0.45] }}
                           transition={{
-                            duration: 0.72,
+                            duration: 0.64,
                             repeat: Infinity,
-                            delay: dot * 0.14,
+                            delay: dot * 0.11,
                             ease: 'easeInOut',
                           }}
-                          className="w-2 h-2 rounded-full bg-[#FFFDF9]"
+                          className="w-2 h-2 rounded-full bg-[#FFFDF9] will-change-transform"
                         />
                       ))}
                     </motion.div>
                   ) : (
                     <motion.span
                       key="mic"
-                      initial={{ opacity: 0, scale: 0.85 }}
+                      initial={{ opacity: 0, scale: 0.88 }}
                       animate={{ opacity: 1, scale: 1 }}
-                      exit={{ opacity: 0, scale: 0.85 }}
-                      transition={{ duration: 0.16, ease: EASE_OUT_EXPO }}
+                      exit={{ opacity: 0, scale: 0.88 }}
+                      transition={{ duration: 0.12, ease: EASE_OUT_EXPO }}
                       className="flex items-center justify-center h-7"
                     >
                       <Mic size={30} strokeWidth={1.9} />
@@ -287,13 +361,17 @@ export const VoiceHub: React.FC<VoiceHubProps> = ({
                 </AnimatePresence>
 
                 <span className="mt-1.5 text-xs font-semibold tracking-tight text-white/95">
-                  {isWakeActivated
-                    ? 'Go Ahead'
-                    : isListening
-                      ? 'Listening'
-                      : isProcessing
-                        ? 'Thinking'
-                        : 'Tap to Speak'}
+                  {isFollowUpMode
+                    ? 'Keep Talking'
+                    : isWakeActivated
+                      ? 'Go Ahead'
+                      : isListening
+                        ? 'Listening'
+                        : isSpeakingTts
+                          ? 'Speaking'
+                          : isProcessing
+                            ? 'Thinking'
+                            : 'Tap to Speak'}
                 </span>
               </motion.button>
             </motion.div>
@@ -302,15 +380,15 @@ export const VoiceHub: React.FC<VoiceHubProps> = ({
 
         {/* Live Transcript or Latest Reply Preview */}
         <div className="w-full max-w-md mt-7 min-h-[64px] flex items-center justify-center">
-          <AnimatePresence mode="wait" initial={false}>
+          <AnimatePresence mode="popLayout" initial={false}>
             {activeCaption ? (
               <motion.div
                 key="caption-card"
-                initial={{ opacity: 0, y: 8, scale: 0.98 }}
+                initial={{ opacity: 0, y: 6, scale: 0.985 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -6, scale: 0.98 }}
-                transition={{ duration: 0.22, ease: EASE_OUT_EXPO }}
-                className="w-full rounded-2xl clay-card px-4 py-3 text-center"
+                exit={{ opacity: 0, y: -4, scale: 0.985 }}
+                transition={{ duration: 0.15, ease: EASE_OUT_EXPO }}
+                className="w-full rounded-2xl clay-card px-4 py-3 text-center transform-gpu"
               >
                 <p className="text-sm font-medium text-[#1F1B18] leading-relaxed">
                   &ldquo;{activeCaption}&rdquo;
@@ -320,16 +398,16 @@ export const VoiceHub: React.FC<VoiceHubProps> = ({
               <motion.button
                 key="latest-reply"
                 type="button"
-                initial={{ opacity: 0, y: 8, scale: 0.98 }}
+                initial={{ opacity: 0, y: 6, scale: 0.985 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -6, scale: 0.98 }}
+                exit={{ opacity: 0, y: -4, scale: 0.985 }}
                 whileTap={{ scale: 0.98 }}
-                transition={{ duration: 0.22, ease: EASE_OUT_EXPO }}
+                transition={{ duration: 0.15, ease: EASE_OUT_EXPO }}
                 onClick={() => {
                   haptics.light();
                   onOpenChat();
                 }}
-                className="w-full text-left rounded-2xl clay-btn-soft px-4 py-3 flex items-center gap-3"
+                className="w-full text-left rounded-2xl clay-btn-soft px-4 py-3 flex items-center gap-3 transform-gpu"
               >
                 <div className="w-9 h-9 rounded-xl clay-inset flex items-center justify-center shrink-0 text-[#2C6769]">
                   <Volume2 size={16} />
@@ -348,7 +426,7 @@ export const VoiceHub: React.FC<VoiceHubProps> = ({
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
-                transition={{ duration: 0.2 }}
+                transition={{ duration: 0.14 }}
                 className="text-xs text-[#7D7369] text-center"
               >
                 Swipe left for keyboard chat, or launch a live session below
@@ -360,10 +438,10 @@ export const VoiceHub: React.FC<VoiceHubProps> = ({
 
       {/* Thumb-Zone Sculpted Clay Actions */}
       <motion.div
-        initial={{ opacity: 0, y: 12 }}
+        initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.42, delay: 0.08, ease: EASE_OUT_EXPO }}
-        className="w-full max-w-md mx-auto space-y-3.5 pt-2"
+        transition={{ duration: 0.22, ease: EASE_OUT_EXPO }}
+        className="w-full max-w-md mx-auto space-y-3.5 pt-2 transform-gpu"
       >
         <div className="grid grid-cols-2 gap-3">
           <motion.button

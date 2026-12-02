@@ -37,15 +37,14 @@ const waterListVariants: Variants = {
   visible: {
     opacity: 1,
     transition: {
-      delayChildren: 0.12,
-      staggerChildren: 0.048,
+      delayChildren: 0,
+      staggerChildren: 0.015,
     },
   },
   exit: {
     opacity: 1,
     transition: {
-      staggerChildren: 0.028,
-      staggerDirection: -1,
+      staggerChildren: 0,
     },
   },
 };
@@ -53,24 +52,24 @@ const waterListVariants: Variants = {
 const waterItemVariants: Variants = {
   hidden: {
     opacity: 0,
-    y: 14,
-    scale: 0.97,
+    y: 8,
+    scale: 0.985,
   },
   visible: {
     opacity: 1,
     y: 0,
     scale: 1,
     transition: {
-      duration: 0.38,
-      ease: [0.19, 1, 0.22, 1],
+      duration: 0.22,
+      ease: [0.16, 1, 0.3, 1],
     },
   },
   exit: {
     opacity: 0,
-    y: -8,
-    scale: 0.96,
+    y: -4,
+    scale: 0.985,
     transition: {
-      duration: 0.19,
+      duration: 0.14,
       ease: [0.32, 0.72, 0, 1],
     },
   },
@@ -79,29 +78,27 @@ const waterItemVariants: Variants = {
 const waterGroupVariants: Variants = {
   hidden: {
     opacity: 0,
-    y: 14,
-    scale: 0.97,
+    y: 8,
+    scale: 0.985,
   },
   visible: {
     opacity: 1,
     y: 0,
     scale: 1,
     transition: {
-      duration: 0.34,
-      ease: [0.22, 1, 0.36, 1],
-      staggerChildren: 0.036,
-      delayChildren: 0.04,
+      duration: 0.22,
+      ease: [0.16, 1, 0.3, 1],
+      staggerChildren: 0.012,
+      delayChildren: 0,
     },
   },
   exit: {
     opacity: 0,
-    y: -8,
-    scale: 0.96,
+    y: -4,
+    scale: 0.985,
     transition: {
-      duration: 0.22,
-      ease: [0.4, 0, 0.2, 1],
-      staggerChildren: 0.024,
-      staggerDirection: -1,
+      duration: 0.14,
+      ease: [0.32, 0.72, 0, 1],
     },
   },
 };
@@ -115,7 +112,7 @@ export const WaterStaggerGroup: React.FC<{
     return <div className={className}>{children}</div>;
   }
   return (
-    <motion.div variants={waterGroupVariants} className={className}>
+    <motion.div variants={waterGroupVariants} className={`transform-gpu ${className || ''}`}>
       {children}
     </motion.div>
   );
@@ -130,7 +127,7 @@ export const WaterStaggerItem: React.FC<{
     return <div className={className}>{children}</div>;
   }
   return (
-    <motion.div variants={waterItemVariants} className={className}>
+    <motion.div variants={waterItemVariants} className={`transform-gpu ${className || ''}`}>
       {children}
     </motion.div>
   );
@@ -186,8 +183,8 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
     const btnCenterY = originRect ? originRect.y + originRect.height / 2 : 28;
 
     return {
-      dx: Math.round(btnCenterX - sheetCenterX),
-      dy: Math.round(btnCenterY - sheetCenterY),
+      dx: Math.round((btnCenterX - sheetCenterX) * 0.42),
+      dy: Math.round((btnCenterY - sheetCenterY) * 0.42),
     };
   }, [originRect]);
 
@@ -208,14 +205,13 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
             initial={{ opacity: 0 }}
             animate={{
               opacity: 1,
-              transition: { duration: isWater ? 0.34 : 0.18, ease: [0.22, 1, 0.36, 1] },
+              transition: { duration: 0.18, ease: [0.16, 1, 0.3, 1] },
             }}
             exit={{
               opacity: 0,
               transition: {
-                duration: isWater ? 0.32 : 0.18,
-                delay: isWater && !prefersReduced ? 0.14 : 0,
-                ease: [0.4, 0, 0.2, 1],
+                duration: 0.16,
+                ease: [0.32, 0.72, 0, 1],
               },
             }}
             onClick={() => {
@@ -227,59 +223,51 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
             }`}
           />
 
-          {/* Modal Surface: Liquid Water Droplet Morph OR Classic Cotton Sheet */}
+          {/* Modal Surface: Pure GPU Transform + Opacity (Zero Blur/BorderRadius Re-rasterization Jitter) */}
           <motion.div
             initial={
               isWater && !prefersReduced
                 ? {
                     x: dropletVector.dx,
                     y: dropletVector.dy,
-                    scaleX: 0.14,
-                    scaleY: 0.09,
+                    scale: 0.88,
                     opacity: 0,
-                    borderRadius: '48% 52% 44% 56% / 52% 46% 54% 48%',
-                    filter: 'blur(3px)',
                   }
                 : prefersReduced
                   ? { opacity: 0 }
-                  : { y: '100%', opacity: 0.94 }
+                  : { y: '100%', opacity: 0.96 }
             }
             animate={
               isWater && !prefersReduced
                 ? {
                     x: 0,
                     y: 0,
-                    scaleX: 1,
-                    scaleY: 1,
+                    scale: 1,
                     opacity: 1,
-                    borderRadius: '28px',
-                    filter: 'blur(0px)',
                     transition: {
-                      duration: 0.54,
-                      ease: [0.19, 1, 0.22, 1],
+                      type: 'spring',
+                      stiffness: 460,
+                      damping: 36,
+                      mass: 0.72,
                     },
                   }
                 : prefersReduced
-                  ? { opacity: 1, transition: { duration: 0.15 } }
+                  ? { opacity: 1, transition: { duration: 0.14 } }
                   : {
                       y: 0,
                       opacity: 1,
-                      transition: { type: 'spring', damping: 34, stiffness: 380, mass: 0.85 },
+                      transition: { type: 'spring', damping: 36, stiffness: 460, mass: 0.72 },
                     }
             }
             exit={
               isWater && !prefersReduced
                 ? {
-                    x: dropletVector.dx,
-                    y: dropletVector.dy,
-                    scaleX: 0.13,
-                    scaleY: 0.08,
+                    x: dropletVector.dx * 0.65,
+                    y: dropletVector.dy * 0.65,
+                    scale: 0.9,
                     opacity: 0,
-                    borderRadius: '52% 48% 54% 46% / 46% 54% 46% 54%',
-                    filter: 'blur(3px)',
                     transition: {
-                      delay: 0.12,
-                      duration: 0.4,
+                      duration: 0.18,
                       ease: [0.32, 0.72, 0, 1],
                     },
                   }
@@ -287,8 +275,8 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
                   ? { opacity: 0, transition: { duration: 0.12 } }
                   : {
                       y: '100%',
-                      opacity: 0.94,
-                      transition: { duration: 0.28, ease: [0.32, 0.72, 0, 1] },
+                      opacity: 0.96,
+                      transition: { duration: 0.2, ease: [0.32, 0.72, 0, 1] },
                     }
             }
             drag="y"
@@ -297,7 +285,7 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
             dragConstraints={{ top: 0, bottom: 0 }}
             dragElastic={{ top: 0.04, bottom: 0.55 }}
             onDragEnd={handleDragEnd}
-            className={`relative w-full sm:max-w-lg flex flex-col overflow-hidden ${maxHeightClass} ${
+            className={`relative w-full sm:max-w-lg flex flex-col overflow-hidden transform-gpu ${maxHeightClass} ${
               isWater
                 ? 'water-glass-sheet rounded-[28px]'
                 : 'cotton-canvas clay-card rounded-t-3xl sm:rounded-3xl'

@@ -62,6 +62,46 @@ export async function OPTIONS(request: Request): Promise<Response> {
   });
 }
 
+function ensureWavAudioPayload(
+  base64Data: string,
+  rawMimeType?: string
+): { audio: string; mimeType: string } {
+  const buf = Buffer.from(base64Data, 'base64');
+  if (
+    buf.length >= 44 &&
+    buf.toString('ascii', 0, 4) === 'RIFF' &&
+    buf.toString('ascii', 8, 12) === 'WAVE'
+  ) {
+    return { audio: base64Data, mimeType: 'audio/wav' };
+  }
+
+  const rateMatch = (rawMimeType || '').match(/rate=(\d+)/i);
+  const sampleRate = rateMatch ? Number(rateMatch[1]) || 24000 : 24000;
+  const numChannels = 1;
+  const bitsPerSample = 16;
+  const byteRate = (sampleRate * numChannels * bitsPerSample) / 8;
+  const blockAlign = (numChannels * bitsPerSample) / 8;
+  const dataSize = buf.length;
+
+  const header = Buffer.alloc(44);
+  header.write('RIFF', 0, 'ascii');
+  header.writeUInt32LE(36 + dataSize, 4);
+  header.write('WAVE', 8, 'ascii');
+  header.write('fmt ', 12, 'ascii');
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(numChannels, 22);
+  header.writeUInt32LE(sampleRate, 24);
+  header.writeUInt32LE(byteRate, 28);
+  header.writeUInt16LE(blockAlign, 32);
+  header.writeUInt16LE(bitsPerSample, 34);
+  header.write('data', 36, 'ascii');
+  header.writeUInt32LE(dataSize, 40);
+
+  const wavBuffer = Buffer.concat([header, buf]);
+  return { audio: wavBuffer.toString('base64'), mimeType: 'audio/wav' };
+}
+
 export async function POST(request: Request): Promise<Response> {
   const corsHeaders = buildCorsHeaders(request);
 
@@ -98,7 +138,8 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const text = typeof body.text === 'string' ? body.text : '';
-  const voiceName = typeof body.voiceName === 'string' && body.voiceName.trim() ? body.voiceName.trim() : 'Puck';
+  const voiceName =
+    typeof body.voiceName === 'string' && body.voiceName.trim() ? body.voiceName.trim() : 'Puck';
 
   if (!text.trim()) {
     return new Response(JSON.stringify({ error: 'Text is required for speech synthesis.' }), {
@@ -141,19 +182,25 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   try {
-    const ai = new GoogleGenAI({
-      apiKey,
-      apiVersion: 'v1beta',
-      httpOptions: {
-        headers: {
-          'User-Agent': 'aistudio-build',
-        },
-      },
-    });
+    const envKey = (process.env.GEMINI_API_KEY || '').trim();
+    const keysToTry: string[] = [];
+    if (headerKey) keysToTry.push(headerKey);
+    if (envKey && envKey !== headerKey) keysToTry.push(envKey);
+    if (keysToTry.length === 0) keysToTry.push(apiKey);
 
-    const synthesize = async (withStyle: boolean) =>
-      ai.models.generateContent({
-        model: 'gemini-3.8-flash-lite-tts',
+    const ttsModels = [
+      'gemini-3.8-flash-lite-tts',
+      'gemini-3.8-flash-tts',
+      'gemini-2.5-flash-preview-tts',
+    ] as const;
+
+    const synthesizeWithModel = async (
+      client: GoogleGenAI,
+      model: string,
+      withStyle: boolean
+    ) =>
+      client.models.generateContent({
+        model,
         contents: [
           {
             role: 'user',
@@ -163,7 +210,7 @@ export async function POST(request: Request): Promise<Response> {
                     text: cleaned,
                     speechMetadata: {
                       style:
-                        'Warm, crisp, calm British-Indian personal AI assistant speaking natural Hinglish',
+                        'Warm, composed, articulate British-Indian personal AI assistant like JARVIS, speaking smooth, natural Hinglish',
                     },
                   } as any)
                 : { text: cleaned },
@@ -180,32 +227,81 @@ export async function POST(request: Request): Promise<Response> {
         },
       });
 
-    let response;
-    try {
-      response = await synthesize(true);
-    } catch (styleErr) {
-      const msg = styleErr instanceof Error ? styleErr.message : String(styleErr);
-      if (msg.includes('400') || msg.includes('INVALID_ARGUMENT')) {
-        response = await synthesize(false);
-      } else {
-        throw styleErr;
+    let response: Awaited<ReturnType<typeof synthesizeWithModel>> | null = null;
+    let lastErr: unknown = null;
+
+    outerLoop: for (const candidateKey of keysToTry) {
+      const ai = new GoogleGenAI({
+        apiKey: candidateKey,
+        apiVersion: 'v1beta',
+        httpOptions: {
+          headers: {
+            'User-Agent': 'aistudio-build',
+          },
+        },
+      });
+
+      for (const model of ttsModels) {
+        try {
+          const supportsStyle = model.startsWith('gemini-3.8-');
+          try {
+            response = await synthesizeWithModel(ai, model, supportsStyle);
+          } catch (styleErr) {
+            const msg = styleErr instanceof Error ? styleErr.message : String(styleErr);
+            if (supportsStyle && (msg.includes('400') || msg.includes('INVALID_ARGUMENT'))) {
+              response = await synthesizeWithModel(ai, model, false);
+            } else {
+              throw styleErr;
+            }
+          }
+          break outerLoop;
+        } catch (err) {
+          lastErr = err;
+          const msg = err instanceof Error ? err.message : String(err);
+          if (
+            msg.includes('429') ||
+            msg.includes('RESOURCE_EXHAUSTED') ||
+            msg.includes('503') ||
+            msg.includes('UNAVAILABLE') ||
+            msg.includes('404') ||
+            msg.includes('NOT_FOUND') ||
+            msg.includes('ACCESS_TOKEN_SCOPE_INSUFFICIENT')
+          ) {
+            continue;
+          }
+          break;
+        }
       }
+    }
+
+    if (!response) {
+      throw lastErr || new Error('Unable to synthesize speech right now.');
     }
 
     const responseParts = response.candidates?.[0]?.content?.parts ?? [];
     const audioPart = responseParts.find((p) => Boolean(p?.inlineData?.data))?.inlineData;
-    const base64Audio = audioPart?.data ?? null;
-    const mimeType = audioPart?.mimeType || 'audio/wav';
+    const rawBase64 = audioPart?.data ?? null;
+    const rawMimeType = audioPart?.mimeType || 'audio/wav';
 
-    if (base64Audio) {
-      if (ttsCache.size >= TTS_CACHE_MAX) {
-        const firstKey = ttsCache.keys().next().value;
-        if (firstKey) ttsCache.delete(firstKey);
-      }
-      ttsCache.set(cacheKey, { audio: base64Audio, mimeType });
+    if (!rawBase64) {
+      return new Response(JSON.stringify({ audio: null, mimeType: 'audio/wav' }), {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/json; charset=utf-8',
+          ...corsHeaders,
+        },
+      });
     }
 
-    return new Response(JSON.stringify({ audio: base64Audio, mimeType }), {
+    const normalized = ensureWavAudioPayload(rawBase64, rawMimeType);
+
+    if (ttsCache.size >= TTS_CACHE_MAX) {
+      const firstKey = ttsCache.keys().next().value;
+      if (firstKey) ttsCache.delete(firstKey);
+    }
+    ttsCache.set(cacheKey, normalized);
+
+    return new Response(JSON.stringify(normalized), {
       status: 200,
       headers: {
         'Content-Type': 'application/json; charset=utf-8',
@@ -214,11 +310,12 @@ export async function POST(request: Request): Promise<Response> {
     });
   } catch (err) {
     const raw = err instanceof Error ? err.message : String(err);
-    const status = raw.includes('429') || raw.includes('RESOURCE_EXHAUSTED')
-      ? 429
-      : raw.includes('403') || raw.includes('API_KEY_INVALID')
-        ? 403
-        : 500;
+    const status =
+      raw.includes('429') || raw.includes('RESOURCE_EXHAUSTED')
+        ? 429
+        : raw.includes('403') || raw.includes('API_KEY_INVALID')
+          ? 403
+          : 500;
     return new Response(
       JSON.stringify({
         error:

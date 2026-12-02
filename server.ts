@@ -77,8 +77,9 @@ function buildSystemInstruction(localTime?: string, memoryContext?: string): str
     '- Be concise, accurate, and cleanly formatted in Markdown. Never announce internal modes or use cheesy sci-fi filler.',
     '- When asked for entertainment (songs, shayari, jokes), share real, culturally grounded Bollywood/classic/popular content unless explicitly asked to compose something original.',
     '- Always respect and personalize replies using the Persistent Memory Bank below whenever relevant.',
-    '- You have real browser, Android mobile, and Local PC OS automation tools. Whenever the user asks to open a site/app, search YouTube, send WhatsApp/SMS, place a call, navigate Maps, set a timer/alarm, copy text, control Android flashlight/volume/settings, or run PC actions, invoke the matching tool directly without asking redundant permission. (Sensitive PC commands like shutdown/scripts automatically prompt an inline confirmation button in the UI.)',
-    '- If the Local PC Bridge responds offline, politely tell the user to start `jarvis_os_bridge.py` on their PC (downloadable from Settings -> Local OS Bridge).',
+    '- You have real browser, Android mobile OS (Direct Android Intents + MacroDroid/Tasker Webhook Bridge), and Local PC OS automation tools. Whenever the user asks to open/close an app, search YouTube, send WhatsApp/SMS, place a call, navigate Maps, set a timer/alarm, copy text, control Android flashlight/torch/volume/brightness/Wi-Fi/Bluetooth/DND/lock screen/battery/macros, or run PC actions (apps, windows, mouse, keyboard, clipboard, files, screenshots, system stats), invoke the matching tool directly without asking redundant permission. (Sensitive actions like `send_sms`, `lock_screen`, PC `shutdown`, or `run_custom_script` automatically prompt an inline confirmation button in the UI.)',
+    '- Platform-aware tool routing: For opening Android apps (WhatsApp, YouTube, Instagram, Chrome, Camera, Settings, Maps, Spotify, BGMI, Calculator, Clock/Alarms), use `open_android_app`. For SMS, calls, alarms, and navigation, use `send_sms`, `make_call`, `set_alarm`, and `open_maps_navigation`. For deep Android OS hardware toggles via MacroDroid/Tasker (`torch_on`, `torch_off`, `volume_set`, `brightness_set`, `wifi_toggle`, `bluetooth_toggle`, `dnd_on`, `dnd_off`, `open_app`, `lock_screen`, `battery_status`, `custom_macro`), use `run_android_os_action`. If the user specifies "on my PC / computer / laptop / Windows" or asks for desktop window/mouse/keyboard/file actions, use the PC tools (`open_pc_app`, `close_pc_app`, `window_control`, `mouse_control`, `type_text`, `press_hotkey`, `pc_clipboard`, `file_operation`, `take_pc_screenshot`, `system_control`, `get_system_stats`).',
+    '- If `run_android_os_action` responds with `webhook_not_configured`, politely tell the user to set up their MacroDroid / Tasker Webhook Base URL in Settings under "Mobile Automation Bridge (MacroDroid / Tasker)". If the Local PC Bridge responds offline, politely tell the user to start `jarvis_os_bridge.py` on their PC.',
     memoryContext ? `\nPersistent Memory Bank & Relevant Context:\n${memoryContext}` : '',
   ]
     .filter(Boolean)
@@ -114,7 +115,7 @@ const automationToolDeclarations: FunctionDeclaration[] = [
   },
   {
     name: 'search_youtube',
-    description: 'Opens YouTube and searches for a song, video, tutorial, or channel.',
+    description: 'Opens YouTube (native Android YouTube app or web) and searches for a song, video, tutorial, or channel.',
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -125,7 +126,7 @@ const automationToolDeclarations: FunctionDeclaration[] = [
   },
   {
     name: 'send_whatsapp',
-    description: 'Opens WhatsApp to message a phone number or pre-fill a WhatsApp message.',
+    description: 'Opens WhatsApp (native Android app or web) to message a phone number or pre-fill a WhatsApp message.',
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -137,30 +138,56 @@ const automationToolDeclarations: FunctionDeclaration[] = [
   },
   {
     name: 'make_call',
-    description: 'Launches the phone dialer with a specified phone number.',
+    description: 'Launches the Android/mobile phone dialer with a specified phone number.',
     parameters: {
       type: Type.OBJECT,
       properties: {
-        phoneNumber: { type: Type.STRING, description: 'Phone number to dial.' },
+        phone_number: { type: Type.STRING, description: 'Phone number to dial.' },
+        phoneNumber: { type: Type.STRING, description: 'Optional alias for phone_number.' },
       },
-      required: ['phoneNumber'],
+      required: ['phone_number'],
     },
   },
   {
     name: 'send_sms',
-    description: 'Opens the SMS app on Android/mobile with recipient number and optional message.',
+    description: 'Opens the native Android/mobile SMS composer with recipient phone_number and message (prompts inline user confirmation first).',
     parameters: {
       type: Type.OBJECT,
       properties: {
-        phoneNumber: { type: Type.STRING, description: 'Recipient phone number.' },
-        message: { type: Type.STRING, description: 'Optional SMS message body.' },
+        phone_number: { type: Type.STRING, description: 'Recipient phone number.' },
+        message: { type: Type.STRING, description: 'SMS message body.' },
+        phoneNumber: { type: Type.STRING, description: 'Optional alias for phone_number.' },
       },
-      required: ['phoneNumber'],
+      required: ['phone_number', 'message'],
+    },
+  },
+  {
+    name: 'set_alarm',
+    description: 'Sets a native Android Clock alarm for a specific hour (0-23), minute (0-59), and label via Android SET_ALARM intent.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        hour: { type: Type.INTEGER, description: 'Alarm hour in 24-hour format (0-23).' },
+        minute: { type: Type.INTEGER, description: 'Alarm minute (0-59).' },
+        label: { type: Type.STRING, description: 'Label or title for the alarm.' },
+      },
+      required: ['hour', 'minute'],
+    },
+  },
+  {
+    name: 'open_maps_navigation',
+    description: 'Starts native Android Google Maps turn-by-turn navigation (`google.navigation:q=`) or directions to a destination.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        destination: { type: Type.STRING, description: 'Destination address, city, or landmark.' },
+      },
+      required: ['destination'],
     },
   },
   {
     name: 'navigate_maps',
-    description: 'Starts Google Maps directions or Android turn-by-turn navigation to a place.',
+    description: 'Alias for open_maps_navigation: starts Google Maps directions or native Android navigation to a place.',
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -198,35 +225,59 @@ const automationToolDeclarations: FunctionDeclaration[] = [
   },
   {
     name: 'open_android_app',
-    description: 'Launches an installed Android mobile application by app name (e.g., WhatsApp, YouTube, Spotify, Instagram, Camera, Settings, Maps).',
+    description: 'Launches an installed Android mobile application via direct Android intent:// URI or package name (e.g., WhatsApp, YouTube, Instagram, Chrome, Camera, Settings, Maps, Spotify, BGMI, Calculator, Clock/Alarms, Telegram, Gmail, Gallery, Netflix, Paytm, PhonePe, GPay, Uber, Zomato, Swiggy).',
     parameters: {
       type: Type.OBJECT,
       properties: {
-        appName: { type: Type.STRING, description: 'Human-readable Android app name.' },
+        app_name: { type: Type.STRING, description: 'Android app name to open (e.g. WhatsApp, YouTube, Instagram, Chrome, Camera, Settings, Maps, Spotify, BGMI, Calculator, Clock).' },
+        appName: { type: Type.STRING, description: 'Optional alias for app_name.' },
         packageName: { type: Type.STRING, description: 'Optional Android package name.' },
       },
-      required: ['appName'],
+      required: ['app_name'],
+    },
+  },
+  {
+    name: 'run_android_os_action',
+    description: 'Triggers deep native Android OS automation via the MacroDroid / Tasker Webhook Bridge (`${webhookUrl}/${action}?value=${value}`). Supported actions: torch_on, torch_off, volume_set, brightness_set, wifi_toggle, bluetooth_toggle, dnd_on, dnd_off, open_app, lock_screen, battery_status, custom_macro.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        action: {
+          type: Type.STRING,
+          description:
+            'One of: torch_on, torch_off, volume_set, brightness_set, wifi_toggle, bluetooth_toggle, dnd_on, dnd_off, open_app, lock_screen, battery_status, custom_macro.',
+        },
+        value: {
+          type: Type.STRING,
+          description:
+            'Optional parameter value (e.g. 0-100 for volume_set or brightness_set, app name for open_app, or macro name for custom_macro).',
+        },
+      },
+      required: ['action'],
     },
   },
   {
     name: 'android_system_control',
-    description: 'Controls Android mobile hardware or opens Android settings panels (flashlight_on, flashlight_off, volume_up, volume_down, mute, wifi_settings, bluetooth_settings, display_settings, sound_settings, location_settings, battery_settings, settings).',
+    description: 'Opens Android OS settings panels or controls basic Android hardware/media (flashlight_on, flashlight_off, volume_up, volume_down, mute, unmute, set_volume, media_play_pause, media_next, media_previous, battery_status, device_status, share_text, wifi_settings, bluetooth_settings, hotspot_settings, airplane_settings, dnd_settings, display_settings, sound_settings, location_settings, battery_settings, cast_settings, settings).',
     parameters: {
       type: Type.OBJECT,
       properties: {
         command: {
           type: Type.STRING,
           description:
-            'One of: flashlight_on, flashlight_off, volume_up, volume_down, mute, wifi_settings, bluetooth_settings, display_settings, sound_settings, location_settings, battery_settings, settings.',
+            'One of: flashlight_on, flashlight_off, volume_up, volume_down, mute, unmute, set_volume, media_play_pause, media_next, media_previous, battery_status, device_status, share_text, wifi_settings, bluetooth_settings, hotspot_settings, airplane_settings, dnd_settings, display_settings, sound_settings, location_settings, battery_settings, cast_settings, settings.',
         },
-        value: { type: Type.STRING, description: 'Optional extra setting value.' },
+        value: {
+          type: Type.STRING,
+          description: 'Optional value: percentage (0-100) for set_volume, or text to share for share_text.',
+        },
       },
       required: ['command'],
     },
   },
   {
     name: 'open_pc_app',
-    description: 'Launches a desktop application on the user’s PC via the Local OS Bridge (e.g., Chrome, VS Code, Notepad, Calculator, Spotify, Terminal).',
+    description: 'Launches a desktop application on the user’s PC via the Local OS Bridge (e.g., Chrome, Edge, Firefox, Brave, VS Code, Notepad, Word, Excel, PowerPoint, Outlook, Calculator, Paint, Explorer, Task Manager, Terminal, PowerShell, CMD, Spotify, VLC, Discord, WhatsApp, Telegram, Slack, Zoom, Teams, OBS, Steam, Settings).',
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -236,15 +287,61 @@ const automationToolDeclarations: FunctionDeclaration[] = [
     },
   },
   {
+    name: 'close_pc_app',
+    description: 'Closes a running desktop application on the user’s PC via the Local OS Bridge.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        appName: { type: Type.STRING, description: 'Desktop application or process name to close.' },
+        force: { type: Type.BOOLEAN, description: 'Force terminate the application if true.' },
+      },
+      required: ['appName'],
+    },
+  },
+  {
+    name: 'window_control',
+    description: 'Controls desktop windows on the user’s PC via the Local OS Bridge: list open windows, focus/bring to front, minimize, maximize, restore, close, show_desktop, or snap_left/snap_right.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        operation: {
+          type: Type.STRING,
+          description: 'One of: list, focus, minimize, maximize, restore, close, show_desktop, snap_left, snap_right.',
+        },
+        title: { type: Type.STRING, description: 'Optional window title substring to target.' },
+      },
+      required: ['operation'],
+    },
+  },
+  {
+    name: 'mouse_control',
+    description: 'Controls the desktop mouse cursor on the user’s PC via the Local OS Bridge: move, click, double_click, right_click, scroll, or position.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        operation: {
+          type: Type.STRING,
+          description: 'One of: move, click, double_click, right_click, scroll, position.',
+        },
+        x: { type: Type.INTEGER, description: 'Optional X screen coordinate.' },
+        y: { type: Type.INTEGER, description: 'Optional Y screen coordinate.' },
+        amount: { type: Type.INTEGER, description: 'Scroll wheel amount (positive=up, negative=down).' },
+      },
+      required: ['operation'],
+    },
+  },
+  {
     name: 'system_control',
-    description: 'Runs a PC OS control command via the Local OS Bridge: volume_up, volume_down, mute, screenshot, lock, shutdown, restart.',
+    description: 'Runs a PC OS control command via the Local OS Bridge: volume_up, volume_down, mute, set_volume, brightness_up, brightness_down, set_brightness, media_play_pause, media_next, media_previous, screenshot, show_desktop, task_manager, lock, sleep, shutdown, restart.',
     parameters: {
       type: Type.OBJECT,
       properties: {
         command: {
           type: Type.STRING,
-          description: 'One of: volume_up, volume_down, mute, screenshot, lock, shutdown, restart.',
+          description:
+            'One of: volume_up, volume_down, mute, set_volume, brightness_up, brightness_down, set_brightness, media_play_pause, media_next, media_previous, screenshot, show_desktop, task_manager, lock, sleep, shutdown, restart.',
         },
+        value: { type: Type.INTEGER, description: 'Optional percentage (0-100) for set_volume or set_brightness.' },
       },
       required: ['command'],
     },
@@ -256,13 +353,14 @@ const automationToolDeclarations: FunctionDeclaration[] = [
       type: Type.OBJECT,
       properties: {
         text: { type: Type.STRING, description: 'Text to type on the PC.' },
+        pressEnter: { type: Type.BOOLEAN, description: 'Press Enter after typing if true.' },
       },
       required: ['text'],
     },
   },
   {
     name: 'press_hotkey',
-    description: 'Presses a desktop keyboard shortcut via the Local OS Bridge (e.g., ["ctrl", "c"] or ["alt", "tab"]).',
+    description: 'Presses a desktop keyboard shortcut via the Local OS Bridge (e.g., ["ctrl", "c"], ["alt", "tab"], ["win", "d"]).',
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -276,8 +374,40 @@ const automationToolDeclarations: FunctionDeclaration[] = [
     },
   },
   {
+    name: 'pc_clipboard',
+    description: 'Reads or writes the desktop PC system clipboard via the Local OS Bridge.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        operation: { type: Type.STRING, description: 'Either "get" or "set".' },
+        text: { type: Type.STRING, description: 'Text to copy when operation is "set".' },
+      },
+      required: ['operation'],
+    },
+  },
+  {
+    name: 'file_operation',
+    description: 'Lists directory files, reads text files, writes text files, creates folders, or opens a path in Windows Explorer/Finder on the PC (writing files requires inline user confirmation).',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        operation: {
+          type: Type.STRING,
+          description: 'One of: list, read, write, mkdir, open_path, exists.',
+        },
+        path: { type: Type.STRING, description: 'Target file or directory path (supports ~, Desktop, Downloads, Documents).' },
+        content: { type: Type.STRING, description: 'Text content when operation is "write".' },
+      },
+      required: ['operation', 'path'],
+    },
+  },
+  {
+    name: 'take_pc_screenshot',
+    description: 'Captures a live screenshot of the user’s PC screen via the Local OS Bridge and attaches it for visual inspection.',
+  },
+  {
     name: 'run_custom_script',
-    description: 'Runs a custom terminal/shell command on the user’s PC via the Local OS Bridge (the UI will require explicit user confirmation first).',
+    description: 'Runs a custom terminal/shell/PowerShell command on the user’s PC via the Local OS Bridge (the UI will require explicit user confirmation first).',
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -288,7 +418,7 @@ const automationToolDeclarations: FunctionDeclaration[] = [
   },
   {
     name: 'get_system_stats',
-    description: 'Reads desktop CPU, RAM, OS, and battery statistics via the Local OS Bridge.',
+    description: 'Reads desktop CPU, RAM, disk, uptime, OS, and battery statistics via the Local OS Bridge.',
   },
 ];
 
@@ -380,7 +510,13 @@ function isQuotaError(err: unknown): boolean {
 
 function isModelNotFoundError(err: unknown): boolean {
   const raw = err instanceof Error ? err.message : String(err);
-  return raw.includes('404') || raw.includes('NOT_FOUND') || raw.includes('is not found');
+  return (
+    raw.includes('404') ||
+    raw.includes('NOT_FOUND') ||
+    raw.includes('is not found') ||
+    raw.includes('not supported') ||
+    raw.includes('ACCESS_TOKEN_SCOPE_INSUFFICIENT')
+  );
 }
 
 function parseRetryDelayMs(err: unknown, fallbackMs = 45000): number {
@@ -870,6 +1006,48 @@ async function startServer() {
   });
 
   // Text-to-Speech endpoint using gemini-3.8-flash-lite-tts (returns complete 24kHz WAV base64)
+  // Convert raw 24kHz 16-bit mono PCM base64 to WAV base64 if missing RIFF header
+  function ensureWavAudioPayload(
+    base64Data: string,
+    rawMimeType?: string
+  ): { audio: string; mimeType: string } {
+    const buf = Buffer.from(base64Data, 'base64');
+    if (
+      buf.length >= 44 &&
+      buf.toString('ascii', 0, 4) === 'RIFF' &&
+      buf.toString('ascii', 8, 12) === 'WAVE'
+    ) {
+      return { audio: base64Data, mimeType: 'audio/wav' };
+    }
+
+    // Parse sample rate from mimeType like "audio/L16;codec=pcm;rate=24000" (default 24000)
+    const rateMatch = (rawMimeType || '').match(/rate=(\d+)/i);
+    const sampleRate = rateMatch ? Number(rateMatch[1]) || 24000 : 24000;
+    const numChannels = 1;
+    const bitsPerSample = 16;
+    const byteRate = (sampleRate * numChannels * bitsPerSample) / 8;
+    const blockAlign = (numChannels * bitsPerSample) / 8;
+    const dataSize = buf.length;
+
+    const header = Buffer.alloc(44);
+    header.write('RIFF', 0, 'ascii');
+    header.writeUInt32LE(36 + dataSize, 4);
+    header.write('WAVE', 8, 'ascii');
+    header.write('fmt ', 12, 'ascii');
+    header.writeUInt32LE(16, 16);
+    header.writeUInt16LE(1, 20); // PCM format
+    header.writeUInt16LE(numChannels, 22);
+    header.writeUInt32LE(sampleRate, 24);
+    header.writeUInt32LE(byteRate, 28);
+    header.writeUInt16LE(blockAlign, 32);
+    header.writeUInt16LE(bitsPerSample, 34);
+    header.write('data', 36, 'ascii');
+    header.writeUInt32LE(dataSize, 40);
+
+    const wavBuffer = Buffer.concat([header, buf]);
+    return { audio: wavBuffer.toString('base64'), mimeType: 'audio/wav' };
+  }
+
   app.post('/api/tts', async (req, res) => {
     try {
       const { text, voiceName = 'Puck' } = req.body ?? {};
@@ -898,10 +1076,37 @@ async function startServer() {
         return;
       }
 
-      const ai = createGeminiClient(extractHeaderApiKey(req));
-      const synthesize = async (withStyle: boolean) =>
-        ai.models.generateContent({
-          model: 'gemini-3.8-flash-lite-tts',
+      const headerKey = extractHeaderApiKey(req);
+      const envKey = (process.env.GEMINI_API_KEY || '').trim();
+      const clientsToTry: GoogleGenAI[] = [];
+      if (headerKey) {
+        clientsToTry.push(createGeminiClient(headerKey));
+      }
+      if (envKey && envKey !== headerKey) {
+        clientsToTry.push(createGeminiClient());
+      }
+      if (clientsToTry.length === 0) {
+        clientsToTry.push(createGeminiClient());
+      }
+
+      const baseTtsModels = [
+        'gemini-3.8-flash-lite-tts',
+        'gemini-3.8-flash-tts',
+        'gemini-2.5-flash-preview-tts',
+      ] as const;
+
+      const now = Date.now();
+      const readyTtsModels = baseTtsModels.filter((m) => (modelCooldownUntil.get(m) ?? 0) <= now);
+      const coolingTtsModels = baseTtsModels.filter((m) => (modelCooldownUntil.get(m) ?? 0) > now);
+      const orderedTtsModels = [...readyTtsModels, ...coolingTtsModels];
+
+      const synthesizeWithModel = async (
+        client: GoogleGenAI,
+        model: string,
+        withStyle: boolean
+      ) =>
+        client.models.generateContent({
+          model,
           contents: [
             {
               role: 'user',
@@ -911,7 +1116,7 @@ async function startServer() {
                       text: cleaned,
                       speechMetadata: {
                         style:
-                          'Warm, crisp, calm British-Indian personal AI assistant speaking natural Hinglish',
+                          'Warm, composed, articulate British-Indian personal AI assistant like JARVIS, speaking smooth, natural Hinglish',
                       },
                     } as any)
                   : { text: cleaned },
@@ -928,32 +1133,62 @@ async function startServer() {
           },
         });
 
-      let response;
-      try {
-        response = await synthesize(true);
-      } catch (styleErr) {
-        const msg = styleErr instanceof Error ? styleErr.message : String(styleErr);
-        if (msg.includes('400') || msg.includes('INVALID_ARGUMENT')) {
-          response = await synthesize(false);
-        } else {
-          throw styleErr;
+      let response: Awaited<ReturnType<typeof synthesizeWithModel>> | null = null;
+      let lastTtsErr: unknown = null;
+
+      outerLoop: for (const client of clientsToTry) {
+        for (const model of orderedTtsModels) {
+          try {
+            const supportsStyle = model.startsWith('gemini-3.8-');
+            try {
+              response = await synthesizeWithModel(client, model, supportsStyle);
+            } catch (styleErr) {
+              const msg = styleErr instanceof Error ? styleErr.message : String(styleErr);
+              if (supportsStyle && (msg.includes('400') || msg.includes('INVALID_ARGUMENT'))) {
+                response = await synthesizeWithModel(client, model, false);
+              } else {
+                throw styleErr;
+              }
+            }
+            break outerLoop;
+          } catch (err) {
+            lastTtsErr = err;
+            if (isQuotaError(err)) {
+              markModelCooldown(model, 25_000);
+              continue;
+            }
+            if (isTransientDemandError(err) || isModelNotFoundError(err)) {
+              continue;
+            }
+            // If custom header key was invalid (403), break inner loop to try server envKey client
+            break;
+          }
         }
+      }
+
+      if (!response) {
+        throw lastTtsErr || new Error('Unable to synthesize speech right now.');
       }
 
       const responseParts = response.candidates?.[0]?.content?.parts ?? [];
       const audioPart = responseParts.find((p) => Boolean(p?.inlineData?.data))?.inlineData;
-      const base64Audio = audioPart?.data ?? null;
-      const mimeType = audioPart?.mimeType || 'audio/wav';
+      const rawBase64 = audioPart?.data ?? null;
+      const rawMimeType = audioPart?.mimeType || 'audio/wav';
 
-      if (base64Audio) {
-        if (ttsCache.size >= TTS_CACHE_MAX) {
-          const firstKey = ttsCache.keys().next().value;
-          if (firstKey) ttsCache.delete(firstKey);
-        }
-        ttsCache.set(cacheKey, { audio: base64Audio, mimeType });
+      if (!rawBase64) {
+        res.json({ audio: null, mimeType: 'audio/wav' });
+        return;
       }
 
-      res.json({ audio: base64Audio, mimeType });
+      const normalized = ensureWavAudioPayload(rawBase64, rawMimeType);
+
+      if (ttsCache.size >= TTS_CACHE_MAX) {
+        const firstKey = ttsCache.keys().next().value;
+        if (firstKey) ttsCache.delete(firstKey);
+      }
+      ttsCache.set(cacheKey, normalized);
+
+      res.json(normalized);
     } catch (err) {
       const formatted = formatApiError(err);
       res.status(formatted.status).json({ error: formatted.message });
@@ -1218,7 +1453,7 @@ async function startServer() {
       const baseInstruction =
         mode === 'camera'
           ? 'You are JARVIS in live camera vision mode. Speak in natural, concise Hinglish. If the user’s name is in the Persistent Memory Bank below, address them by name; otherwise always address them respectfully as "Sir". Observe the live camera feed accurately and answer questions directly without sci-fi filler or fabricated telemetry.'
-          : 'You are JARVIS on a live voice call. Speak in warm, natural, crisp Hinglish—conversational, fast, and helpful, like a real voice call with a sharp assistant. If the user’s name is in the Persistent Memory Bank below, address them by name; otherwise always address them respectfully as "Sir".';
+          : 'You are JARVIS on a live voice call. Speak in warm, natural, crisp Hinglish—conversational, fast, and helpful, like a real voice call with a sharp assistant. If the user’s name is in the Persistent Memory Bank below, address them by name; otherwise always address them respectfully as "Sir". You have full access to native Android & device automation tools (`open_android_app`, `run_android_os_action`, `make_call`, `send_sms`, `set_alarm`, `open_maps_navigation`, `navigate_maps`, `search_youtube`, `send_whatsapp`, `set_timer_alarm`, `android_system_control`, `open_url`, `copy_to_clipboard`). Whenever the user asks to turn on/off torch/flashlight, toggle Wi-Fi/Bluetooth/DND, set volume/brightness, open an app, call or SMS someone, set an alarm/timer, or navigate in Maps during this live call, call the appropriate tool immediately and confirm the action out loud in natural Hinglish (e.g., "Done sir, torch on kar di hai").';
       const systemInstruction = rawMemoryParam
         ? `${baseInstruction}\n\nPersistent Memory Bank (remember these about the user):\n${rawMemoryParam}`
         : baseInstruction;
@@ -1233,12 +1468,27 @@ async function startServer() {
           inputAudioTranscription: {},
           outputAudioTranscription: {},
           systemInstruction,
+          tools:
+            mode === 'voice'
+              ? [{ functionDeclarations: automationToolDeclarations }]
+              : undefined,
         },
         callbacks: {
           onopen: () => {
             // Connected signal emitted right after liveSession is assigned below
           },
           onmessage: (message: LiveServerMessage) => {
+            if (message.toolCall?.functionCalls && message.toolCall.functionCalls.length > 0) {
+              sendSafe({
+                type: 'tool_call',
+                calls: message.toolCall.functionCalls.map((fc) => ({
+                  id: fc.id,
+                  name: fc.name,
+                  args: (fc.args as Record<string, unknown>) ?? {},
+                })),
+              });
+            }
+
             const content = message.serverContent;
             if (!content) return;
 
@@ -1327,9 +1577,22 @@ async function startServer() {
           audio?: string;
           video?: string;
           text?: string;
+          functionResponses?: Array<{
+            id?: string;
+            name: string;
+            response: Record<string, unknown>;
+          }>;
         };
 
-        if (typeof msg.audio === 'string' && msg.audio.length > 0) {
+        if (
+          msg.type === 'tool_response' &&
+          Array.isArray(msg.functionResponses) &&
+          msg.functionResponses.length > 0
+        ) {
+          liveSession.sendToolResponse({
+            functionResponses: msg.functionResponses,
+          });
+        } else if (typeof msg.audio === 'string' && msg.audio.length > 0) {
           liveSession.sendRealtimeInput({
             audio: { data: msg.audio, mimeType: 'audio/pcm;rate=16000' },
           });
@@ -1345,6 +1608,26 @@ async function startServer() {
       }
     });
   });
+
+  // Serve /piper WASM & MJS runtime assets directly as static files before Vite's dev transform
+  // middleware so dynamic browser import('/piper/ort-wasm-simd-threaded.mjs') never triggers
+  // Vite's public-directory import restriction.
+  const publicPiperDir = path.join(__dirname, 'public', 'piper');
+  app.use(
+    '/piper',
+    express.static(publicPiperDir, {
+      setHeaders: (res, filePath) => {
+        if (filePath.endsWith('.mjs') || filePath.endsWith('.js')) {
+          res.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+        } else if (filePath.endsWith('.wasm')) {
+          res.setHeader('Content-Type', 'application/wasm');
+        } else if (filePath.endsWith('.json')) {
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        }
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      },
+    })
+  );
 
   if (!isProd) {
     const { createServer: createViteServer } = await import('vite');

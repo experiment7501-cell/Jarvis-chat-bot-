@@ -106,6 +106,29 @@ export class LiveAudioEngine {
     return this.outputCtx;
   }
 
+  isAudioSuspended(): boolean {
+    if (this.disposed) return false;
+    const outSuspended = this.outputCtx ? this.outputCtx.state === 'suspended' : false;
+    const inSuspended = this.inputCtx ? this.inputCtx.state === 'suspended' : false;
+    return outSuspended || inSuspended;
+  }
+
+  async unlockAudio(): Promise<boolean> {
+    if (this.disposed) return false;
+    try {
+      const out = this.ensureOutputContext();
+      if (out && out.state === 'suspended') {
+        await out.resume();
+      }
+      if (this.inputCtx && this.inputCtx.state === 'suspended') {
+        await this.inputCtx.resume();
+      }
+      return !this.isAudioSuspended();
+    } catch {
+      return false;
+    }
+  }
+
   async startMic(
     onAudioChunk: (base64Pcm16k: string) => void,
     onInputLevel?: (level: number) => void
@@ -133,7 +156,11 @@ export class LiveAudioEngine {
 
     this.inputCtx = createSafeAudioContext(TARGET_INPUT_RATE);
     if (this.inputCtx.state === 'suspended') {
-      await this.inputCtx.resume();
+      // Do not hang indefinitely if browser blocks AudioContext.resume() before first user gesture (?live=true)
+      await Promise.race([
+        this.inputCtx.resume().catch(() => {}),
+        new Promise((resolve) => window.setTimeout(resolve, 260)),
+      ]);
     }
 
     const actualRate = this.inputCtx.sampleRate || TARGET_INPUT_RATE;

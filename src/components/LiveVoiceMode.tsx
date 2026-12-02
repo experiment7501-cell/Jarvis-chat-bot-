@@ -1,42 +1,55 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Mic, MicOff, PhoneOff, Camera, RotateCcw, Subtitles } from 'lucide-react';
+import { Mic, MicOff, PhoneOff, Camera, RotateCcw, Subtitles, Zap } from 'lucide-react';
+import type { ChatContentPart, ChatContentTurn, ToolCallItem, VoiceEngineType } from '../types';
 import { LiveAudioEngine } from '../lib/liveAudioEngine';
 import { haptics } from '../lib/haptics';
 import { getCustomApiKey, resolveWsUrl } from '../lib/apiConfig';
 import { connectDirectLiveSession, type DirectLiveController } from '../lib/directGemini';
+import {
+  executeAutomationAction,
+  formatActionDisplayLabel,
+} from '../lib/automationBridge';
+import { playWakeAcknowledgementTone } from '../lib/soundEffects';
 import { EASE_OUT_EXPO, SPRING_SNAPPY } from '../lib/motion';
+import {
+  createStreamingSpeechSession,
+  stopSpokenReply,
+  streamChat,
+} from '../services/jarvisApi';
 import { JarvisMark } from './JarvisMark';
 
 interface LiveVoiceModeProps {
   memoryContext?: string;
+  voiceEngine?: VoiceEngineType;
+  autoStartedFromUrl?: boolean;
+  onScheduleTimer?: (durationSeconds: number, label: string) => void;
   onClose: () => void;
   onSwitchToCamera?: () => void;
 }
 
 type ConnectionState = 'connecting' | 'connected' | 'reconnecting' | 'error' | 'closed';
+type CallTransportMode = 'live_api' | 'speech_loop';
 
-const MAX_RECONNECT_ATTEMPTS = 3;
-
-function isFatalLiveReason(reason: string): boolean {
-  const lower = reason.toLowerCase();
-  return (
-    lower.includes('api_key_invalid') ||
-    lower.includes('api key') ||
-    lower.includes('permission_denied') ||
-    lower.includes('403') ||
-    lower.includes('unauthorized') ||
-    lower.includes('not found') ||
-    lower.includes('404')
-  );
+function getSpeechRecognitionCtor(): (new () => any) | null {
+  if (typeof window === 'undefined') return null;
+  const w = window as unknown as {
+    SpeechRecognition?: new () => any;
+    webkitSpeechRecognition?: new () => any;
+  };
+  return w.SpeechRecognition || w.webkitSpeechRecognition || null;
 }
 
 export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
   memoryContext,
+  voiceEngine = 'piper',
+  autoStartedFromUrl = false,
+  onScheduleTimer,
   onClose,
   onSwitchToCamera,
 }) => {
   const [status, setStatus] = useState<ConnectionState>('connecting');
+  const [transportMode, setTransportMode] = useState<CallTransportMode>('live_api');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isMuted, setIsMuted] = useState(false);
   const [showCaptions, setShowCaptions] = useState(true);
@@ -45,6 +58,8 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
   const [outputLevel, setOutputLevel] = useState(0);
   const [userCaption, setUserCaption] = useState('');
   const [aiCaption, setAiCaption] = useState('');
+  const [needsGestureOverlay, setNeedsGestureOverlay] = useState(false);
+  const [toolStatusBanner, setToolStatusBanner] = useState<string | null>(null);
 
   const wsRef = useRef<WebSocket | null>(null);
   const directSessionRef = useRef<DirectLiveController | null>(null);
@@ -53,14 +68,101 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
   const intentionalCloseRef = useRef(false);
   const sessionReadyRef = useRef(false);
   const isMutedRef = useRef(false);
-  const reconnectAttemptsRef = useRef(0);
-  const reconnectTimerRef = useRef<number | null>(null);
   const connectTimeoutRef = useRef<number | null>(null);
+  const toolBannerTimerRef = useRef<number | null>(null);
   const memoryContextRef = useRef(memoryContext);
+  const voiceEngineRef = useRef<VoiceEngineType>(voiceEngine);
+  const onScheduleTimerRef = useRef(onScheduleTimer);
+
+  // Automatic Speech-Loop Fallback refs
+  const speechLoopActiveRef = useRef(false);
+  const loopRecRef = useRef<any>(null);
+  const loopRecRunningRef = useRef(false);
+  const loopTurnInProgressRef = useRef(false);
+  const loopHistoryRef = useRef<ChatContentTurn[]>([]);
+  const loopChatAbortRef = useRef<AbortController | null>(null);
+  const loopSilenceTimerRef = useRef<number | null>(null);
+  const loopRestartTimerRef = useRef<number | null>(null);
+  const loopOutputMeterIntervalRef = useRef<number | null>(null);
+  const loopInterimTextRef = useRef('');
 
   useEffect(() => {
     memoryContextRef.current = memoryContext;
   }, [memoryContext]);
+
+  useEffect(() => {
+    voiceEngineRef.current = voiceEngine;
+  }, [voiceEngine]);
+
+  useEffect(() => {
+    onScheduleTimerRef.current = onScheduleTimer;
+  }, [onScheduleTimer]);
+
+  const showTransientToolBanner = useCallback((text: string) => {
+    if (!mountedRef.current) return;
+    setToolStatusBanner(text);
+    if (toolBannerTimerRef.current !== null) {
+      window.clearTimeout(toolBannerTimerRef.current);
+    }
+    toolBannerTimerRef.current = window.setTimeout(() => {
+      toolBannerTimerRef.current = null;
+      if (mountedRef.current) {
+        setToolStatusBanner(null);
+      }
+    }, 5200);
+  }, []);
+
+  const executeLiveToolCalls = useCallback(
+    async (
+      calls: ToolCallItem[]
+    ): Promise<
+      Array<{
+        id?: string;
+        name: string;
+        response: Record<string, unknown>;
+      }>
+    > => {
+      const responses: Array<{
+        id?: string;
+        name: string;
+        response: Record<string, unknown>;
+      }> = [];
+
+      for (const call of calls) {
+        const callName = call.name || 'unknown_tool';
+        const callArgs = (call.args as Record<string, unknown>) || {};
+        const label = formatActionDisplayLabel(callName);
+        showTransientToolBanner(`Executing ${label}...`);
+        haptics.medium();
+
+        const execResult = await executeAutomationAction(callName, callArgs, {
+          onScheduleTimer: (durationSeconds, labelText) => {
+            onScheduleTimerRef.current?.(durationSeconds, labelText);
+          },
+        });
+
+        showTransientToolBanner(`${label}: ${execResult.summary}`);
+        if (execResult.ok) {
+          haptics.success();
+        } else {
+          haptics.error();
+        }
+
+        responses.push({
+          id: call.id,
+          name: callName,
+          response: {
+            ...execResult.response,
+            status: execResult.ok ? 'executed' : 'failed',
+            result: execResult.summary,
+          },
+        });
+      }
+
+      return responses;
+    },
+    [showTransientToolBanner]
+  );
 
   const clearConnectTimeout = useCallback(() => {
     if (connectTimeoutRef.current !== null) {
@@ -69,11 +171,48 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
     }
   }, []);
 
-  const clearReconnectTimer = useCallback(() => {
-    if (reconnectTimerRef.current !== null) {
-      window.clearTimeout(reconnectTimerRef.current);
-      reconnectTimerRef.current = null;
+  const clearLoopTimers = useCallback(() => {
+    if (loopSilenceTimerRef.current !== null) {
+      window.clearTimeout(loopSilenceTimerRef.current);
+      loopSilenceTimerRef.current = null;
     }
+    if (loopRestartTimerRef.current !== null) {
+      window.clearTimeout(loopRestartTimerRef.current);
+      loopRestartTimerRef.current = null;
+    }
+    if (loopOutputMeterIntervalRef.current !== null) {
+      window.clearInterval(loopOutputMeterIntervalRef.current);
+      loopOutputMeterIntervalRef.current = null;
+    }
+    if (toolBannerTimerRef.current !== null) {
+      window.clearTimeout(toolBannerTimerRef.current);
+      toolBannerTimerRef.current = null;
+    }
+  }, []);
+
+  const stopLoopRecognition = useCallback(() => {
+    if (loopSilenceTimerRef.current !== null) {
+      window.clearTimeout(loopSilenceTimerRef.current);
+      loopSilenceTimerRef.current = null;
+    }
+    if (loopRestartTimerRef.current !== null) {
+      window.clearTimeout(loopRestartTimerRef.current);
+      loopRestartTimerRef.current = null;
+    }
+    const rec = loopRecRef.current;
+    if (rec) {
+      try {
+        rec.onstart = null;
+        rec.onresult = null;
+        rec.onerror = null;
+        rec.onend = null;
+        rec.abort?.();
+      } catch {
+        // ignore
+      }
+      loopRecRef.current = null;
+    }
+    loopRecRunningRef.current = false;
   }, []);
 
   const closeTransportOnly = useCallback(() => {
@@ -103,222 +242,521 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
 
   const cleanupAll = useCallback(() => {
     intentionalCloseRef.current = true;
-    clearReconnectTimer();
+    speechLoopActiveRef.current = false;
+    clearLoopTimers();
+    stopLoopRecognition();
+    loopChatAbortRef.current?.abort();
+    loopChatAbortRef.current = null;
+    stopSpokenReply();
     closeTransportOnly();
     if (audioEngineRef.current) {
       audioEngineRef.current.dispose();
       audioEngineRef.current = null;
     }
-  }, [clearReconnectTimer, closeTransportOnly]);
+  }, [clearLoopTimers, stopLoopRecognition, closeTransportOnly]);
 
-  const openLiveConnection = useCallback(
-    (isRetry: boolean) => {
-      clearReconnectTimer();
-      closeTransportOnly();
+  // Continuous Speech-Loop listener (used when Live WebSocket API is unavailable)
+  const startSpeechLoopListening = useCallback(() => {
+    if (
+      !mountedRef.current ||
+      intentionalCloseRef.current ||
+      !speechLoopActiveRef.current ||
+      isMutedRef.current ||
+      loopTurnInProgressRef.current
+    ) {
+      return;
+    }
 
-      if (!mountedRef.current || intentionalCloseRef.current) return;
+    const SpeechRec = getSpeechRecognitionCtor();
+    if (!SpeechRec) return;
 
-      setStatus(isRetry ? 'reconnecting' : 'connecting');
-      if (!isRetry) setErrorMsg(null);
+    stopLoopRecognition();
+    loopInterimTextRef.current = '';
 
-      let receivedFatalError = false;
+    const rec = new SpeechRec();
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.lang = navigator.language?.startsWith('hi') ? 'hi-IN' : 'en-IN';
+    loopRecRef.current = rec;
 
-      const scheduleReconnect = (fallbackReason: string) => {
-        if (!mountedRef.current || intentionalCloseRef.current || receivedFatalError) return;
-        if (reconnectAttemptsRef.current < MAX_RECONNECT_ATTEMPTS) {
-          const attempt = reconnectAttemptsRef.current + 1;
-          reconnectAttemptsRef.current = attempt;
-          const delayMs = attempt === 1 ? 1000 : attempt === 2 ? 2500 : 5000;
-          setStatus('reconnecting');
-          reconnectTimerRef.current = window.setTimeout(() => {
-            openLiveConnection(true);
-          }, delayMs);
-        } else {
-          setStatus('error');
-          setErrorMsg(fallbackReason);
-          haptics.error();
-        }
-      };
-
-      const savedApiKey = getCustomApiKey();
-      const latestMemoryContext = memoryContextRef.current;
-
-      // Smart Routing: Direct Gemini Live API when custom key is saved (works natively on Vercel & Android)
-      if (savedApiKey) {
-        connectTimeoutRef.current = window.setTimeout(() => {
-          connectTimeoutRef.current = null;
-          if (!sessionReadyRef.current) {
-            closeTransportOnly();
-            scheduleReconnect('Live voice connection timed out. Please retry.');
-          }
-        }, 12000);
-
-        void connectDirectLiveSession({
-          apiKey: savedApiKey,
-          mode: 'voice',
-          memoryContext: latestMemoryContext,
-          callbacks: {
-            onConnected: () => {
-              if (!mountedRef.current || intentionalCloseRef.current) return;
-              clearConnectTimeout();
-              sessionReadyRef.current = true;
-              reconnectAttemptsRef.current = 0;
-              setStatus('connected');
-              setErrorMsg(null);
-              haptics.success();
-            },
-            onAudio: (data) => {
-              if (!mountedRef.current) return;
-              audioEngineRef.current?.enqueueOutputChunk(data, (lvl) => {
-                if (mountedRef.current) setOutputLevel(lvl);
-              });
-            },
-            onInterrupted: () => {
-              if (!mountedRef.current) return;
-              audioEngineRef.current?.interrupt();
-              setOutputLevel(0);
-            },
-            onInputTranscript: (text) => {
-              if (mountedRef.current) {
-                setUserCaption((prev) => `${prev}${text}`.slice(-180));
-              }
-            },
-            onOutputTranscript: (text) => {
-              if (mountedRef.current) {
-                setAiCaption((prev) => `${prev}${text}`.slice(-240));
-              }
-            },
-            onTurnComplete: () => {
-              if (mountedRef.current) setUserCaption('');
-            },
-            onError: (msg) => {
-              if (!mountedRef.current) return;
-              clearConnectTimeout();
-              sessionReadyRef.current = false;
-              receivedFatalError = true;
-              setStatus('error');
-              setErrorMsg(msg || 'Unable to connect live voice session.');
-              haptics.error();
-            },
-            onClose: (reason) => {
-              if (!mountedRef.current || intentionalCloseRef.current) return;
-              clearConnectTimeout();
-              sessionReadyRef.current = false;
-              if (reason && isFatalLiveReason(reason)) {
-                receivedFatalError = true;
-                setStatus('error');
-                setErrorMsg(reason);
-                haptics.error();
-              } else {
-                scheduleReconnect(reason || 'Voice call disconnected. Tap Retry to reconnect.');
-              }
-            },
-          },
-        })
-          .then((controller) => {
-            if (!mountedRef.current || intentionalCloseRef.current) {
-              controller.close();
-              return;
-            }
-            directSessionRef.current = controller;
-          })
-          .catch((err) => {
-            if (!mountedRef.current || intentionalCloseRef.current) return;
-            clearConnectTimeout();
-            sessionReadyRef.current = false;
-            receivedFatalError = true;
-            setStatus('error');
-            setErrorMsg(
-              err instanceof Error ? err.message : 'Unable to connect live voice session.'
-            );
-            haptics.error();
-          });
-
+    const dispatchSpokenTurn = async (spokenText: string) => {
+      const cleaned = spokenText.trim();
+      if (
+        !cleaned ||
+        !mountedRef.current ||
+        intentionalCloseRef.current ||
+        !speechLoopActiveRef.current ||
+        loopTurnInProgressRef.current
+      ) {
         return;
       }
 
-      // Default path when no custom key is saved: use server /api/live WebSocket bridge
-      const memParam = latestMemoryContext?.trim()
-        ? `&memory=${encodeURIComponent(latestMemoryContext.trim().slice(0, 1200))}`
-        : '';
-      const ws = new WebSocket(resolveWsUrl(`/api/live?mode=voice${memParam}`));
-      wsRef.current = ws;
+      loopTurnInProgressRef.current = true;
+      loopInterimTextRef.current = '';
+      stopLoopRecognition();
+      setInputLevel(0);
+      setUserCaption(cleaned);
+      setAiCaption('');
 
+      const controller = new AbortController();
+      loopChatAbortRef.current = controller;
+
+      const userTurn: ChatContentTurn = {
+        role: 'user',
+        parts: [{ text: cleaned }],
+      };
+      const turnsForCall = [...loopHistoryRef.current.slice(-6), userTurn];
+      let replyText = '';
+      let detectedToolCalls: ToolCallItem[] = [];
+
+      const startMeter = () => {
+        if (loopOutputMeterIntervalRef.current !== null) return;
+        loopOutputMeterIntervalRef.current = window.setInterval(() => {
+          if (mountedRef.current) {
+            setOutputLevel(0.28 + Math.random() * 0.42);
+          }
+        }, 110);
+      };
+
+      const stopMeter = () => {
+        if (loopOutputMeterIntervalRef.current !== null) {
+          window.clearInterval(loopOutputMeterIntervalRef.current);
+          loopOutputMeterIntervalRef.current = null;
+        }
+        if (mountedRef.current) {
+          setOutputLevel(0);
+        }
+      };
+
+      const streamingSpeech = createStreamingSpeechSession(voiceEngineRef.current, {
+        onStartSpeaking: startMeter,
+        onStopSpeaking: stopMeter,
+      });
+
+      try {
+        await streamChat({
+          contents: turnsForCall,
+          enableSearch: false,
+          enableHardwareTools: true,
+          memoryContext: memoryContextRef.current,
+          signal: controller.signal,
+          onDelta: (chunk) => {
+            if (!mountedRef.current || intentionalCloseRef.current) return;
+            replyText += chunk;
+            setAiCaption(replyText.slice(-260));
+            streamingSpeech.pushStreamingText(replyText);
+          },
+          onToolCall: (calls) => {
+            detectedToolCalls = [...detectedToolCalls, ...calls];
+          },
+        });
+
+        if (!mountedRef.current || intentionalCloseRef.current || controller.signal.aborted) {
+          streamingSpeech.cancel();
+          return;
+        }
+
+        // If Gemini emitted native Android automation tool calls during the speech-loop voice call,
+        // execute them immediately and stream the spoken confirmation!
+        if (detectedToolCalls.length > 0) {
+          const functionResponses = await executeLiveToolCalls(detectedToolCalls);
+          const modelCallParts: ChatContentPart[] = [];
+          if (replyText.trim()) {
+            modelCallParts.push({ text: replyText.trim() });
+          }
+          for (const call of detectedToolCalls) {
+            modelCallParts.push({
+              functionCall: {
+                id: call.id,
+                name: call.name,
+                args: (call.args as Record<string, unknown>) || {},
+              },
+            });
+          }
+          const functionResponseParts: ChatContentPart[] = functionResponses.map((fr) => ({
+            functionResponse: {
+              id: fr.id,
+              name: fr.name,
+              response: fr.response,
+            },
+          }));
+
+          const followUpContents: ChatContentTurn[] = [
+            ...turnsForCall,
+            { role: 'model', parts: modelCallParts },
+            { role: 'user', parts: functionResponseParts },
+          ];
+
+          await streamChat({
+            contents: followUpContents,
+            enableSearch: false,
+            enableHardwareTools: true,
+            memoryContext: memoryContextRef.current,
+            signal: controller.signal,
+            onDelta: (chunk) => {
+              if (!mountedRef.current || intentionalCloseRef.current) return;
+              replyText += (replyText && !replyText.endsWith(' ') ? ' ' : '') + chunk;
+              setAiCaption(replyText.slice(-260));
+              streamingSpeech.pushStreamingText(replyText);
+            },
+          });
+
+          if (!replyText.trim() && functionResponses.length > 0) {
+            replyText = `Done sir, ${String(functionResponses[0].response.result || 'action completed')}.`;
+            setAiCaption(replyText);
+            streamingSpeech.pushStreamingText(replyText);
+          }
+        }
+
+        if (replyText.trim()) {
+          loopHistoryRef.current = [
+            ...turnsForCall,
+            { role: 'model', parts: [{ text: replyText.trim() }] },
+          ];
+          await streamingSpeech.finalizeAndAwait(replyText);
+        } else {
+          streamingSpeech.cancel();
+        }
+      } catch {
+        streamingSpeech.cancel();
+      } finally {
+        stopMeter();
+        if (loopChatAbortRef.current === controller) {
+          loopChatAbortRef.current = null;
+        }
+        loopTurnInProgressRef.current = false;
+        if (
+          mountedRef.current &&
+          !intentionalCloseRef.current &&
+          speechLoopActiveRef.current &&
+          !isMutedRef.current
+        ) {
+          setUserCaption('');
+          loopRestartTimerRef.current = window.setTimeout(() => {
+            startSpeechLoopListening();
+          }, 180);
+        }
+      }
+    };
+
+    rec.onstart = () => {
+      loopRecRunningRef.current = true;
+      if (mountedRef.current) {
+        setNeedsGestureOverlay(false);
+      }
+    };
+
+    rec.onresult = (event: any) => {
+      if (!mountedRef.current || isMutedRef.current || loopTurnInProgressRef.current) return;
+
+      let interim = '';
+      let finalChunk = '';
+      for (let i = event.resultIndex; i < event.results.length; i += 1) {
+        const t = (event.results[i]?.[0]?.transcript || '').trim();
+        if (!t) continue;
+        if (event.results[i].isFinal) {
+          finalChunk += (finalChunk ? ' ' : '') + t;
+        } else {
+          interim += (interim ? ' ' : '') + t;
+        }
+      }
+
+      const activeText = (finalChunk || interim).trim();
+      if (activeText) {
+        loopInterimTextRef.current = activeText;
+        setUserCaption(activeText.slice(-180));
+        setInputLevel(0.25 + Math.min(0.65, (activeText.length % 12) * 0.05));
+      }
+
+      if (finalChunk) {
+        void dispatchSpokenTurn(finalChunk);
+        return;
+      }
+
+      if (loopSilenceTimerRef.current !== null) {
+        window.clearTimeout(loopSilenceTimerRef.current);
+      }
+      if (activeText) {
+        loopSilenceTimerRef.current = window.setTimeout(() => {
+          loopSilenceTimerRef.current = null;
+          const pending = loopInterimTextRef.current.trim();
+          if (pending) {
+            void dispatchSpokenTurn(pending);
+          }
+        }, 1250);
+      }
+    };
+
+    rec.onerror = (event: any) => {
+      loopRecRunningRef.current = false;
+      if (mountedRef.current) setInputLevel(0);
+      if (
+        autoStartedFromUrl &&
+        event?.error &&
+        (event.error === 'not-allowed' || event.error === 'aborted')
+      ) {
+        setNeedsGestureOverlay(true);
+      }
+    };
+
+    rec.onend = () => {
+      loopRecRunningRef.current = false;
+      if (mountedRef.current) setInputLevel(0);
+      if (
+        !mountedRef.current ||
+        intentionalCloseRef.current ||
+        !speechLoopActiveRef.current ||
+        isMutedRef.current ||
+        loopTurnInProgressRef.current
+      ) {
+        return;
+      }
+
+      const pending = loopInterimTextRef.current.trim();
+      if (pending) {
+        void dispatchSpokenTurn(pending);
+        return;
+      }
+
+      loopRestartTimerRef.current = window.setTimeout(() => {
+        startSpeechLoopListening();
+      }, 220);
+    };
+
+    try {
+      rec.start();
+    } catch {
+      if (autoStartedFromUrl && mountedRef.current) {
+        setNeedsGestureOverlay(true);
+      }
+    }
+  }, [stopLoopRecognition, executeLiveToolCalls, autoStartedFromUrl]);
+
+  const activateSpeechLoopFallback = useCallback(
+    (fallbackNotice?: string) => {
+      if (!mountedRef.current || intentionalCloseRef.current) return;
+      if (speechLoopActiveRef.current) return;
+
+      closeTransportOnly();
+      // Release raw WebAudio mic stream so SpeechRecognition has exclusive mic access on Android/mobile
+      if (audioEngineRef.current) {
+        audioEngineRef.current.dispose();
+        audioEngineRef.current = null;
+      }
+
+      const SpeechRec = getSpeechRecognitionCtor();
+      if (!SpeechRec) {
+        setStatus('error');
+        setErrorMsg(
+          fallbackNotice ||
+            'Live Voice API is unavailable and SpeechRecognition is not supported in this browser.'
+        );
+        haptics.error();
+        return;
+      }
+
+      speechLoopActiveRef.current = true;
+      sessionReadyRef.current = true;
+      setTransportMode('speech_loop');
+      setStatus('connected');
+      setErrorMsg(null);
+      haptics.success();
+
+      window.setTimeout(() => {
+        startSpeechLoopListening();
+      }, 150);
+    },
+    [closeTransportOnly, startSpeechLoopListening]
+  );
+
+  const openLiveConnection = useCallback(() => {
+    closeTransportOnly();
+
+    if (!mountedRef.current || intentionalCloseRef.current) return;
+
+    setStatus('connecting');
+    setErrorMsg(null);
+
+    const savedApiKey = getCustomApiKey();
+    const latestMemoryContext = memoryContextRef.current;
+
+    // 1. Direct Gemini Live API when custom key is saved
+    if (savedApiKey) {
       connectTimeoutRef.current = window.setTimeout(() => {
         connectTimeoutRef.current = null;
-        if (!sessionReadyRef.current && ws.readyState !== WebSocket.CLOSED) {
-          try {
-            ws.close();
-          } catch {
-            // ignore
-          }
-          scheduleReconnect(
-            'Live WebSocket bridge is unavailable here. Add your Gemini API key in Settings to use Voice Call on Vercel.'
-          );
+        if (!sessionReadyRef.current) {
+          activateSpeechLoopFallback();
         }
-      }, 10000);
+      }, 5500);
 
-      ws.onmessage = (event) => {
-        if (!mountedRef.current) return;
-        try {
-          const msg = JSON.parse(event.data);
-          if (msg.type === 'connected') {
+      void connectDirectLiveSession({
+        apiKey: savedApiKey,
+        mode: 'voice',
+        memoryContext: latestMemoryContext,
+        callbacks: {
+          onConnected: () => {
+            if (!mountedRef.current || intentionalCloseRef.current) return;
             clearConnectTimeout();
             sessionReadyRef.current = true;
-            reconnectAttemptsRef.current = 0;
+            setTransportMode('live_api');
             setStatus('connected');
             setErrorMsg(null);
             haptics.success();
-          } else if (msg.type === 'audio' && msg.data) {
-            audioEngineRef.current?.enqueueOutputChunk(msg.data, (lvl) => {
+          },
+          onAudio: (data) => {
+            if (!mountedRef.current) return;
+            if (audioEngineRef.current?.isAudioSuspended()) {
+              setNeedsGestureOverlay(true);
+            }
+            audioEngineRef.current?.enqueueOutputChunk(data, (lvl) => {
               if (mountedRef.current) setOutputLevel(lvl);
             });
-          } else if (msg.type === 'interrupted') {
+          },
+          onInterrupted: () => {
+            if (!mountedRef.current) return;
             audioEngineRef.current?.interrupt();
             setOutputLevel(0);
-          } else if (msg.type === 'input_transcript' && msg.text) {
-            setUserCaption((prev) => `${prev}${msg.text}`.slice(-180));
-          } else if (msg.type === 'output_transcript' && msg.text) {
-            setAiCaption((prev) => `${prev}${msg.text}`.slice(-240));
-          } else if (msg.type === 'turn_complete') {
-            setUserCaption('');
-          } else if (msg.type === 'error') {
+          },
+          onInputTranscript: (text) => {
+            if (mountedRef.current) {
+              setUserCaption((prev) => `${prev}${text}`.slice(-180));
+            }
+          },
+          onOutputTranscript: (text) => {
+            if (mountedRef.current) {
+              setAiCaption((prev) => `${prev}${text}`.slice(-240));
+            }
+          },
+          onTurnComplete: () => {
+            if (mountedRef.current) setUserCaption('');
+          },
+          onToolCall: (calls) => {
+            if (!mountedRef.current || intentionalCloseRef.current) return;
+            void executeLiveToolCalls(calls).then((functionResponses) => {
+              if (!mountedRef.current || intentionalCloseRef.current) return;
+              directSessionRef.current?.sendToolResponse(functionResponses);
+            });
+          },
+          onError: (msg) => {
+            if (!mountedRef.current || intentionalCloseRef.current) return;
             clearConnectTimeout();
-            sessionReadyRef.current = false;
-            receivedFatalError = true;
-            setStatus('error');
-            setErrorMsg(msg.message || 'Unable to connect live voice session.');
-            haptics.error();
-          } else if (msg.type === 'closed') {
+            activateSpeechLoopFallback(msg);
+          },
+          onClose: (reason) => {
+            if (!mountedRef.current || intentionalCloseRef.current) return;
             clearConnectTimeout();
-            sessionReadyRef.current = false;
-            scheduleReconnect('Voice call disconnected. Tap Retry to reconnect.');
+            if (!speechLoopActiveRef.current) {
+              activateSpeechLoopFallback(reason);
+            }
+          },
+        },
+      })
+        .then((controller) => {
+          if (!mountedRef.current || intentionalCloseRef.current || speechLoopActiveRef.current) {
+            controller.close();
+            return;
           }
-        } catch {
-          // ignore malformed messages
+          directSessionRef.current = controller;
+        })
+        .catch((err) => {
+          if (!mountedRef.current || intentionalCloseRef.current) return;
+          clearConnectTimeout();
+          activateSpeechLoopFallback(err instanceof Error ? err.message : undefined);
+        });
+
+      return;
+    }
+
+    // 2. Server /api/live WebSocket bridge (with fast auto-fallback to Speech Loop on Vercel/serverless)
+    const memParam = latestMemoryContext?.trim()
+      ? `&memory=${encodeURIComponent(latestMemoryContext.trim().slice(0, 1200))}`
+      : '';
+
+    let ws: WebSocket;
+    try {
+      ws = new WebSocket(resolveWsUrl(`/api/live?mode=voice${memParam}`));
+      wsRef.current = ws;
+    } catch {
+      activateSpeechLoopFallback();
+      return;
+    }
+
+    connectTimeoutRef.current = window.setTimeout(() => {
+      connectTimeoutRef.current = null;
+      if (!sessionReadyRef.current) {
+        activateSpeechLoopFallback();
+      }
+    }, 4500);
+
+    ws.onmessage = (event) => {
+      if (!mountedRef.current || speechLoopActiveRef.current) return;
+      try {
+        const msg = JSON.parse(event.data);
+        if (msg.type === 'connected') {
+          clearConnectTimeout();
+          sessionReadyRef.current = true;
+          setTransportMode('live_api');
+          setStatus('connected');
+          setErrorMsg(null);
+          haptics.success();
+        } else if (msg.type === 'audio' && msg.data) {
+          if (audioEngineRef.current?.isAudioSuspended()) {
+            setNeedsGestureOverlay(true);
+          }
+          audioEngineRef.current?.enqueueOutputChunk(msg.data, (lvl) => {
+            if (mountedRef.current) setOutputLevel(lvl);
+          });
+        } else if (msg.type === 'interrupted') {
+          audioEngineRef.current?.interrupt();
+          setOutputLevel(0);
+        } else if (msg.type === 'input_transcript' && msg.text) {
+          setUserCaption((prev) => `${prev}${msg.text}`.slice(-180));
+        } else if (msg.type === 'output_transcript' && msg.text) {
+          setAiCaption((prev) => `${prev}${msg.text}`.slice(-240));
+        } else if (msg.type === 'turn_complete') {
+          setUserCaption('');
+        } else if (msg.type === 'tool_call' && Array.isArray(msg.calls)) {
+          void executeLiveToolCalls(msg.calls as ToolCallItem[]).then((functionResponses) => {
+            if (!mountedRef.current || intentionalCloseRef.current) return;
+            if (ws.readyState === WebSocket.OPEN) {
+              ws.send(
+                JSON.stringify({
+                  type: 'tool_response',
+                  functionResponses,
+                })
+              );
+            }
+          });
+        } else if (msg.type === 'error' || msg.type === 'closed') {
+          clearConnectTimeout();
+          activateSpeechLoopFallback(msg.message);
         }
-      };
+      } catch {
+        // ignore malformed messages
+      }
+    };
 
-      ws.onerror = () => {
-        clearConnectTimeout();
-        sessionReadyRef.current = false;
-      };
+    ws.onerror = () => {
+      clearConnectTimeout();
+      if (!speechLoopActiveRef.current) {
+        activateSpeechLoopFallback();
+      }
+    };
 
-      ws.onclose = () => {
-        clearConnectTimeout();
-        sessionReadyRef.current = false;
-        scheduleReconnect(
-          'Live voice server unavailable. Add your Gemini API key in Settings to enable Voice Call on Vercel.'
-        );
-      };
-    },
-    [clearConnectTimeout, clearReconnectTimer, closeTransportOnly]
-  );
+    ws.onclose = () => {
+      clearConnectTimeout();
+      if (!intentionalCloseRef.current && !speechLoopActiveRef.current) {
+        activateSpeechLoopFallback();
+      }
+    };
+  }, [clearConnectTimeout, closeTransportOnly, activateSpeechLoopFallback, executeLiveToolCalls]);
 
   const startSession = useCallback(async () => {
     intentionalCloseRef.current = false;
-    reconnectAttemptsRef.current = 0;
-    clearReconnectTimer();
+    speechLoopActiveRef.current = false;
+    loopTurnInProgressRef.current = false;
+    clearLoopTimers();
+    stopLoopRecognition();
     closeTransportOnly();
     if (audioEngineRef.current) {
       audioEngineRef.current.dispose();
@@ -326,6 +764,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
     }
 
     setStatus('connecting');
+    setTransportMode('live_api');
     setErrorMsg(null);
     setElapsedSeconds(0);
     setUserCaption('');
@@ -338,7 +777,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
 
       await engine.startMic(
         (chunkBase64) => {
-          if (!sessionReadyRef.current) return;
+          if (!sessionReadyRef.current || speechLoopActiveRef.current) return;
           if (directSessionRef.current) {
             directSessionRef.current.sendAudio(chunkBase64);
             return;
@@ -349,7 +788,9 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
           }
         },
         (lvl) => {
-          if (mountedRef.current) setInputLevel(lvl);
+          if (mountedRef.current && !speechLoopActiveRef.current) {
+            setInputLevel(lvl);
+          }
         }
       );
 
@@ -358,22 +799,61 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
         return;
       }
 
+      if (engine.isAudioSuspended()) {
+        setNeedsGestureOverlay(true);
+      } else {
+        setNeedsGestureOverlay(false);
+      }
+
       engine.setMuted(isMutedRef.current);
-      openLiveConnection(false);
+      openLiveConnection();
     } catch (err) {
       if (!mountedRef.current) return;
-      cleanupAll();
-      const message =
-        err instanceof DOMException && err.name === 'NotAllowedError'
-          ? 'Microphone access was denied. Allow mic permission to start a voice call.'
-          : err instanceof Error
-            ? err.message
-            : 'Unable to start voice call.';
-      setStatus('error');
-      setErrorMsg(message);
-      haptics.error();
+      if (err instanceof DOMException && err.name === 'NotAllowedError') {
+        audioEngineRef.current?.dispose();
+        audioEngineRef.current = null;
+        if (autoStartedFromUrl) {
+          setNeedsGestureOverlay(true);
+          return;
+        }
+        cleanupAll();
+        setStatus('error');
+        setErrorMsg('Microphone access was denied. Allow mic permission to start a voice call.');
+        haptics.error();
+        return;
+      }
+      // Fall back to SpeechRecognition loop if WebAudio ScriptProcessor failed
+      activateSpeechLoopFallback();
     }
-  }, [clearReconnectTimer, closeTransportOnly, cleanupAll, openLiveConnection]);
+  }, [
+    clearLoopTimers,
+    stopLoopRecognition,
+    closeTransportOnly,
+    cleanupAll,
+    openLiveConnection,
+    activateSpeechLoopFallback,
+    autoStartedFromUrl,
+  ]);
+
+  const handleOneTapAutoplayUnlock = useCallback(async () => {
+    haptics.medium();
+    playWakeAcknowledgementTone();
+    setNeedsGestureOverlay(false);
+
+    if (audioEngineRef.current) {
+      const unlocked = await audioEngineRef.current.unlockAudio();
+      if (unlocked && (sessionReadyRef.current || status === 'connecting')) {
+        return;
+      }
+    }
+
+    if (speechLoopActiveRef.current) {
+      startSpeechLoopListening();
+      return;
+    }
+
+    void startSession();
+  }, [startSession, startSpeechLoopListening, status]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -392,13 +872,39 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
     return () => window.clearInterval(interval);
   }, [status]);
 
+  const handleInterruptOrOrbTap = () => {
+    if (!speechLoopActiveRef.current) return;
+    if (loopTurnInProgressRef.current) {
+      haptics.light();
+      loopChatAbortRef.current?.abort();
+      stopSpokenReply();
+      if (loopOutputMeterIntervalRef.current !== null) {
+        window.clearInterval(loopOutputMeterIntervalRef.current);
+        loopOutputMeterIntervalRef.current = null;
+      }
+      setOutputLevel(0);
+      loopTurnInProgressRef.current = false;
+      startSpeechLoopListening();
+    }
+  };
+
   const toggleMute = () => {
     haptics.light();
     const next = !isMuted;
     isMutedRef.current = next;
     setIsMuted(next);
-    audioEngineRef.current?.setMuted(next);
-    if (next) setInputLevel(0);
+
+    if (speechLoopActiveRef.current) {
+      if (next) {
+        stopLoopRecognition();
+        setInputLevel(0);
+      } else if (!loopTurnInProgressRef.current) {
+        startSpeechLoopListening();
+      }
+    } else {
+      audioEngineRef.current?.setMuted(next);
+      if (next) setInputLevel(0);
+    }
   };
 
   const handleEndCall = () => {
@@ -432,8 +938,12 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
         : isMuted
           ? 'Microphone muted'
           : isAiSpeaking
-            ? 'JARVIS is speaking'
-            : 'Listening';
+            ? transportMode === 'speech_loop'
+              ? 'JARVIS is speaking · Tap orb to interrupt'
+              : 'JARVIS is speaking'
+            : transportMode === 'speech_loop'
+              ? 'Listening · Continuous Voice Loop'
+              : 'Listening';
 
   return (
     <motion.div
@@ -529,7 +1039,10 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
               className="flex flex-col items-center w-full"
             >
               {/* Sculpted Cotton Cradle + Spring-Smoothed Amplitude-Reactive 3D Clay Orb */}
-              <div className="relative flex items-center justify-center">
+              <div
+                onClick={handleInterruptOrOrbTap}
+                className="relative flex items-center justify-center cursor-pointer"
+              >
                 <motion.div
                   aria-hidden="true"
                   animate={{
@@ -562,13 +1075,13 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
                   >
                     <div className="flex items-center gap-1.5 h-16">
                       {bars.map((weight, i) => {
-                        const barHeight = Math.max(8, Math.min(54, 10 + activeLevel * 52 * weight));
+                        const barScale = Math.max(0.16, Math.min(1, 0.18 + activeLevel * 0.96 * weight));
                         return (
                           <motion.div
                             key={i}
-                            animate={{ height: barHeight }}
-                            transition={{ type: 'spring', stiffness: 420, damping: 28, mass: 0.45 }}
-                            className={`w-1.5 rounded-full ${
+                            animate={{ scaleY: barScale }}
+                            transition={{ type: 'spring', stiffness: 460, damping: 32, mass: 0.42 }}
+                            className={`w-1.5 h-14 rounded-full origin-center will-change-transform ${
                               isMuted ? 'bg-[#8A8075]' : 'bg-[#FFFDF9]'
                             }`}
                           />
@@ -579,20 +1092,36 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
                 </div>
               </div>
 
-              <div className="mt-7 h-5 flex items-center justify-center overflow-hidden">
-                <AnimatePresence mode="wait" initial={false}>
+              <div className="mt-7 h-5 flex items-center justify-center overflow-hidden relative">
+                <AnimatePresence mode="popLayout" initial={false}>
                   <motion.p
                     key={statusText}
-                    initial={{ opacity: 0, y: 6 }}
+                    initial={{ opacity: 0, y: 5 }}
                     animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -6 }}
-                    transition={{ duration: 0.18, ease: EASE_OUT_EXPO }}
-                    className="text-sm font-medium text-[#5E544B]"
+                    exit={{ opacity: 0, y: -5 }}
+                    transition={{ duration: 0.14, ease: EASE_OUT_EXPO }}
+                    className="text-sm font-medium text-[#5E544B] transform-gpu"
                   >
                     {statusText}
                   </motion.p>
                 </AnimatePresence>
               </div>
+
+              {/* Active Android / Device Tool Execution Banner */}
+              <AnimatePresence>
+                {toolStatusBanner && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 6, scale: 0.96 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -4, scale: 0.96 }}
+                    transition={{ duration: 0.2, ease: EASE_OUT_EXPO }}
+                    className="mt-3 px-3.5 py-1.5 rounded-full clay-btn-teal text-xs font-medium flex items-center gap-1.5 max-w-xs text-center"
+                  >
+                    <Zap size={13} className="shrink-0" />
+                    <span className="truncate">{toolStatusBanner}</span>
+                  </motion.div>
+                )}
+              </AnimatePresence>
 
               {/* Live Captions Card */}
               <AnimatePresence>
@@ -602,7 +1131,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: 6, scale: 0.98 }}
                     transition={{ duration: 0.24, ease: EASE_OUT_EXPO }}
-                    className="mt-7 w-full max-w-md rounded-3xl clay-card px-4 py-3.5 space-y-2 text-left"
+                    className="mt-6 w-full max-w-md rounded-3xl clay-card px-4 py-3.5 space-y-2 text-left"
                   >
                     {userCaption && (
                       <p className="text-xs text-[#6B6259] leading-relaxed">
@@ -673,6 +1202,51 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
           </motion.button>
         </div>
       </footer>
+
+      {/* One-Tap Autoplay / Mic Unlock Overlay when auto-launched via ?live=true */}
+      <AnimatePresence>
+        {needsGestureOverlay && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2, ease: EASE_OUT_EXPO }}
+            onClick={() => void handleOneTapAutoplayUnlock()}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                void handleOneTapAutoplayUnlock();
+              }
+            }}
+            aria-label="Tap anywhere to connect Jarvis"
+            className="fixed inset-0 z-[120] bg-[#F6F2EA]/88 backdrop-blur-md flex flex-col items-center justify-center px-6 text-center cursor-pointer"
+          >
+            <motion.div
+              initial={{ scale: 0.92, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              transition={SPRING_SNAPPY}
+              className="max-w-xs w-full rounded-3xl clay-card p-6 space-y-4"
+            >
+              <div className="w-20 h-20 mx-auto rounded-full clay-btn-primary clay-orb flex items-center justify-center">
+                <Mic size={28} />
+              </div>
+              <div className="space-y-1.5">
+                <p className="font-display text-lg font-semibold text-[#1F1B18]">
+                  Tap anywhere to connect Jarvis
+                </p>
+                <p className="text-xs text-[#6B6259] leading-relaxed">
+                  Android blocked background autoplay audio. Tap once to unlock live microphone &amp; speaker output.
+                </p>
+              </div>
+              <div className="min-h-[44px] rounded-2xl clay-btn-teal text-xs font-semibold flex items-center justify-center">
+                Connect Live Voice
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </motion.div>
   );
 };

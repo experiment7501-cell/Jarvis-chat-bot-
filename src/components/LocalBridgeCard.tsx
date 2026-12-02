@@ -81,9 +81,9 @@ export const LocalBridgeCard: React.FC = () => {
             <Terminal size={16} />
           </div>
           <div className="min-w-0">
-            <p className="text-sm font-semibold text-[#1F1B18]">Local OS Bridge (PC)</p>
+            <p className="text-sm font-semibold text-[#1F1B18]">Local OS Bridge v3.0 (PC &amp; MCP)</p>
             <p className="text-xs text-[#6B6259] mt-0.5">
-              Desktop app launch, hotkeys, stats &amp; scripts
+              Apps, windows, mouse/keyboard, files, stats &amp; <code className="font-mono">/mcp</code>
             </p>
           </div>
         </div>
@@ -92,10 +92,10 @@ export const LocalBridgeCard: React.FC = () => {
           type="button"
           onClick={handleDownloadScript}
           className="min-h-[38px] px-3 rounded-xl clay-btn-soft text-xs font-semibold text-[#2C6769] flex items-center gap-1.5 shrink-0"
-          title="Download jarvis_os_bridge.py"
+          title="Download jarvis_os_bridge.py v3.0"
         >
           <Download size={14} />
-          <span>Script</span>
+          <span>Script v3</span>
         </button>
       </div>
 
@@ -179,7 +179,7 @@ export const LocalBridgeCard: React.FC = () => {
           <div className="min-w-0">
             <p className="font-semibold">
               {health.online
-                ? `Connected${health.platform ? ` · ${health.platform}` : ''} · ${health.latencyMs}ms`
+                ? `Connected${health.platform ? ` · ${health.platform}` : ''} · MCP Ready · ${health.latencyMs}ms`
                 : 'Local Bridge Offline'}
             </p>
             {!health.online && health.error && (
@@ -198,17 +198,17 @@ export const LocalBridgeCard: React.FC = () => {
         }}
         className="w-full min-h-[38px] px-3 rounded-xl bg-[#EDE7DC]/60 text-xs font-medium text-[#5E544B] hover:text-[#1F1B18] flex items-center justify-between transition-colors"
       >
-        <span>3-Step PC Setup Guide</span>
+        <span>3-Step PC &amp; MCP Setup Guide</span>
         {showGuide ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
       </button>
 
       {showGuide && (
         <ol className="rounded-2xl clay-inset px-3.5 py-3 text-[11px] text-[#4E453D] space-y-1.5 leading-relaxed list-decimal list-inside">
           <li>
-            Tap <strong>Script</strong> above to download <code className="font-mono">jarvis_os_bridge.py</code>.
+            Tap <strong>Script v3</strong> above to download <code className="font-mono">jarvis_os_bridge.py</code> (includes zero-dependency Windows Win32 <code className="font-mono">ctypes</code> &amp; PowerShell support + <code className="font-mono">/mcp</code> JSON-RPC 2.0 server for <code className="font-mono">pchomemcp</code>).
           </li>
           <li>
-            Optional extras for typing/stats: <code className="font-mono">pip install pyautogui psutil</code>
+            Optional Python packages for enhanced control: <code className="font-mono">pip install pyautogui psutil pyperclip pygetwindow pillow pycaw</code>
           </li>
           <li>
             Run <code className="font-mono">python jarvis_os_bridge.py</code> on your PC, then tap <strong>Test Bridge</strong>. Sensitive commands always ask for confirmation first.
