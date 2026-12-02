@@ -1134,6 +1134,26 @@ export function createStreamingSpeechSession(
     }
   };
 
+  const appendTailChunks = (tailChunks: string[]) => {
+    if (signal.aborted || tailChunks.length === 0) return;
+    let added = false;
+    for (const raw of tailChunks) {
+      const candidate = raw.trim();
+      if (candidate) {
+        queuedChunks.push(candidate);
+        added = true;
+      }
+    }
+    if (added) {
+      scheduleLookaheadFrom(playIndex);
+      if (wakeConsumer) {
+        const wake = wakeConsumer;
+        wakeConsumer = null;
+        wake();
+      }
+    }
+  };
+
   activeStreamingSessionAbort = cancelSession;
 
   return {
@@ -1147,12 +1167,27 @@ export function createStreamingSpeechSession(
     finalizeAndAwait: async (finalFullText: string) => {
       if (signal.aborted) return;
       const allChunks = splitSpeechIntoProgressiveChunks(finalFullText);
-      if (allChunks.length > queuedChunks.length) {
+      const cleanedFull = cleanTextForSpeech(finalFullText);
+      const queuedJoined = cleanTextForSpeech(queuedChunks.join(' '));
+
+      if (queuedChunks.length === 0) {
+        if (allChunks.length > 0) {
+          enqueueChunks(allChunks);
+        } else if (cleanedFull) {
+          appendTailChunks([cleanedFull]);
+        }
+      } else if (
+        cleanedFull.length > queuedJoined.length + 1 &&
+        cleanedFull.toLowerCase().startsWith(queuedJoined.toLowerCase())
+      ) {
+        const remainingTail = cleanedFull.slice(queuedJoined.length).trim();
+        if (remainingTail) {
+          appendTailChunks(splitSpeechIntoProgressiveChunks(remainingTail));
+        }
+      } else if (allChunks.length > queuedChunks.length) {
         enqueueChunks(allChunks);
-      } else if (queuedChunks.length === 0 && finalFullText.trim()) {
-        const cleaned = cleanTextForSpeech(finalFullText);
-        if (cleaned) enqueueChunks([cleaned]);
       }
+
       isFinalized = true;
       if (wakeConsumer) {
         const wake = wakeConsumer;

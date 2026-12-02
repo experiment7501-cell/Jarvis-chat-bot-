@@ -1560,9 +1560,12 @@ function JarvisShell() {
                 <span key={settingsRippleKey} className="water-ripple-ring" aria-hidden="true" />
               )}
               <motion.span
-                animate={{ rotate: overlay === 'settings' ? 68 : 0, scale: overlay === 'settings' ? 1.06 : 1 }}
-                transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
-                className="flex items-center justify-center"
+                animate={{
+                  rotate: overlay === 'settings' ? 68 : 0,
+                  scale: overlay === 'settings' ? 1.05 : 1,
+                }}
+                transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+                className="flex items-center justify-center transform-gpu will-change-transform"
               >
                 <Settings size={17} />
               </motion.span>

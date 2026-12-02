@@ -37,14 +37,14 @@ const waterListVariants: Variants = {
   visible: {
     opacity: 1,
     transition: {
-      delayChildren: 0,
-      staggerChildren: 0.015,
+      delayChildren: 0.02,
+      staggerChildren: 0.014,
     },
   },
   exit: {
     opacity: 1,
     transition: {
-      staggerChildren: 0,
+      duration: 0.01,
     },
   },
 };
@@ -52,54 +52,40 @@ const waterListVariants: Variants = {
 const waterItemVariants: Variants = {
   hidden: {
     opacity: 0,
-    y: 8,
-    scale: 0.985,
+    y: 6,
   },
   visible: {
     opacity: 1,
     y: 0,
-    scale: 1,
     transition: {
       duration: 0.22,
-      ease: [0.16, 1, 0.3, 1],
+      ease: [0.22, 1, 0.36, 1],
     },
   },
   exit: {
-    opacity: 0,
-    y: -4,
-    scale: 0.985,
-    transition: {
-      duration: 0.14,
-      ease: [0.32, 0.72, 0, 1],
-    },
+    opacity: 1,
+    y: 0,
   },
 };
 
 const waterGroupVariants: Variants = {
   hidden: {
     opacity: 0,
-    y: 8,
-    scale: 0.985,
+    y: 6,
   },
   visible: {
     opacity: 1,
     y: 0,
-    scale: 1,
     transition: {
       duration: 0.22,
-      ease: [0.16, 1, 0.3, 1],
-      staggerChildren: 0.012,
-      delayChildren: 0,
+      ease: [0.22, 1, 0.36, 1],
+      staggerChildren: 0.01,
+      delayChildren: 0.01,
     },
   },
   exit: {
-    opacity: 0,
-    y: -4,
-    scale: 0.985,
-    transition: {
-      duration: 0.14,
-      ease: [0.32, 0.72, 0, 1],
-    },
+    opacity: 1,
+    y: 0,
   },
 };
 
@@ -170,7 +156,7 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
 
   // Compute exact displacement vector from the sheet's resting center to the Settings button center
   const dropletVector = useMemo(() => {
-    if (typeof window === 'undefined') return { dx: 140, dy: -260 };
+    if (typeof window === 'undefined') return { dx: 96, dy: -180 };
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     const isDesktop = vw >= 640;
@@ -183,8 +169,8 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
     const btnCenterY = originRect ? originRect.y + originRect.height / 2 : 28;
 
     return {
-      dx: Math.round((btnCenterX - sheetCenterX) * 0.42),
-      dy: Math.round((btnCenterY - sheetCenterY) * 0.42),
+      dx: Math.round((btnCenterX - sheetCenterX) * 0.34),
+      dy: Math.round((btnCenterY - sheetCenterY) * 0.34),
     };
   }, [originRect]);
 
@@ -205,21 +191,21 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
             initial={{ opacity: 0 }}
             animate={{
               opacity: 1,
-              transition: { duration: 0.18, ease: [0.16, 1, 0.3, 1] },
+              transition: { duration: 0.22, ease: [0.22, 1, 0.36, 1] },
             }}
             exit={{
               opacity: 0,
               transition: {
-                duration: 0.16,
-                ease: [0.32, 0.72, 0, 1],
+                duration: 0.24,
+                ease: [0.22, 1, 0.36, 1],
               },
             }}
             onClick={() => {
               haptics.light();
               onClose();
             }}
-            className={`absolute inset-0 ${
-              isWater ? 'water-backdrop' : 'bg-[#1F1B18]/40 backdrop-blur-sm'
+            className={`absolute inset-0 transform-gpu ${
+              isWater ? 'water-backdrop' : 'bg-[#1F1B18]/42'
             }`}
           />
 
@@ -230,7 +216,7 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
                 ? {
                     x: dropletVector.dx,
                     y: dropletVector.dy,
-                    scale: 0.88,
+                    scale: 0.91,
                     opacity: 0,
                   }
                 : prefersReduced
@@ -246,8 +232,8 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
                     opacity: 1,
                     transition: {
                       type: 'spring',
-                      stiffness: 460,
-                      damping: 36,
+                      stiffness: 410,
+                      damping: 34,
                       mass: 0.72,
                     },
                   }
@@ -256,27 +242,27 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
                   : {
                       y: 0,
                       opacity: 1,
-                      transition: { type: 'spring', damping: 36, stiffness: 460, mass: 0.72 },
+                      transition: { type: 'spring', damping: 35, stiffness: 420, mass: 0.72 },
                     }
             }
             exit={
               isWater && !prefersReduced
                 ? {
-                    x: dropletVector.dx * 0.65,
-                    y: dropletVector.dy * 0.65,
-                    scale: 0.9,
+                    x: dropletVector.dx,
+                    y: dropletVector.dy,
+                    scale: 0.91,
                     opacity: 0,
                     transition: {
-                      duration: 0.18,
-                      ease: [0.32, 0.72, 0, 1],
+                      duration: 0.24,
+                      ease: [0.22, 1, 0.36, 1],
                     },
                   }
                 : prefersReduced
                   ? { opacity: 0, transition: { duration: 0.12 } }
                   : {
                       y: '100%',
-                      opacity: 0.96,
-                      transition: { duration: 0.2, ease: [0.32, 0.72, 0, 1] },
+                      opacity: 0.92,
+                      transition: { duration: 0.24, ease: [0.22, 1, 0.36, 1] },
                     }
             }
             drag="y"
@@ -337,7 +323,10 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
             </div>
 
             {/* Scrollable Content with Coordinated Fluid Cascade */}
-            <div className="flex-1 overflow-y-auto px-5 py-4 custom-scrollbar relative z-10">
+            <div
+              className="flex-1 overflow-y-auto px-5 py-4 custom-scrollbar relative z-10"
+              style={{ contain: 'layout style paint' }}
+            >
               {isWater && !prefersReduced ? (
                 <motion.div
                   variants={waterListVariants}
@@ -356,7 +345,7 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
             {/* Pinned Safe-Area Footer */}
             {footer && (
               <div
-                className="px-5 pt-3 border-t border-[#1F1B18]/[0.08] bg-[#F6F2EA]/85 backdrop-blur-md shrink-0 relative z-10"
+                className="px-5 pt-3 border-t border-[#1F1B18]/[0.08] bg-[#F6F2EA]/96 shrink-0 relative z-10"
                 style={{ paddingBottom: 'max(env(safe-area-inset-bottom), 1rem)' }}
               >
                 {footer}
