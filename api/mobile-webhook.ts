@@ -2,14 +2,47 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 
 const ALLOWED_MACRODROID_HOST = 'trigger.macrodroid.com';
 const DEVICE_ID_PATH_REGEX = /^\/[a-zA-Z0-9_-]{8,80}$/;
+const FULL_TRIGGER_PATH_REGEX = /^\/[a-zA-Z0-9_-]{8,80}\/[a-zA-Z0-9_-]{1,64}$/;
 const ACTION_NAME_REGEX = /^[a-zA-Z0-9_-]{1,64}$/;
+const APP_SLUG_REGEX = /^[a-zA-Z0-9 ._-]{1,64}$/;
 const PACKAGE_NAME_REGEX = /^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z0-9_]+)+$/;
 
 interface RelayRequestBody {
+  fullWebhookUrl?: string;
   webhookUrl?: string;
   action?: string;
+  app?: string;
   value?: string;
   packageName?: string;
+}
+
+function sanitizeParamValue(raw: unknown, maxLen: number): string {
+  return String(raw || '')
+    .replace(/[\r\n\0]/g, ' ')
+    .trim()
+    .slice(0, maxLen);
+}
+
+function buildAllowlistedQueryString(params: {
+  action?: string;
+  app?: string;
+  value?: string;
+  packageName?: string;
+}): string {
+  const qs = new URLSearchParams();
+  if (params.action && ACTION_NAME_REGEX.test(params.action)) {
+    qs.set('action', params.action);
+  }
+  if (params.app && APP_SLUG_REGEX.test(params.app)) {
+    qs.set('app', params.app);
+  }
+  if (params.value) {
+    qs.set('value', params.value);
+  }
+  if (params.packageName && PACKAGE_NAME_REGEX.test(params.packageName)) {
+    qs.set('package', params.packageName);
+  }
+  return qs.toString();
 }
 
 function sendJson(res: ServerResponse, status: number, payload: Record<string, unknown>): void {
@@ -49,46 +82,87 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
 
   try {
     const body = await readJsonBody(req);
-    const rawWebhookUrl = String(body.webhookUrl || '').trim().replace(/\/+$/, '');
-    const action = String(body.action || '').trim();
-    const value = String(body.value || '').trim().slice(0, 180);
-    const packageName = String(body.packageName || '').trim().slice(0, 120);
+    const rawFullUrl = sanitizeParamValue(body.fullWebhookUrl, 512);
+    const rawWebhookUrl = sanitizeParamValue(body.webhookUrl, 256).replace(/\/+$/, '');
+    const bodyAction = sanitizeParamValue(body.action, 64);
+    const bodyApp = sanitizeParamValue(body.app, 64);
+    const bodyValue = sanitizeParamValue(body.value, 180);
+    const bodyPackage = sanitizeParamValue(body.packageName, 120);
 
-    if (!rawWebhookUrl || !ACTION_NAME_REGEX.test(action)) {
-      sendJson(res, 400, { ok: false, error: 'Invalid webhookUrl or action name.' });
-      return;
-    }
+    let targetUrl = '';
 
-    let parsed: URL;
-    try {
-      parsed = new URL(rawWebhookUrl);
-    } catch {
-      sendJson(res, 400, { ok: false, error: 'Malformed webhook URL.' });
-      return;
-    }
+    if (rawFullUrl) {
+      let parsedFull: URL;
+      try {
+        parsedFull = new URL(rawFullUrl);
+      } catch {
+        sendJson(res, 400, { ok: false, error: 'Malformed fullWebhookUrl.' });
+        return;
+      }
 
-    if (
-      parsed.protocol !== 'https:' ||
-      parsed.hostname.toLowerCase() !== ALLOWED_MACRODROID_HOST ||
-      parsed.port !== '' ||
-      parsed.username !== '' ||
-      parsed.password !== '' ||
-      !DEVICE_ID_PATH_REGEX.test(parsed.pathname)
-    ) {
-      sendJson(res, 403, {
-        ok: false,
-        error: 'Cloud relay only supports https://trigger.macrodroid.com/<device_id> URLs.',
+      const cleanPath = parsedFull.pathname.replace(/\/+$/, '');
+      if (
+        parsedFull.protocol !== 'https:' ||
+        parsedFull.hostname.toLowerCase() !== ALLOWED_MACRODROID_HOST ||
+        parsedFull.port !== '' ||
+        parsedFull.username !== '' ||
+        parsedFull.password !== '' ||
+        !FULL_TRIGGER_PATH_REGEX.test(cleanPath)
+      ) {
+        sendJson(res, 403, {
+          ok: false,
+          error:
+            'Cloud relay only supports https://trigger.macrodroid.com/<device_id>/<trigger_name> URLs.',
+        });
+        return;
+      }
+
+      const action = bodyAction || sanitizeParamValue(parsedFull.searchParams.get('action'), 64);
+      const app = bodyApp || sanitizeParamValue(parsedFull.searchParams.get('app'), 64);
+      const value = bodyValue || sanitizeParamValue(parsedFull.searchParams.get('value'), 180);
+      const packageName =
+        bodyPackage || sanitizeParamValue(parsedFull.searchParams.get('package'), 120);
+
+      const qs = buildAllowlistedQueryString({ action, app, value, packageName });
+      targetUrl = `https://${ALLOWED_MACRODROID_HOST}${cleanPath}${qs ? `?${qs}` : ''}`;
+    } else {
+      if (!rawWebhookUrl || !ACTION_NAME_REGEX.test(bodyAction)) {
+        sendJson(res, 400, { ok: false, error: 'Invalid webhookUrl or action name.' });
+        return;
+      }
+
+      let parsed: URL;
+      try {
+        parsed = new URL(rawWebhookUrl);
+      } catch {
+        sendJson(res, 400, { ok: false, error: 'Malformed webhook URL.' });
+        return;
+      }
+
+      if (
+        parsed.protocol !== 'https:' ||
+        parsed.hostname.toLowerCase() !== ALLOWED_MACRODROID_HOST ||
+        parsed.port !== '' ||
+        parsed.username !== '' ||
+        parsed.password !== '' ||
+        !DEVICE_ID_PATH_REGEX.test(parsed.pathname)
+      ) {
+        sendJson(res, 403, {
+          ok: false,
+          error: 'Cloud relay only supports https://trigger.macrodroid.com/<device_id> URLs.',
+        });
+        return;
+      }
+
+      const qs = buildAllowlistedQueryString({
+        action: bodyAction,
+        app: bodyApp,
+        value: bodyValue,
+        packageName: bodyPackage,
       });
-      return;
+      targetUrl = `https://${ALLOWED_MACRODROID_HOST}${parsed.pathname}/${encodeURIComponent(bodyAction)}${qs ? `?${qs}` : ''}`;
     }
 
-    const queryParams = new URLSearchParams();
-    queryParams.set('value', value);
-    if (packageName && PACKAGE_NAME_REGEX.test(packageName)) {
-      queryParams.set('package', packageName);
-    }
-
-    const targetUrl = `https://${ALLOWED_MACRODROID_HOST}${parsed.pathname}/${encodeURIComponent(action)}?${queryParams.toString()}`;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 6000);
 

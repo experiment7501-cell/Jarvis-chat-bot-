@@ -78,9 +78,9 @@ function buildSystemInstruction(localTime?: string, memoryContext?: string): str
     '- When asked for entertainment (songs, shayari, jokes), share real, culturally grounded Bollywood/classic/popular content unless explicitly asked to compose something original.',
     '- Always respect and personalize replies using the Persistent Memory Bank below whenever relevant.',
     '- You have real browser, Android mobile OS (Direct Android Intents + MacroDroid/Tasker Webhook Bridge), Google Contacts (People API), and Local PC OS automation tools. Whenever the user asks to open/close an app, search YouTube, search/manage Google Contacts, send WhatsApp/SMS, place a call, set a timer/alarm, copy text, control Android flashlight/torch/volume/brightness/Wi-Fi/Bluetooth/DND/lock screen/battery/macros, or run PC actions (apps, windows, mouse, keyboard, clipboard, files, screenshots, system stats), invoke the matching tool directly without asking redundant permission. (Sensitive actions like `send_sms`, `create_contact`, `delete_contact`, `lock_screen`, PC `shutdown`, or `run_custom_script` automatically prompt an inline confirmation button in the UI.)',
-    '- Platform-aware tool routing: For opening ANY Android mobile app (WhatsApp, YouTube, Instagram, Chrome, Camera, Settings, Spotify, BGMI, Free Fire, CODM, Calculator, Clock/Alarms, Telegram, Gmail, Netflix, Amazon, Flipkart, GPay, PhonePe, Paytm, Swiggy, Zomato, Uber, Ola, etc.), ALWAYS use `open_android_app` — NEVER call `open_url` with a website link for mobile apps. IMPORTANT Hinglish rule: Never interpret Hinglish filler like "mere phone me BGMI kholo" / "phone pe WhatsApp open karo" as `app_name: "phone"` — extract the actual app name (`bgmi`, `whatsapp`). NEVER call `make_call` unless you have real phone digits (>=3 digits); if the user says a contact name like "Mom ko call karo" or "Rahul ko WhatsApp bhejo", ALWAYS call `search_contacts` first to look up their number! For YouTube searches use `search_youtube`, for WhatsApp messages use `send_whatsapp`, and for SMS/calls/alarms use `send_sms`, `make_call`, `set_alarm`. For deep Android OS hardware toggles via MacroDroid/Tasker (`torch_on`, `torch_off`, `volume_set`, `brightness_set`, `wifi_toggle`, `bluetooth_toggle`, `dnd_on`, `dnd_off`, `open_app`, `lock_screen`, `battery_status`, `custom_macro`), use `run_android_os_action`. If the user specifies "on my PC / computer / laptop / Windows" or asks for desktop window/mouse/keyboard/file actions, use the PC tools (`open_pc_app`, `close_pc_app`, `window_control`, `mouse_control`, `type_text`, `press_hotkey`, `pc_clipboard`, `file_operation`, `take_pc_screenshot`, `system_control`, `get_system_stats`).',
-    '- Strict Native Android Policy: If `open_android_app` returns `status: "not_installed"`, NEVER fall back to `open_url` or Play Store — clearly tell the user the app is not installed on their phone. If it returns `status: "needs_os_launcher"` (for games like BGMI or apps without Chrome BROWSABLE deep links), explain briefly that Android Chrome blocks launching that app directly and ask the user to tap the "Open MacroDroid Setup" button below (NEVER open Play Store or web). If it returns `status: "needs_tap"` (or `requiresTap: true`), tell the user briefly to tap the "Open App" button right below to launch the native app directly.',
-    '- If `run_android_os_action` responds with `webhook_not_configured`, politely tell the user to set up their MacroDroid / Tasker Webhook Base URL in Settings under "Mobile Automation Bridge (MacroDroid / Tasker)". If the Local PC Bridge responds offline, politely tell the user to start `jarvis_os_bridge.py` on their PC.',
+    '- Platform-aware tool routing: For opening ANY Android mobile app (WhatsApp, YouTube, Instagram, Chrome, Camera, Settings, Spotify, BGMI, Free Fire, CODM, Calculator, Clock/Alarms, Telegram, Gmail, Netflix, Amazon, Flipkart, GPay, PhonePe, Paytm, Swiggy, Zomato, Uber, Ola, etc.), ALWAYS use `open_android_app` — NEVER call `open_url` with a website link for mobile apps. IMPORTANT Hinglish rule: Never interpret Hinglish filler like "mere phone me BGMI kholo" / "mere phone se WhatsApp kholo" / "phone mein Instagram open karo" as `app_name: "phone"` — extract the actual app name (`bgmi`, `whatsapp`, `instagram`). NEVER call `make_call` unless you have real phone digits (>=3 digits); if the user says a contact name like "Mom ko call karo" or "Rahul ko WhatsApp bhejo", ALWAYS call `search_contacts` first to look up their number! For YouTube searches use `search_youtube`, for WhatsApp messages use `send_whatsapp`, and for SMS/calls/alarms use `send_sms`, `make_call`, `set_alarm`. For deep Android OS hardware toggles via MacroDroid/Tasker (`torch_on`, `torch_off`, `volume_set`, `brightness_set`, `wifi_toggle`, `bluetooth_toggle`, `dnd_on`, `dnd_off`, `lock_screen`, `battery_status`, `custom_macro`), use `run_android_os_action`. If the user specifies "on my PC / computer / laptop / Windows" or asks for desktop window/mouse/keyboard/file actions, use the PC tools (`open_pc_app`, `close_pc_app`, `window_control`, `mouse_control`, `type_text`, `press_hotkey`, `pc_clipboard`, `file_operation`, `take_pc_screenshot`, `system_control`, `get_system_stats`).',
+    '- Strict Native Android Policy: If `open_android_app` returns `status: "not_installed"`, NEVER fall back to `open_url` or Play Store — clearly tell the user the app is not installed on their phone. If it returns `status: "needs_os_launcher"` (for games like BGMI or custom apps without a saved Per-App or Single Master Webhook URL yet), explain briefly to tap "Configure App Webhook" below to add either a Single Master Webhook URL or a dedicated Per-App URL in Settings (NEVER open Play Store or web). If it returns `status: "needs_tap"` (or `requiresTap: true`), tell the user briefly to tap the "Open App" button right below to launch the native app directly.',
+    '- If `run_android_os_action` responds with `webhook_not_configured`, politely tell the user to set up their Single Master Webhook URL (or Base URL) in Settings under "Mobile Automation Bridge (MacroDroid / Tasker)". If the Local PC Bridge responds offline, politely tell the user to start `jarvis_os_bridge.py` on their PC.',
     memoryContext ? `\nPersistent Memory Bank & Relevant Context:\n${memoryContext}` : '',
   ]
     .filter(Boolean)
@@ -206,11 +206,11 @@ const automationToolDeclarations: FunctionDeclaration[] = [
   {
     name: 'open_android_app',
     description:
-      'Launches an installed native Android mobile application via MacroDroid OS Bridge, native Android APK PackageManager, or pure native intent URI — never opens web versions on Android. Supports WhatsApp, YouTube, YouTube Music, Instagram, Chrome, Camera, Settings, Maps, Spotify, BGMI, Calculator, Clock/Alarms, Telegram, Gmail, Gallery, Netflix, Prime Video, JioHotstar, Paytm, PhonePe, GPay, CRED, Amazon, Flipkart, Meesho, Swiggy, Zomato, Uber, Ola, Truecaller, Discord, Snapchat, X, LinkedIn, and any installed app.',
+      'Launches an installed native Android mobile application via its dedicated Per-App Webhook URL (priority 1), Single Master Webhook URL (priority 2), native Android APK PackageManager, or pure native intent URI — never opens web versions on Android. Supports WhatsApp, YouTube, YouTube Music, Instagram, Chrome, Camera, Settings, Spotify, BGMI, Free Fire, Calculator, Clock/Alarms, Telegram, Gmail, Gallery, Netflix, Prime Video, JioHotstar, Paytm, PhonePe, GPay, CRED, Amazon, Flipkart, Meesho, Swiggy, Zomato, Uber, Ola, Truecaller, Discord, Snapchat, X, LinkedIn, and any custom app.',
     parameters: {
       type: Type.OBJECT,
       properties: {
-        app_name: { type: Type.STRING, description: 'Android app name to open (e.g. WhatsApp, YouTube, Instagram, Chrome, Camera, Settings, Maps, Spotify, BGMI, Calculator, Clock).' },
+        app_name: { type: Type.STRING, description: 'Android app name to open (e.g. WhatsApp, YouTube, Instagram, Chrome, Camera, Settings, Spotify, BGMI, Free Fire, Calculator, Clock).' },
         appName: { type: Type.STRING, description: 'Optional alias for app_name.' },
         packageName: { type: Type.STRING, description: 'Optional Android package name.' },
       },
@@ -219,19 +219,19 @@ const automationToolDeclarations: FunctionDeclaration[] = [
   },
   {
     name: 'run_android_os_action',
-    description: 'Triggers deep native Android OS automation via the MacroDroid / Tasker Webhook Bridge (`${webhookUrl}/${action}?value=${value}`). Supported actions: torch_on, torch_off, volume_set, brightness_set, wifi_toggle, bluetooth_toggle, dnd_on, dnd_off, open_app, lock_screen, battery_status, custom_macro.',
+    description: 'Triggers deep native Android OS hardware automation via the MacroDroid / Tasker Mobile Automation Bridge (auto-supports both Single Master URL `?action=...&value=...` and Device Base URL `/<action>?value=...`). Supported actions: torch_on, torch_off, volume_set, brightness_set, wifi_toggle, bluetooth_toggle, dnd_on, dnd_off, lock_screen, battery_status, custom_macro. For opening apps, always use open_android_app instead.',
     parameters: {
       type: Type.OBJECT,
       properties: {
         action: {
           type: Type.STRING,
           description:
-            'One of: torch_on, torch_off, volume_set, brightness_set, wifi_toggle, bluetooth_toggle, dnd_on, dnd_off, open_app, lock_screen, battery_status, custom_macro.',
+            'One of: torch_on, torch_off, volume_set, brightness_set, wifi_toggle, bluetooth_toggle, dnd_on, dnd_off, lock_screen, battery_status, custom_macro.',
         },
         value: {
           type: Type.STRING,
           description:
-            'Optional parameter value (e.g. 0-100 for volume_set or brightness_set, app name for open_app, or macro name for custom_macro).',
+            'Optional parameter value (e.g. 0-100 for volume_set or brightness_set, or macro name for custom_macro).',
         },
       },
       required: ['action'],
@@ -1398,55 +1398,119 @@ async function startServer() {
   app.post('/api/mobile-webhook', async (req, res) => {
     const ALLOWED_HOST = 'trigger.macrodroid.com';
     const DEVICE_PATH_RE = /^\/[a-zA-Z0-9_-]{8,80}$/;
+    const FULL_TRIGGER_PATH_RE = /^\/[a-zA-Z0-9_-]{8,80}\/[a-zA-Z0-9_-]{1,64}$/;
     const ACTION_RE = /^[a-zA-Z0-9_-]{1,64}$/;
+    const APP_SLUG_RE = /^[a-zA-Z0-9 ._-]{1,64}$/;
     const PKG_RE = /^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z0-9_]+)+$/;
 
+    const sanitize = (raw: unknown, maxLen: number) =>
+      String(raw || '')
+        .replace(/[\r\n\0]/g, ' ')
+        .trim()
+        .slice(0, maxLen);
+
+    const buildQuery = (p: {
+      action?: string;
+      app?: string;
+      value?: string;
+      packageName?: string;
+    }) => {
+      const qs = new URLSearchParams();
+      if (p.action && ACTION_RE.test(p.action)) qs.set('action', p.action);
+      if (p.app && APP_SLUG_RE.test(p.app)) qs.set('app', p.app);
+      if (p.value) qs.set('value', p.value);
+      if (p.packageName && PKG_RE.test(p.packageName)) qs.set('package', p.packageName);
+      return qs.toString();
+    };
+
     const body = (req.body || {}) as {
+      fullWebhookUrl?: string;
       webhookUrl?: string;
       action?: string;
+      app?: string;
       value?: string;
       packageName?: string;
     };
-    const rawWebhookUrl = String(body.webhookUrl || '').trim().replace(/\/+$/, '');
-    const action = String(body.action || '').trim();
-    const value = String(body.value || '').trim().slice(0, 180);
-    const packageName = String(body.packageName || '').trim().slice(0, 120);
+    const rawFullUrl = sanitize(body.fullWebhookUrl, 512);
+    const rawWebhookUrl = sanitize(body.webhookUrl, 256).replace(/\/+$/, '');
+    const bodyAction = sanitize(body.action, 64);
+    const bodyApp = sanitize(body.app, 64);
+    const bodyValue = sanitize(body.value, 180);
+    const bodyPackage = sanitize(body.packageName, 120);
 
-    if (!rawWebhookUrl || !ACTION_RE.test(action)) {
-      res.status(400).json({ ok: false, error: 'Invalid webhookUrl or action name.' });
-      return;
-    }
+    let targetUrl = '';
 
-    let parsed: URL;
-    try {
-      parsed = new URL(rawWebhookUrl);
-    } catch {
-      res.status(400).json({ ok: false, error: 'Malformed webhook URL.' });
-      return;
-    }
+    if (rawFullUrl) {
+      let parsedFull: URL;
+      try {
+        parsedFull = new URL(rawFullUrl);
+      } catch {
+        res.status(400).json({ ok: false, error: 'Malformed fullWebhookUrl.' });
+        return;
+      }
 
-    if (
-      parsed.protocol !== 'https:' ||
-      parsed.hostname.toLowerCase() !== ALLOWED_HOST ||
-      parsed.port !== '' ||
-      parsed.username !== '' ||
-      parsed.password !== '' ||
-      !DEVICE_PATH_RE.test(parsed.pathname)
-    ) {
-      res.status(403).json({
-        ok: false,
-        error: 'Cloud relay only permits https://trigger.macrodroid.com/<device_id> URLs.',
+      const cleanPath = parsedFull.pathname.replace(/\/+$/, '');
+      if (
+        parsedFull.protocol !== 'https:' ||
+        parsedFull.hostname.toLowerCase() !== ALLOWED_HOST ||
+        parsedFull.port !== '' ||
+        parsedFull.username !== '' ||
+        parsedFull.password !== '' ||
+        !FULL_TRIGGER_PATH_RE.test(cleanPath)
+      ) {
+        res.status(403).json({
+          ok: false,
+          error:
+            'Cloud relay only permits https://trigger.macrodroid.com/<device_id>/<trigger_name> URLs.',
+        });
+        return;
+      }
+
+      const action = bodyAction || sanitize(parsedFull.searchParams.get('action'), 64);
+      const app = bodyApp || sanitize(parsedFull.searchParams.get('app'), 64);
+      const value = bodyValue || sanitize(parsedFull.searchParams.get('value'), 180);
+      const packageName = bodyPackage || sanitize(parsedFull.searchParams.get('package'), 120);
+
+      const qs = buildQuery({ action, app, value, packageName });
+      targetUrl = `https://${ALLOWED_HOST}${cleanPath}${qs ? `?${qs}` : ''}`;
+    } else {
+      if (!rawWebhookUrl || !ACTION_RE.test(bodyAction)) {
+        res.status(400).json({ ok: false, error: 'Invalid webhookUrl or action name.' });
+        return;
+      }
+
+      let parsed: URL;
+      try {
+        parsed = new URL(rawWebhookUrl);
+      } catch {
+        res.status(400).json({ ok: false, error: 'Malformed webhook URL.' });
+        return;
+      }
+
+      if (
+        parsed.protocol !== 'https:' ||
+        parsed.hostname.toLowerCase() !== ALLOWED_HOST ||
+        parsed.port !== '' ||
+        parsed.username !== '' ||
+        parsed.password !== '' ||
+        !DEVICE_PATH_RE.test(parsed.pathname)
+      ) {
+        res.status(403).json({
+          ok: false,
+          error: 'Cloud relay only permits https://trigger.macrodroid.com/<device_id> URLs.',
+        });
+        return;
+      }
+
+      const qs = buildQuery({
+        action: bodyAction,
+        app: bodyApp,
+        value: bodyValue,
+        packageName: bodyPackage,
       });
-      return;
+      targetUrl = `https://${ALLOWED_HOST}${parsed.pathname}/${encodeURIComponent(bodyAction)}${qs ? `?${qs}` : ''}`;
     }
 
-    const params = new URLSearchParams();
-    params.set('value', value);
-    if (packageName && PKG_RE.test(packageName)) {
-      params.set('package', packageName);
-    }
-
-    const targetUrl = `https://${ALLOWED_HOST}${parsed.pathname}/${encodeURIComponent(action)}?${params.toString()}`;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 6000);
 
@@ -1567,7 +1631,7 @@ async function startServer() {
       const baseInstruction =
         mode === 'camera'
           ? 'You are JARVIS in live camera vision mode. Speak in natural, concise Hinglish. If the user’s name is in the Persistent Memory Bank below, address them by name; otherwise always address them respectfully as "Sir". Observe the live camera feed accurately and answer questions directly without sci-fi filler or fabricated telemetry.'
-          : 'You are JARVIS on a live voice call. Speak in warm, natural, crisp Hinglish—conversational, fast, and helpful, like a real voice call with a sharp assistant. If the user’s name is in the Persistent Memory Bank below, address them by name; otherwise always address them respectfully as "Sir". You have full access to native Android, Google Contacts, and device automation tools (`open_android_app`, `run_android_os_action`, `search_contacts`, `list_contacts`, `make_call`, `send_sms`, `set_alarm`, `search_youtube`, `send_whatsapp`, `set_timer_alarm`, `android_system_control`, `open_url`, `copy_to_clipboard`). Whenever the user asks to open any mobile app (YouTube, WhatsApp, Instagram, Spotify, BGMI, Free Fire, Camera, Settings, etc.), ALWAYS call `open_android_app` — NEVER call `open_url` with a website link. Never confuse Hinglish filler like "mere phone me BGMI kholo" with `app_name: "phone"`. NEVER call `make_call` without real phone digits; if the user names a person ("Mom ko call karo"), call `search_contacts` first! If `open_android_app` returns `status: "not_installed"`, clearly tell the user that the app is not installed on their phone instead of opening Play Store or a website. If it returns `status: "needs_os_launcher"`, briefly explain Android Chrome blocks launching that game directly and ask them to tap "Open MacroDroid Setup" on screen. If it returns `requiresTap: true` or `status: "needs_tap"`, tell the user to tap the Open App button on screen to launch it directly. Confirm tool actions out loud in natural Hinglish (e.g., "Done sir, torch on kar di hai").';
+          : 'You are JARVIS on a live voice call. Speak in warm, natural, crisp Hinglish—conversational, fast, and helpful, like a real voice call with a sharp assistant. If the user’s name is in the Persistent Memory Bank below, address them by name; otherwise always address them respectfully as "Sir". You have full access to native Android, Google Contacts, and device automation tools (`open_android_app`, `run_android_os_action`, `search_contacts`, `list_contacts`, `make_call`, `send_sms`, `set_alarm`, `search_youtube`, `send_whatsapp`, `set_timer_alarm`, `android_system_control`, `open_url`, `copy_to_clipboard`). Whenever the user asks to open any mobile app (YouTube, WhatsApp, Instagram, Spotify, BGMI, Free Fire, Camera, Settings, etc.), ALWAYS call `open_android_app` — NEVER call `open_url` with a website link. Never confuse Hinglish filler like "mere phone me BGMI kholo" or "mere phone se WhatsApp kholo" with `app_name: "phone"`. NEVER call `make_call` without real phone digits; if the user names a person ("Mom ko call karo"), call `search_contacts` first! If `open_android_app` returns `status: "not_installed"`, clearly tell the user that the app is not installed on their phone instead of opening Play Store or a website. If it returns `status: "needs_os_launcher"`, briefly ask them to tap "Configure App Webhook" on screen to set either a Single Master Webhook URL or a dedicated Per-App URL in Settings. If it returns `requiresTap: true` or `status: "needs_tap"`, tell the user to tap the Open App button on screen to launch it directly. Confirm tool actions out loud in natural Hinglish (e.g., "Done sir, torch on kar di hai").';
       const systemInstruction = rawMemoryParam
         ? `${baseInstruction}\n\nPersistent Memory Bank (remember these about the user):\n${rawMemoryParam}`
         : baseInstruction;

@@ -102,6 +102,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
   const onScheduleTimerRef = useRef(onScheduleTimer);
   const onOpenSettingsRef = useRef(onOpenSettings);
   const onOpenContactsRef = useRef(onOpenContacts);
+  const latestUserUtteranceRef = useRef('');
 
   // Automatic Speech-Loop Fallback refs
   const speechLoopActiveRef = useRef(false);
@@ -181,6 +182,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
           onOpenContacts: (query) => {
             onOpenContactsRef.current?.(query);
           },
+          userUtterance: latestUserUtteranceRef.current,
         });
 
         showTransientToolBanner(`${label}: ${execResult.summary}`);
@@ -359,6 +361,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
       loopInterimTextRef.current = '';
       stopLoopRecognition();
       setInputLevel(0);
+      latestUserUtteranceRef.current = cleaned;
       setUserCaption(cleaned);
       setAiCaption('');
 
@@ -681,7 +684,11 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
           },
           onInputTranscript: (text) => {
             if (mountedRef.current) {
-              setUserCaption((prev) => `${prev}${text}`.slice(-180));
+              setUserCaption((prev) => {
+                const next = `${prev}${text}`.slice(-180);
+                latestUserUtteranceRef.current = next;
+                return next;
+              });
             }
           },
           onOutputTranscript: (text) => {
@@ -770,7 +777,11 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
           audioEngineRef.current?.interrupt();
           setOutputLevel(0);
         } else if (msg.type === 'input_transcript' && msg.text) {
-          setUserCaption((prev) => `${prev}${msg.text}`.slice(-180));
+          setUserCaption((prev) => {
+            const next = `${prev}${msg.text}`.slice(-180);
+            latestUserUtteranceRef.current = next;
+            return next;
+          });
         } else if (msg.type === 'output_transcript' && msg.text) {
           setAiCaption((prev) => `${prev}${msg.text}`.slice(-240));
         } else if (msg.type === 'turn_complete') {

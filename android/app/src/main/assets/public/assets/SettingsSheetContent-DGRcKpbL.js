@@ -1,6 +1,6 @@
 import { r as reactExports, j as jsxRuntimeExports, m as motion, A as AnimatePresence, R as React } from "./vendor-motion-CMWHd819.js";
-import { d as getPiperEngineSnapshot, j as subscribePiperEngine, k as checkPiperModelCached, l as downloadPiperVoiceModel, S as SPRING_SNAPPY, h as haptics, P as PIPER_VOICE_ID, E as EASE_OUT_EXPO, m as removeCachedPiperVoiceModel, n as EASE_FLUID, M as MEMORY_CATEGORY_LABELS, o as isNativeApp, g as getCustomApiKey, q as getCustomBackendUrl, D as DEFAULT_NATIVE_BACKEND_URL, t as setCustomApiKey, u as clearCustomApiKey, v as setCustomBackendUrl, w as checkBackendHealth, x as getMobileWebhookUrl, y as getUseMacroDroidForApps, z as EXAMPLE_MOBILE_WEBHOOK_URL, A as MACRODROID_SUPPORTED_ACTIONS, B as setUseMacroDroidForApps, C as setMobileWebhookUrl, F as testMobileWebhookBridge, G as testMacroDroidAppLaunch, H as getBridgeUrl, I as getBridgeToken, K as DEFAULT_LOCAL_BRIDGE_URL, _ as __vitePreload, L as setBridgeUrl, N as setBridgeToken, O as testLocalBridgeHealth, Q as PWAInstallButton } from "./index-D1dbIJRK.js";
-import { u as RefreshCw, V as Volume2, K as Cpu, N as Cloud, l as Check, D as Download, T as Trash2, B as Brain, O as Plus, X, g as Pencil, Q as KeyRound, Y as EyeOff, _ as Eye, $ as Server, e as RotateCcw, L as LoaderCircle, h as CircleCheck, f as CircleAlert, q as Smartphone, a0 as Play, a1 as ChevronUp, a2 as ChevronDown, m as Copy, a3 as Terminal, U as Users, C as ChevronRight } from "./vendor-icons-hW4gRzBV.js";
+import { d as getPiperEngineSnapshot, j as subscribePiperEngine, k as checkPiperModelCached, l as downloadPiperVoiceModel, S as SPRING_SNAPPY, h as haptics, P as PIPER_VOICE_ID, E as EASE_OUT_EXPO, m as removeCachedPiperVoiceModel, n as EASE_FLUID, M as MEMORY_CATEGORY_LABELS, o as isNativeApp, g as getCustomApiKey, q as getCustomBackendUrl, D as DEFAULT_NATIVE_BACKEND_URL, t as setCustomApiKey, u as clearCustomApiKey, v as setCustomBackendUrl, w as checkBackendHealth, x as getMobileWebhookUrl, y as getMasterWebhookControlsApps, z as getAppWebhooks, A as detectWebhookUrlMode, B as EXAMPLE_SINGLE_MASTER_URL, C as MACRODROID_SUPPORTED_ACTIONS, F as setMasterWebhookControlsApps, G as setMobileWebhookUrl, H as testMobileWebhookBridge, I as testMasterAppWebhook, K as saveAppWebhook, L as testPerAppWebhook, N as removeAppWebhook, O as getBridgeUrl, Q as getBridgeToken, R as DEFAULT_LOCAL_BRIDGE_URL, _ as __vitePreload, T as setBridgeUrl, U as setBridgeToken, V as testLocalBridgeHealth, W as PWAInstallButton } from "./index-djzEpKmC.js";
+import { u as RefreshCw, V as Volume2, K as Cpu, N as Cloud, l as Check, D as Download, T as Trash2, B as Brain, O as Plus, X, g as Pencil, Q as KeyRound, Y as EyeOff, _ as Eye, $ as Server, e as RotateCcw, L as LoaderCircle, h as CircleCheck, f as CircleAlert, q as Smartphone, a0 as Layers, a1 as Play, a2 as ChevronUp, a3 as ChevronDown, m as Copy, a4 as Link2, a5 as Terminal, U as Users, C as ChevronRight } from "./vendor-icons-DS7LAwAR.js";
 import "./vendor-genai-DDA1pPv0.js";
 import "./vendor-markdown-ByIrXuz_.js";
 const ENGINE_OPTIONS = [
@@ -864,59 +864,123 @@ const ServerConnectionCard = () => {
     ] })
   ] });
 };
+const QUICK_APP_SUGGESTIONS = [
+  "BGMI",
+  "WhatsApp",
+  "YouTube",
+  "Instagram",
+  "Spotify",
+  "Free Fire"
+];
+const MASTER_QUERY_PARAMS = [
+  { key: "action", desc: "open_app or hardware action name (e.g. torch_on)" },
+  { key: "app", desc: "Clean app slug (e.g. bgmi, whatsapp, youtube)" },
+  { key: "value", desc: "Display app name or numeric level (0-100)" },
+  { key: "package", desc: "Android package ID (e.g. com.pubg.imobile)" }
+];
 const MobileAutomationBridgeCard = () => {
   const [urlInput, setUrlInput] = reactExports.useState(() => getMobileWebhookUrl());
-  const [useMacroDroidApps, setUseMacroDroidApps] = reactExports.useState(
-    () => getUseMacroDroidForApps()
+  const [masterControlsApps, setMasterControlsApps] = reactExports.useState(
+    () => getMasterWebhookControlsApps()
   );
-  const [showGuide, setShowGuide] = reactExports.useState(false);
+  const [showMasterGuide, setShowMasterGuide] = reactExports.useState(false);
   const [saveMessage, setSaveMessage] = reactExports.useState(null);
   const [saveError, setSaveError] = reactExports.useState(null);
-  const [testing, setTesting] = reactExports.useState(false);
-  const [testingApp, setTestingApp] = reactExports.useState(null);
-  const [testResult, setTestResult] = reactExports.useState(null);
-  const [copiedAction, setCopiedAction] = reactExports.useState(null);
-  const handleSave = () => {
+  const [testingPing, setTestingPing] = reactExports.useState(false);
+  const [testingMasterApp, setTestingMasterApp] = reactExports.useState(null);
+  const [masterTestResult, setMasterTestResult] = reactExports.useState(null);
+  const [appWebhooks, setAppWebhooks] = reactExports.useState(() => getAppWebhooks());
+  const [appNameInput, setAppNameInput] = reactExports.useState("");
+  const [appUrlInput, setAppUrlInput] = reactExports.useState("");
+  const [appFormError, setAppFormError] = reactExports.useState(null);
+  const [appFormMessage, setAppFormMessage] = reactExports.useState(null);
+  const [testingAppId, setTestingAppId] = reactExports.useState(null);
+  const [appTestResults, setAppTestResults] = reactExports.useState({});
+  const appUrlInputRef = reactExports.useRef(null);
+  const [copiedToken, setCopiedToken] = reactExports.useState(null);
+  const detectedMasterInfo = reactExports.useMemo(() => detectWebhookUrlMode(urlInput), [urlInput]);
+  const handleSaveMasterUrl = () => {
     const res = setMobileWebhookUrl(urlInput);
     if (!res.ok) {
       haptics.error();
-      setSaveError(res.error || "Invalid Mobile Webhook Base URL.");
+      setSaveError(res.error || "Invalid Master Webhook URL.");
       setSaveMessage(null);
       return;
     }
     setUrlInput(res.value);
     setSaveError(null);
     setSaveMessage(
-      res.value ? "Mobile Automation Webhook URL saved." : "Mobile Automation Webhook URL cleared."
+      res.value ? res.mode === "full_single" ? "Saved Single Master Webhook URL." : "Saved Device Base Webhook URL." : "Single Master Webhook URL cleared."
     );
     haptics.success();
-    window.setTimeout(() => setSaveMessage(null), 2400);
+    window.setTimeout(() => setSaveMessage(null), 2600);
   };
-  const handleToggleMacroDroidApps = () => {
+  const handleToggleMasterApps = () => {
+    const next = !masterControlsApps;
+    setMasterControlsApps(next);
+    setMasterWebhookControlsApps(next);
     haptics.light();
-    const next = !useMacroDroidApps;
-    setUseMacroDroidApps(next);
-    setUseMacroDroidForApps(next);
   };
-  const handleTest = async () => {
+  const handleTestMasterPing = async () => {
     haptics.light();
-    setTesting(true);
+    setTestingPing(true);
     setSaveError(null);
     const result = await testMobileWebhookBridge(urlInput);
-    setTestResult(result);
-    setTesting(false);
+    setMasterTestResult(result);
+    setTestingPing(false);
     if (result.online) haptics.success();
     else haptics.error();
   };
-  const handleTestAppLaunch = async (target) => {
+  const handleTestMasterAppLaunch = async (appName) => {
     haptics.medium();
-    setTestingApp(target);
+    setTestingMasterApp(appName);
     setSaveError(null);
-    const pkg = target === "bgmi" ? "com.pubg.imobile" : "com.whatsapp";
-    const label = target === "bgmi" ? "BGMI" : "WhatsApp";
-    const result = await testMacroDroidAppLaunch(pkg, label, urlInput);
-    setTestResult(result);
-    setTestingApp(null);
+    const result = await testMasterAppWebhook(appName, urlInput);
+    setMasterTestResult(result);
+    setTestingMasterApp(null);
+    if (result.online) haptics.success();
+    else haptics.error();
+  };
+  const handleSelectSuggestion = (name) => {
+    var _a;
+    haptics.light();
+    setAppNameInput(name);
+    setAppFormError(null);
+    (_a = appUrlInputRef.current) == null ? void 0 : _a.focus();
+  };
+  const handleAddAppWebhook = (e) => {
+    if (e) e.preventDefault();
+    const res = saveAppWebhook(appNameInput, appUrlInput);
+    if (!res.ok || !res.entries || !res.entry) {
+      haptics.error();
+      setAppFormError(res.error || "Could not save Per-App Webhook URL.");
+      setAppFormMessage(null);
+      return;
+    }
+    setAppWebhooks(res.entries);
+    setAppNameInput("");
+    setAppUrlInput("");
+    setAppFormError(null);
+    setAppFormMessage(`Saved Priority 1 override for ${res.entry.appName}.`);
+    haptics.success();
+    window.setTimeout(() => setAppFormMessage(null), 2600);
+  };
+  const handleRemoveAppWebhook = (entry) => {
+    haptics.light();
+    const next = removeAppWebhook(entry.id);
+    setAppWebhooks(next);
+    setAppTestResults((prev) => {
+      const copy = { ...prev };
+      delete copy[entry.id];
+      return copy;
+    });
+  };
+  const handleTestSavedApp = async (entry) => {
+    haptics.medium();
+    setTestingAppId(entry.id);
+    const result = await testPerAppWebhook(entry.webhookUrl, entry.appName);
+    setAppTestResults((prev) => ({ ...prev, [entry.id]: result }));
+    setTestingAppId(null);
     if (result.online) haptics.success();
     else haptics.error();
   };
@@ -925,248 +989,415 @@ const MobileAutomationBridgeCard = () => {
     if (navigator.clipboard) {
       void navigator.clipboard.writeText(token);
     }
-    setCopiedAction(token);
+    setCopiedToken(token);
     window.setTimeout(() => {
-      setCopiedAction((prev) => prev === token ? null : prev);
+      setCopiedToken((prev) => prev === token ? null : prev);
     }, 1400);
   };
-  return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "rounded-3xl clay-card p-4 space-y-3.5", children: [
-    /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "flex items-start justify-between gap-3", children: /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-2.5 min-w-0", children: [
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "rounded-3xl clay-card p-4 space-y-5", children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-start gap-2.5", children: [
       /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "w-9 h-9 rounded-2xl clay-inset flex items-center justify-center text-[#C94B30] dark:text-[#F07A5B] shrink-0", children: /* @__PURE__ */ jsxRuntimeExports.jsx(Smartphone, { size: 16 }) }),
       /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "min-w-0", children: [
         /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-sm font-semibold text-[#1F1B18] dark:text-[#F4EEE6]", children: "Mobile Automation Bridge (MacroDroid / Tasker)" }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-xs text-[#6B6259] dark:text-[#A89C8E] mt-0.5", children: "Torch, volume, brightness, Wi-Fi, Bluetooth, lock screen & OS game launcher" })
+        /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-xs text-[#6B6259] dark:text-[#A89C8E] mt-0.5 leading-relaxed", children: "Control all apps and hardware from one Single Master URL, or add dedicated Per-App URLs as first-priority overrides." })
       ] })
-    ] }) }),
-    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "rounded-2xl clay-inset px-3.5 py-3 flex items-center justify-between gap-3", children: [
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "min-w-0", children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { className: "text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6]", children: [
-          "Use MacroDroid to Launch Apps (",
-          /* @__PURE__ */ jsxRuntimeExports.jsx("code", { className: "font-mono", children: "open_app" }),
-          ")"
-        ] }),
-        /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { className: "text-[11px] text-[#6B6259] dark:text-[#A89C8E] mt-0.5 leading-relaxed", children: [
-          /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: "OFF (Default):" }),
-          " WhatsApp, YouTube, Instagram, Spotify & 30+ apps open directly without MacroDroid. Turn ",
-          /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: "ON" }),
-          " after verifying ",
-          /* @__PURE__ */ jsxRuntimeExports.jsx("code", { className: "font-mono", children: "[lv=package]" }),
-          " below to launch games like BGMI."
+    ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "space-y-3", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center justify-between gap-2", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsxs(
+          "label",
+          {
+            htmlFor: "jarvis-master-wh-url",
+            className: "text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6] flex items-center gap-1.5",
+            children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx(Layers, { size: 13, className: "text-[#2C6769] dark:text-[#63BEB9]" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Single Master Webhook URL" })
+            ]
+          }
+        ),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-[11px] text-[#6B6259] dark:text-[#A89C8E] whitespace-nowrap", children: "All apps & hardware" })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "space-y-1.5", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx(
+          "input",
+          {
+            id: "jarvis-master-wh-url",
+            type: "url",
+            value: urlInput,
+            onChange: (e) => {
+              setUrlInput(e.target.value);
+              setSaveError(null);
+            },
+            placeholder: EXAMPLE_SINGLE_MASTER_URL,
+            className: "w-full min-h-[44px] rounded-2xl clay-inset px-3.5 text-xs font-mono text-[#1F1B18] dark:text-[#F4EEE6] placeholder-[#8A8075] dark:placeholder-[#8E8275] outline-none"
+          }
+        ),
+        urlInput.trim().length > 0 && /* @__PURE__ */ jsxRuntimeExports.jsxs(
+          "p",
+          {
+            className: `text-[11px] leading-relaxed ${detectedMasterInfo.mode === "invalid" ? "text-[#B93232] dark:text-[#F27D76]" : "text-[#2C6E63] dark:text-[#63BEB9]"}`,
+            children: [
+              "Auto-detected: ",
+              detectedMasterInfo.summary
+            ]
+          }
+        ),
+        urlInput.trim().length === 0 && /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { className: "text-[11px] text-[#7D7369] dark:text-[#9A8E80] leading-relaxed", children: [
+          "Paste a Full Single URL (",
+          /* @__PURE__ */ jsxRuntimeExports.jsx("code", { className: "font-mono", children: ".../YOUR_ID/jarvis" }),
+          ") or Device Base URL (",
+          /* @__PURE__ */ jsxRuntimeExports.jsx("code", { className: "font-mono", children: ".../YOUR_ID" }),
+          "). Format is auto-detected."
         ] })
       ] }),
-      /* @__PURE__ */ jsxRuntimeExports.jsx(
+      /* @__PURE__ */ jsxRuntimeExports.jsxs(
         "button",
         {
           type: "button",
           role: "switch",
-          "aria-checked": useMacroDroidApps,
-          onClick: handleToggleMacroDroidApps,
-          className: `w-12 h-7 rounded-full p-1 transition-colors duration-150 shrink-0 flex items-center ${useMacroDroidApps ? "clay-btn-teal justify-end" : "bg-[#DED6C9] dark:bg-[#2F2823] justify-start"}`,
-          children: /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "w-5 h-5 rounded-full bg-[#FFFDF9] dark:bg-[#F4EEE6] shadow-sm" })
-        }
-      )
-    ] }),
-    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "space-y-1.5", children: [
-      /* @__PURE__ */ jsxRuntimeExports.jsx("label", { className: "block text-[11px] font-medium text-[#6B6259] dark:text-[#A89C8E]", children: "Webhook Base URL" }),
-      /* @__PURE__ */ jsxRuntimeExports.jsx(
-        "input",
-        {
-          type: "url",
-          value: urlInput,
-          onChange: (e) => {
-            setUrlInput(e.target.value);
-            setSaveError(null);
-          },
-          placeholder: EXAMPLE_MOBILE_WEBHOOK_URL,
-          className: "w-full min-h-[44px] rounded-2xl clay-inset px-3.5 text-xs font-mono text-[#1F1B18] dark:text-[#F4EEE6] placeholder-[#8A8075] dark:placeholder-[#8E8275] outline-none"
-        }
-      ),
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { className: "text-[11px] text-[#7D7369] dark:text-[#9A8E80] leading-relaxed", children: [
-        "Supports MacroDroid Cloud (",
-        /* @__PURE__ */ jsxRuntimeExports.jsx("code", { className: "font-mono", children: "https://trigger.macrodroid.com/YOUR_DEVICE_ID" }),
-        ") or local Tasker HTTP Server (",
-        /* @__PURE__ */ jsxRuntimeExports.jsx("code", { className: "font-mono", children: "http://127.0.0.1:8080" }),
-        ")."
-      ] })
-    ] }),
-    saveError && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-xs font-medium text-[#B93232] dark:text-[#F27D76]", children: saveError }),
-    saveMessage && /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { className: "text-xs font-medium text-[#2C6E63] dark:text-[#63BEB9] flex items-center gap-1.5", children: [
-      /* @__PURE__ */ jsxRuntimeExports.jsx(Check, { size: 13 }),
-      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: saveMessage })
-    ] }),
-    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "grid grid-cols-2 gap-2.5", children: [
-      /* @__PURE__ */ jsxRuntimeExports.jsx(
-        "button",
-        {
-          type: "button",
-          onClick: handleSave,
-          className: "min-h-[44px] rounded-2xl clay-btn-soft text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6]",
-          children: "Save Webhook"
-        }
-      ),
-      /* @__PURE__ */ jsxRuntimeExports.jsxs(
-        "button",
-        {
-          type: "button",
-          onClick: () => void handleTest(),
-          disabled: testing,
-          className: "min-h-[44px] rounded-2xl clay-btn-teal text-xs font-semibold flex items-center justify-center gap-1.5 disabled:opacity-60",
+          "aria-checked": masterControlsApps,
+          onClick: handleToggleMasterApps,
+          className: "w-full min-h-[48px] rounded-2xl clay-inset px-3.5 py-2.5 flex items-center justify-between gap-3 text-left transition-colors",
           children: [
-            testing ? /* @__PURE__ */ jsxRuntimeExports.jsx(LoaderCircle, { size: 14, className: "animate-spin" }) : null,
-            /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: testing ? "Testing..." : "Test Bridge" })
-          ]
-        }
-      )
-    ] }),
-    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "grid grid-cols-2 gap-2", children: [
-      /* @__PURE__ */ jsxRuntimeExports.jsxs(
-        "button",
-        {
-          type: "button",
-          disabled: testingApp !== null,
-          onClick: () => void handleTestAppLaunch("whatsapp"),
-          className: "min-h-[38px] rounded-xl clay-btn-soft text-[11px] font-semibold text-[#1F1B18] dark:text-[#F4EEE6] flex items-center justify-center gap-1.5 disabled:opacity-60",
-          children: [
-            testingApp === "whatsapp" ? /* @__PURE__ */ jsxRuntimeExports.jsx(LoaderCircle, { size: 12, className: "animate-spin" }) : /* @__PURE__ */ jsxRuntimeExports.jsx(Play, { size: 11, className: "text-[#2C6769] dark:text-[#63BEB9]" }),
-            /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Test WhatsApp" })
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "min-w-0", children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "block text-xs font-medium text-[#1F1B18] dark:text-[#F4EEE6]", children: "Launch unlisted apps via Single Master URL" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "block text-[11px] text-[#6B6259] dark:text-[#A89C8E] mt-0.5 leading-snug", children: "Per-App overrides below still run first; every other app falls back here." })
+            ] }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx(
+              "span",
+              {
+                "aria-hidden": "true",
+                className: `relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${masterControlsApps ? "bg-[#2C6769] dark:bg-[#49A7A2]" : "bg-[#CFC5B7] dark:bg-[#473D35]"}`,
+                children: /* @__PURE__ */ jsxRuntimeExports.jsx(
+                  "span",
+                  {
+                    className: `inline-block h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${masterControlsApps ? "translate-x-6" : "translate-x-1"}`
+                  }
+                )
+              }
+            )
           ]
         }
       ),
-      /* @__PURE__ */ jsxRuntimeExports.jsxs(
-        "button",
-        {
-          type: "button",
-          disabled: testingApp !== null,
-          onClick: () => void handleTestAppLaunch("bgmi"),
-          className: "min-h-[38px] rounded-xl clay-btn-soft text-[11px] font-semibold text-[#1F1B18] dark:text-[#F4EEE6] flex items-center justify-center gap-1.5 disabled:opacity-60",
-          children: [
-            testingApp === "bgmi" ? /* @__PURE__ */ jsxRuntimeExports.jsx(LoaderCircle, { size: 12, className: "animate-spin" }) : /* @__PURE__ */ jsxRuntimeExports.jsx(Play, { size: 11, className: "text-[#C94B30] dark:text-[#F07A5B]" }),
-            /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Test BGMI" })
-          ]
-        }
-      )
-    ] }),
-    testResult && /* @__PURE__ */ jsxRuntimeExports.jsxs(
-      "div",
-      {
-        className: `rounded-2xl px-3.5 py-2.5 text-xs flex items-start gap-2 ${testResult.online ? "bg-[#EAF5F2] dark:bg-[#192F2B] border border-[#A6D3C9] dark:border-[#2F5E56] text-[#1E5950] dark:text-[#84D8CE]" : "bg-[#FDF1EE] dark:bg-[#2F1B18] border border-[#E5B0A4] dark:border-[#6B332C] text-[#8E2A1C] dark:text-[#F5B4A8]"}`,
-        children: [
-          testResult.online ? /* @__PURE__ */ jsxRuntimeExports.jsx(CircleCheck, { size: 15, className: "shrink-0 mt-0.5 text-[#2C6E63] dark:text-[#63BEB9]" }) : /* @__PURE__ */ jsxRuntimeExports.jsx(CircleAlert, { size: 15, className: "shrink-0 mt-0.5 text-[#C94B30] dark:text-[#F07A5B]" }),
-          /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "min-w-0 flex-1", children: [
-            /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "font-semibold", children: testResult.message }),
-            testResult.endpointUrl && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-[10px] font-mono opacity-80 truncate mt-0.5", children: testResult.endpointUrl }),
-            testResult.error && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-[11px] mt-0.5 leading-relaxed opacity-90", children: testResult.error })
-          ] })
-        ]
-      }
-    ),
-    /* @__PURE__ */ jsxRuntimeExports.jsxs(
-      "button",
-      {
-        type: "button",
-        onClick: () => {
-          haptics.light();
-          setShowGuide((v) => !v);
-        },
-        className: "w-full min-h-[38px] px-3 rounded-xl bg-[#EDE7DC]/60 dark:bg-[#2A231E] text-xs font-medium text-[#5E544B] hover:text-[#1F1B18] dark:text-[#C9BEB0] dark:hover:text-[#F4EEE6] flex items-center justify-between transition-colors",
-        children: [
-          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "30-Second MacroDroid Setup (Fix Phone App & BGMI)" }),
-          showGuide ? /* @__PURE__ */ jsxRuntimeExports.jsx(ChevronUp, { size: 14 }) : /* @__PURE__ */ jsxRuntimeExports.jsx(ChevronDown, { size: 14 })
-        ]
-      }
-    ),
-    showGuide && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "rounded-2xl clay-inset px-3.5 py-3 text-[11px] text-[#4E453D] dark:text-[#D4C9BC] space-y-3 leading-relaxed", children: [
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "space-y-2", children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { className: "font-semibold text-[#1F1B18] dark:text-[#F4EEE6]", children: [
-          "Fix ",
-          /* @__PURE__ */ jsxRuntimeExports.jsx("code", { className: "font-mono", children: "open_app" }),
-          " so BGMI & Games Open Directly (Never Phone App!)"
-        ] }),
-        /* @__PURE__ */ jsxRuntimeExports.jsxs("ol", { className: "space-y-1.5 list-decimal list-inside", children: [
-          /* @__PURE__ */ jsxRuntimeExports.jsxs("li", { children: [
-            "Open your ",
-            /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: "open_app" }),
-            " macro in MacroDroid → Trigger: ",
-            /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: "Webhook (Url)" }),
-            " with identifier ",
-            /* @__PURE__ */ jsxRuntimeExports.jsx("code", { className: "font-mono", children: "open_app" }),
-            "."
-          ] }),
-          /* @__PURE__ */ jsxRuntimeExports.jsxs("li", { children: [
-            "Inside that Webhook trigger, add a local String variable named ",
-            /* @__PURE__ */ jsxRuntimeExports.jsx("code", { className: "font-mono", children: "package" }),
-            " (or let MacroDroid auto-create query parameter ",
-            /* @__PURE__ */ jsxRuntimeExports.jsx("code", { className: "font-mono", children: "package" }),
-            ")."
-          ] }),
-          /* @__PURE__ */ jsxRuntimeExports.jsxs("li", { children: [
-            "Set the Action to ",
-            /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: "Applications → Launch Application → Enter Package Name" }),
-            " and paste ",
-            /* @__PURE__ */ jsxRuntimeExports.jsx("code", { className: "font-mono font-bold text-[#C94B30] dark:text-[#F07A5B]", children: "[lv=package]" }),
-            " (use ",
-            /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: "square brackets" }),
-            ", NOT curly braces!)."
-          ] }),
-          /* @__PURE__ */ jsxRuntimeExports.jsxs("li", { children: [
-            "Tap ",
-            /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: "Test BGMI" }),
-            " above — once BGMI opens, switch ",
-            /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: "Use MacroDroid to Launch Apps" }),
-            " ON."
-          ] })
-        ] }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "flex flex-wrap gap-1.5 pt-1", children: ["open_app", "package", "[lv=package]"].map((tok) => {
-          const isCopied = copiedAction === tok;
-          return /* @__PURE__ */ jsxRuntimeExports.jsxs(
-            "button",
-            {
-              type: "button",
-              onClick: () => handleCopyToken(tok),
-              className: "rounded-xl bg-[#F6F2EA] hover:bg-[#EFE9DD] dark:bg-[#231E1A] dark:hover:bg-[#2D2621] border border-[#1F1B18]/[0.08] dark:border-[#F4EEE6]/[0.1] px-2.5 py-1.5 text-[11px] font-mono font-semibold text-[#1F1B18] dark:text-[#F4EEE6] inline-flex items-center gap-1.5",
-              children: [
-                /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: tok }),
-                isCopied ? /* @__PURE__ */ jsxRuntimeExports.jsx(Check, { size: 11, className: "text-[#2C6E63] dark:text-[#63BEB9]" }) : /* @__PURE__ */ jsxRuntimeExports.jsx(Copy, { size: 11, className: "text-[#8A8075] dark:text-[#8E8275]" })
-              ]
-            },
-            tok
-          );
-        }) })
+      saveError && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-xs font-medium text-[#B93232] dark:text-[#F27D76]", children: saveError }),
+      saveMessage && /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { className: "text-xs font-medium text-[#2C6E63] dark:text-[#63BEB9] flex items-center gap-1.5", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx(Check, { size: 13 }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: saveMessage })
       ] }),
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "pt-2 border-t border-[#1F1B18]/[0.08] dark:border-[#F4EEE6]/[0.1] space-y-1.5", children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "font-semibold text-[#1F1B18] dark:text-[#F4EEE6]", children: "All 12 Supported Hardware & OS Action Names (Tap to Copy)" }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "grid grid-cols-2 sm:grid-cols-3 gap-1.5 pt-0.5", children: MACRODROID_SUPPORTED_ACTIONS.map((act) => {
-          const isCopied = copiedAction === act;
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "grid grid-cols-2 gap-2.5", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx(
+          "button",
+          {
+            type: "button",
+            onClick: handleSaveMasterUrl,
+            className: "min-h-[44px] rounded-2xl clay-btn-teal text-xs font-semibold whitespace-nowrap",
+            children: "Save Master URL"
+          }
+        ),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs(
+          "button",
+          {
+            type: "button",
+            onClick: () => void handleTestMasterPing(),
+            disabled: testingPing || testingMasterApp !== null,
+            className: "min-h-[44px] rounded-2xl clay-btn-soft text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6] flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-60",
+            children: [
+              testingPing ? /* @__PURE__ */ jsxRuntimeExports.jsx(LoaderCircle, { size: 14, className: "animate-spin" }) : null,
+              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: testingPing ? "Testing..." : "Test Ping" })
+            ]
+          }
+        )
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center gap-2 pt-0.5", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-[11px] text-[#6B6259] dark:text-[#A89C8E] whitespace-nowrap", children: "Test app launch:" }),
+        ["BGMI", "WhatsApp"].map((sampleApp) => {
+          const isTestingThis = testingMasterApp === sampleApp;
           return /* @__PURE__ */ jsxRuntimeExports.jsxs(
             "button",
             {
               type: "button",
-              onClick: () => handleCopyToken(act),
-              className: "rounded-xl bg-[#F6F2EA] hover:bg-[#EFE9DD] dark:bg-[#231E1A] dark:hover:bg-[#2D2621] border border-[#1F1B18]/[0.07] dark:border-[#F4EEE6]/[0.1] px-2.5 py-1.5 text-[11px] font-mono text-[#1F1B18] dark:text-[#F4EEE6] flex items-center justify-between gap-1.5 transition-colors",
-              title: `Copy ${act}`,
+              disabled: testingPing || testingMasterApp !== null,
+              onClick: () => void handleTestMasterAppLaunch(sampleApp),
+              className: "min-h-[40px] px-3 rounded-xl clay-btn-soft text-[11px] font-semibold text-[#1F1B18] dark:text-[#F4EEE6] inline-flex items-center gap-1.5 whitespace-nowrap disabled:opacity-60",
               children: [
-                /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "truncate", children: act }),
-                isCopied ? /* @__PURE__ */ jsxRuntimeExports.jsx(Check, { size: 11, className: "text-[#2C6E63] dark:text-[#63BEB9] shrink-0" }) : /* @__PURE__ */ jsxRuntimeExports.jsx(Copy, { size: 11, className: "text-[#8A8075] dark:text-[#8E8275] shrink-0" })
+                isTestingThis ? /* @__PURE__ */ jsxRuntimeExports.jsx(LoaderCircle, { size: 12, className: "animate-spin" }) : /* @__PURE__ */ jsxRuntimeExports.jsx(Play, { size: 11, className: "text-[#2C6769] dark:text-[#63BEB9]" }),
+                /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { children: [
+                  "Test ",
+                  sampleApp
+                ] })
               ]
             },
-            act
+            sampleApp
           );
-        }) })
+        })
+      ] }),
+      masterTestResult && /* @__PURE__ */ jsxRuntimeExports.jsxs(
+        "div",
+        {
+          className: `rounded-2xl px-3.5 py-2.5 text-xs flex items-start gap-2 ${masterTestResult.online ? "bg-[#EAF5F2] dark:bg-[#192F2B] border border-[#A6D3C9] dark:border-[#2F5E56] text-[#1E5950] dark:text-[#84D8CE]" : "bg-[#FDF1EE] dark:bg-[#2F1B18] border border-[#E5B0A4] dark:border-[#6B332C] text-[#8E2A1C] dark:text-[#F5B4A8]"}`,
+          children: [
+            masterTestResult.online ? /* @__PURE__ */ jsxRuntimeExports.jsx(CircleCheck, { size: 15, className: "shrink-0 mt-0.5 text-[#2C6E63] dark:text-[#63BEB9]" }) : /* @__PURE__ */ jsxRuntimeExports.jsx(CircleAlert, { size: 15, className: "shrink-0 mt-0.5 text-[#C94B30] dark:text-[#F07A5B]" }),
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "min-w-0 flex-1", children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "font-semibold tabular-nums", children: masterTestResult.message }),
+              masterTestResult.endpointUrl && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-[10px] font-mono opacity-80 truncate mt-0.5", children: masterTestResult.endpointUrl }),
+              masterTestResult.error && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-[11px] mt-0.5 leading-relaxed opacity-90", children: masterTestResult.error })
+            ] })
+          ]
+        }
+      ),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs(
+        "button",
+        {
+          type: "button",
+          onClick: () => {
+            haptics.light();
+            setShowMasterGuide((v) => !v);
+          },
+          className: "w-full min-h-[44px] px-3.5 rounded-xl bg-[#EDE7DC]/60 dark:bg-[#2A231E] text-xs font-medium text-[#5E544B] hover:text-[#1F1B18] dark:text-[#C9BEB0] dark:hover:text-[#F4EEE6] flex items-center justify-between gap-2 transition-colors",
+          children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "truncate", children: "Single Master MacroDroid Setup & Query Keys" }),
+            showMasterGuide ? /* @__PURE__ */ jsxRuntimeExports.jsx(ChevronUp, { size: 14, className: "shrink-0" }) : /* @__PURE__ */ jsxRuntimeExports.jsx(ChevronDown, { size: 14, className: "shrink-0" })
+          ]
+        }
+      ),
+      showMasterGuide && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "rounded-2xl clay-inset px-3.5 py-3 text-[11px] text-[#4E453D] dark:text-[#D4C9BC] space-y-3 leading-relaxed", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "space-y-1", children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "font-semibold text-[#1F1B18] dark:text-[#F4EEE6]", children: "1. Create One Master Macro in MacroDroid" }),
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { children: [
+            "Add Trigger ",
+            /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: "Webhook (Url)" }),
+            " named ",
+            /* @__PURE__ */ jsxRuntimeExports.jsx("code", { className: "font-mono", children: "jarvis" }),
+            " and paste its full URL above. JARVIS sends these query parameters (tap any key to copy its MacroDroid local variable):"
+          ] })
+        ] }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-1.5", children: MASTER_QUERY_PARAMS.map((param) => {
+          const token = `[lv=${param.key}]`;
+          const isCopied = copiedToken === token;
+          return /* @__PURE__ */ jsxRuntimeExports.jsxs(
+            "button",
+            {
+              type: "button",
+              onClick: () => handleCopyToken(token),
+              className: "min-h-[44px] rounded-xl bg-[#F6F2EA] hover:bg-[#EFE9DD] dark:bg-[#231E1A] dark:hover:bg-[#2D2621] border border-[#1F1B18]/[0.07] dark:border-[#F4EEE6]/[0.1] px-2.5 py-2 text-left flex items-center justify-between gap-2 transition-colors",
+              children: [
+                /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "min-w-0", children: [
+                  /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "block text-[11px] font-mono font-semibold text-[#1F1B18] dark:text-[#F4EEE6]", children: token }),
+                  /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "block text-[10px] text-[#6B6259] dark:text-[#A89C8E] truncate", children: param.desc })
+                ] }),
+                isCopied ? /* @__PURE__ */ jsxRuntimeExports.jsx(Check, { size: 12, className: "text-[#2C6E63] dark:text-[#63BEB9] shrink-0" }) : /* @__PURE__ */ jsxRuntimeExports.jsx(Copy, { size: 12, className: "text-[#8A8075] dark:text-[#8E8275] shrink-0" })
+              ]
+            },
+            param.key
+          );
+        }) }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { className: "text-[11px] text-[#5E544B] dark:text-[#C9BEB0]", children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: "Reliability Tip:" }),
+          " Inside your single macro, check",
+          " ",
+          /* @__PURE__ */ jsxRuntimeExports.jsx("code", { className: "font-mono", children: "[lv=action] = open_app" }),
+          " and match",
+          " ",
+          /* @__PURE__ */ jsxRuntimeExports.jsx("code", { className: "font-mono", children: "[lv=app]" }),
+          " (e.g. ",
+          /* @__PURE__ */ jsxRuntimeExports.jsx("code", { className: "font-mono", children: "bgmi" }),
+          ",",
+          " ",
+          /* @__PURE__ */ jsxRuntimeExports.jsx("code", { className: "font-mono", children: "whatsapp" }),
+          ") with",
+          " ",
+          /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: "Launch Application → Select Application" }),
+          " so Android never falls back to the Phone app."
+        ] }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "space-y-1.5 pt-1 border-t border-[#1F1B18]/[0.07] dark:border-[#F4EEE6]/[0.08]", children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { className: "font-semibold text-[#1F1B18] dark:text-[#F4EEE6]", children: [
+            "2. Supported Hardware Action Values (",
+            MACRODROID_SUPPORTED_ACTIONS.length,
+            ")"
+          ] }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "grid grid-cols-2 sm:grid-cols-3 gap-1.5", children: MACRODROID_SUPPORTED_ACTIONS.map((act) => {
+            const isCopied = copiedToken === act;
+            return /* @__PURE__ */ jsxRuntimeExports.jsxs(
+              "button",
+              {
+                type: "button",
+                onClick: () => handleCopyToken(act),
+                className: "min-h-[38px] rounded-xl bg-[#F6F2EA] hover:bg-[#EFE9DD] dark:bg-[#231E1A] dark:hover:bg-[#2D2621] border border-[#1F1B18]/[0.07] dark:border-[#F4EEE6]/[0.1] px-2.5 py-1.5 text-[11px] font-mono text-[#1F1B18] dark:text-[#F4EEE6] flex items-center justify-between gap-1.5 transition-colors",
+                title: `Copy ${act}`,
+                children: [
+                  /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "truncate", children: act }),
+                  isCopied ? /* @__PURE__ */ jsxRuntimeExports.jsx(Check, { size: 11, className: "text-[#2C6E63] dark:text-[#63BEB9] shrink-0" }) : /* @__PURE__ */ jsxRuntimeExports.jsx(Copy, { size: 11, className: "text-[#8A8075] dark:text-[#8E8275] shrink-0" })
+                ]
+              },
+              act
+            );
+          }) })
+        ] })
       ] })
+    ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "border-t border-[#1F1B18]/[0.08] dark:border-[#F4EEE6]/[0.1]" }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "space-y-3", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center justify-between gap-2", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { className: "text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6] flex items-center gap-1.5", children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx(Link2, { size: 13, className: "text-[#2C6769] dark:text-[#63BEB9]" }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Per-App Webhook Overrides" })
+        ] }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "text-[11px] text-[#6B6259] dark:text-[#A89C8E] tabular-nums whitespace-nowrap", children: [
+          "Priority 1 · ",
+          appWebhooks.length,
+          " saved"
+        ] })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "flex flex-wrap gap-1.5", children: QUICK_APP_SUGGESTIONS.map((name) => {
+        const isSelected = appNameInput.trim().toLowerCase() === name.toLowerCase();
+        return /* @__PURE__ */ jsxRuntimeExports.jsx(
+          "button",
+          {
+            type: "button",
+            onClick: () => handleSelectSuggestion(name),
+            className: `min-h-[40px] px-3 rounded-xl text-xs font-medium transition-colors whitespace-nowrap ${isSelected ? "clay-btn-teal" : "clay-btn-soft text-[#1F1B18] dark:text-[#F4EEE6]"}`,
+            children: name
+          },
+          name
+        );
+      }) }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("form", { onSubmit: handleAddAppWebhook, className: "space-y-2.5", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "space-y-1", children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx(
+            "label",
+            {
+              htmlFor: "jarvis-app-wh-name",
+              className: "block text-[11px] font-medium text-[#6B6259] dark:text-[#A89C8E]",
+              children: "App Name"
+            }
+          ),
+          /* @__PURE__ */ jsxRuntimeExports.jsx(
+            "input",
+            {
+              id: "jarvis-app-wh-name",
+              type: "text",
+              value: appNameInput,
+              onChange: (e) => {
+                setAppNameInput(e.target.value);
+                setAppFormError(null);
+              },
+              placeholder: "e.g. BGMI, WhatsApp, YouTube, Instagram",
+              className: "w-full min-h-[44px] rounded-2xl clay-inset px-3.5 text-xs text-[#1F1B18] dark:text-[#F4EEE6] placeholder-[#8A8075] dark:placeholder-[#8E8275] outline-none"
+            }
+          )
+        ] }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "space-y-1", children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx(
+            "label",
+            {
+              htmlFor: "jarvis-app-wh-url",
+              className: "block text-[11px] font-medium text-[#6B6259] dark:text-[#A89C8E]",
+              children: "Dedicated Webhook URL or Trigger Name"
+            }
+          ),
+          /* @__PURE__ */ jsxRuntimeExports.jsx(
+            "input",
+            {
+              ref: appUrlInputRef,
+              id: "jarvis-app-wh-url",
+              type: "text",
+              value: appUrlInput,
+              onChange: (e) => {
+                setAppUrlInput(e.target.value);
+                setAppFormError(null);
+              },
+              placeholder: "https://trigger.macrodroid.com/YOUR_ID/bgmi or bgmi",
+              className: "w-full min-h-[44px] rounded-2xl clay-inset px-3.5 text-xs font-mono text-[#1F1B18] dark:text-[#F4EEE6] placeholder-[#8A8075] dark:placeholder-[#8E8275] outline-none"
+            }
+          ),
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { className: "text-[11px] text-[#7D7369] dark:text-[#9A8E80] leading-relaxed", children: [
+            "Runs before the Single Master URL. Type just the trigger name (like ",
+            /* @__PURE__ */ jsxRuntimeExports.jsx("code", { className: "font-mono", children: "bgmi" }),
+            ") if your Master URL is saved above."
+          ] })
+        ] }),
+        appFormError && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-xs font-medium text-[#B93232] dark:text-[#F27D76]", children: appFormError }),
+        appFormMessage && /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { className: "text-xs font-medium text-[#2C6E63] dark:text-[#63BEB9] flex items-center gap-1.5", children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx(Check, { size: 13 }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: appFormMessage })
+        ] }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs(
+          "button",
+          {
+            type: "submit",
+            className: "w-full min-h-[44px] rounded-2xl clay-btn-soft text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6] flex items-center justify-center gap-1.5 whitespace-nowrap",
+            children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx(Plus, { size: 14 }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Add Per-App Override" })
+            ]
+          }
+        )
+      ] }),
+      appWebhooks.length > 0 ? /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "space-y-2 pt-1", children: appWebhooks.map((entry) => {
+        const rowResult = appTestResults[entry.id];
+        const isTestingRow = testingAppId === entry.id;
+        return /* @__PURE__ */ jsxRuntimeExports.jsxs(
+          "div",
+          {
+            className: "rounded-2xl clay-inset px-3.5 py-2.5 space-y-2",
+            children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center justify-between gap-2", children: [
+                /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "min-w-0 flex-1", children: [
+                  /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate", children: entry.appName }),
+                  /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-[10px] font-mono text-[#6B6259] dark:text-[#A89C8E] truncate mt-0.5", children: entry.webhookUrl })
+                ] }),
+                /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-1.5 shrink-0", children: [
+                  /* @__PURE__ */ jsxRuntimeExports.jsxs(
+                    "button",
+                    {
+                      type: "button",
+                      disabled: isTestingRow,
+                      onClick: () => void handleTestSavedApp(entry),
+                      "aria-label": `Test ${entry.appName} webhook`,
+                      className: "min-h-[44px] px-3 rounded-xl clay-btn-soft text-[11px] font-semibold text-[#1F1B18] dark:text-[#F4EEE6] inline-flex items-center gap-1.5 whitespace-nowrap disabled:opacity-60",
+                      children: [
+                        isTestingRow ? /* @__PURE__ */ jsxRuntimeExports.jsx(LoaderCircle, { size: 12, className: "animate-spin" }) : /* @__PURE__ */ jsxRuntimeExports.jsx(Play, { size: 11, className: "text-[#2C6769] dark:text-[#63BEB9]" }),
+                        /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Test" })
+                      ]
+                    }
+                  ),
+                  /* @__PURE__ */ jsxRuntimeExports.jsx(
+                    "button",
+                    {
+                      type: "button",
+                      onClick: () => handleRemoveAppWebhook(entry),
+                      "aria-label": `Remove ${entry.appName} webhook`,
+                      className: "min-h-[44px] min-w-[44px] rounded-xl clay-btn-soft text-[#7D7369] hover:text-[#B93232] dark:text-[#9A8E80] dark:hover:text-[#F27D76] flex items-center justify-center transition-colors",
+                      children: /* @__PURE__ */ jsxRuntimeExports.jsx(Trash2, { size: 14 })
+                    }
+                  )
+                ] })
+              ] }),
+              rowResult && /* @__PURE__ */ jsxRuntimeExports.jsxs(
+                "div",
+                {
+                  className: `text-[11px] flex items-start gap-1.5 pt-1 border-t border-[#1F1B18]/[0.07] dark:border-[#F4EEE6]/[0.08] ${rowResult.online ? "text-[#1E5950] dark:text-[#84D8CE]" : "text-[#8E2A1C] dark:text-[#F5B4A8]"}`,
+                  children: [
+                    rowResult.online ? /* @__PURE__ */ jsxRuntimeExports.jsx(CircleCheck, { size: 13, className: "shrink-0 mt-0.5 text-[#2C6E63] dark:text-[#63BEB9]" }) : /* @__PURE__ */ jsxRuntimeExports.jsx(CircleAlert, { size: 13, className: "shrink-0 mt-0.5 text-[#C94B30] dark:text-[#F07A5B]" }),
+                    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "min-w-0", children: [
+                      /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "font-medium tabular-nums", children: rowResult.message }),
+                      rowResult.error && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "opacity-85 mt-0.5 leading-relaxed", children: rowResult.error })
+                    ] })
+                  ]
+                }
+              )
+            ]
+          },
+          entry.id
+        );
+      }) }) : /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "rounded-2xl clay-inset px-3.5 py-3 text-[11px] text-[#5E544B] dark:text-[#C9BEB0] leading-relaxed", children: "Optional: Add a dedicated Webhook URL for any specific app to trigger it directly first—without conditional rules." })
     ] }),
     /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "rounded-2xl clay-inset px-3.5 py-3 text-[11px] text-[#4E453D] dark:text-[#D4C9BC] space-y-2 leading-relaxed", children: [
-      /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "font-semibold text-[#1F1B18] dark:text-[#F4EEE6]", children: "Android Background & Instant Auto-Listen Guide" }),
+      /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "font-semibold text-[#1F1B18] dark:text-[#F4EEE6]", children: "Android Background & Instant Auto-Listen Links" }),
       /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { children: [
-        "1. On Android, open ",
+        "Set ",
         /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: "App Info → Battery → Unrestricted" }),
-        " (for Chrome/Browser or JARVIS APK) so the OS does not kill the microphone or Wake Lock in the background."
-      ] }),
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { children: [
-        "2. In ",
-        /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: "MacroDroid" }),
-        ", use an ",
-        /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: "Open Website / URL" }),
-        " action pointing to either launch link below for instant hands-free activation without tapping:"
+        " on Android, or trigger these URLs from MacroDroid for instant hands-free listening:"
       ] }),
       /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "space-y-1.5 pt-0.5", children: [
         {
@@ -1178,16 +1409,16 @@ const MobileAutomationBridgeCard = () => {
           url: typeof window !== "undefined" ? `${window.location.origin}/?live=true` : "/?live=true"
         }
       ].map((entry) => {
-        const isCopied = copiedAction === entry.url;
+        const isCopied = copiedToken === entry.url;
         return /* @__PURE__ */ jsxRuntimeExports.jsxs(
           "button",
           {
             type: "button",
             onClick: () => handleCopyToken(entry.url),
-            className: "w-full rounded-xl bg-[#F6F2EA] hover:bg-[#EFE9DD] dark:bg-[#231E1A] dark:hover:bg-[#2D2621] border border-[#1F1B18]/[0.07] dark:border-[#F4EEE6]/[0.1] px-2.5 py-2 text-left flex items-center justify-between gap-2 transition-colors",
+            className: "w-full min-h-[44px] rounded-xl bg-[#F6F2EA] hover:bg-[#EFE9DD] dark:bg-[#231E1A] dark:hover:bg-[#2D2621] border border-[#1F1B18]/[0.07] dark:border-[#F4EEE6]/[0.1] px-2.5 py-2 text-left flex items-center justify-between gap-2 transition-colors",
             children: [
               /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "min-w-0", children: [
-                /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "block text-[10px] font-semibold uppercase tracking-wider text-[#6B6259] dark:text-[#A89C8E]", children: entry.label }),
+                /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "block text-[10px] font-medium text-[#6B6259] dark:text-[#A89C8E]", children: entry.label }),
                 /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "block text-[11px] font-mono text-[#1F1B18] dark:text-[#F4EEE6] truncate", children: entry.url })
               ] }),
               isCopied ? /* @__PURE__ */ jsxRuntimeExports.jsx(Check, { size: 13, className: "text-[#2C6E63] dark:text-[#63BEB9] shrink-0" }) : /* @__PURE__ */ jsxRuntimeExports.jsx(Copy, { size: 13, className: "text-[#8A8075] dark:text-[#8E8275] shrink-0" })

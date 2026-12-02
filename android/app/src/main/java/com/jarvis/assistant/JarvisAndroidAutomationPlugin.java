@@ -67,8 +67,6 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
         KNOWN_PACKAGES.put("mx player", "com.mxtech.videoplayer.ad");
 
         // Google & Productivity
-        KNOWN_PACKAGES.put("maps", "com.google.android.apps.maps");
-        KNOWN_PACKAGES.put("google maps", "com.google.android.apps.maps");
         KNOWN_PACKAGES.put("chrome", "com.android.chrome");
         KNOWN_PACKAGES.put("browser", "com.android.chrome");
         KNOWN_PACKAGES.put("gmail", "com.google.android.gm");
@@ -209,36 +207,79 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                 }
             }
 
-            // 3. Fuzzy search all launchable activities on the device
+            // 3. Strict ranked search across launchable activities (prevents reverse-substring "phone" hijacks)
+            boolean explicitlyRequestedPhone = "phone".equals(appName) || "dialer".equals(appName);
+            String compactQuery = appName.replace(" ", "");
             Intent mainIntent = new Intent(Intent.ACTION_MAIN, null);
             mainIntent.addCategory(Intent.CATEGORY_LAUNCHER);
             List<ResolveInfo> launchables = pm.queryIntentActivities(mainIntent, 0);
+
+            String bestMatchPkg = null;
+            String bestMatchLabel = null;
+            int bestRank = Integer.MAX_VALUE;
+
             for (ResolveInfo info : launchables) {
-                String label = info.loadLabel(pm).toString().toLowerCase(Locale.ROOT);
+                String rawLabel = info.loadLabel(pm).toString().trim();
+                String label = rawLabel.toLowerCase(Locale.ROOT);
+                String compactLabel = label.replace(" ", "");
                 String packageName = info.activityInfo.packageName.toLowerCase(Locale.ROOT);
-                if ((!appName.isEmpty() && (label.contains(appName) || appName.contains(label) || packageName.contains(appName)))
-                        || (!explicitPkg.isEmpty() && packageName.equals(explicitPkg.toLowerCase(Locale.ROOT)))) {
-                    Intent launchIntent = pm.getLaunchIntentForPackage(info.activityInfo.packageName);
-                    if (launchIntent != null) {
-                        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                        ctx.startActivity(launchIntent);
-                        resolveSuccess(call, "Launched " + info.loadLabel(pm));
-                        return;
+
+                boolean isPhoneApp = "phone".equals(label)
+                        || "dialer".equals(label)
+                        || packageName.contains("dialer")
+                        || packageName.contains(".incallui");
+
+                int rank = Integer.MAX_VALUE;
+                if (!explicitPkg.isEmpty() && packageName.equals(explicitPkg.toLowerCase(Locale.ROOT))) {
+                    rank = 0;
+                } else if (!appName.isEmpty() && !label.isEmpty()) {
+                    if (label.equals(appName) || compactLabel.equals(compactQuery)) {
+                        rank = 1;
+                    } else if (!isPhoneApp || explicitlyRequestedPhone) {
+                        if (label.length() >= 2 && label.startsWith(appName)) {
+                            rank = 2;
+                        } else if (appName.length() >= 3 && (label.contains(appName) || packageName.contains(compactQuery))) {
+                            rank = 3;
+                        }
                     }
+                }
+
+                if (rank < bestRank) {
+                    bestRank = rank;
+                    bestMatchPkg = info.activityInfo.packageName;
+                    bestMatchLabel = rawLabel;
+                    if (rank == 0) break;
                 }
             }
 
-            // 4. Fallback scan installed applications
-            List<ApplicationInfo> apps = pm.getInstalledApplications(PackageManager.GET_META_DATA);
-            for (ApplicationInfo app : apps) {
-                String label = pm.getApplicationLabel(app).toString().toLowerCase(Locale.ROOT);
-                if (!appName.isEmpty() && (label.contains(appName) || app.packageName.toLowerCase(Locale.ROOT).contains(appName))) {
-                    Intent launchIntent = pm.getLaunchIntentForPackage(app.packageName);
-                    if (launchIntent != null) {
-                        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                        ctx.startActivity(launchIntent);
-                        resolveSuccess(call, "Launched " + pm.getApplicationLabel(app));
-                        return;
+            if (bestMatchPkg != null) {
+                Intent launchIntent = pm.getLaunchIntentForPackage(bestMatchPkg);
+                if (launchIntent != null) {
+                    launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    ctx.startActivity(launchIntent);
+                    resolveSuccess(call, "Launched " + (bestMatchLabel != null ? bestMatchLabel : bestMatchPkg));
+                    return;
+                }
+            }
+
+            // 4. Guarded fallback scan installed applications (minimum 3 chars, never hijack Phone app)
+            if (appName.length() >= 3) {
+                List<ApplicationInfo> apps = pm.getInstalledApplications(PackageManager.GET_META_DATA);
+                for (ApplicationInfo app : apps) {
+                    String rawLabel = pm.getApplicationLabel(app).toString().trim();
+                    String label = rawLabel.toLowerCase(Locale.ROOT);
+                    String pkgLower = app.packageName.toLowerCase(Locale.ROOT);
+                    boolean isPhoneApp = "phone".equals(label) || "dialer".equals(label) || pkgLower.contains("dialer");
+                    if (isPhoneApp && !explicitlyRequestedPhone) continue;
+
+                    if (label.equals(appName) || label.contains(appName) || pkgLower.contains(compactQuery)) {
+                        Intent launchIntent = pm.getLaunchIntentForPackage(app.packageName);
+                        if (launchIntent != null) {
+                            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                            ctx.startActivity(launchIntent);
+                            resolveSuccess(call, "Launched " + rawLabel);
+                            return;
+                        }
                     }
                 }
             }
@@ -340,36 +381,6 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
     }
 
     @PluginMethod
-    public void navigateMaps(PluginCall call) {
-        String destination = call.getString("destination", "").trim();
-        String mode = call.getString("mode", "d").trim(); // d=driving, w=walking, b=bicycling, l=two-wheeler
-        Context ctx = getContext();
-        PackageManager pm = ctx.getPackageManager();
-
-        try {
-            // 1. Try native Google Maps turn-by-turn or geo intent
-            Uri navUri = Uri.parse("google.navigation:q=" + Uri.encode(destination) + "&mode=" + Uri.encode(mode));
-            Intent mapIntent = new Intent(Intent.ACTION_VIEW, navUri);
-            mapIntent.setPackage("com.google.android.apps.maps");
-            mapIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            if (mapIntent.resolveActivity(pm) != null) {
-                ctx.startActivity(mapIntent);
-                resolveSuccess(call, "Started Google Maps navigation to " + destination);
-                return;
-            }
-
-            // 2. Fallback to geo: URI
-            Uri geoUri = Uri.parse("geo:0,0?q=" + Uri.encode(destination));
-            Intent geoIntent = new Intent(Intent.ACTION_VIEW, geoUri);
-            geoIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            ctx.startActivity(geoIntent);
-            resolveSuccess(call, "Opened Maps for " + destination);
-        } catch (Exception e) {
-            resolveFailure(call, "Maps navigation failed: " + e.getMessage());
-        }
-    }
-
-    @PluginMethod
     public void makeCall(PluginCall call) {
         String phone = call.getString("phoneNumber", "").trim();
         Boolean directCall = call.getBoolean("direct", false);
@@ -377,7 +388,7 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
             String action = Boolean.TRUE.equals(directCall) ? Intent.ACTION_CALL : Intent.ACTION_DIAL;
             Intent intent = new Intent(action);
             if (!phone.isEmpty()) {
-                intent.setData(Uri.parse("tel:" + Uri.encode(phone)));
+                intent.setData(Uri.fromParts("tel", phone, null));
             }
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             getContext().startActivity(intent);
@@ -385,7 +396,7 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
         } catch (Exception e) {
             // Fallback to ACTION_DIAL if CALL_PHONE permission was not granted
             try {
-                Intent dialIntent = new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(phone)));
+                Intent dialIntent = new Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", phone, null));
                 dialIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 getContext().startActivity(dialIntent);
                 resolveSuccess(call, "Opened phone dialer for " + phone);

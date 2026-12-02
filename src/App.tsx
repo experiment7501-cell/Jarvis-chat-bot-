@@ -1049,6 +1049,7 @@ function JarvisShell() {
             const result = await executeAutomationAction(callName, callArgs, {
               onScheduleTimer: handleScheduleTimer,
               onOpenContacts: handleOpenContacts,
+              userUtterance: targetUserMessage.text,
             });
 
             updateMessageAutomationLog(aiMessageId, {

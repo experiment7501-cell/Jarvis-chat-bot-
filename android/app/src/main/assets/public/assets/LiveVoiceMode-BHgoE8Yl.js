@@ -1,7 +1,7 @@
 import { r as reactExports, j as jsxRuntimeExports, m as motion, A as AnimatePresence } from "./vendor-motion-CMWHd819.js";
 import { L as LiveAudioEngine } from "./liveAudioEngine-Bd65IGwT.js";
-import { h as haptics, e as executeAutomationAction, i as isSafeNativeLaunchUri, s as stopSpokenReply, g as getCustomApiKey, c as connectDirectLiveSession, r as resolveWsUrl, p as playWakeAcknowledgementTone, E as EASE_OUT_EXPO, J as JarvisMark, S as SPRING_SNAPPY, f as formatActionDisplayLabel, a as createStreamingSpeechSession, b as streamChat } from "./index-D1dbIJRK.js";
-import { y as Captions, e as RotateCcw, Z as Zap, j as Settings, U as Users, E as ExternalLink, M as MicOff, a as Mic, z as PhoneOff, b as Camera } from "./vendor-icons-hW4gRzBV.js";
+import { h as haptics, e as executeAutomationAction, i as isSafeNativeLaunchUri, s as stopSpokenReply, g as getCustomApiKey, c as connectDirectLiveSession, r as resolveWsUrl, p as playWakeAcknowledgementTone, E as EASE_OUT_EXPO, J as JarvisMark, S as SPRING_SNAPPY, f as formatActionDisplayLabel, a as createStreamingSpeechSession, b as streamChat } from "./index-djzEpKmC.js";
+import { y as Captions, e as RotateCcw, Z as Zap, j as Settings, U as Users, E as ExternalLink, M as MicOff, a as Mic, z as PhoneOff, b as Camera } from "./vendor-icons-DS7LAwAR.js";
 import "./vendor-genai-DDA1pPv0.js";
 import "./vendor-markdown-ByIrXuz_.js";
 function getSpeechRecognitionCtor() {
@@ -50,6 +50,7 @@ const LiveVoiceMode = ({
   const onScheduleTimerRef = reactExports.useRef(onScheduleTimer);
   const onOpenSettingsRef = reactExports.useRef(onOpenSettings);
   const onOpenContactsRef = reactExports.useRef(onOpenContacts);
+  const latestUserUtteranceRef = reactExports.useRef("");
   const speechLoopActiveRef = reactExports.useRef(false);
   const loopRecRef = reactExports.useRef(null);
   const loopRecRunningRef = reactExports.useRef(false);
@@ -108,7 +109,8 @@ const LiveVoiceMode = ({
           onOpenContacts: (query) => {
             var _a;
             (_a = onOpenContactsRef.current) == null ? void 0 : _a.call(onOpenContactsRef, query);
-          }
+          },
+          userUtterance: latestUserUtteranceRef.current
         });
         showTransientToolBanner(`${label}: ${execResult.summary}`);
         const launchAct = execResult.launchAction;
@@ -256,6 +258,7 @@ const LiveVoiceMode = ({
       loopInterimTextRef.current = "";
       stopLoopRecognition();
       setInputLevel(0);
+      latestUserUtteranceRef.current = cleaned;
       setUserCaption(cleaned);
       setAiCaption("");
       const controller = new AbortController();
@@ -527,7 +530,11 @@ const LiveVoiceMode = ({
           },
           onInputTranscript: (text) => {
             if (mountedRef.current) {
-              setUserCaption((prev) => `${prev}${text}`.slice(-180));
+              setUserCaption((prev) => {
+                const next = `${prev}${text}`.slice(-180);
+                latestUserUtteranceRef.current = next;
+                return next;
+              });
             }
           },
           onOutputTranscript: (text) => {
@@ -608,7 +615,11 @@ const LiveVoiceMode = ({
           (_c = audioEngineRef.current) == null ? void 0 : _c.interrupt();
           setOutputLevel(0);
         } else if (msg.type === "input_transcript" && msg.text) {
-          setUserCaption((prev) => `${prev}${msg.text}`.slice(-180));
+          setUserCaption((prev) => {
+            const next = `${prev}${msg.text}`.slice(-180);
+            latestUserUtteranceRef.current = next;
+            return next;
+          });
         } else if (msg.type === "output_transcript" && msg.text) {
           setAiCaption((prev) => `${prev}${msg.text}`.slice(-240));
         } else if (msg.type === "turn_complete") {
