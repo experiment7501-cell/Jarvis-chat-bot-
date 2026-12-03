@@ -1,4 +1,4 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/googleContacts-B23BXF5a.js","assets/vendor-firebase-C2PYyePI.js","assets/web-BKva5nR6.js","assets/vendor-motion-CMWHd819.js","assets/vendor-genai-DDA1pPv0.js","assets/vendor-icons-DOt9pVQc.js","assets/vendor-markdown-ByIrXuz_.js","assets/web-nAw0u2-P.js","assets/LiveVoiceMode-CXFKdBT3.js","assets/liveAudioEngine-Bd65IGwT.js","assets/LiveVisionMode-Dqm8c5CJ.js","assets/SettingsSheetContent-DTSEQz0J.js","assets/GoogleContactsSheet-CFN_swKs.js"])))=>i.map(i=>d[i]);
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/googleContacts-CIs6Z9zc.js","assets/vendor-firebase-C2PYyePI.js","assets/web-CqNZnEwn.js","assets/vendor-motion-CMWHd819.js","assets/vendor-genai-DDA1pPv0.js","assets/vendor-icons-DOt9pVQc.js","assets/vendor-markdown-ByIrXuz_.js","assets/web-g352E6vY.js","assets/LiveVoiceMode-BecsQHPP.js","assets/liveAudioEngine-Bd65IGwT.js","assets/LiveVisionMode-CbTwfx1c.js","assets/SettingsSheetContent-CwopE9yL.js","assets/GoogleContactsSheet-JU2__myA.js"])))=>i.map(i=>d[i]);
 import { a as requireReact, r as reactExports, j as jsxRuntimeExports, R as React, m as motion, A as AnimatePresence, u as useDragControls, b as useReducedMotion, c as useMotionValue, d as useSpring, e as useTransform, M as MotionConfig } from "./vendor-motion-CMWHd819.js";
 import { T as Type, G as GoogleGenAI, M as Modality, a as ThinkingLevel } from "./vendor-genai-DDA1pPv0.js";
 import { R as Radio, M as MicOff, D as Download, a as Mic, V as Volume2, C as ChevronRight, P as Phone, b as Camera, c as MessageSquare, X, d as Video, Z as Zap, e as ZapOff, S as SwitchCamera, f as CircleAlert, L as LoaderCircle, g as RotateCcw, h as Check, I as Image$1, i as Clock, F as Film, j as Pencil, G as Globe, k as CircleCheck, l as ShieldAlert, m as CircleX, n as Settings, U as Users, E as ExternalLink, o as Square, p as Copy, q as Paperclip, r as Send, T as Trash2, A as ArrowDown, s as Timer, t as Smartphone, u as Share, v as SquarePlus, W as WifiOff, H as House, w as TriangleAlert, x as RefreshCw, y as Sun, z as Moon, B as History, J as Brain } from "./vendor-icons-DOt9pVQc.js";
@@ -12739,9 +12739,12 @@ function resolveWsUrl(path) {
 const HAPTICS_STORAGE_KEY = "jarvis_haptics_enabled";
 const HAPTICS_INTENSITY_KEY = "jarvis_haptics_intensity_v1";
 const DEFAULT_HAPTICS_INTENSITY = 70;
-const NativeHapticsPlugin = registerPlugin("AndroidAutomation");
+let nativeHapticDriver = null;
 let hapticsEnabledCache = null;
 let hapticsIntensityCache = null;
+function registerNativeHapticDriver(driver) {
+  nativeHapticDriver = driver;
+}
 function isHapticsEnabled() {
   if (hapticsEnabledCache !== null) return hapticsEnabledCache;
   if (typeof window === "undefined") return true;
@@ -12796,49 +12799,85 @@ function getHapticsIntensityLabel(percent) {
   if (percent <= 85) return "Medium";
   return "Strong";
 }
-function scaleWebPattern(pattern, intensityPct) {
-  const scale = 0.42 + 0.98 * (intensityPct / 100);
-  if (typeof pattern === "number") {
-    return Math.max(5, Math.round(pattern * scale));
+function buildWebPattern(kind, intensityPct) {
+  const norm = Math.max(0, Math.min(1, (intensityPct - 10) / 90));
+  const exp = Math.pow(norm, 1.55);
+  switch (kind) {
+    case "light":
+      return Math.round(6 + 36 * exp);
+    case "medium":
+      return Math.round(10 + 68 * exp);
+    case "preview":
+      return Math.round(8 + 122 * exp);
+    case "success": {
+      const p1 = Math.round(8 + 38 * exp);
+      const p2 = Math.round(10 + 48 * exp);
+      return [p1, 38, p2];
+    }
+    case "error": {
+      const p = Math.round(18 + 64 * exp);
+      return [p, 45, p];
+    }
   }
-  return pattern.map((ms, idx) => idx % 2 === 0 ? Math.max(5, Math.round(ms * scale)) : ms);
 }
-function triggerVibration(pattern, intensityOverride) {
+function buildNativePayload(kind, intensityPct) {
+  switch (kind) {
+    case "light":
+      return { durationMs: 14, intensity: intensityPct };
+    case "medium":
+      return { durationMs: 24, intensity: intensityPct };
+    case "preview":
+      return { durationMs: 36, intensity: intensityPct };
+    case "success":
+      return { pattern: [18, 38, 22], intensity: intensityPct };
+    case "error":
+      return { pattern: [32, 48, 36], intensity: intensityPct };
+  }
+}
+function vibrateWebFallback(kind, intensityPct) {
+  if (typeof navigator === "undefined" || typeof navigator.vibrate !== "function") return;
+  try {
+    navigator.vibrate(0);
+    navigator.vibrate(buildWebPattern(kind, intensityPct));
+  } catch {
+  }
+}
+function triggerHaptic(kind, intensityOverride) {
+  var _a, _b;
   if (intensityOverride === void 0 && !isHapticsEnabled()) return;
   const intensity = Math.max(
     10,
     Math.min(100, Math.round(intensityOverride ?? getHapticsIntensity()))
   );
   if (isNativeApp()) {
-    const opts = typeof pattern === "number" ? { durationMs: pattern, intensity } : { pattern, intensity };
-    void NativeHapticsPlugin.vibrateHaptic(opts).catch(() => {
-      if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
-        try {
-          navigator.vibrate(scaleWebPattern(pattern, intensity));
-        } catch {
-        }
-      }
-    });
-    return;
-  }
-  if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
-    try {
-      navigator.vibrate(scaleWebPattern(pattern, intensity));
-    } catch {
+    const payload = buildNativePayload(kind, intensity);
+    if (nativeHapticDriver) {
+      void nativeHapticDriver(payload).then((ok) => {
+        if (!ok) vibrateWebFallback(kind, intensity);
+      });
+      return;
+    }
+    const capPlugin = (_b = (_a = window.Capacitor) == null ? void 0 : _a.Plugins) == null ? void 0 : _b.AndroidAutomation;
+    if (capPlugin == null ? void 0 : capPlugin.vibrateHaptic) {
+      void capPlugin.vibrateHaptic(payload).then((res) => {
+        if (!(res == null ? void 0 : res.success)) vibrateWebFallback(kind, intensity);
+      }).catch(() => vibrateWebFallback(kind, intensity));
+      return;
     }
   }
+  vibrateWebFallback(kind, intensity);
 }
 const haptics = {
   /** Subtle tick for tab switches, toggles, and sheet interactions */
-  light: () => triggerVibration(12),
+  light: () => triggerHaptic("light"),
   /** Firm pulse for voice capture start/stop and primary action taps */
-  medium: () => triggerVibration(22),
+  medium: () => triggerHaptic("medium"),
   /** Crisp double-tap confirmation for sending messages or verified actions */
-  success: () => triggerVibration([16, 40, 16]),
+  success: () => triggerHaptic("success"),
   /** Distinct alert buzz for errors, offline blocks, or denied actions */
-  error: () => triggerVibration([30, 50, 30]),
+  error: () => triggerHaptic("error"),
   /** Immediate tactile preview when adjusting the vibration intensity slider */
-  preview: (intensityPct) => triggerVibration(24, intensityPct ?? getHapticsIntensity())
+  preview: (intensityPct) => triggerHaptic("preview", intensityPct ?? getHapticsIntensity())
 };
 const CHAT_MODEL_CHAIN = [
   "gemini-3.5-flash-lite",
@@ -14009,6 +14048,14 @@ function setBridgeToken(token) {
   }
 }
 const AndroidAutomation = registerPlugin("AndroidAutomation");
+registerNativeHapticDriver(async (options) => {
+  try {
+    const res = await AndroidAutomation.vibrateHaptic(options);
+    return Boolean(res == null ? void 0 : res.success);
+  } catch {
+    return false;
+  }
+});
 const SAFE_NATIVE_LAUNCH_SCHEMES = [
   "intent:",
   "whatsapp:",
@@ -16688,7 +16735,7 @@ async function executeAutomationAction(actionName, args = {}, callbacks) {
     case "search_contacts": {
       const query = String(args.query || args.name || "").trim();
       const { ContactsAuthError, searchAllAvailableContacts } = await __vitePreload(async () => {
-        const { ContactsAuthError: ContactsAuthError2, searchAllAvailableContacts: searchAllAvailableContacts2 } = await import("./googleContacts-B23BXF5a.js").then((n) => n.o);
+        const { ContactsAuthError: ContactsAuthError2, searchAllAvailableContacts: searchAllAvailableContacts2 } = await import("./googleContacts-CIs6Z9zc.js").then((n) => n.o);
         return { ContactsAuthError: ContactsAuthError2, searchAllAvailableContacts: searchAllAvailableContacts2 };
       }, true ? __vite__mapDeps([0,1]) : void 0);
       try {
@@ -16742,7 +16789,7 @@ async function executeAutomationAction(actionName, args = {}, callbacks) {
     case "list_contacts": {
       const limit = Math.min(50, Math.max(5, Number(args.limit ?? 20)));
       const { ContactsAuthError, listAllAvailableContacts } = await __vitePreload(async () => {
-        const { ContactsAuthError: ContactsAuthError2, listAllAvailableContacts: listAllAvailableContacts2 } = await import("./googleContacts-B23BXF5a.js").then((n) => n.o);
+        const { ContactsAuthError: ContactsAuthError2, listAllAvailableContacts: listAllAvailableContacts2 } = await import("./googleContacts-CIs6Z9zc.js").then((n) => n.o);
         return { ContactsAuthError: ContactsAuthError2, listAllAvailableContacts: listAllAvailableContacts2 };
       }, true ? __vite__mapDeps([0,1]) : void 0);
       try {
@@ -16807,7 +16854,7 @@ async function executeAutomationAction(actionName, args = {}, callbacks) {
         };
       }
       const { ContactsAuthError, createGoogleContact, saveLocalContact } = await __vitePreload(async () => {
-        const { ContactsAuthError: ContactsAuthError2, createGoogleContact: createGoogleContact2, saveLocalContact: saveLocalContact2 } = await import("./googleContacts-B23BXF5a.js").then((n) => n.o);
+        const { ContactsAuthError: ContactsAuthError2, createGoogleContact: createGoogleContact2, saveLocalContact: saveLocalContact2 } = await import("./googleContacts-CIs6Z9zc.js").then((n) => n.o);
         return { ContactsAuthError: ContactsAuthError2, createGoogleContact: createGoogleContact2, saveLocalContact: saveLocalContact2 };
       }, true ? __vite__mapDeps([0,1]) : void 0);
       try {
@@ -16873,7 +16920,7 @@ async function executeAutomationAction(actionName, args = {}, callbacks) {
         };
       }
       const { deleteGoogleContact, deleteLocalContact } = await __vitePreload(async () => {
-        const { deleteGoogleContact: deleteGoogleContact2, deleteLocalContact: deleteLocalContact2 } = await import("./googleContacts-B23BXF5a.js").then((n) => n.o);
+        const { deleteGoogleContact: deleteGoogleContact2, deleteLocalContact: deleteLocalContact2 } = await import("./googleContacts-CIs6Z9zc.js").then((n) => n.o);
         return { deleteGoogleContact: deleteGoogleContact2, deleteLocalContact: deleteLocalContact2 };
       }, true ? __vite__mapDeps([0,1]) : void 0);
       try {
@@ -20421,7 +20468,7 @@ function useSpeechDictation({ onInterim, onFinal, onError }) {
   return { isListening, isSupported, start, stop, toggle };
 }
 const App$1 = registerPlugin("App", {
-  web: () => __vitePreload(() => import("./web-BKva5nR6.js"), true ? __vite__mapDeps([2,3,4,5,6]) : void 0).then((m) => new m.AppWeb())
+  web: () => __vitePreload(() => import("./web-CqNZnEwn.js"), true ? __vite__mapDeps([2,3,4,5,6]) : void 0).then((m) => new m.AppWeb())
 });
 var Style;
 (function(Style2) {
@@ -20437,7 +20484,7 @@ var Animation;
 })(Animation || (Animation = {}));
 const StatusBar = registerPlugin("StatusBar");
 const SplashScreen = registerPlugin("SplashScreen", {
-  web: () => __vitePreload(() => import("./web-nAw0u2-P.js"), true ? __vite__mapDeps([7,3,4,5,6]) : void 0).then((m) => new m.SplashScreenWeb())
+  web: () => __vitePreload(() => import("./web-g352E6vY.js"), true ? __vite__mapDeps([7,3,4,5,6]) : void 0).then((m) => new m.SplashScreenWeb())
 });
 function useNativeAndroid({
   overlay,
@@ -23939,14 +23986,14 @@ const GlassCottonDock = React.memo(
 );
 GlassCottonDock.displayName = "GlassCottonDock";
 const LazyLiveVoiceMode = reactExports.lazy(
-  () => __vitePreload(() => import("./LiveVoiceMode-CXFKdBT3.js"), true ? __vite__mapDeps([8,3,9,5,4,6]) : void 0).then((m) => ({ default: m.LiveVoiceMode }))
+  () => __vitePreload(() => import("./LiveVoiceMode-BecsQHPP.js"), true ? __vite__mapDeps([8,3,9,5,4,6]) : void 0).then((m) => ({ default: m.LiveVoiceMode }))
 );
 const LazyLiveVisionMode = reactExports.lazy(
-  () => __vitePreload(() => import("./LiveVisionMode-Dqm8c5CJ.js"), true ? __vite__mapDeps([10,3,9,5,4,6]) : void 0).then((m) => ({ default: m.LiveVisionMode }))
+  () => __vitePreload(() => import("./LiveVisionMode-CbTwfx1c.js"), true ? __vite__mapDeps([10,3,9,5,4,6]) : void 0).then((m) => ({ default: m.LiveVisionMode }))
 );
-const LazySettingsSheetContent = reactExports.lazy(() => __vitePreload(() => import("./SettingsSheetContent-DTSEQz0J.js"), true ? __vite__mapDeps([11,3,5,4,6]) : void 0));
+const LazySettingsSheetContent = reactExports.lazy(() => __vitePreload(() => import("./SettingsSheetContent-CwopE9yL.js"), true ? __vite__mapDeps([11,3,5,4,6]) : void 0));
 const LazyGoogleContactsSheet = reactExports.lazy(
-  () => __vitePreload(() => import("./GoogleContactsSheet-CFN_swKs.js"), true ? __vite__mapDeps([12,3,0,1,5,4,6]) : void 0).then((m) => ({ default: m.GoogleContactsSheet }))
+  () => __vitePreload(() => import("./GoogleContactsSheet-JU2__myA.js"), true ? __vite__mapDeps([12,3,0,1,5,4,6]) : void 0).then((m) => ({ default: m.GoogleContactsSheet }))
 );
 const STORAGE_MESSAGES_KEY = "jarvis_messages_v2";
 const STORAGE_SETTINGS_KEY = "jarvis_settings_v5";

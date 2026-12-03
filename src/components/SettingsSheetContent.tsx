@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Users, ChevronRight, ChevronDown, ChevronUp, Monitor } from 'lucide-react';
 import type { AppSettings, MemoryCategory, MemoryItem, VoiceEngineType } from '../types';
@@ -99,22 +99,63 @@ const SettingsSheetContent: React.FC<SettingsSheetContentProps> = ({
   const isDesktopPc = !isAndroidDevice();
   const [showHapticsSlider, setShowHapticsSlider] = useState(false);
   const [hapticsIntensity, setHapticsIntensityState] = useState<number>(() => getHapticsIntensity());
+  const latestHapticsIntensityRef = useRef<number>(hapticsIntensity);
+  const lastPreviewedIntensityRef = useRef<number | null>(null);
   const lastHapticPreviewRef = useRef(0);
+  const trailingHapticTimerRef = useRef<number | null>(null);
   const [showRemoteBridge, setShowRemoteBridge] = useState<boolean>(() => {
     const customBridge = getBridgeUrl().trim();
     return Boolean(customBridge) && customBridge !== DEFAULT_LOCAL_BRIDGE_URL;
   });
 
+  useEffect(() => {
+    return () => {
+      if (trailingHapticTimerRef.current !== null) {
+        window.clearTimeout(trailingHapticTimerRef.current);
+        trailingHapticTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  const fireHapticPreview = (value: number) => {
+    lastHapticPreviewRef.current = Date.now();
+    lastPreviewedIntensityRef.current = value;
+    haptics.preview(value);
+  };
+
   const handleHapticsIntensityChange = (nextVal: number, forcePreview = false) => {
     const saved = setHapticsIntensity(nextVal);
+    latestHapticsIntensityRef.current = saved;
     setHapticsIntensityState(saved);
     if (!settings.haptics) {
       onUpdateSetting('haptics', true);
     }
+    if (trailingHapticTimerRef.current !== null) {
+      window.clearTimeout(trailingHapticTimerRef.current);
+      trailingHapticTimerRef.current = null;
+    }
     const now = Date.now();
-    if (forcePreview || now - lastHapticPreviewRef.current >= 85) {
-      lastHapticPreviewRef.current = now;
-      haptics.preview(saved);
+    if (forcePreview || now - lastHapticPreviewRef.current >= 95) {
+      fireHapticPreview(saved);
+    } else {
+      trailingHapticTimerRef.current = window.setTimeout(() => {
+        trailingHapticTimerRef.current = null;
+        fireHapticPreview(latestHapticsIntensityRef.current);
+      }, 95);
+    }
+  };
+
+  const handleHapticsReleasePreview = () => {
+    const hadPending = trailingHapticTimerRef.current !== null;
+    if (hadPending && trailingHapticTimerRef.current !== null) {
+      window.clearTimeout(trailingHapticTimerRef.current);
+      trailingHapticTimerRef.current = null;
+    }
+    const current = latestHapticsIntensityRef.current;
+    const elapsed = Date.now() - lastHapticPreviewRef.current;
+    // Only fire on release if the latest value hasn't been previewed yet or enough time elapsed
+    if (hadPending || lastPreviewedIntensityRef.current !== current || elapsed >= 120) {
+      fireHapticPreview(current);
     }
   };
 
@@ -294,15 +335,16 @@ const SettingsSheetContent: React.FC<SettingsSheetContentProps> = ({
                             } as React.CSSProperties
                           }
                           onChange={(e) => handleHapticsIntensityChange(Number(e.target.value))}
-                          onPointerUp={() => haptics.preview(hapticsIntensity)}
+                          onPointerUp={handleHapticsReleasePreview}
+                          onTouchEnd={handleHapticsReleasePreview}
                           className="clay-slider"
                         />
                       </div>
 
                       <div className="grid grid-cols-3 gap-1.5">
                         {[
-                          { label: 'Gentle', value: 25 },
-                          { label: 'Balanced', value: 65 },
+                          { label: 'Gentle', value: 15 },
+                          { label: 'Balanced', value: 55 },
                           { label: 'Strong', value: 100 },
                         ].map((preset) => {
                           const isSelected = Math.abs(hapticsIntensity - preset.value) <= 5;

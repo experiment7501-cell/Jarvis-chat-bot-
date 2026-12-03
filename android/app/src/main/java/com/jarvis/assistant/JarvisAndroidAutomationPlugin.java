@@ -13,12 +13,14 @@ import android.content.pm.ResolveInfo;
 import android.database.Cursor;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
+import android.media.AudioAttributes;
 import android.media.AudioManager;
 import android.media.projection.MediaProjectionManager;
 import android.net.Uri;
 import android.os.BatteryManager;
 import android.os.Build;
 import android.os.PowerManager;
+import android.os.VibrationAttributes;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.provider.AlarmClock;
@@ -1761,7 +1763,7 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
 
     @PluginMethod
     public void vibrateHaptic(PluginCall call) {
-        int durationMs = Math.max(5, Math.min(250, call.getInt("durationMs", 18)));
+        int baseDurationMs = Math.max(5, Math.min(250, call.getInt("durationMs", 22)));
         int intensityPct = Math.max(1, Math.min(100, call.getInt("intensity", 70)));
         JSArray patternArr = call.getArray("pattern");
         try {
@@ -1782,38 +1784,75 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                 return;
             }
 
-            int amplitude = Math.max(20, Math.min(255, Math.round((intensityPct / 100.0f) * 255)));
+            // Always cancel any in-flight pulse so rapid slider drags immediately reflect the new intensity
+            try {
+                vibrator.cancel();
+            } catch (Exception ignored) {
+            }
 
+            // Non-linear perceptual intensity curve (Stevens' power law) so 10% -> 100% feels unmistakably distinct
+            double norm = Math.max(0.0, Math.min(1.0, (intensityPct - 10.0) / 90.0));
+            double curved = Math.pow(norm, 1.35);
+            int amplitude = Math.max(15, Math.min(255, (int) Math.round(15.0 + 240.0 * curved)));
+
+            boolean hasAmp = false;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                boolean hasAmp = vibrator.hasAmplitudeControl();
+                hasAmp = vibrator.hasAmplitudeControl();
+                // Scale pulse duration alongside amplitude; widen duration span on ERM motors without amplitude control
+                double durationFactor = hasAmp
+                        ? (0.45 + 1.90 * Math.pow(norm, 1.25))
+                        : (0.35 + 2.65 * Math.pow(norm, 1.35));
+
+                VibrationEffect effect;
                 if (patternArr != null && patternArr.length() > 1) {
                     int len = patternArr.length();
                     long[] timings = new long[len];
                     int[] amplitudes = new int[len];
                     for (int i = 0; i < len; i++) {
-                        long rawMs = Math.max(0, patternArr.optLong(i, 15));
-                        // On motors without amplitude control, scale pulse duration subtly so intensity still feels different
+                        long rawMs = Math.max(0, patternArr.optLong(i, 16));
                         boolean isPulse = (i % 2 == 0);
-                        timings[i] = (!hasAmp && isPulse)
-                                ? Math.max(6, Math.round(rawMs * (0.45 + 0.85 * (intensityPct / 100.0))))
+                        timings[i] = isPulse
+                                ? Math.max(6, Math.min(180, Math.round(rawMs * durationFactor)))
                                 : rawMs;
                         amplitudes[i] = isPulse
                                 ? (hasAmp ? amplitude : VibrationEffect.DEFAULT_AMPLITUDE)
                                 : 0;
                     }
-                    vibrator.vibrate(VibrationEffect.createWaveform(timings, amplitudes, -1));
+                    effect = VibrationEffect.createWaveform(timings, amplitudes, -1);
                 } else {
-                    long effDuration = hasAmp
-                            ? durationMs
-                            : Math.max(6, Math.round(durationMs * (0.45 + 0.85 * (intensityPct / 100.0))));
+                    long effDuration = Math.max(6, Math.min(180, Math.round(baseDurationMs * durationFactor)));
                     int effAmp = hasAmp ? amplitude : VibrationEffect.DEFAULT_AMPLITUDE;
-                    vibrator.vibrate(VibrationEffect.createOneShot(effDuration, effAmp));
+                    effect = VibrationEffect.createOneShot(effDuration, effAmp);
+                }
+
+                // Use USAGE_MEDIA so Android 13-15 OEMs (Samsung One UI / Xiaomi HyperOS / Pixel)
+                // send custom amplitude waveforms straight to the vibrator HAL instead of overriding
+                // them with fixed system touch-click presets or muting when system touch feedback is off.
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    VibrationAttributes attrs = new VibrationAttributes.Builder()
+                            .setUsage(VibrationAttributes.USAGE_MEDIA)
+                            .build();
+                    vibrator.vibrate(effect, attrs);
+                } else {
+                    AudioAttributes audioAttrs = new AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build();
+                    vibrator.vibrate(effect, audioAttrs);
                 }
             } else {
-                long effDuration = Math.max(6, Math.round(durationMs * (0.45 + 0.85 * (intensityPct / 100.0))));
+                double legacyDurationFactor = 0.35 + 2.65 * Math.pow(norm, 1.35);
+                long effDuration = Math.max(6, Math.min(180, Math.round(baseDurationMs * legacyDurationFactor)));
                 vibrator.vibrate(effDuration);
             }
-            resolveSuccess(call, "Haptic triggered");
+
+            JSObject ret = new JSObject();
+            ret.put("success", true);
+            ret.put("hasAmplitudeControl", hasAmp);
+            ret.put("amplitude", amplitude);
+            ret.put("intensity", intensityPct);
+            ret.put("message", "Haptic triggered");
+            call.resolve(ret);
         } catch (Exception e) {
             resolveFailure(call, "Haptic error: " + e.getMessage());
         }

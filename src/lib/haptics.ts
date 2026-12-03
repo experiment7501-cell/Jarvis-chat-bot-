@@ -1,24 +1,28 @@
-// Tactile haptic feedback engine supporting native Android amplitude control & Web Vibration API
+// Tactile haptic feedback engine supporting native Android amplitude control & perceptual Web Vibration scaling
 
-import { registerPlugin } from '@capacitor/core';
 import { isNativeApp } from './apiConfig';
 
 const HAPTICS_STORAGE_KEY = 'jarvis_haptics_enabled';
 const HAPTICS_INTENSITY_KEY = 'jarvis_haptics_intensity_v1';
 const DEFAULT_HAPTICS_INTENSITY = 70;
 
-interface NativeHapticBridge {
-  vibrateHaptic(options: {
-    durationMs?: number;
-    intensity?: number;
-    pattern?: number[];
-  }): Promise<{ success?: boolean }>;
-}
+export type NativeHapticDriver = (options: {
+  durationMs?: number;
+  intensity: number;
+  pattern?: number[];
+}) => Promise<boolean>;
 
-const NativeHapticsPlugin = registerPlugin<NativeHapticBridge>('AndroidAutomation');
-
+let nativeHapticDriver: NativeHapticDriver | null = null;
 let hapticsEnabledCache: boolean | null = null;
 let hapticsIntensityCache: number | null = null;
+
+/**
+ * Called once by automationBridge.ts using the single registered AndroidAutomation Capacitor plugin
+ * (avoids duplicate registerPlugin('AndroidAutomation') conflicts in Capacitor 7).
+ */
+export function registerNativeHapticDriver(driver: NativeHapticDriver): void {
+  nativeHapticDriver = driver;
+}
 
 export function isHapticsEnabled(): boolean {
   if (hapticsEnabledCache !== null) return hapticsEnabledCache;
@@ -82,15 +86,68 @@ export function getHapticsIntensityLabel(percent: number): string {
   return 'Strong';
 }
 
-function scaleWebPattern(pattern: number | number[], intensityPct: number): number | number[] {
-  const scale = 0.42 + 0.98 * (intensityPct / 100);
-  if (typeof pattern === 'number') {
-    return Math.max(5, Math.round(pattern * scale));
+type HapticKind = 'light' | 'medium' | 'success' | 'error' | 'preview';
+
+/**
+ * Wide perceptual duration curve for Web Vibration API (which lacks a native amplitude parameter).
+ * Produces an unmistakable tactile progression from whisper-light tick (10%) to heavy buzz (100%).
+ */
+function buildWebPattern(kind: HapticKind, intensityPct: number): number | number[] {
+  const norm = Math.max(0, Math.min(1, (intensityPct - 10) / 90));
+  const exp = Math.pow(norm, 1.55);
+
+  switch (kind) {
+    case 'light':
+      // 6ms (10%) -> 16ms (55%) -> 42ms (100%)
+      return Math.round(6 + 36 * exp);
+    case 'medium':
+      // 10ms (10%) -> 30ms (55%) -> 78ms (100%)
+      return Math.round(10 + 68 * exp);
+    case 'preview':
+      // 8ms (10%) -> 38ms (55%) -> 130ms (100%) so slider drag feels immediately distinct
+      return Math.round(8 + 122 * exp);
+    case 'success': {
+      const p1 = Math.round(8 + 38 * exp);
+      const p2 = Math.round(10 + 48 * exp);
+      return [p1, 38, p2];
+    }
+    case 'error': {
+      const p = Math.round(18 + 64 * exp);
+      return [p, 45, p];
+    }
   }
-  return pattern.map((ms, idx) => (idx % 2 === 0 ? Math.max(5, Math.round(ms * scale)) : ms));
 }
 
-function triggerVibration(pattern: number | number[], intensityOverride?: number): void {
+function buildNativePayload(
+  kind: HapticKind,
+  intensityPct: number
+): { durationMs?: number; pattern?: number[]; intensity: number } {
+  switch (kind) {
+    case 'light':
+      return { durationMs: 14, intensity: intensityPct };
+    case 'medium':
+      return { durationMs: 24, intensity: intensityPct };
+    case 'preview':
+      return { durationMs: 36, intensity: intensityPct };
+    case 'success':
+      return { pattern: [18, 38, 22], intensity: intensityPct };
+    case 'error':
+      return { pattern: [32, 48, 36], intensity: intensityPct };
+  }
+}
+
+function vibrateWebFallback(kind: HapticKind, intensityPct: number): void {
+  if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') return;
+  try {
+    // Cancel in-flight vibration first so rapid slider ticks respond crisply
+    navigator.vibrate(0);
+    navigator.vibrate(buildWebPattern(kind, intensityPct));
+  } catch {
+    // Silently ignore on unsupported or blocked contexts
+  }
+}
+
+function triggerHaptic(kind: HapticKind, intensityOverride?: number): void {
   if (intensityOverride === undefined && !isHapticsEnabled()) return;
   const intensity = Math.max(
     10,
@@ -98,40 +155,53 @@ function triggerVibration(pattern: number | number[], intensityOverride?: number
   );
 
   if (isNativeApp()) {
-    const opts =
-      typeof pattern === 'number'
-        ? { durationMs: pattern, intensity }
-        : { pattern, intensity };
-    void NativeHapticsPlugin.vibrateHaptic(opts).catch(() => {
-      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-        try {
-          navigator.vibrate(scaleWebPattern(pattern, intensity));
-        } catch {
-          // ignore
-        }
+    const payload = buildNativePayload(kind, intensity);
+    if (nativeHapticDriver) {
+      void nativeHapticDriver(payload).then((ok) => {
+        if (!ok) vibrateWebFallback(kind, intensity);
+      });
+      return;
+    }
+    // Fallback via Capacitor global plugin bridge if driver wasn't registered yet
+    const capPlugin = (
+      window as unknown as {
+        Capacitor?: {
+          Plugins?: {
+            AndroidAutomation?: {
+              vibrateHaptic?: (opts: {
+                durationMs?: number;
+                intensity: number;
+                pattern?: number[];
+              }) => Promise<{ success?: boolean }>;
+            };
+          };
+        };
       }
-    });
-    return;
-  }
-
-  if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-    try {
-      navigator.vibrate(scaleWebPattern(pattern, intensity));
-    } catch {
-      // Silently ignore on unsupported or blocked contexts
+    ).Capacitor?.Plugins?.AndroidAutomation;
+    if (capPlugin?.vibrateHaptic) {
+      void capPlugin
+        .vibrateHaptic(payload)
+        .then((res) => {
+          if (!res?.success) vibrateWebFallback(kind, intensity);
+        })
+        .catch(() => vibrateWebFallback(kind, intensity));
+      return;
     }
   }
+
+  vibrateWebFallback(kind, intensity);
 }
 
 export const haptics = {
   /** Subtle tick for tab switches, toggles, and sheet interactions */
-  light: () => triggerVibration(12),
+  light: () => triggerHaptic('light'),
   /** Firm pulse for voice capture start/stop and primary action taps */
-  medium: () => triggerVibration(22),
+  medium: () => triggerHaptic('medium'),
   /** Crisp double-tap confirmation for sending messages or verified actions */
-  success: () => triggerVibration([16, 40, 16]),
+  success: () => triggerHaptic('success'),
   /** Distinct alert buzz for errors, offline blocks, or denied actions */
-  error: () => triggerVibration([30, 50, 30]),
+  error: () => triggerHaptic('error'),
   /** Immediate tactile preview when adjusting the vibration intensity slider */
-  preview: (intensityPct?: number) => triggerVibration(24, intensityPct ?? getHapticsIntensity()),
+  preview: (intensityPct?: number) =>
+    triggerHaptic('preview', intensityPct ?? getHapticsIntensity()),
 };

@@ -1,5 +1,5 @@
 import { r as reactExports, j as jsxRuntimeExports, m as motion, A as AnimatePresence, R as React } from "./vendor-motion-CMWHd819.js";
-import { t as getPiperEngineSnapshot, u as subscribePiperEngine, v as checkPiperModelCached, w as downloadPiperVoiceModel, S as SPRING_SNAPPY, h as haptics, E as EASE_OUT_EXPO, x as removeCachedPiperVoiceModel, y as reactDomExports, z as EASE_FLUID, M as MEMORY_CATEGORY_LABELS, g as getCustomApiKey, A as setCustomApiKey, B as clearCustomApiKey, i as isNativeApp, l as getAutoScreenVisionEnabled, C as getNativePermissionsStatus, D as getNativeTorchInfo, k as subscribeNativeScreenShareState, F as subscribeNativeTorchState, G as openNativeAccessibilitySettings, H as requestNativeCallPermission, I as requestNativeContactsPermission, K as openNativeOverlaySettings, L as openNativeWriteSettingsPermission, N as openNativeDndPolicySettings, O as requestNativeUnrestrictedBattery, P as setNativeTorchIntensity, a as startNativeScreenShare, s as stopNativeScreenShare, Q as setAutoScreenVisionEnabled, R as getBridgeUrl, T as getBridgeToken, U as isAndroidDevice, V as testLocalBridgeHealth, W as DEFAULT_LOCAL_BRIDGE_URL, _ as __vitePreload, X as setBridgeUrl, Y as setBridgeToken, Z as getHapticsIntensity, $ as PWAInstallButton, a0 as getHapticsIntensityLabel, a1 as setHapticsIntensity } from "./index-B9aIR3nz.js";
+import { t as getPiperEngineSnapshot, u as subscribePiperEngine, v as checkPiperModelCached, w as downloadPiperVoiceModel, S as SPRING_SNAPPY, h as haptics, E as EASE_OUT_EXPO, x as removeCachedPiperVoiceModel, y as reactDomExports, z as EASE_FLUID, M as MEMORY_CATEGORY_LABELS, g as getCustomApiKey, A as setCustomApiKey, B as clearCustomApiKey, i as isNativeApp, l as getAutoScreenVisionEnabled, C as getNativePermissionsStatus, D as getNativeTorchInfo, k as subscribeNativeScreenShareState, F as subscribeNativeTorchState, G as openNativeAccessibilitySettings, H as requestNativeCallPermission, I as requestNativeContactsPermission, K as openNativeOverlaySettings, L as openNativeWriteSettingsPermission, N as openNativeDndPolicySettings, O as requestNativeUnrestrictedBattery, P as setNativeTorchIntensity, a as startNativeScreenShare, s as stopNativeScreenShare, Q as setAutoScreenVisionEnabled, R as getBridgeUrl, T as getBridgeToken, U as isAndroidDevice, V as testLocalBridgeHealth, W as DEFAULT_LOCAL_BRIDGE_URL, _ as __vitePreload, X as setBridgeUrl, Y as setBridgeToken, Z as getHapticsIntensity, $ as PWAInstallButton, a0 as getHapticsIntensityLabel, a1 as setHapticsIntensity } from "./index-BjIxDtuP.js";
 import { x as RefreshCw, V as Volume2, _ as Cpu, $ as Cloud, h as Check, D as Download, T as Trash2, a0 as ChevronDown, J as Brain, a1 as Plus, X, j as Pencil, a2 as KeyRound, a3 as EyeOff, a4 as Eye, a5 as ShieldCheck, N as Monitor, O as MonitorOff, a6 as Flashlight, a7 as Hand, a8 as PhoneCall, a9 as Contact, aa as Layers, y as Sun, ab as BellOff, ac as BatteryCharging, ad as Terminal, L as LoaderCircle, k as CircleCheck, f as CircleAlert, ae as ChevronUp, p as Copy, U as Users, C as ChevronRight } from "./vendor-icons-DOt9pVQc.js";
 import "./vendor-genai-DDA1pPv0.js";
 import "./vendor-markdown-ByIrXuz_.js";
@@ -1642,21 +1642,58 @@ const SettingsSheetContent = ({
   const isDesktopPc = !isAndroidDevice();
   const [showHapticsSlider, setShowHapticsSlider] = reactExports.useState(false);
   const [hapticsIntensity, setHapticsIntensityState] = reactExports.useState(() => getHapticsIntensity());
+  const latestHapticsIntensityRef = reactExports.useRef(hapticsIntensity);
+  const lastPreviewedIntensityRef = reactExports.useRef(null);
   const lastHapticPreviewRef = reactExports.useRef(0);
+  const trailingHapticTimerRef = reactExports.useRef(null);
   const [showRemoteBridge, setShowRemoteBridge] = reactExports.useState(() => {
     const customBridge = getBridgeUrl().trim();
     return Boolean(customBridge) && customBridge !== DEFAULT_LOCAL_BRIDGE_URL;
   });
+  reactExports.useEffect(() => {
+    return () => {
+      if (trailingHapticTimerRef.current !== null) {
+        window.clearTimeout(trailingHapticTimerRef.current);
+        trailingHapticTimerRef.current = null;
+      }
+    };
+  }, []);
+  const fireHapticPreview = (value) => {
+    lastHapticPreviewRef.current = Date.now();
+    lastPreviewedIntensityRef.current = value;
+    haptics.preview(value);
+  };
   const handleHapticsIntensityChange = (nextVal, forcePreview = false) => {
     const saved = setHapticsIntensity(nextVal);
+    latestHapticsIntensityRef.current = saved;
     setHapticsIntensityState(saved);
     if (!settings.haptics) {
       onUpdateSetting("haptics", true);
     }
+    if (trailingHapticTimerRef.current !== null) {
+      window.clearTimeout(trailingHapticTimerRef.current);
+      trailingHapticTimerRef.current = null;
+    }
     const now = Date.now();
-    if (forcePreview || now - lastHapticPreviewRef.current >= 85) {
-      lastHapticPreviewRef.current = now;
-      haptics.preview(saved);
+    if (forcePreview || now - lastHapticPreviewRef.current >= 95) {
+      fireHapticPreview(saved);
+    } else {
+      trailingHapticTimerRef.current = window.setTimeout(() => {
+        trailingHapticTimerRef.current = null;
+        fireHapticPreview(latestHapticsIntensityRef.current);
+      }, 95);
+    }
+  };
+  const handleHapticsReleasePreview = () => {
+    const hadPending = trailingHapticTimerRef.current !== null;
+    if (hadPending && trailingHapticTimerRef.current !== null) {
+      window.clearTimeout(trailingHapticTimerRef.current);
+      trailingHapticTimerRef.current = null;
+    }
+    const current = latestHapticsIntensityRef.current;
+    const elapsed = Date.now() - lastHapticPreviewRef.current;
+    if (hadPending || lastPreviewedIntensityRef.current !== current || elapsed >= 120) {
+      fireHapticPreview(current);
     }
   };
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "space-y-5 pb-2", children: [
@@ -1831,13 +1868,14 @@ const SettingsSheetContent = ({
                       "--slider-pct": `${(hapticsIntensity - 10) / 90 * 100}%`
                     },
                     onChange: (e) => handleHapticsIntensityChange(Number(e.target.value)),
-                    onPointerUp: () => haptics.preview(hapticsIntensity),
+                    onPointerUp: handleHapticsReleasePreview,
+                    onTouchEnd: handleHapticsReleasePreview,
                     className: "clay-slider"
                   }
                 ) }),
                 /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "grid grid-cols-3 gap-1.5", children: [
-                  { label: "Gentle", value: 25 },
-                  { label: "Balanced", value: 65 },
+                  { label: "Gentle", value: 15 },
+                  { label: "Balanced", value: 55 },
                   { label: "Strong", value: 100 }
                 ].map((preset) => {
                   const isSelected = Math.abs(hapticsIntensity - preset.value) <= 5;

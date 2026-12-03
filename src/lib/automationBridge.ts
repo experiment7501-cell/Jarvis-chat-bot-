@@ -1,6 +1,7 @@
 import { registerPlugin } from '@capacitor/core';
 import type { AutomationLaunchAction, AutomationTier } from '../types';
 import { isNativeApp } from './apiConfig';
+import { registerNativeHapticDriver } from './haptics';
 
 const STORAGE_BRIDGE_URL_KEY = 'jarvis_local_bridge_url_v1';
 const STORAGE_BRIDGE_TOKEN_KEY = 'jarvis_local_bridge_token_v1';
@@ -195,6 +196,11 @@ export interface AndroidAutomationPluginInterface {
   getDeviceStatus(): Promise<NativeAndroidResult>;
   getTorchInfo(): Promise<NativeAndroidResult>;
   setTorchIntensity(options: { percent?: number; level?: number }): Promise<NativeAndroidResult>;
+  vibrateHaptic(options: {
+    durationMs?: number;
+    intensity: number;
+    pattern?: number[];
+  }): Promise<NativeAndroidResult>;
   shareText(options: { title?: string; text: string }): Promise<NativeAndroidResult>;
   systemControl(options: { action: string; value?: number }): Promise<NativeAndroidResult>;
   uiAutomation(options: {
@@ -272,6 +278,15 @@ export interface AndroidAutomationPluginInterface {
 }
 
 const AndroidAutomation = registerPlugin<AndroidAutomationPluginInterface>('AndroidAutomation');
+
+registerNativeHapticDriver(async (options) => {
+  try {
+    const res = await AndroidAutomation.vibrateHaptic(options);
+    return Boolean(res?.success);
+  } catch {
+    return false;
+  }
+});
 
 const SAFE_NATIVE_LAUNCH_SCHEMES = [
   'intent:',
