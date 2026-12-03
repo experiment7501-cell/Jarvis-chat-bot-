@@ -135,10 +135,10 @@ export const LocalBridgeCard: React.FC = () => {
           type="button"
           onClick={handleDownloadScript}
           className="min-h-[36px] px-3 rounded-xl clay-btn-soft text-xs font-semibold text-[#2C6769] dark:text-[#63BEB9] flex items-center gap-1.5 shrink-0"
-          title="Download jarvis_os_bridge.py v4.0"
+          title="Download jarvis_os_bridge.py PC Script"
         >
           <Download size={13} />
-          <span>v4 Script</span>
+          <span>PC Script</span>
         </button>
       </div>
 
@@ -267,7 +267,7 @@ export const LocalBridgeCard: React.FC = () => {
         <div className="rounded-2xl clay-inset px-3.5 py-3 text-[11px] text-[#4E453D] dark:text-[#D4C9BC] space-y-2.5 leading-relaxed">
           <ol className="space-y-1.5 list-decimal list-inside">
             <li>
-              Download <code className="font-mono">jarvis_os_bridge.py</code> using <strong>v4 Script</strong> above.
+              Download <code className="font-mono">jarvis_os_bridge.py</code> using <strong>PC Script</strong> above.
             </li>
             <li>
               Run <code className="font-mono">python jarvis_os_bridge.py</code> on your PC (works out-of-the-box on Windows).

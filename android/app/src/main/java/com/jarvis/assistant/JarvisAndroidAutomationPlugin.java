@@ -1137,18 +1137,30 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
 
     @PluginMethod
     public void searchDeviceContacts(PluginCall call) {
-        String query = call.getString("query", "").trim();
-        int limit = call.getInt("limit", 15);
+        if (getPermissionState("contacts") != PermissionState.GRANTED) {
+            requestPermissionForAlias("contacts", call, "searchDeviceContactsPermsCallback");
+            return;
+        }
+        executeSearchDeviceContacts(call);
+    }
+
+    @PermissionCallback
+    private void searchDeviceContactsPermsCallback(PluginCall call) {
         if (getPermissionState("contacts") != PermissionState.GRANTED) {
             JSObject ret = new JSObject();
             ret.put("success", false);
             ret.put("permissionRequired", true);
             ret.put("contacts", new JSArray());
-            ret.put("message", "Allow Contacts permission in Settings -> Android Permissions so JARVIS can search your phonebook.");
+            ret.put("message", "Contacts permission was denied.");
             call.resolve(ret);
             return;
         }
+        executeSearchDeviceContacts(call);
+    }
 
+    private void executeSearchDeviceContacts(PluginCall call) {
+        String query = call.getString("query", "").trim();
+        int limit = call.getInt("limit", 15);
         bgExecutor.execute(() -> {
             List<NativePhoneContact> matches = queryAndroidPhonebook(query, limit);
             JSArray arr = new JSArray();
@@ -1173,17 +1185,29 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
 
     @PluginMethod
     public void listDeviceContacts(PluginCall call) {
-        int limit = call.getInt("limit", 50);
+        if (getPermissionState("contacts") != PermissionState.GRANTED) {
+            requestPermissionForAlias("contacts", call, "listDeviceContactsPermsCallback");
+            return;
+        }
+        executeListDeviceContacts(call);
+    }
+
+    @PermissionCallback
+    private void listDeviceContactsPermsCallback(PluginCall call) {
         if (getPermissionState("contacts") != PermissionState.GRANTED) {
             JSObject ret = new JSObject();
             ret.put("success", false);
             ret.put("permissionRequired", true);
             ret.put("contacts", new JSArray());
-            ret.put("message", "Allow Contacts permission in Settings -> Android Permissions to view phone contacts.");
+            ret.put("message", "Contacts permission was denied.");
             call.resolve(ret);
             return;
         }
+        executeListDeviceContacts(call);
+    }
 
+    private void executeListDeviceContacts(PluginCall call) {
+        int limit = call.getInt("limit", 50);
         bgExecutor.execute(() -> {
             List<NativePhoneContact> list = queryAndroidPhonebook("", limit);
             JSArray arr = new JSArray();
@@ -1731,6 +1755,22 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
     public void sendWhatsApp(PluginCall call) {
         String rawPhone = call.getString("phone", "");
         String contactName = call.getString("contactName", "").trim();
+        String phone = normalizeWhatsAppPhone(rawPhone);
+        if (phone.isEmpty() && !contactName.isEmpty() && getPermissionState("contacts") != PermissionState.GRANTED) {
+            requestPermissionForAlias("contacts", call, "sendWhatsAppContactsPermsCallback");
+            return;
+        }
+        executeSendWhatsApp(call);
+    }
+
+    @PermissionCallback
+    private void sendWhatsAppContactsPermsCallback(PluginCall call) {
+        executeSendWhatsApp(call);
+    }
+
+    private void executeSendWhatsApp(PluginCall call) {
+        String rawPhone = call.getString("phone", "");
+        String contactName = call.getString("contactName", "").trim();
         String text = call.getString("text", "");
         Boolean autoSend = call.getBoolean("autoSend", true);
         Context ctx = getContext();
@@ -1820,6 +1860,21 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
 
     @PluginMethod
     public void makeCall(PluginCall call) {
+        String phone = call.getString("phoneNumber", "").trim();
+        String contactName = call.getString("contactName", "").trim();
+        if (phone.isEmpty() && !contactName.isEmpty() && getPermissionState("contacts") != PermissionState.GRANTED) {
+            requestPermissionForAlias("contacts", call, "makeCallContactsPermsCallback");
+            return;
+        }
+        executeMakeCallAfterContactsCheck(call);
+    }
+
+    @PermissionCallback
+    private void makeCallContactsPermsCallback(PluginCall call) {
+        executeMakeCallAfterContactsCheck(call);
+    }
+
+    private void executeMakeCallAfterContactsCheck(PluginCall call) {
         String phone = call.getString("phoneNumber", "").trim();
         String contactName = call.getString("contactName", "").trim();
         Boolean directCall = call.getBoolean("direct", true);
@@ -2486,31 +2541,41 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                 }
                 case "dnd_on":
                 case "dnd_off":
+                case "dnd_toggle":
                 case "dnd_settings":
                 case "do_not_disturb": {
                     NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
                             && nm != null
                             && nm.isNotificationPolicyAccessGranted()
-                            && ("dnd_on".equals(action) || "dnd_off".equals(action))) {
+                            && ("dnd_on".equals(action) || "dnd_off".equals(action) || "dnd_toggle".equals(action) || "do_not_disturb".equals(action))) {
+                        boolean turnOn;
+                        if ("dnd_on".equals(action)) {
+                            turnOn = true;
+                        } else if ("dnd_off".equals(action)) {
+                            turnOn = false;
+                        } else {
+                            int cur = nm.getCurrentInterruptionFilter();
+                            turnOn = (cur == NotificationManager.INTERRUPTION_FILTER_ALL);
+                        }
                         nm.setInterruptionFilter(
-                            "dnd_on".equals(action)
+                            turnOn
                                 ? NotificationManager.INTERRUPTION_FILTER_PRIORITY
                                 : NotificationManager.INTERRUPTION_FILTER_ALL
                         );
-                        resolveSuccess(call, "dnd_on".equals(action) ? "Do Not Disturb turned ON" : "Do Not Disturb turned OFF");
+                        resolveSuccess(call, turnOn ? "Do Not Disturb turned ON" : "Do Not Disturb turned OFF");
                         return;
                     }
-                    Intent dndIntent = new Intent(Settings.ACTION_ZEN_MODE_PRIORITY_SETTINGS);
-                    dndIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    if (dndIntent.resolveActivity(ctx.getPackageManager()) != null) {
-                        ctx.startActivity(dndIntent);
-                    } else {
-                        Intent notifIntent = new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS);
-                        notifIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    Intent notifIntent = new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS);
+                    notifIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    if (notifIntent.resolveActivity(ctx.getPackageManager()) != null) {
                         ctx.startActivity(notifIntent);
+                    } else {
+                        Intent dndIntent = new Intent(Settings.ACTION_ZEN_MODE_PRIORITY_SETTINGS);
+                        dndIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        ctx.startActivity(dndIntent);
                     }
-                    resolveSuccess(call, "Opened Do Not Disturb Settings");
+                    resolveSuccess(call, "Opened Do Not Disturb Access Settings");
                     return;
                 }
                 case "airplane_settings":

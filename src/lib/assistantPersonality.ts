@@ -21,9 +21,9 @@ export interface AssistantLanguageMeta {
 export const ASSISTANT_LANGUAGE_META: Record<AssistantLanguage, AssistantLanguageMeta> = {
   hinglish: {
     id: 'hinglish',
-    label: 'Hinglish',
-    shortLabel: 'Hinglish',
-    subtitle: 'Natural Hindi + English (Roman script)',
+    label: 'Hindi',
+    shortLabel: 'Hindi',
+    subtitle: 'Hindi',
     spokenExamples: [
       'Bilkul Sir, maine aapka timer 5 minute par set kar diya hai.',
       'Ji Sir, flashlight 40% par set ho gayi hai. Kuch aur madad chahiye?',
@@ -33,7 +33,7 @@ export const ASSISTANT_LANGUAGE_META: Record<AssistantLanguage, AssistantLanguag
     id: 'english',
     label: 'English',
     shortLabel: 'English',
-    subtitle: 'Polished, concise Butler English',
+    subtitle: 'English',
     spokenExamples: [
       'Certainly, Sir. I have set your timer for five minutes.',
       'Done, Sir. The flashlight is now at 40%. Anything else you need?',
@@ -41,9 +41,9 @@ export const ASSISTANT_LANGUAGE_META: Record<AssistantLanguage, AssistantLanguag
   },
   benglish: {
     id: 'benglish',
-    label: 'Benglish',
-    shortLabel: 'Benglish',
-    subtitle: 'Natural Bengali + English (Roman script)',
+    label: 'Bengali',
+    shortLabel: 'Bengali',
+    subtitle: 'Bengali',
     spokenExamples: [
       'Nishchoi Sir, ami aapnar timer 5 minute er jonno set kore diyechi.',
       'Hoye geche Sir, flashlight 40% e set korechi. Aar kono sahajyo lagbe?',
