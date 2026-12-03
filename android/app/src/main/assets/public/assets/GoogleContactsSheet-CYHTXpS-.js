@@ -1,6 +1,7 @@
 import { r as reactExports, j as jsxRuntimeExports } from "./vendor-motion-CMWHd819.js";
-import { g as getLocalContacts, i as isPhoneContactPickerSupported, a as getPhoneContactImportMode, b as isEmbeddedIframe, s as subscribeGoogleAuth, l as listAllAvailableContacts, C as ContactsAuthError, c as importContactsFromFile, d as importFromPhoneContactPicker, e as ContactsTopFrameError, f as signInWithGoogleContacts, G as GoogleAuthDomainError, h as signOutGoogleContacts, j as createGoogleContact, k as saveLocalContact, u as updateGoogleContact, m as deleteLocalContact, n as deleteGoogleContact } from "./googleContacts-CPveMpq_.js";
-import { U as isAndroidDevice, a2 as MobileBottomSheet, h as haptics } from "./index-BVq9mhCT.js";
+import { g as getLocalContacts, i as isPhoneContactPickerSupported, a as getPhoneContactImportMode, b as isEmbeddedIframe, s as subscribeGoogleAuth, l as listAllAvailableContacts, C as ContactsAuthError, c as importContactsFromFile, d as importFromPhoneContactPicker, e as ContactsTopFrameError, f as signInWithGoogleContacts, G as GoogleAuthDomainError, h as signOutGoogleContacts, j as createGoogleContact, k as saveLocalContact, u as updateGoogleContact, m as deleteLocalContact, n as deleteGoogleContact } from "./googleContacts-HeQxpEvf.js";
+import { U as isAndroidDevice, a2 as MobileBottomSheet, h as haptics } from "./index-Cq-T_Ecs.js";
+import { getStoredContactAliases, rankContactsForQuery, getAliasesForContact, removeContactAlias } from "./contactMatcher-gfBCOxFC.js";
 import { U as Users, f as CircleAlert, h as Check, p as Copy, af as Upload, E as ExternalLink, L as LoaderCircle, t as Smartphone, ag as UserPlus, x as RefreshCw, ah as LogOut, l as ShieldAlert, X, ai as Search, aj as Mail, ak as Building2, P as Phone, al as MessageCircle, j as Pencil, T as Trash2 } from "./vendor-icons-DOt9pVQc.js";
 import "./vendor-firebase-C2PYyePI.js";
 import "./vendor-genai-DDA1pPv0.js";
@@ -55,6 +56,9 @@ const GoogleContactsSheet = ({
     ready: false
   });
   const [contacts, setContacts] = reactExports.useState(() => getLocalContacts());
+  const [storedAliases, setStoredAliases] = reactExports.useState(
+    () => getStoredContactAliases()
+  );
   const [searchQuery, setSearchQuery] = reactExports.useState(initialQuery);
   const [loading, setLoading] = reactExports.useState(false);
   const [signingIn, setSigningIn] = reactExports.useState(false);
@@ -79,8 +83,11 @@ const GoogleContactsSheet = ({
     return subscribeGoogleAuth(setAuthState);
   }, []);
   reactExports.useEffect(() => {
-    if (isOpen && initialQuery) {
-      setSearchQuery(initialQuery);
+    if (isOpen) {
+      setStoredAliases(getStoredContactAliases());
+      if (initialQuery) {
+        setSearchQuery(initialQuery);
+      }
     }
   }, [isOpen, initialQuery]);
   const loadContacts = reactExports.useCallback(async () => {
@@ -214,13 +221,16 @@ const GoogleContactsSheet = ({
     setCopiedDomain(true);
     window.setTimeout(() => setCopiedDomain(false), 1800);
   };
+  const handleRemoveAlias = (aliasKey) => {
+    haptics.light();
+    const updated = removeContactAlias(aliasKey);
+    setStoredAliases(updated);
+  };
   const filteredContacts = reactExports.useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = searchQuery.trim();
     if (!q) return contacts;
-    return contacts.filter(
-      (c) => c.displayName.toLowerCase().includes(q) || c.phones.some((p) => p.value.toLowerCase().includes(q)) || c.emails.some((e) => e.value.toLowerCase().includes(q)) || c.organization && c.organization.toLowerCase().includes(q)
-    );
-  }, [contacts, searchQuery]);
+    return rankContactsForQuery(contacts, q);
+  }, [contacts, searchQuery, storedAliases]);
   const openCreateForm = () => {
     haptics.light();
     setEditingTarget(null);
@@ -711,6 +721,8 @@ const GoogleContactsSheet = ({
               const primaryPhone = ((_a2 = contact.phones[0]) == null ? void 0 : _a2.value) || "";
               const cleanDigits = primaryPhone.replace(/[^\d]/g, "");
               const waHref = cleanDigits ? onAndroid ? `whatsapp://send?phone=${cleanDigits}` : `https://wa.me/${cleanDigits}` : "";
+              const contactAliases = getAliasesForContact(contact, storedAliases);
+              const showPhoneticBadge = Boolean(searchQuery.trim()) && (contact.matchKind === "phonetic" || contact.matchKind === "fuzzy");
               return /* @__PURE__ */ jsxRuntimeExports.jsxs(
                 "div",
                 {
@@ -727,9 +739,10 @@ const GoogleContactsSheet = ({
                         }
                       ) : /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "w-9 h-9 rounded-full clay-inset flex items-center justify-center text-xs font-bold text-[#C94B30] dark:text-[#F07A5B] shrink-0 mt-0.5", children: contact.displayName.slice(0, 1).toUpperCase() }),
                       /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "min-w-0 flex-1 space-y-0.5", children: [
-                        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-1.5 min-w-0", children: [
+                        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-1.5 min-w-0 flex-wrap", children: [
                           /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate", children: contact.displayName }),
-                          (contact.source === "local" || contact.source === "device") && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-[9px] font-medium px-1.5 py-0.5 rounded-md bg-[#EDE7DC] dark:bg-[#2E2620] text-[#6B6259] dark:text-[#B5A99B] shrink-0", children: contact.source === "device" ? "Device" : "Phone" })
+                          (contact.source === "local" || contact.source === "device") && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-[9px] font-medium px-1.5 py-0.5 rounded-md bg-[#EDE7DC] dark:bg-[#2E2620] text-[#6B6259] dark:text-[#B5A99B] shrink-0", children: contact.source === "device" ? "Device" : "Phone" }),
+                          showPhoneticBadge && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-[9px] font-medium px-1.5 py-0.5 rounded-md bg-[#2C6769]/12 dark:bg-[#63BEB9]/16 text-[#2C6769] dark:text-[#63BEB9] shrink-0", children: "Sound match" })
                         ] }),
                         primaryPhone && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-[11px] font-mono text-[#5A5148] dark:text-[#C9BEB0] truncate", children: primaryPhone }),
                         ((_b2 = contact.emails[0]) == null ? void 0 : _b2.value) && /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { className: "text-[11px] text-[#6B6259] dark:text-[#A89C8E] truncate flex items-center gap-1", children: [
@@ -739,7 +752,31 @@ const GoogleContactsSheet = ({
                         contact.organization && /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { className: "text-[10px] text-[#7D7369] dark:text-[#9A8E80] truncate flex items-center gap-1", children: [
                           /* @__PURE__ */ jsxRuntimeExports.jsx(Building2, { size: 10, className: "shrink-0" }),
                           /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "truncate", children: contact.organization })
-                        ] })
+                        ] }),
+                        contactAliases.length > 0 && /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "flex flex-wrap items-center gap-1 pt-1", children: contactAliases.slice(0, 3).map((alias) => /* @__PURE__ */ jsxRuntimeExports.jsxs(
+                          "span",
+                          {
+                            className: "inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-lg clay-inset text-[#5A5148] dark:text-[#C9BEB0]",
+                            children: [
+                              /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { children: [
+                                "“",
+                                alias.spokenLabel,
+                                "”"
+                              ] }),
+                              /* @__PURE__ */ jsxRuntimeExports.jsx(
+                                "button",
+                                {
+                                  type: "button",
+                                  onClick: () => handleRemoveAlias(alias.aliasKey),
+                                  "aria-label": `Remove learned spelling ${alias.spokenLabel}`,
+                                  className: "w-3.5 h-3.5 rounded-full inline-flex items-center justify-center hover:bg-[#1F1B18]/10 dark:hover:bg-[#F4EEE6]/15 text-[#7A7066] dark:text-[#A89C8E]",
+                                  children: /* @__PURE__ */ jsxRuntimeExports.jsx(X, { size: 9 })
+                                }
+                              )
+                            ]
+                          },
+                          alias.aliasKey
+                        )) })
                       ] })
                     ] }),
                     /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-1 shrink-0", children: [

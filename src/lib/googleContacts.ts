@@ -6,6 +6,15 @@ import {
   searchNativePhonebookContacts,
   type NativePhonebookContact,
 } from './automationBridge';
+import {
+  evaluateContactResolution,
+  findLearnedContactAlias,
+  learnContactAlias,
+  rankContactsForQuery,
+  type ContactMatchKind,
+  type ContactResolutionDecision,
+  type RankedContact,
+} from './contactMatcher';
 
 const PEOPLE_API_BASE = 'https://people.googleapis.com/v1';
 
@@ -33,9 +42,18 @@ export interface ContactRecord {
   birthday?: string;
   photoUrl?: string;
   source: 'contacts' | 'other' | 'local' | 'device';
+  matchScore?: number;
+  matchKind?: ContactMatchKind;
+  matchedAlias?: string;
 }
 
 const STORAGE_LOCAL_CONTACTS_KEY = 'jarvis_local_contacts_v1';
+const GOOGLE_CACHE_TTL_MS = 3 * 60 * 1000;
+let googleContactsCache: { fetchedAt: number; contacts: ContactRecord[] } | null = null;
+
+function invalidateGoogleContactsCache(): void {
+  googleContactsCache = null;
+}
 
 export interface ContactWriteInput {
   givenName: string;
@@ -194,13 +212,24 @@ export async function fetchMyGoogleProfile(): Promise<UserProfileRecord> {
 export async function listGoogleContacts(pageSize = 100): Promise<ContactRecord[]> {
   const fields =
     'names,emailAddresses,phoneNumbers,addresses,birthdays,organizations,photos';
+  const clampedSize = Math.min(500, Math.max(10, pageSize));
   const data = await peopleApiFetch<{ connections?: RawPerson[] }>(
-    `/people/me/connections?personFields=${fields}&pageSize=${Math.min(
-      500,
-      Math.max(10, pageSize)
-    )}&sortOrder=FIRST_NAME_ASCENDING`
+    `/people/me/connections?personFields=${fields}&pageSize=${clampedSize}&sortOrder=FIRST_NAME_ASCENDING`
   );
-  return (data.connections || []).map((p) => normalizePerson(p, 'contacts'));
+  const normalized = (data.connections || []).map((p) => normalizePerson(p, 'contacts'));
+  if (clampedSize >= 200) {
+    googleContactsCache = { fetchedAt: Date.now(), contacts: normalized };
+  }
+  return normalized;
+}
+
+async function getCachedGoogleContactsForFuzzyScan(): Promise<ContactRecord[]> {
+  if (googleContactsCache && Date.now() - googleContactsCache.fetchedAt < GOOGLE_CACHE_TTL_MS) {
+    return googleContactsCache.contacts;
+  }
+  const all = await listGoogleContacts(500);
+  googleContactsCache = { fetchedAt: Date.now(), contacts: all };
+  return all;
 }
 
 export async function searchGoogleContacts(rawQuery: string): Promise<ContactRecord[]> {
@@ -209,8 +238,10 @@ export async function searchGoogleContacts(rawQuery: string): Promise<ContactRec
     return listGoogleContacts(50);
   }
 
+  const learnedAlias = findLearnedContactAlias(query);
+  const apiQuery = learnedAlias?.targetDisplayName || query;
   const readMask = 'names,emailAddresses,phoneNumbers,addresses,organizations,photos';
-  const encoded = encodeURIComponent(query);
+  const encoded = encodeURIComponent(apiQuery);
 
   const [primaryRes, otherRes] = await Promise.allSettled([
     peopleApiFetch<{ results?: Array<{ person?: RawPerson }> }>(
@@ -244,20 +275,25 @@ export async function searchGoogleContacts(rawQuery: string): Promise<ContactRec
     }
   }
 
-  // Fallback client-side filter over connections if Google's search index hasn't warmed up yet
-  if (combined.length === 0) {
-    const all = await listGoogleContacts(200);
-    const needle = query.toLowerCase();
-    return all.filter(
-      (c) =>
-        c.displayName.toLowerCase().includes(needle) ||
-        c.phones.some((p) => p.value.toLowerCase().includes(needle)) ||
-        c.emails.some((e) => e.value.toLowerCase().includes(needle)) ||
-        (c.organization && c.organization.toLowerCase().includes(needle))
-    );
+  // Phonetic + fuzzy scan over cached Google connections whenever server search misses alternate spellings
+  // (e.g. spoken "Prabhat" vs saved "Provat") or returns no strong direct match.
+  const rankedDirect = rankContactsForQuery(combined, query);
+  const hasStrongDirect = rankedDirect.some((c) => c.matchScore >= 86);
+  if (!hasStrongDirect) {
+    try {
+      const all = await getCachedGoogleContactsForFuzzyScan();
+      for (const item of all) {
+        if (!seen.has(item.resourceName)) {
+          seen.add(item.resourceName);
+          combined.push(item);
+        }
+      }
+    } catch {
+      // Keep whatever direct results we have
+    }
   }
 
-  return combined;
+  return rankContactsForQuery(combined, query);
 }
 
 export async function createGoogleContact(input: ContactWriteInput): Promise<ContactRecord> {
@@ -289,6 +325,7 @@ export async function createGoogleContact(input: ContactWriteInput): Promise<Con
     method: 'POST',
     body: JSON.stringify(payload),
   });
+  invalidateGoogleContactsCache();
   return normalizePerson(created, 'contacts');
 }
 
@@ -330,6 +367,7 @@ export async function updateGoogleContact(
       body: JSON.stringify(payload),
     }
   );
+  invalidateGoogleContactsCache();
   return normalizePerson(updated, 'contacts');
 }
 
@@ -340,6 +378,7 @@ export async function deleteGoogleContact(resourceName: string): Promise<void> {
   await peopleApiFetch(`/${resourceName}:deleteContact`, {
     method: 'DELETE',
   });
+  invalidateGoogleContactsCache();
 }
 
 // ============================================================================
@@ -779,7 +818,11 @@ export async function importFromPhoneContactPicker(): Promise<{
   }
 }
 
-function mergeContactsLists(primary: ContactRecord[], secondary: ContactRecord[]): ContactRecord[] {
+function mergeContactsLists(
+  primary: ContactRecord[],
+  secondary: ContactRecord[],
+  sortAlphabetically = true
+): ContactRecord[] {
   const result: ContactRecord[] = [];
   const seenResource = new Set<string>();
   const seenKey = new Set<string>();
@@ -798,24 +841,15 @@ function mergeContactsLists(primary: ContactRecord[], secondary: ContactRecord[]
 
   for (const c of primary) pushIfUnique(c);
   for (const c of secondary) pushIfUnique(c);
-  return result.sort((a, b) => a.displayName.localeCompare(b.displayName));
+  return sortAlphabetically
+    ? result.sort((a, b) => a.displayName.localeCompare(b.displayName))
+    : result;
 }
 
 function filterContactsLocally(list: ContactRecord[], rawQuery: string): ContactRecord[] {
-  const needle = rawQuery.trim().toLowerCase();
-  if (!needle) return list;
-  const digitsNeedle = needle.replace(/[^\d]/g, '');
-  return list.filter(
-    (c) =>
-      c.displayName.toLowerCase().includes(needle) ||
-      c.phones.some(
-        (p) =>
-          p.value.toLowerCase().includes(needle) ||
-          (digitsNeedle.length >= 3 && p.value.replace(/[^\d]/g, '').includes(digitsNeedle))
-      ) ||
-      c.emails.some((e) => e.value.toLowerCase().includes(needle)) ||
-      (c.organization && c.organization.toLowerCase().includes(needle))
-  );
+  const trimmed = rawQuery.trim();
+  if (!trimmed) return list;
+  return rankContactsForQuery(list, trimmed);
 }
 
 function mapNativePhonebookContact(c: NativePhonebookContact): ContactRecord {
@@ -862,25 +896,50 @@ export async function listAllAvailableContacts(pageSize = 150): Promise<ContactR
   }
 }
 
-export async function searchAllAvailableContacts(rawQuery: string): Promise<ContactRecord[]> {
+export async function searchAllAvailableContacts(
+  rawQuery: string
+): Promise<Array<RankedContact<ContactRecord>>> {
+  const trimmed = rawQuery.trim();
+  const learnedAlias = findLearnedContactAlias(trimmed);
   const local = getLocalContacts();
-  const localMatches = filterContactsLocally(local, rawQuery);
+  const localMatches = filterContactsLocally(local, trimmed);
   const hasGoogleToken = Boolean(getGoogleAccessToken());
 
   let deviceMatches: ContactRecord[] = [];
   let devicePermissionRequired = false;
   if (isNativeApp()) {
-    const nativeRes = await searchNativePhonebookContacts(rawQuery, 20);
+    const effectiveNativeQuery = learnedAlias?.targetDisplayName || trimmed;
+    const nativeRes = await searchNativePhonebookContacts(effectiveNativeQuery, 25);
     devicePermissionRequired = Boolean(nativeRes.permissionRequired);
     deviceMatches = nativeRes.contacts.map(mapNativePhonebookContact);
+
+    // If alias query differed from raw query, also gather raw-query native candidates
+    if (
+      !devicePermissionRequired &&
+      learnedAlias &&
+      learnedAlias.targetDisplayName.toLowerCase() !== trimmed.toLowerCase()
+    ) {
+      const rawNativeRes = await searchNativePhonebookContacts(trimmed, 15);
+      deviceMatches = mergeContactsLists(
+        deviceMatches,
+        rawNativeRes.contacts.map(mapNativePhonebookContact),
+        false
+      );
+    }
+
+    // Fallback scan over phonebook list if native search returned empty (e.g. older APK before Java phonetic update)
+    if (!devicePermissionRequired && deviceMatches.length === 0 && trimmed.length >= 2) {
+      const allNative = await listNativePhonebookContacts(300);
+      deviceMatches = allNative.contacts.map(mapNativePhonebookContact);
+    }
   }
 
-  const combinedLocal = mergeContactsLists(deviceMatches, localMatches);
+  const combinedLocal = mergeContactsLists(deviceMatches, localMatches, false);
 
   if (!hasGoogleToken) {
-    if (combinedLocal.length > 0) return combinedLocal;
+    const rankedLocal = rankContactsForQuery(combinedLocal, trimmed);
+    if (rankedLocal.length > 0) return rankedLocal;
     if (isNativeApp() && !devicePermissionRequired) {
-      // Native phonebook access is granted, just no matching person found
       return [];
     }
     if (local.length > 0) return [];
@@ -893,10 +952,30 @@ export async function searchAllAvailableContacts(rawQuery: string): Promise<Cont
   }
 
   try {
-    const googleMatches = await searchGoogleContacts(rawQuery);
-    return mergeContactsLists(googleMatches, combinedLocal);
+    const googleMatches = await searchGoogleContacts(trimmed);
+    const merged = mergeContactsLists(googleMatches, combinedLocal, false);
+    return rankContactsForQuery(merged, trimmed);
   } catch (err) {
-    if (combinedLocal.length > 0) return combinedLocal;
+    const rankedLocal = rankContactsForQuery(combinedLocal, trimmed);
+    if (rankedLocal.length > 0) return rankedLocal;
     throw err;
   }
+}
+
+export async function resolveContactForAction(
+  rawQuery: string,
+  options?: { requirePhone?: boolean; autoLearn?: boolean }
+): Promise<ContactResolutionDecision<ContactRecord>> {
+  const trimmed = rawQuery.trim();
+  if (!trimmed) {
+    return { mode: 'none', bestMatch: null, candidates: [] };
+  }
+  const ranked = await searchAllAvailableContacts(trimmed);
+  const decision = evaluateContactResolution(ranked, {
+    requirePhone: options?.requirePhone ?? true,
+  });
+  if (decision.mode === 'auto_proceed' && decision.bestMatch && options?.autoLearn !== false) {
+    learnContactAlias(trimmed, decision.bestMatch);
+  }
+  return decision;
 }

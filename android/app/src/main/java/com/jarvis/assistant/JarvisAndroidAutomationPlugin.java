@@ -748,8 +748,9 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
         if (getPermissionState("contacts") != PermissionState.GRANTED) {
             return Collections.emptyList();
         }
-        String needle = rawQuery != null ? rawQuery.trim().toLowerCase(Locale.ROOT) : "";
-        String digitsNeedle = needle.replaceAll("[^0-9]", "");
+        String needleNorm = normalizeContactText(rawQuery);
+        String digitsNeedle = rawQuery != null ? rawQuery.replaceAll("[^0-9]", "") : "";
+        String[] qTokens = needleNorm.isEmpty() ? new String[0] : needleNorm.split("\\s+");
         Map<String, NativePhoneContact> byId = new LinkedHashMap<>();
 
         ContentResolver resolver = getContext().getContentResolver();
@@ -783,22 +784,9 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                 String displayName = (name != null && !name.trim().isEmpty()) ? name.trim() : cleanNum;
 
                 int score = 1;
-                if (!needle.isEmpty()) {
-                    String nameL = displayName.toLowerCase(Locale.ROOT);
-                    String numDigits = cleanNum.replaceAll("[^0-9]", "");
-                    score = 0;
-                    if (nameL.equals(needle)) {
-                        score = 120;
-                    } else if (nameL.startsWith(needle)) {
-                        score = 90;
-                    } else if (hasTokenPrefix(nameL, needle)) {
-                        score = 75;
-                    } else if (nameL.contains(needle)) {
-                        score = 55;
-                    } else if (digitsNeedle.length() >= 3 && numDigits.contains(digitsNeedle)) {
-                        score = 65;
-                    }
-                    if (score == 0) continue;
+                if (!needleNorm.isEmpty() || digitsNeedle.length() >= 3) {
+                    score = scoreNativeContactMatch(displayName, cleanNum, needleNorm, qTokens, digitsNeedle);
+                    if (score < 62) continue;
                 }
 
                 NativePhoneContact existing = byId.get(id);
@@ -834,23 +822,232 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
         }
 
         List<NativePhoneContact> list = new ArrayList<>(byId.values());
-        if (!needle.isEmpty()) {
+        if (!needleNorm.isEmpty() || digitsNeedle.length() >= 3) {
             Collections.sort(list, (a, b) -> {
                 int cmp = Integer.compare(b.matchScore, a.matchScore);
                 if (cmp != 0) return cmp;
                 return a.displayName.compareToIgnoreCase(b.displayName);
             });
         }
-        int cap = Math.max(1, Math.min(100, limit));
+        int cap = Math.max(1, Math.min(500, limit));
         return list.size() > cap ? list.subList(0, cap) : list;
     }
 
-    private boolean hasTokenPrefix(String textLower, String needleLower) {
-        String[] parts = textLower.split("\\s+");
-        for (String p : parts) {
-            if (p.startsWith(needleLower)) return true;
+    private String normalizeContactText(String raw) {
+        if (raw == null) return "";
+        String lower = raw.trim().toLowerCase(Locale.ROOT);
+        lower = lower.replaceAll("[^a-z0-9\\s]", " ");
+        return lower.replaceAll("\\s+", " ").trim();
+    }
+
+    private String toIndicSoftKey(String rawToken) {
+        String s = rawToken.replaceAll("[^a-z]", "");
+        if (s.isEmpty()) return "";
+        s = s.replaceAll("chh?", "X");
+        s = s.replace("ksh", "ks").replace("x", "ks");
+        s = s.replace("sh", "s");
+        s = s.replace("ph", "f");
+        s = s.replace("bh", "b");
+        s = s.replace("kh", "k");
+        s = s.replace("gh", "g");
+        s = s.replace("jh", "j");
+        s = s.replace("th", "t");
+        s = s.replace("dh", "d");
+        s = s.replace("rh", "r");
+        s = s.replace("ck", "k").replace("q", "k");
+        s = s.replaceAll("c(?=[eiy])", "s").replace("c", "k");
+        s = s.replace("X", "c");
+        s = s.replaceAll("[vw]", "b");
+        s = s.replace("z", "j");
+        s = s.replaceAll("([a-z])h", "$1");
+        s = collapseDuplicateChars(s);
+        s = s.replaceAll("[aou]+", "a").replaceAll("[eiy]+", "i");
+        return collapseDuplicateChars(s);
+    }
+
+    private String toConsonantKey(String softKey) {
+        if (softKey == null || softKey.isEmpty()) return "";
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < softKey.length(); i++) {
+            char ch = softKey.charAt(i);
+            boolean isVowel = (ch == 'a' || ch == 'i');
+            if (i == 0 && isVowel) {
+                sb.append('a');
+            } else if (!isVowel) {
+                sb.append(ch);
+            }
         }
-        return false;
+        return collapseDuplicateChars(sb.toString());
+    }
+
+    private String collapseDuplicateChars(String input) {
+        if (input == null || input.length() <= 1) return input == null ? "" : input;
+        StringBuilder sb = new StringBuilder(input.length());
+        char prev = 0;
+        for (int i = 0; i < input.length(); i++) {
+            char ch = input.charAt(i);
+            if (i == 0 || ch != prev) {
+                sb.append(ch);
+                prev = ch;
+            }
+        }
+        return sb.toString();
+    }
+
+    private int damerauLevenshtein(String a, String b) {
+        if (a.equals(b)) return 0;
+        int la = a.length();
+        int lb = b.length();
+        if (la == 0) return lb;
+        if (lb == 0) return la;
+        int[][] dp = new int[la + 1][lb + 1];
+        for (int i = 0; i <= la; i++) dp[i][0] = i;
+        for (int j = 0; j <= lb; j++) dp[0][j] = j;
+        for (int i = 1; i <= la; i++) {
+            for (int j = 1; j <= lb; j++) {
+                int cost = a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1;
+                int val = Math.min(Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1), dp[i - 1][j - 1] + cost);
+                if (i > 1 && j > 1 && a.charAt(i - 1) == b.charAt(j - 2) && a.charAt(i - 2) == b.charAt(j - 1)) {
+                    val = Math.min(val, dp[i - 2][j - 2] + 1);
+                }
+                dp[i][j] = val;
+            }
+        }
+        return dp[la][lb];
+    }
+
+    private double normalizedSimilarity(String a, String b) {
+        if (a.isEmpty() || b.isEmpty()) return 0.0;
+        if (a.equals(b)) return 1.0;
+        int maxLen = Math.max(a.length(), b.length());
+        return Math.max(0.0, 1.0 - ((double) damerauLevenshtein(a, b) / (double) maxLen));
+    }
+
+    private int scoreNativeTokenPair(String qTok, String cTok) {
+        if (qTok.isEmpty() || cTok.isEmpty()) return 0;
+        if (qTok.equals(cTok)) return 96;
+        if (qTok.length() >= 2 && cTok.startsWith(qTok)) {
+            return (int) Math.round(82.0 + ((double) qTok.length() / (double) cTok.length()) * 11.0);
+        }
+        if (cTok.length() >= 3 && qTok.startsWith(cTok)) {
+            double ratio = (double) cTok.length() / (double) qTok.length();
+            if (ratio >= 0.6) return (int) Math.round(74.0 + ratio * 12.0);
+        }
+
+        String qSoft = toIndicSoftKey(qTok);
+        String cSoft = toIndicSoftKey(cTok);
+        String qCons = toConsonantKey(qSoft);
+        String cCons = toConsonantKey(cSoft);
+        double rawSim = normalizedSimilarity(qTok, cTok);
+        double softSim = normalizedSimilarity(qSoft, cSoft);
+        double consSim = normalizedSimilarity(qCons, cCons);
+
+        if (qSoft.length() >= 3 && qSoft.equals(cSoft)) {
+            return Math.min(93, (int) Math.round(87.0 + rawSim * 6.0));
+        }
+        if (qCons.length() >= 3 && qCons.equals(cCons) && softSim >= 0.6) {
+            return Math.min(90, (int) Math.round(81.0 + softSim * 8.0));
+        }
+        if (qCons.length() == 2 && qCons.equals(cCons)
+                && !qSoft.isEmpty() && !cSoft.isEmpty() && qSoft.charAt(0) == cSoft.charAt(0)
+                && softSim >= 0.72) {
+            return Math.min(86, (int) Math.round(74.0 + softSim * 12.0));
+        }
+        if (qSoft.length() >= 3 && cSoft.length() >= 3 && (cSoft.startsWith(qSoft) || qSoft.startsWith(cSoft))) {
+            double ratio = (double) Math.min(qSoft.length(), cSoft.length()) / (double) Math.max(qSoft.length(), cSoft.length());
+            if (ratio >= 0.65) return (int) Math.round(72.0 + ratio * 12.0);
+        }
+        int softDist = damerauLevenshtein(qSoft, cSoft);
+        int consDist = damerauLevenshtein(qCons, cCons);
+        if (qSoft.length() >= 4 && cSoft.length() >= 4 && softDist <= 1 && consDist <= 1
+                && qSoft.charAt(0) == cSoft.charAt(0)) {
+            return Math.min(84, (int) Math.round(74.0 + Math.max(softSim, consSim) * 10.0));
+        }
+        int rawDist = damerauLevenshtein(qTok, cTok);
+        int maxDist = qTok.length() >= 7 ? 2 : (qTok.length() >= 4 ? 1 : 0);
+        if (maxDist > 0 && rawDist <= maxDist && rawSim >= 0.66) {
+            return (int) Math.round(64.0 + rawSim * 18.0);
+        }
+        if (qTok.length() >= 5 && cTok.length() >= 5 && !qSoft.isEmpty() && !cSoft.isEmpty()
+                && qSoft.charAt(0) == cSoft.charAt(0) && softSim >= 0.72 && consSim >= 0.7) {
+            return (int) Math.round(62.0 + ((softSim + consSim) / 2.0) * 18.0);
+        }
+        if (qTok.length() >= 3 && cTok.contains(qTok)) {
+            return 64;
+        }
+        return 0;
+    }
+
+    private int scoreNativeContactMatch(
+            String displayName,
+            String cleanNum,
+            String needleNorm,
+            String[] qTokens,
+            String digitsNeedle
+    ) {
+        String numDigits = cleanNum.replaceAll("[^0-9]", "");
+        if (digitsNeedle.length() >= 3 && numDigits.contains(digitsNeedle)) {
+            return 95;
+        }
+        String nameNorm = normalizeContactText(displayName);
+        if (needleNorm.isEmpty() || nameNorm.isEmpty()) return 0;
+        if (nameNorm.equals(needleNorm)) return 98;
+        if (needleNorm.length() >= 2 && nameNorm.startsWith(needleNorm)) return 91;
+
+        String[] cTokens = nameNorm.split("\\s+");
+        int best = 0;
+        if (qTokens.length == 1) {
+            String qt = qTokens[0];
+            for (int i = 0; i < cTokens.length; i++) {
+                int s = scoreNativeTokenPair(qt, cTokens[i]);
+                if (s > 0 && i == 0) s = Math.min(97, s + 2);
+                if (s > best) best = s;
+            }
+            if (cTokens.length > 1) {
+                String joined = nameNorm.replace(" ", "");
+                best = Math.max(best, scoreNativeTokenPair(qt, joined));
+            }
+        } else if (qTokens.length > 1) {
+            int sum = 0;
+            int matched = 0;
+            for (String qt : qTokens) {
+                int tokBest = 0;
+                for (String ct : cTokens) {
+                    int s = scoreNativeTokenPair(qt, ct);
+                    if (s > tokBest) tokBest = s;
+                }
+                if (tokBest >= 62) {
+                    matched++;
+                    sum += tokBest;
+                }
+            }
+            if (matched > 0) {
+                double coverage = (double) matched / (double) qTokens.length;
+                double avg = (double) sum / (double) matched;
+                best = (int) Math.round(avg * (0.45 + 0.55 * coverage));
+            }
+            String joinedQ = needleNorm.replace(" ", "");
+            for (String ct : cTokens) {
+                best = Math.max(best, scoreNativeTokenPair(joinedQ, ct));
+            }
+        }
+        return best;
+    }
+
+    private NativePhoneContact pickClearPhonebookWinner(List<NativePhoneContact> matches) {
+        if (matches == null || matches.isEmpty()) return null;
+        NativePhoneContact top = matches.get(0);
+        if (matches.size() == 1) {
+            return top.matchScore >= 72 ? top : null;
+        }
+        NativePhoneContact second = matches.get(1);
+        if (top.matchScore >= 95 && second.matchScore < 95) {
+            return top;
+        }
+        if (top.matchScore >= 78 && (top.matchScore - second.matchScore) >= 12) {
+            return top;
+        }
+        return null;
     }
 
     @PluginMethod
@@ -1418,11 +1615,13 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
 
         String phone = normalizeWhatsAppPhone(rawPhone);
 
-        // If no phone digits provided but a contact name is given, resolve directly from Android Phonebook
+        // If no phone digits provided but a contact name is given, resolve phonetically from Android Phonebook
         if (phone.isEmpty() && !contactName.isEmpty() && getPermissionState("contacts") == PermissionState.GRANTED) {
-            List<NativePhoneContact> matches = queryAndroidPhonebook(contactName, 3);
-            if (matches.size() == 1 && !matches.get(0).phones.isEmpty()) {
-                phone = normalizeWhatsAppPhone(matches.get(0).phones.get(0));
+            List<NativePhoneContact> matches = queryAndroidPhonebook(contactName, 5);
+            NativePhoneContact winner = pickClearPhonebookWinner(matches);
+            if (winner != null && !winner.phones.isEmpty()) {
+                phone = normalizeWhatsAppPhone(winner.phones.get(0));
+                contactName = winner.displayName;
             }
         }
 
@@ -1503,11 +1702,19 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
         Boolean directCall = call.getBoolean("direct", true);
 
         if (phone.isEmpty() && !contactName.isEmpty() && getPermissionState("contacts") == PermissionState.GRANTED) {
-            List<NativePhoneContact> matches = queryAndroidPhonebook(contactName, 3);
-            if (matches.size() == 1 && !matches.get(0).phones.isEmpty()) {
-                phone = matches.get(0).phones.get(0).trim();
+            List<NativePhoneContact> matches = queryAndroidPhonebook(contactName, 5);
+            NativePhoneContact winner = pickClearPhonebookWinner(matches);
+            if (winner != null && !winner.phones.isEmpty()) {
+                phone = winner.phones.get(0).trim();
+                contactName = winner.displayName;
             } else if (matches.size() > 1) {
-                resolveFailure(call, "Multiple contacts matched \"" + contactName + "\". Please specify which one.");
+                StringBuilder names = new StringBuilder();
+                int show = Math.min(3, matches.size());
+                for (int i = 0; i < show; i++) {
+                    if (i > 0) names.append(", ");
+                    names.append(matches.get(i).displayName);
+                }
+                resolveFailure(call, "Multiple contacts closely matched \"" + contactName + "\": " + names + ". Please specify which one.");
                 return;
             }
         }

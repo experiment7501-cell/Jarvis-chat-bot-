@@ -47,6 +47,13 @@ import {
   type ContactWriteInput,
 } from '../lib/googleContacts';
 import { isAndroidDevice } from '../lib/automationBridge';
+import {
+  getAliasesForContact,
+  getStoredContactAliases,
+  rankContactsForQuery,
+  removeContactAlias,
+  type ContactSpokenAlias,
+} from '../lib/contactMatcher';
 import { haptics } from '../lib/haptics';
 import { MobileBottomSheet } from './MobileBottomSheet';
 
@@ -102,6 +109,9 @@ export const GoogleContactsSheet: React.FC<GoogleContactsSheetProps> = ({
     ready: false,
   });
   const [contacts, setContacts] = useState<ContactRecord[]>(() => getLocalContacts());
+  const [storedAliases, setStoredAliases] = useState<ContactSpokenAlias[]>(() =>
+    getStoredContactAliases()
+  );
   const [searchQuery, setSearchQuery] = useState(initialQuery);
   const [loading, setLoading] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
@@ -130,8 +140,11 @@ export const GoogleContactsSheet: React.FC<GoogleContactsSheetProps> = ({
   }, []);
 
   useEffect(() => {
-    if (isOpen && initialQuery) {
-      setSearchQuery(initialQuery);
+    if (isOpen) {
+      setStoredAliases(getStoredContactAliases());
+      if (initialQuery) {
+        setSearchQuery(initialQuery);
+      }
     }
   }, [isOpen, initialQuery]);
 
@@ -284,17 +297,17 @@ export const GoogleContactsSheet: React.FC<GoogleContactsSheetProps> = ({
     window.setTimeout(() => setCopiedDomain(false), 1800);
   };
 
+  const handleRemoveAlias = (aliasKey: string) => {
+    haptics.light();
+    const updated = removeContactAlias(aliasKey);
+    setStoredAliases(updated);
+  };
+
   const filteredContacts = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = searchQuery.trim();
     if (!q) return contacts;
-    return contacts.filter(
-      (c) =>
-        c.displayName.toLowerCase().includes(q) ||
-        c.phones.some((p) => p.value.toLowerCase().includes(q)) ||
-        c.emails.some((e) => e.value.toLowerCase().includes(q)) ||
-        (c.organization && c.organization.toLowerCase().includes(q))
-    );
-  }, [contacts, searchQuery]);
+    return rankContactsForQuery(contacts, q);
+  }, [contacts, searchQuery, storedAliases]);
 
   const openCreateForm = () => {
     haptics.light();
@@ -839,6 +852,10 @@ export const GoogleContactsSheet: React.FC<GoogleContactsSheetProps> = ({
                       ? `whatsapp://send?phone=${cleanDigits}`
                       : `https://wa.me/${cleanDigits}`
                     : '';
+                  const contactAliases = getAliasesForContact(contact, storedAliases);
+                  const showPhoneticBadge =
+                    Boolean(searchQuery.trim()) &&
+                    (contact.matchKind === 'phonetic' || contact.matchKind === 'fuzzy');
 
                   return (
                     <div
@@ -859,13 +876,18 @@ export const GoogleContactsSheet: React.FC<GoogleContactsSheetProps> = ({
                           </div>
                         )}
                         <div className="min-w-0 flex-1 space-y-0.5">
-                          <div className="flex items-center gap-1.5 min-w-0">
+                          <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
                             <p className="text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate">
                               {contact.displayName}
                             </p>
                             {(contact.source === 'local' || contact.source === 'device') && (
                               <span className="text-[9px] font-medium px-1.5 py-0.5 rounded-md bg-[#EDE7DC] dark:bg-[#2E2620] text-[#6B6259] dark:text-[#B5A99B] shrink-0">
                                 {contact.source === 'device' ? 'Device' : 'Phone'}
+                              </span>
+                            )}
+                            {showPhoneticBadge && (
+                              <span className="text-[9px] font-medium px-1.5 py-0.5 rounded-md bg-[#2C6769]/12 dark:bg-[#63BEB9]/16 text-[#2C6769] dark:text-[#63BEB9] shrink-0">
+                                Sound match
                               </span>
                             )}
                           </div>
@@ -885,6 +907,26 @@ export const GoogleContactsSheet: React.FC<GoogleContactsSheetProps> = ({
                               <Building2 size={10} className="shrink-0" />
                               <span className="truncate">{contact.organization}</span>
                             </p>
+                          )}
+                          {contactAliases.length > 0 && (
+                            <div className="flex flex-wrap items-center gap-1 pt-1">
+                              {contactAliases.slice(0, 3).map((alias) => (
+                                <span
+                                  key={alias.aliasKey}
+                                  className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-lg clay-inset text-[#5A5148] dark:text-[#C9BEB0]"
+                                >
+                                  <span>“{alias.spokenLabel}”</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRemoveAlias(alias.aliasKey)}
+                                    aria-label={`Remove learned spelling ${alias.spokenLabel}`}
+                                    className="w-3.5 h-3.5 rounded-full inline-flex items-center justify-center hover:bg-[#1F1B18]/10 dark:hover:bg-[#F4EEE6]/15 text-[#7A7066] dark:text-[#A89C8E]"
+                                  >
+                                    <X size={9} />
+                                  </button>
+                                </span>
+                              ))}
+                            </div>
                           )}
                         </div>
                       </div>

@@ -2576,16 +2576,72 @@ export async function executeAutomationAction(
     }
 
     case 'send_whatsapp': {
-      const phone = String(args.phone || args.phone_number || args.phoneNumber || '').replace(/[^\d]/g, '');
-      const contactName = String(
+      let phone = String(args.phone || args.phone_number || args.phoneNumber || '').replace(/[^\d]/g, '');
+      let contactName = String(
         args.contact_name || args.contactName || args.name || args.recipient || ''
       ).trim();
+      const spokenName = String(args.spoken_name || args.spokenName || contactName).trim();
       const text = String(args.message || args.text || '').trim();
+      let resolvedDisplayName = contactName;
+
+      // Smart phonetic + fuzzy resolution across Alias Memory, Phonebook, Local Vault & Google Contacts
+      if (!phone && contactName) {
+        try {
+          const { resolveContactForAction } = await import('./googleContacts');
+          const decision = await resolveContactForAction(contactName, {
+            requirePhone: false,
+            autoLearn: true,
+          });
+          if (decision.mode === 'auto_proceed' && decision.bestMatch) {
+            resolvedDisplayName = decision.bestMatch.displayName;
+            contactName = decision.bestMatch.displayName;
+            const rawResolvedPhone = decision.bestMatch.phones[0]?.value || '';
+            const resolvedDigits = rawResolvedPhone.replace(/[^\d]/g, '');
+            if (resolvedDigits.length >= 7) {
+              phone = resolvedDigits;
+            }
+          } else if (decision.mode === 'disambiguate' && decision.candidates.length > 1) {
+            const options = decision.candidates.slice(0, 5).map((c) => ({
+              displayName: c.displayName,
+              phones: c.phones.map((p) => p.value),
+              matchScore: c.matchScore,
+              matchKind: c.matchKind,
+              source: c.source,
+            }));
+            const namesList = options.map((o) => o.displayName).join(', ');
+            return {
+              ok: false,
+              tier: native ? 'android' : 'web',
+              summary: `Multiple contacts closely matched "${contactName}": ${namesList}. Please choose one.`,
+              response: {
+                status: 'multiple_matches',
+                query: contactName,
+                candidates: options,
+                message: `Multiple contacts matched "${contactName}". Ask the user which one to message on WhatsApp.`,
+              },
+            };
+          }
+        } catch {
+          // Proceed with native/web WhatsApp lookup fallback
+        }
+      } else if (phone && spokenName && resolvedDisplayName && spokenName.toLowerCase() !== resolvedDisplayName.toLowerCase()) {
+        try {
+          const { learnContactAlias } = await import('./contactMatcher');
+          learnContactAlias(spokenName, {
+            resourceName: '',
+            displayName: resolvedDisplayName,
+            phones: [{ value: phone }],
+          });
+        } catch {
+          // ignore alias storage error
+        }
+      }
+
       if (native) {
         try {
           const res = await AndroidAutomation.sendWhatsApp({
             phone,
-            contactName,
+            contactName: resolvedDisplayName || contactName,
             text,
             autoSend: true,
           });
@@ -2597,7 +2653,7 @@ export async function executeAutomationAction(
               response: {
                 status: 'success',
                 phone,
-                contactName,
+                contactName: resolvedDisplayName || contactName,
                 text,
                 native: true,
                 autoSent: true,
@@ -2608,7 +2664,13 @@ export async function executeAutomationAction(
             ok: false,
             tier: 'android',
             summary: res.message || 'WhatsApp is not installed on your Android device.',
-            response: { status: 'not_installed', appName: 'WhatsApp', phone, contactName, text },
+            response: {
+              status: 'not_installed',
+              appName: 'WhatsApp',
+              phone,
+              contactName: resolvedDisplayName || contactName,
+              text,
+            },
           };
         } catch {
           // fall through
@@ -2621,25 +2683,33 @@ export async function executeAutomationAction(
         const waIntentUri = `intent://send?${waQuery}#Intent;scheme=whatsapp;package=com.whatsapp;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;S.browser_fallback_url=${fallbackEncoded};end`;
         triggerExternalLink(waIntentUri, false);
         const summary = phone
-          ? `Opening WhatsApp chat with ${phone}.`
+          ? `Opening WhatsApp chat with ${resolvedDisplayName || phone}.`
           : 'Opening WhatsApp with your message.';
         return {
           ok: true,
           tier: 'android',
           summary,
-          response: { status: 'success', phone, text, nativeIntent: true },
+          response: {
+            status: 'success',
+            phone,
+            contactName: resolvedDisplayName || contactName,
+            text,
+            nativeIntent: true,
+          },
         };
       }
       const waUrl = phone
         ? `https://wa.me/${phone}?text=${encodeURIComponent(text)}`
         : `https://wa.me/?text=${encodeURIComponent(text)}`;
       triggerExternalLink(waUrl);
-      const summary = phone ? `Opened WhatsApp chat for ${phone}` : 'Opened WhatsApp with message';
+      const summary = phone
+        ? `Opened WhatsApp chat for ${resolvedDisplayName || phone}`
+        : 'Opened WhatsApp with message';
       return {
         ok: true,
         tier: 'web',
         summary,
-        response: { status: 'success', phone, text },
+        response: { status: 'success', phone, contactName: resolvedDisplayName || contactName, text },
       };
     }
 
@@ -2717,11 +2787,61 @@ export async function executeAutomationAction(
       const phoneNumber = String(
         args.phone_number || args.phoneNumber || args.phone || ''
       ).trim();
-      const contactName = String(
+      let contactName = String(
         args.contact_name || args.contactName || args.name || args.recipient || ''
       ).trim();
-      const cleanDigits = phoneNumber.replace(/[^\d+]/g, '');
-      const digitCount = cleanDigits.replace(/[^\d]/g, '').length;
+      const spokenName = String(args.spoken_name || args.spokenName || contactName).trim();
+      let cleanDigits = phoneNumber.replace(/[^\d+]/g, '');
+      let digitCount = cleanDigits.replace(/[^\d]/g, '').length;
+
+      // Smart phonetic + fuzzy lookup if digits were not provided directly
+      if (digitCount < 3 && contactName) {
+        try {
+          const { resolveContactForAction } = await import('./googleContacts');
+          const decision = await resolveContactForAction(contactName, {
+            requirePhone: true,
+            autoLearn: true,
+          });
+          if (decision.mode === 'auto_proceed' && decision.bestMatch?.phones[0]?.value) {
+            contactName = decision.bestMatch.displayName;
+            cleanDigits = decision.bestMatch.phones[0].value.replace(/[^\d+]/g, '');
+            digitCount = cleanDigits.replace(/[^\d]/g, '').length;
+          } else if (decision.mode === 'disambiguate' && decision.candidates.length > 1) {
+            const options = decision.candidates.slice(0, 5).map((c) => ({
+              displayName: c.displayName,
+              phones: c.phones.map((p) => p.value),
+              matchScore: c.matchScore,
+              matchKind: c.matchKind,
+              source: c.source,
+            }));
+            const namesList = options.map((o) => o.displayName).join(', ');
+            return {
+              ok: false,
+              tier: 'android',
+              summary: `Multiple contacts closely matched "${contactName}": ${namesList}. Please choose one.`,
+              response: {
+                status: 'multiple_matches',
+                query: contactName,
+                candidates: options,
+                message: `Multiple contacts matched "${contactName}". Ask the user which one to call.`,
+              },
+            };
+          }
+        } catch {
+          // Fall through to native Android resolution / validation
+        }
+      } else if (digitCount >= 3 && spokenName && contactName && spokenName.toLowerCase() !== contactName.toLowerCase()) {
+        try {
+          const { learnContactAlias } = await import('./contactMatcher');
+          learnContactAlias(spokenName, {
+            resourceName: '',
+            displayName: contactName,
+            phones: [{ value: cleanDigits }],
+          });
+        } catch {
+          // ignore alias storage error
+        }
+      }
 
       if (digitCount < 3 && (!native || !contactName)) {
         const errMsg =
@@ -2748,7 +2868,7 @@ export async function executeAutomationAction(
           return {
             ok: res.success,
             tier: 'android',
-            summary: res.message || `Calling ${cleanDigits || contactName} directly`,
+            summary: res.message || `Calling ${contactName || cleanDigits} directly`,
             response: {
               status: res.success ? 'success' : 'error',
               phoneNumber: cleanDigits,
@@ -2763,28 +2883,66 @@ export async function executeAutomationAction(
 
       const telUri = `tel:${encodeURIComponent(cleanDigits)}`;
       triggerExternalLink(telUri, false);
-      const summary = `Calling ${cleanDigits}`;
+      const summary = contactName ? `Calling ${contactName} (${cleanDigits})` : `Calling ${cleanDigits}`;
       return {
         ok: true,
         tier: 'android',
         summary,
-        response: { status: 'success', phoneNumber: cleanDigits },
+        response: { status: 'success', phoneNumber: cleanDigits, contactName },
       };
     }
 
     case 'send_sms': {
-      const phoneNumber = String(
+      let phoneNumber = String(
         args.phone_number || args.phoneNumber || args.phone || ''
       ).trim();
+      let contactName = String(
+        args.contact_name || args.contactName || args.name || args.recipient || ''
+      ).trim();
       const message = String(args.message || args.text || '').trim();
+
+      if (phoneNumber.replace(/[^\d]/g, '').length < 3 && contactName) {
+        try {
+          const { resolveContactForAction } = await import('./googleContacts');
+          const decision = await resolveContactForAction(contactName, {
+            requirePhone: true,
+            autoLearn: true,
+          });
+          if (decision.mode === 'auto_proceed' && decision.bestMatch?.phones[0]?.value) {
+            contactName = decision.bestMatch.displayName;
+            phoneNumber = decision.bestMatch.phones[0].value.trim();
+          } else if (decision.mode === 'disambiguate' && decision.candidates.length > 1) {
+            const options = decision.candidates.slice(0, 5).map((c) => ({
+              displayName: c.displayName,
+              phones: c.phones.map((p) => p.value),
+              matchScore: c.matchScore,
+              matchKind: c.matchKind,
+              source: c.source,
+            }));
+            return {
+              ok: false,
+              tier: 'android',
+              summary: `Multiple contacts matched "${contactName}". Please choose one.`,
+              response: {
+                status: 'multiple_matches',
+                query: contactName,
+                candidates: options,
+              },
+            };
+          }
+        } catch {
+          // proceed with original value
+        }
+      }
+
       if (native) {
         try {
           const res = await AndroidAutomation.sendSms({ phoneNumber, message });
           return {
             ok: res.success,
             tier: 'android',
-            summary: res.message || `Opened SMS composer for ${phoneNumber}`,
-            response: { status: res.success ? 'success' : 'error', phoneNumber, message },
+            summary: res.message || `Opened SMS composer for ${contactName || phoneNumber}`,
+            response: { status: res.success ? 'success' : 'error', phoneNumber, contactName, message },
           };
         } catch {
           // fall through to sms:
@@ -2794,12 +2952,12 @@ export async function executeAutomationAction(
         message ? `?body=${encodeURIComponent(message)}` : ''
       }`;
       triggerExternalLink(smsUri, false);
-      const summary = `Opened native SMS composer for ${phoneNumber}`;
+      const summary = `Opened native SMS composer for ${contactName || phoneNumber}`;
       return {
         ok: true,
         tier: 'android',
         summary,
-        response: { status: 'needs_tap', requiresTap: true, phoneNumber, message },
+        response: { status: 'needs_tap', requiresTap: true, phoneNumber, contactName, message },
         launchAction: {
           uri: smsUri,
           label: 'Open SMS App',
@@ -3418,8 +3576,14 @@ export async function executeAutomationAction(
     case 'search_contacts': {
       const query = String(args.query || args.name || '').trim();
       const { ContactsAuthError, searchAllAvailableContacts } = await import('./googleContacts');
+      const { evaluateContactResolution, learnContactAlias } = await import('./contactMatcher');
       try {
         const matches = await searchAllAvailableContacts(query);
+        const decision = evaluateContactResolution(matches, { requirePhone: false });
+        if (decision.mode === 'auto_proceed' && decision.bestMatch && query) {
+          learnContactAlias(query, decision.bestMatch);
+        }
+
         const top = matches.slice(0, 8).map((c) => ({
           resourceName: c.resourceName,
           displayName: c.displayName,
@@ -3427,16 +3591,40 @@ export async function executeAutomationAction(
           emails: c.emails.map((e) => e.value),
           organization: c.organization || null,
           source: c.source,
+          matchScore: c.matchScore,
+          matchKind: c.matchKind,
+          ...(c.matchedAlias ? { matchedAlias: c.matchedAlias } : {}),
         }));
-        const summary =
-          top.length > 0
+
+        const autoProceedContact =
+          decision.mode === 'auto_proceed' && decision.bestMatch
+            ? {
+                resourceName: decision.bestMatch.resourceName,
+                displayName: decision.bestMatch.displayName,
+                phone: decision.bestMatch.phones[0]?.value || '',
+                matchScore: decision.bestMatch.matchScore,
+                matchKind: decision.bestMatch.matchKind,
+              }
+            : null;
+
+        const summary = autoProceedContact
+          ? `Matched "${query}" to ${autoProceedContact.displayName} (${autoProceedContact.matchKind}, ${autoProceedContact.matchScore}%).`
+          : top.length > 0
             ? `Found ${top.length} matching contact${top.length === 1 ? '' : 's'} for "${query || 'all'}".`
             : `No contacts matched "${query}".`;
+
         return {
           ok: true,
           tier: 'web',
           summary,
-          response: { status: 'success', query, count: top.length, contacts: top },
+          response: {
+            status: 'success',
+            query,
+            count: top.length,
+            resolutionMode: decision.mode,
+            autoProceedContact,
+            contacts: top,
+          },
           launchAction: {
             uri: '#open_google_contacts',
             label: 'Open Contacts',

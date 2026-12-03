@@ -1,5 +1,6 @@
 import { g as getApps, a as getApp, i as initializeApp, b as getAuth, o as onAuthStateChanged, G as GoogleAuthProvider, s as signInWithPopup, c as signInWithRedirect, d as signOut, e as getRedirectResult } from "./vendor-firebase-C2PYyePI.js";
-import { i as isNativeApp, a3 as listNativePhonebookContacts, a4 as searchNativePhonebookContacts, I as requestNativeContactsPermission } from "./index-BVq9mhCT.js";
+import { i as isNativeApp, a3 as listNativePhonebookContacts, a4 as searchNativePhonebookContacts, I as requestNativeContactsPermission } from "./index-Cq-T_Ecs.js";
+import { findLearnedContactAlias, rankContactsForQuery, evaluateContactResolution, learnContactAlias } from "./contactMatcher-gfBCOxFC.js";
 const projectId = "gen-lang-client-0321327816";
 const appId = "1:495158626737:web:7f42813825d512a86dd590";
 const apiKey = "AIzaSyAwhBHuMIKA_Cm41Fk5i3hEmxRRYMTCcxA";
@@ -191,6 +192,11 @@ async function signOutGoogleContacts() {
 }
 const PEOPLE_API_BASE = "https://people.googleapis.com/v1";
 const STORAGE_LOCAL_CONTACTS_KEY = "jarvis_local_contacts_v1";
+const GOOGLE_CACHE_TTL_MS = 3 * 60 * 1e3;
+let googleContactsCache = null;
+function invalidateGoogleContactsCache() {
+  googleContactsCache = null;
+}
 class ContactsAuthError extends Error {
   constructor(code, message) {
     super(message);
@@ -281,15 +287,40 @@ async function peopleApiFetch(path, init = {}) {
   }
   return await res.json();
 }
+async function fetchMyGoogleProfile() {
+  var _a, _b;
+  const fields = "names,emailAddresses,phoneNumbers,addresses,birthdays,organizations,photos";
+  const raw = await peopleApiFetch(`/people/me?personFields=${fields}`);
+  const normalized = normalizePerson(raw, "contacts");
+  return {
+    displayName: normalized.displayName,
+    email: (_a = normalized.emails[0]) == null ? void 0 : _a.value,
+    phone: (_b = normalized.phones[0]) == null ? void 0 : _b.value,
+    address: normalized.address,
+    birthday: normalized.birthday,
+    organization: normalized.organization,
+    photoUrl: normalized.photoUrl
+  };
+}
 async function listGoogleContacts(pageSize = 100) {
   const fields = "names,emailAddresses,phoneNumbers,addresses,birthdays,organizations,photos";
+  const clampedSize = Math.min(500, Math.max(10, pageSize));
   const data = await peopleApiFetch(
-    `/people/me/connections?personFields=${fields}&pageSize=${Math.min(
-      500,
-      Math.max(10, pageSize)
-    )}&sortOrder=FIRST_NAME_ASCENDING`
+    `/people/me/connections?personFields=${fields}&pageSize=${clampedSize}&sortOrder=FIRST_NAME_ASCENDING`
   );
-  return (data.connections || []).map((p) => normalizePerson(p, "contacts"));
+  const normalized = (data.connections || []).map((p) => normalizePerson(p, "contacts"));
+  if (clampedSize >= 200) {
+    googleContactsCache = { fetchedAt: Date.now(), contacts: normalized };
+  }
+  return normalized;
+}
+async function getCachedGoogleContactsForFuzzyScan() {
+  if (googleContactsCache && Date.now() - googleContactsCache.fetchedAt < GOOGLE_CACHE_TTL_MS) {
+    return googleContactsCache.contacts;
+  }
+  const all = await listGoogleContacts(500);
+  googleContactsCache = { fetchedAt: Date.now(), contacts: all };
+  return all;
 }
 async function searchGoogleContacts(rawQuery) {
   var _a, _b;
@@ -297,8 +328,10 @@ async function searchGoogleContacts(rawQuery) {
   if (!query) {
     return listGoogleContacts(50);
   }
+  const learnedAlias = findLearnedContactAlias(query);
+  const apiQuery = (learnedAlias == null ? void 0 : learnedAlias.targetDisplayName) || query;
   const readMask = "names,emailAddresses,phoneNumbers,addresses,organizations,photos";
-  const encoded = encodeURIComponent(query);
+  const encoded = encodeURIComponent(apiQuery);
   const [primaryRes, otherRes] = await Promise.allSettled([
     peopleApiFetch(
       `/people:searchContacts?query=${encoded}&readMask=${readMask}&pageSize=20`
@@ -327,14 +360,21 @@ async function searchGoogleContacts(rawQuery) {
       }
     }
   }
-  if (combined.length === 0) {
-    const all = await listGoogleContacts(200);
-    const needle = query.toLowerCase();
-    return all.filter(
-      (c) => c.displayName.toLowerCase().includes(needle) || c.phones.some((p) => p.value.toLowerCase().includes(needle)) || c.emails.some((e) => e.value.toLowerCase().includes(needle)) || c.organization && c.organization.toLowerCase().includes(needle)
-    );
+  const rankedDirect = rankContactsForQuery(combined, query);
+  const hasStrongDirect = rankedDirect.some((c) => c.matchScore >= 86);
+  if (!hasStrongDirect) {
+    try {
+      const all = await getCachedGoogleContactsForFuzzyScan();
+      for (const item of all) {
+        if (!seen.has(item.resourceName)) {
+          seen.add(item.resourceName);
+          combined.push(item);
+        }
+      }
+    } catch {
+    }
   }
-  return combined;
+  return rankContactsForQuery(combined, query);
 }
 async function createGoogleContact(input) {
   var _a, _b, _c, _d, _e, _f, _g;
@@ -364,6 +404,7 @@ async function createGoogleContact(input) {
     method: "POST",
     body: JSON.stringify(payload)
   });
+  invalidateGoogleContactsCache();
   return normalizePerson(created, "contacts");
 }
 async function updateGoogleContact(resourceName, etag, input) {
@@ -396,6 +437,7 @@ async function updateGoogleContact(resourceName, etag, input) {
       body: JSON.stringify(payload)
     }
   );
+  invalidateGoogleContactsCache();
   return normalizePerson(updated, "contacts");
 }
 async function deleteGoogleContact(resourceName) {
@@ -405,6 +447,7 @@ async function deleteGoogleContact(resourceName) {
   await peopleApiFetch(`/${resourceName}:deleteContact`, {
     method: "DELETE"
   });
+  invalidateGoogleContactsCache();
 }
 class ContactsTopFrameError extends Error {
   constructor(message = "Direct phone picker requires a top-level browser tab.") {
@@ -711,7 +754,7 @@ async function importFromPhoneContactPicker() {
     throw err;
   }
 }
-function mergeContactsLists(primary, secondary) {
+function mergeContactsLists(primary, secondary, sortAlphabetically = true) {
   const result = [];
   const seenResource = /* @__PURE__ */ new Set();
   const seenKey = /* @__PURE__ */ new Set();
@@ -727,17 +770,12 @@ function mergeContactsLists(primary, secondary) {
   };
   for (const c of primary) pushIfUnique(c);
   for (const c of secondary) pushIfUnique(c);
-  return result.sort((a, b) => a.displayName.localeCompare(b.displayName));
+  return sortAlphabetically ? result.sort((a, b) => a.displayName.localeCompare(b.displayName)) : result;
 }
 function filterContactsLocally(list, rawQuery) {
-  const needle = rawQuery.trim().toLowerCase();
-  if (!needle) return list;
-  const digitsNeedle = needle.replace(/[^\d]/g, "");
-  return list.filter(
-    (c) => c.displayName.toLowerCase().includes(needle) || c.phones.some(
-      (p) => p.value.toLowerCase().includes(needle) || digitsNeedle.length >= 3 && p.value.replace(/[^\d]/g, "").includes(digitsNeedle)
-    ) || c.emails.some((e) => e.value.toLowerCase().includes(needle)) || c.organization && c.organization.toLowerCase().includes(needle)
-  );
+  const trimmed = rawQuery.trim();
+  if (!trimmed) return list;
+  return rankContactsForQuery(list, trimmed);
 }
 function mapNativePhonebookContact(c) {
   const parts = (c.displayName || "").trim().split(/\s+/);
@@ -776,19 +814,35 @@ async function listAllAvailableContacts(pageSize = 150) {
   }
 }
 async function searchAllAvailableContacts(rawQuery) {
+  const trimmed = rawQuery.trim();
+  const learnedAlias = findLearnedContactAlias(trimmed);
   const local = getLocalContacts();
-  const localMatches = filterContactsLocally(local, rawQuery);
+  const localMatches = filterContactsLocally(local, trimmed);
   const hasGoogleToken = Boolean(getGoogleAccessToken());
   let deviceMatches = [];
   let devicePermissionRequired = false;
   if (isNativeApp()) {
-    const nativeRes = await searchNativePhonebookContacts(rawQuery, 20);
+    const effectiveNativeQuery = (learnedAlias == null ? void 0 : learnedAlias.targetDisplayName) || trimmed;
+    const nativeRes = await searchNativePhonebookContacts(effectiveNativeQuery, 25);
     devicePermissionRequired = Boolean(nativeRes.permissionRequired);
     deviceMatches = nativeRes.contacts.map(mapNativePhonebookContact);
+    if (!devicePermissionRequired && learnedAlias && learnedAlias.targetDisplayName.toLowerCase() !== trimmed.toLowerCase()) {
+      const rawNativeRes = await searchNativePhonebookContacts(trimmed, 15);
+      deviceMatches = mergeContactsLists(
+        deviceMatches,
+        rawNativeRes.contacts.map(mapNativePhonebookContact),
+        false
+      );
+    }
+    if (!devicePermissionRequired && deviceMatches.length === 0 && trimmed.length >= 2) {
+      const allNative = await listNativePhonebookContacts(300);
+      deviceMatches = allNative.contacts.map(mapNativePhonebookContact);
+    }
   }
-  const combinedLocal = mergeContactsLists(deviceMatches, localMatches);
+  const combinedLocal = mergeContactsLists(deviceMatches, localMatches, false);
   if (!hasGoogleToken) {
-    if (combinedLocal.length > 0) return combinedLocal;
+    const rankedLocal = rankContactsForQuery(combinedLocal, trimmed);
+    if (rankedLocal.length > 0) return rankedLocal;
     if (isNativeApp() && !devicePermissionRequired) {
       return [];
     }
@@ -799,12 +853,28 @@ async function searchAllAvailableContacts(rawQuery) {
     );
   }
   try {
-    const googleMatches = await searchGoogleContacts(rawQuery);
-    return mergeContactsLists(googleMatches, combinedLocal);
+    const googleMatches = await searchGoogleContacts(trimmed);
+    const merged = mergeContactsLists(googleMatches, combinedLocal, false);
+    return rankContactsForQuery(merged, trimmed);
   } catch (err) {
-    if (combinedLocal.length > 0) return combinedLocal;
+    const rankedLocal = rankContactsForQuery(combinedLocal, trimmed);
+    if (rankedLocal.length > 0) return rankedLocal;
     throw err;
   }
+}
+async function resolveContactForAction(rawQuery, options) {
+  const trimmed = rawQuery.trim();
+  if (!trimmed) {
+    return { mode: "none", bestMatch: null, candidates: [] };
+  }
+  const ranked = await searchAllAvailableContacts(trimmed);
+  const decision = evaluateContactResolution(ranked, {
+    requirePhone: (options == null ? void 0 : options.requirePhone) ?? true
+  });
+  if (decision.mode === "auto_proceed" && decision.bestMatch && (options == null ? void 0 : options.autoLearn) !== false) {
+    learnContactAlias(trimmed, decision.bestMatch);
+  }
+  return decision;
 }
 const googleContacts = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProperty({
   __proto__: null,
@@ -813,6 +883,7 @@ const googleContacts = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defi
   createGoogleContact,
   deleteGoogleContact,
   deleteLocalContact,
+  fetchMyGoogleProfile,
   getLocalContacts,
   getPhoneContactImportMode,
   hasWebContactPickerApi,
@@ -823,6 +894,7 @@ const googleContacts = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defi
   isTopLevelWindow,
   listAllAvailableContacts,
   listGoogleContacts,
+  resolveContactForAction,
   saveLocalContact,
   searchAllAvailableContacts,
   searchGoogleContacts,

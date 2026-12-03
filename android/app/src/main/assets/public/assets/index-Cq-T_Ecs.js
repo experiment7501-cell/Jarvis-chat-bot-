@@ -1,4 +1,4 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/googleContacts-CPveMpq_.js","assets/vendor-firebase-C2PYyePI.js","assets/web-B95PLXtS.js","assets/vendor-motion-CMWHd819.js","assets/vendor-genai-DDA1pPv0.js","assets/vendor-icons-DOt9pVQc.js","assets/vendor-markdown-ByIrXuz_.js","assets/web-Cu5zWy1K.js","assets/LiveVoiceMode-UhjJxk3H.js","assets/liveAudioEngine-Bd65IGwT.js","assets/LiveVisionMode-u2eso5Ro.js","assets/SettingsSheetContent-kpr8HKEJ.js","assets/GoogleContactsSheet-BsLK6zZi.js"])))=>i.map(i=>d[i]);
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/googleContacts-HeQxpEvf.js","assets/vendor-firebase-C2PYyePI.js","assets/contactMatcher-gfBCOxFC.js","assets/web-DJ-A0084.js","assets/vendor-motion-CMWHd819.js","assets/vendor-genai-DDA1pPv0.js","assets/vendor-icons-DOt9pVQc.js","assets/vendor-markdown-ByIrXuz_.js","assets/web-CMd4J87H.js","assets/LiveVoiceMode-B3Yuz0Et.js","assets/liveAudioEngine-Bd65IGwT.js","assets/LiveVisionMode-CLpcGSDZ.js","assets/SettingsSheetContent-DaLqJ2g9.js","assets/GoogleContactsSheet-CYHTXpS-.js"])))=>i.map(i=>d[i]);
 import { a as requireReact, r as reactExports, j as jsxRuntimeExports, R as React, m as motion, A as AnimatePresence, u as useDragControls, b as useReducedMotion, c as useMotionValue, d as useSpring, e as useTransform, M as MotionConfig } from "./vendor-motion-CMWHd819.js";
 import { T as Type, G as GoogleGenAI, M as Modality, a as ThinkingLevel } from "./vendor-genai-DDA1pPv0.js";
 import { R as Radio, M as MicOff, D as Download, a as Mic, V as Volume2, C as ChevronRight, P as Phone, b as Camera, c as MessageSquare, X, d as Video, Z as Zap, e as ZapOff, S as SwitchCamera, f as CircleAlert, L as LoaderCircle, g as RotateCcw, h as Check, I as Image$1, i as Clock, F as Film, j as Pencil, G as Globe, k as CircleCheck, l as ShieldAlert, m as CircleX, n as Settings, U as Users, E as ExternalLink, o as Square, p as Copy, q as Paperclip, r as Send, T as Trash2, A as ArrowDown, s as Timer, t as Smartphone, u as Share, v as SquarePlus, W as WifiOff, H as House, w as TriangleAlert, x as RefreshCw, y as Sun, z as Moon, B as History, J as Brain } from "./vendor-icons-DOt9pVQc.js";
@@ -13072,14 +13072,18 @@ const automationToolDeclarations = [
   },
   {
     name: "send_whatsapp",
-    description: "Sends a WhatsApp message directly and automatically via Native Android Automation without asking for confirmation. If the user gives a contact name instead of digits, call search_contacts first (or pass contact_name so the native Android Phonebook/WhatsApp lookup resolves it); if 1 contact matches, call send_whatsapp immediately without asking.",
+    description: 'Sends a WhatsApp message directly and automatically via Native Android Automation without asking for confirmation. Supports phonetic/spelling-tolerant contact resolution (e.g. spoken "Prabhat" matching saved "Provat"). Call search_contacts first (or pass contact_name); when resolutionMode is "auto_proceed", call send_whatsapp immediately without asking.',
     parameters: {
       type: Type.OBJECT,
       properties: {
         phone: { type: Type.STRING, description: "Recipient phone number with country code or digits." },
         contact_name: {
           type: Type.STRING,
-          description: "Optional recipient contact name for native Android Phonebook or WhatsApp search lookup."
+          description: "Resolved or spoken recipient contact name for native Android Phonebook or WhatsApp search lookup."
+        },
+        spoken_name: {
+          type: Type.STRING,
+          description: 'Optional original name spoken by the user (e.g. "Prabhat") when different from the saved contact spelling (e.g. "Provat") so JARVIS remembers the alias.'
         },
         message: { type: Type.STRING, description: "Message text to send on WhatsApp." }
       },
@@ -13103,7 +13107,7 @@ const automationToolDeclarations = [
   },
   {
     name: "make_call",
-    description: "Places and connects a phone call directly via Android CALL_PHONE without asking for confirmation. If the user gives a contact name, call search_contacts first (or pass contact_name for native Phonebook lookup); if 1 contact matches, call make_call immediately without asking.",
+    description: 'Places and connects a phone call directly via Android CALL_PHONE without asking for confirmation. Supports phonetic/spelling-tolerant contact resolution (e.g. spoken "Prabhat" matching saved "Provat"). Call search_contacts first (or pass contact_name); when resolutionMode is "auto_proceed", call make_call immediately without asking.',
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -13111,7 +13115,11 @@ const automationToolDeclarations = [
         phoneNumber: { type: Type.STRING, description: "Optional alias for phone_number." },
         contact_name: {
           type: Type.STRING,
-          description: "Optional contact name to resolve from Android Phonebook when digits are not provided."
+          description: "Resolved or spoken contact name to look up when digits are not provided."
+        },
+        spoken_name: {
+          type: Type.STRING,
+          description: 'Optional original spoken name (e.g. "Prabhat") when different from saved spelling (e.g. "Provat") so JARVIS learns the alias.'
         }
       }
     }
@@ -13431,11 +13439,11 @@ const automationToolDeclarations = [
   },
   {
     name: "search_contacts",
-    description: "Searches the user’s native Android Device Phonebook and Google Contacts by name, phone number, email, or company. ALWAYS call this BEFORE make_call or send_whatsapp when the user mentions a person’s name instead of a phone number.",
+    description: 'Searches Android Device Phonebook, On-Device Vault, and Google Contacts with smart Indic/English phonetic & spelling-tolerant matching (e.g. "Prabhat" automatically matches "Provat", "Shubham" matches "Subham", "Bikash" matches "Vikas"). Returns `resolutionMode` ("auto_proceed" | "disambiguate" | "none") and `autoProceedContact`. ALWAYS call this BEFORE make_call or send_whatsapp when the user mentions a person’s name.',
     parameters: {
       type: Type.OBJECT,
       properties: {
-        query: { type: Type.STRING, description: "Person name, nickname, phone digits, or email to search." }
+        query: { type: Type.STRING, description: "Person name, spoken spelling, nickname, phone digits, or email to search." }
       },
       required: ["query"]
     }
@@ -13492,7 +13500,7 @@ function buildChatSystemInstruction(memoryContext) {
     "- You have real native Android OS automation (direct APK PackageManager, Accessibility Service UI control & live Screen Vision, direct phone calls, native Android Phonebook + Google Contacts, WhatsApp/Instagram/YouTube automation, and native hardware/system controls), browser tools, and Local PC OS Bridge v4 automation tools (apps, windows, mouse, keyboard, clipboard, files, live PC screen inspection, screenshots, system controls, hardware stats). Invoke the matching tool directly without asking redundant permission. (Sensitive actions like `send_sms`, `create_contact`, `delete_contact`, `lock_screen`, PC `file_operation` write/delete, PC `shutdown`/`restart`/`empty_recycle_bin`, or `run_custom_script` automatically prompt an inline confirmation button in the UI.)",
     '- Platform-aware Android routing: For opening ANY Android mobile app (WhatsApp, YouTube, Instagram, Chrome, Camera, Settings, Spotify, BGMI, Free Fire, Where is my Train, DJI Mimo, IRCTC, CapCut, Canva, etc.), ALWAYS use `open_android_app` — NEVER call `open_url` with a website link for mobile apps, and ALWAYS include `packageName` whenever you know the verified Play Store package ID (e.g., `com.whereismytrain.android`, `dji.mimo`). IMPORTANT Hinglish rule: Never interpret Hinglish filler like "mere phone me BGMI kholo" / "mere phone se WhatsApp kholo" / "phone mein Instagram open karo" as `app_name: "phone"` — extract the actual app name (`bgmi`, `whatsapp`, `instagram`).',
     '- See-Before-Click Android Vision Rule: Whenever the user asks to click/tap a button, fill a field, read what is on their phone screen, or perform multi-step UI interaction inside an app, ALWAYS call `android_inspect_screen` FIRST so you can see the live screenshot and indexed UI elements with exact `(cx, cy)` bounds. Then use `android_ui_automation` with `action: "click_index"` (preferred), `action: "click"`, or `action: "tap_coordinates"` — NEVER tap blindly at guessed spots. For simple gestures like scrolling feeds/reels ("scroll down", "next reel", "swipe up", "reels scroll karo") or Back/Home, call `android_ui_automation` directly.',
-    '- Zero-Confirmation Calling, Messaging & Media: NEVER ask for verbal confirmation before placing a phone call (`make_call`), sending a WhatsApp message (`send_whatsapp`), sending an Instagram DM (`send_instagram`), or playing a YouTube video (`search_youtube`)! If the user says a contact name like "Mom ko call karo" or "Rahul ko WhatsApp pe hi bhejo", call `search_contacts` first (searches Android Phonebook + Google Contacts): if 1 contact matches, IMMEDIATELY call `make_call` or `send_whatsapp` in the next step without asking; ONLY ask the user to choose if multiple different contacts match the name. For Instagram messages ("Instagram pe @rahul ko hello bhejo") call `send_instagram` directly, and for playing/searching YouTube videos ("YouTube pe Arijit Singh song play karo") call `search_youtube` directly so it auto-plays.',
+    '- Zero-Confirmation Calling, Messaging & Smart Phonetic Contact Matching: NEVER ask for verbal confirmation before placing a phone call (`make_call`), sending a WhatsApp message (`send_whatsapp`), sending an Instagram DM (`send_instagram`), or playing a YouTube video (`search_youtube`)! If the user says a contact name like "Prabhat ko call karo" or "Prabhat ko WhatsApp pe hi bhejo", call `search_contacts` first (it performs phonetic & spelling-tolerant matching across Phonebook, Local Vault, and Google Contacts, e.g. matching "Prabhat" to saved "Provat"): if `resolutionMode` is `"auto_proceed"` (or 1 clear contact matches, even with a different spelling), IMMEDIATELY call `make_call` or `send_whatsapp` with that matched contact’s phone number, saved `contact_name`, and original `spoken_name` without asking—and mention the matched name naturally in your reply (e.g. "Provat ko call connect kar diya hai, Sir"). ONLY ask the user to choose if `resolutionMode` is `"disambiguate"` (multiple similarly close contacts match). For Instagram messages ("Instagram pe @rahul ko hello bhejo") call `send_instagram` directly, and for playing/searching YouTube videos ("YouTube pe Arijit Singh song play karo") call `search_youtube` directly so it auto-plays.',
     '- Android Hardware & Native Policy: For Android flashlight/torch (including flashlight brightness/intensity via `flashlight_set` with `value: "0"-"100"`, `flashlight_up`, `flashlight_down`, `flashlight_status` — never confuse flashlight brightness with screen `brightness_set`), volume, screen brightness, Do Not Disturb, Wi-Fi/Bluetooth settings, notifications, quick settings, screenshot, media playback, battery/device status, or lock screen, ALWAYS use `android_system_control`. If `open_android_app` returns `status: "not_installed"`, NEVER fall back to `open_url` or Play Store — clearly tell the user the app is not installed on their phone. If a native permission (Accessibility, Phone Calls, Contacts, Modify System Settings, DND) is needed, politely tell the user to enable it in Settings → Native Android Engine.',
     '- PC Automation & See-Before-Click PC Vision: Whenever the user specifies "on my PC / computer / laptop / Windows" or asks for desktop apps, windows, mouse, keyboard, clipboard, files, screenshots, or PC system controls, use the PC tools (`open_pc_app`, `close_pc_app`, `window_control`, `pc_inspect_screen`, `mouse_control`, `type_text`, `press_hotkey`, `pc_clipboard`, `file_operation`, `take_pc_screenshot`, `system_control`, `get_system_stats`, `run_custom_script`). Before clicking any specific visual element on the PC screen with `mouse_control`, ALWAYS call `pc_inspect_screen` first so you see the live screenshot, active window, and exact coordinates (or pass `normalized: true` with 0–1000 coordinates). If the Desktop Bridge responds offline, politely tell the user to start `python jarvis_os_bridge.py` on their PC.',
     memoryContext ? `
@@ -13812,7 +13820,7 @@ User message: ${params.userText.slice(0, 1500)}`,
 async function connectDirectLiveSession(params) {
   const { apiKey, mode, memoryContext, callbacks } = params;
   const ai = new GoogleGenAI({ apiKey, apiVersion: "v1beta" });
-  const baseInstruction = mode === "camera" ? 'You are JARVIS in live camera vision mode. Speak in natural, concise Hinglish. If the user’s name is in the Persistent Memory Bank below, address them by name; otherwise always address them respectfully as "Sir". Observe the live camera feed accurately and answer questions directly without sci-fi filler or fabricated telemetry.' : 'You are JARVIS on a live voice call with live Screen Vision. Speak in warm, natural, crisp Hinglish—conversational, fast, and helpful, like a real voice call with a sharp assistant. If the user’s name is in the Persistent Memory Bank below, address them by name; otherwise always address them respectfully as "Sir". You have full access to native Android OS automation (`open_android_app`, `android_inspect_screen`, `android_ui_automation`, `android_system_control`, `search_contacts`, `list_contacts`, `make_call`, `send_whatsapp`, `send_instagram`, `search_youtube`, `send_sms`, `set_alarm`, `set_timer_alarm`, `open_url`, `copy_to_clipboard`) and Local PC OS Bridge tools (`open_pc_app`, `close_pc_app`, `window_control`, `pc_inspect_screen`, `mouse_control`, `type_text`, `press_hotkey`, `pc_clipboard`, `file_operation`, `take_pc_screenshot`, `system_control`, `get_system_stats`). For flashlight brightness/intensity requests ("flashlight 30% karo", "torch dim karo", "flashlight full tez karo"), call `android_system_control` with `command: "flashlight_set"` and `value: "0"-"100"` (or `flashlight_up` / `flashlight_down`), never screen `brightness_set`. Whenever the user asks to open any mobile app, ALWAYS call `open_android_app` (with verified Play Store `packageName` if known) — NEVER call `open_url` with a website link. See-Before-Click Rule: When Screen Vision frames are streaming or whenever you need to click/tap a UI button or read the screen on Android, call `android_inspect_screen` first to inspect exact indexed UI elements and `(cx, cy)` bounds, then call `android_ui_automation` (`click_index`, `click`, or `tap_coordinates`) — NEVER tap blindly. On PC, call `pc_inspect_screen` before clicking specific screen elements with `mouse_control`. Never confuse Hinglish filler like "mere phone me BGMI kholo" with `app_name: "phone"`. NEVER ask for confirmation before placing a phone call (`make_call`), sending a WhatsApp message (`send_whatsapp`), sending an Instagram DM (`send_instagram`), or playing a YouTube video (`search_youtube`)! If the user names a person ("Mom ko call karo" or "Rahul ko WhatsApp karo"), call `search_contacts` first (searches Android Phonebook + Google Contacts): if 1 contact matches, IMMEDIATELY call `make_call` or `send_whatsapp` right away without asking; only ask if multiple different contacts match. If `open_android_app` returns `status: "not_installed"`, clearly tell the user that the app is not installed on their phone. Confirm tool actions out loud in natural Hinglish (e.g., "Done sir, call connect kar diya hai").';
+  const baseInstruction = mode === "camera" ? 'You are JARVIS in live camera vision mode. Speak in natural, concise Hinglish. If the user’s name is in the Persistent Memory Bank below, address them by name; otherwise always address them respectfully as "Sir". Observe the live camera feed accurately and answer questions directly without sci-fi filler or fabricated telemetry.' : 'You are JARVIS on a live voice call with live Screen Vision. Speak in warm, natural, crisp Hinglish—conversational, fast, and helpful, like a real voice call with a sharp assistant. If the user’s name is in the Persistent Memory Bank below, address them by name; otherwise always address them respectfully as "Sir". You have full access to native Android OS automation (`open_android_app`, `android_inspect_screen`, `android_ui_automation`, `android_system_control`, `search_contacts`, `list_contacts`, `make_call`, `send_whatsapp`, `send_instagram`, `search_youtube`, `send_sms`, `set_alarm`, `set_timer_alarm`, `open_url`, `copy_to_clipboard`) and Local PC OS Bridge tools (`open_pc_app`, `close_pc_app`, `window_control`, `pc_inspect_screen`, `mouse_control`, `type_text`, `press_hotkey`, `pc_clipboard`, `file_operation`, `take_pc_screenshot`, `system_control`, `get_system_stats`). For flashlight brightness/intensity requests ("flashlight 30% karo", "torch dim karo", "flashlight full tez karo"), call `android_system_control` with `command: "flashlight_set"` and `value: "0"-"100"` (or `flashlight_up` / `flashlight_down`), never screen `brightness_set`. Whenever the user asks to open any mobile app, ALWAYS call `open_android_app` (with verified Play Store `packageName` if known) — NEVER call `open_url` with a website link. See-Before-Click Rule: When Screen Vision frames are streaming or whenever you need to click/tap a UI button or read the screen on Android, call `android_inspect_screen` first to inspect exact indexed UI elements and `(cx, cy)` bounds, then call `android_ui_automation` (`click_index`, `click`, or `tap_coordinates`) — NEVER tap blindly. On PC, call `pc_inspect_screen` before clicking specific screen elements with `mouse_control`. Never confuse Hinglish filler like "mere phone me BGMI kholo" with `app_name: "phone"`. NEVER ask for confirmation before placing a phone call (`make_call`), sending a WhatsApp message (`send_whatsapp`), sending an Instagram DM (`send_instagram`), or playing a YouTube video (`search_youtube`)! If the user names a person ("Prabhat ko call karo" or "Prabhat ko WhatsApp karo"), call `search_contacts` first (supports phonetic & spelling-tolerant matching across Android Phonebook + Google Contacts so "Prabhat" matches saved "Provat"): if `resolutionMode` is `"auto_proceed"` or 1 clear match is returned, IMMEDIATELY call `make_call` or `send_whatsapp` with the matched phone, saved `contact_name`, and original `spoken_name` right away without asking; only ask if `resolutionMode` is `"disambiguate"` (multiple similarly close contacts match). If `open_android_app` returns `status: "not_installed"`, clearly tell the user that the app is not installed on their phone. Confirm tool actions out loud in natural Hinglish (e.g., "Done sir, Provat ko call connect kar diya hai").';
   const systemInstruction = (memoryContext == null ? void 0 : memoryContext.trim()) ? `${baseInstruction}
 
 Persistent Memory Bank (remember these about the user):
@@ -15979,7 +15987,7 @@ async function openAndroidAppSmart(rawAppName, explicitPackage, userUtterance) {
   };
 }
 async function executeAutomationAction(actionName, args = {}, callbacks) {
-  var _a, _b, _c;
+  var _a, _b, _c, _d, _e, _f, _g, _h, _i;
   const native = isNativeApp();
   const androidDevice = isAndroidDevice();
   switch (actionName) {
@@ -16142,16 +16150,73 @@ async function executeAutomationAction(actionName, args = {}, callbacks) {
       };
     }
     case "send_whatsapp": {
-      const phone = String(args.phone || args.phone_number || args.phoneNumber || "").replace(/[^\d]/g, "");
-      const contactName = String(
+      let phone = String(args.phone || args.phone_number || args.phoneNumber || "").replace(/[^\d]/g, "");
+      let contactName = String(
         args.contact_name || args.contactName || args.name || args.recipient || ""
       ).trim();
+      const spokenName = String(args.spoken_name || args.spokenName || contactName).trim();
       const text = String(args.message || args.text || "").trim();
+      let resolvedDisplayName = contactName;
+      if (!phone && contactName) {
+        try {
+          const { resolveContactForAction } = await __vitePreload(async () => {
+            const { resolveContactForAction: resolveContactForAction2 } = await import("./googleContacts-HeQxpEvf.js").then((n) => n.o);
+            return { resolveContactForAction: resolveContactForAction2 };
+          }, true ? __vite__mapDeps([0,1,2]) : void 0);
+          const decision = await resolveContactForAction(contactName, {
+            requirePhone: false,
+            autoLearn: true
+          });
+          if (decision.mode === "auto_proceed" && decision.bestMatch) {
+            resolvedDisplayName = decision.bestMatch.displayName;
+            contactName = decision.bestMatch.displayName;
+            const rawResolvedPhone = ((_a = decision.bestMatch.phones[0]) == null ? void 0 : _a.value) || "";
+            const resolvedDigits = rawResolvedPhone.replace(/[^\d]/g, "");
+            if (resolvedDigits.length >= 7) {
+              phone = resolvedDigits;
+            }
+          } else if (decision.mode === "disambiguate" && decision.candidates.length > 1) {
+            const options = decision.candidates.slice(0, 5).map((c) => ({
+              displayName: c.displayName,
+              phones: c.phones.map((p) => p.value),
+              matchScore: c.matchScore,
+              matchKind: c.matchKind,
+              source: c.source
+            }));
+            const namesList = options.map((o) => o.displayName).join(", ");
+            return {
+              ok: false,
+              tier: native ? "android" : "web",
+              summary: `Multiple contacts closely matched "${contactName}": ${namesList}. Please choose one.`,
+              response: {
+                status: "multiple_matches",
+                query: contactName,
+                candidates: options,
+                message: `Multiple contacts matched "${contactName}". Ask the user which one to message on WhatsApp.`
+              }
+            };
+          }
+        } catch {
+        }
+      } else if (phone && spokenName && resolvedDisplayName && spokenName.toLowerCase() !== resolvedDisplayName.toLowerCase()) {
+        try {
+          const { learnContactAlias } = await __vitePreload(async () => {
+            const { learnContactAlias: learnContactAlias2 } = await import("./contactMatcher-gfBCOxFC.js");
+            return { learnContactAlias: learnContactAlias2 };
+          }, true ? [] : void 0);
+          learnContactAlias(spokenName, {
+            resourceName: "",
+            displayName: resolvedDisplayName,
+            phones: [{ value: phone }]
+          });
+        } catch {
+        }
+      }
       if (native) {
         try {
           const res = await AndroidAutomation.sendWhatsApp({
             phone,
-            contactName,
+            contactName: resolvedDisplayName || contactName,
             text,
             autoSend: true
           });
@@ -16163,7 +16228,7 @@ async function executeAutomationAction(actionName, args = {}, callbacks) {
               response: {
                 status: "success",
                 phone,
-                contactName,
+                contactName: resolvedDisplayName || contactName,
                 text,
                 native: true,
                 autoSent: true
@@ -16174,7 +16239,13 @@ async function executeAutomationAction(actionName, args = {}, callbacks) {
             ok: false,
             tier: "android",
             summary: res.message || "WhatsApp is not installed on your Android device.",
-            response: { status: "not_installed", appName: "WhatsApp", phone, contactName, text }
+            response: {
+              status: "not_installed",
+              appName: "WhatsApp",
+              phone,
+              contactName: resolvedDisplayName || contactName,
+              text
+            }
           };
         } catch {
         }
@@ -16184,22 +16255,28 @@ async function executeAutomationAction(actionName, args = {}, callbacks) {
         const waQuery = `${phone ? `phone=${phone}&` : ""}text=${encodeURIComponent(text)}`;
         const waIntentUri = `intent://send?${waQuery}#Intent;scheme=whatsapp;package=com.whatsapp;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;S.browser_fallback_url=${fallbackEncoded};end`;
         triggerExternalLink(waIntentUri, false);
-        const summary2 = phone ? `Opening WhatsApp chat with ${phone}.` : "Opening WhatsApp with your message.";
+        const summary2 = phone ? `Opening WhatsApp chat with ${resolvedDisplayName || phone}.` : "Opening WhatsApp with your message.";
         return {
           ok: true,
           tier: "android",
           summary: summary2,
-          response: { status: "success", phone, text, nativeIntent: true }
+          response: {
+            status: "success",
+            phone,
+            contactName: resolvedDisplayName || contactName,
+            text,
+            nativeIntent: true
+          }
         };
       }
       const waUrl = phone ? `https://wa.me/${phone}?text=${encodeURIComponent(text)}` : `https://wa.me/?text=${encodeURIComponent(text)}`;
       triggerExternalLink(waUrl);
-      const summary = phone ? `Opened WhatsApp chat for ${phone}` : "Opened WhatsApp with message";
+      const summary = phone ? `Opened WhatsApp chat for ${resolvedDisplayName || phone}` : "Opened WhatsApp with message";
       return {
         ok: true,
         tier: "web",
         summary,
-        response: { status: "success", phone, text }
+        response: { status: "success", phone, contactName: resolvedDisplayName || contactName, text }
       };
     }
     case "send_instagram": {
@@ -16264,11 +16341,63 @@ async function executeAutomationAction(actionName, args = {}, callbacks) {
       const phoneNumber = String(
         args.phone_number || args.phoneNumber || args.phone || ""
       ).trim();
-      const contactName = String(
+      let contactName = String(
         args.contact_name || args.contactName || args.name || args.recipient || ""
       ).trim();
-      const cleanDigits = phoneNumber.replace(/[^\d+]/g, "");
-      const digitCount = cleanDigits.replace(/[^\d]/g, "").length;
+      const spokenName = String(args.spoken_name || args.spokenName || contactName).trim();
+      let cleanDigits = phoneNumber.replace(/[^\d+]/g, "");
+      let digitCount = cleanDigits.replace(/[^\d]/g, "").length;
+      if (digitCount < 3 && contactName) {
+        try {
+          const { resolveContactForAction } = await __vitePreload(async () => {
+            const { resolveContactForAction: resolveContactForAction2 } = await import("./googleContacts-HeQxpEvf.js").then((n) => n.o);
+            return { resolveContactForAction: resolveContactForAction2 };
+          }, true ? __vite__mapDeps([0,1,2]) : void 0);
+          const decision = await resolveContactForAction(contactName, {
+            requirePhone: true,
+            autoLearn: true
+          });
+          if (decision.mode === "auto_proceed" && ((_c = (_b = decision.bestMatch) == null ? void 0 : _b.phones[0]) == null ? void 0 : _c.value)) {
+            contactName = decision.bestMatch.displayName;
+            cleanDigits = decision.bestMatch.phones[0].value.replace(/[^\d+]/g, "");
+            digitCount = cleanDigits.replace(/[^\d]/g, "").length;
+          } else if (decision.mode === "disambiguate" && decision.candidates.length > 1) {
+            const options = decision.candidates.slice(0, 5).map((c) => ({
+              displayName: c.displayName,
+              phones: c.phones.map((p) => p.value),
+              matchScore: c.matchScore,
+              matchKind: c.matchKind,
+              source: c.source
+            }));
+            const namesList = options.map((o) => o.displayName).join(", ");
+            return {
+              ok: false,
+              tier: "android",
+              summary: `Multiple contacts closely matched "${contactName}": ${namesList}. Please choose one.`,
+              response: {
+                status: "multiple_matches",
+                query: contactName,
+                candidates: options,
+                message: `Multiple contacts matched "${contactName}". Ask the user which one to call.`
+              }
+            };
+          }
+        } catch {
+        }
+      } else if (digitCount >= 3 && spokenName && contactName && spokenName.toLowerCase() !== contactName.toLowerCase()) {
+        try {
+          const { learnContactAlias } = await __vitePreload(async () => {
+            const { learnContactAlias: learnContactAlias2 } = await import("./contactMatcher-gfBCOxFC.js");
+            return { learnContactAlias: learnContactAlias2 };
+          }, true ? [] : void 0);
+          learnContactAlias(spokenName, {
+            resourceName: "",
+            displayName: contactName,
+            phones: [{ value: cleanDigits }]
+          });
+        } catch {
+        }
+      }
       if (digitCount < 3 && (!native || !contactName)) {
         const errMsg = "A valid phone number (at least 3 digits) is required before placing a call. Use search_contacts first if you only have a contact name.";
         return {
@@ -16293,7 +16422,7 @@ async function executeAutomationAction(actionName, args = {}, callbacks) {
           return {
             ok: res.success,
             tier: "android",
-            summary: res.message || `Calling ${cleanDigits || contactName} directly`,
+            summary: res.message || `Calling ${contactName || cleanDigits} directly`,
             response: {
               status: res.success ? "success" : "error",
               phoneNumber: cleanDigits,
@@ -16306,39 +16435,77 @@ async function executeAutomationAction(actionName, args = {}, callbacks) {
       }
       const telUri = `tel:${encodeURIComponent(cleanDigits)}`;
       triggerExternalLink(telUri, false);
-      const summary = `Calling ${cleanDigits}`;
+      const summary = contactName ? `Calling ${contactName} (${cleanDigits})` : `Calling ${cleanDigits}`;
       return {
         ok: true,
         tier: "android",
         summary,
-        response: { status: "success", phoneNumber: cleanDigits }
+        response: { status: "success", phoneNumber: cleanDigits, contactName }
       };
     }
     case "send_sms": {
-      const phoneNumber = String(
+      let phoneNumber = String(
         args.phone_number || args.phoneNumber || args.phone || ""
       ).trim();
+      let contactName = String(
+        args.contact_name || args.contactName || args.name || args.recipient || ""
+      ).trim();
       const message = String(args.message || args.text || "").trim();
+      if (phoneNumber.replace(/[^\d]/g, "").length < 3 && contactName) {
+        try {
+          const { resolveContactForAction } = await __vitePreload(async () => {
+            const { resolveContactForAction: resolveContactForAction2 } = await import("./googleContacts-HeQxpEvf.js").then((n) => n.o);
+            return { resolveContactForAction: resolveContactForAction2 };
+          }, true ? __vite__mapDeps([0,1,2]) : void 0);
+          const decision = await resolveContactForAction(contactName, {
+            requirePhone: true,
+            autoLearn: true
+          });
+          if (decision.mode === "auto_proceed" && ((_e = (_d = decision.bestMatch) == null ? void 0 : _d.phones[0]) == null ? void 0 : _e.value)) {
+            contactName = decision.bestMatch.displayName;
+            phoneNumber = decision.bestMatch.phones[0].value.trim();
+          } else if (decision.mode === "disambiguate" && decision.candidates.length > 1) {
+            const options = decision.candidates.slice(0, 5).map((c) => ({
+              displayName: c.displayName,
+              phones: c.phones.map((p) => p.value),
+              matchScore: c.matchScore,
+              matchKind: c.matchKind,
+              source: c.source
+            }));
+            return {
+              ok: false,
+              tier: "android",
+              summary: `Multiple contacts matched "${contactName}". Please choose one.`,
+              response: {
+                status: "multiple_matches",
+                query: contactName,
+                candidates: options
+              }
+            };
+          }
+        } catch {
+        }
+      }
       if (native) {
         try {
           const res = await AndroidAutomation.sendSms({ phoneNumber, message });
           return {
             ok: res.success,
             tier: "android",
-            summary: res.message || `Opened SMS composer for ${phoneNumber}`,
-            response: { status: res.success ? "success" : "error", phoneNumber, message }
+            summary: res.message || `Opened SMS composer for ${contactName || phoneNumber}`,
+            response: { status: res.success ? "success" : "error", phoneNumber, contactName, message }
           };
         } catch {
         }
       }
       const smsUri = `smsto:${encodeURIComponent(phoneNumber)}${message ? `?body=${encodeURIComponent(message)}` : ""}`;
       triggerExternalLink(smsUri, false);
-      const summary = `Opened native SMS composer for ${phoneNumber}`;
+      const summary = `Opened native SMS composer for ${contactName || phoneNumber}`;
       return {
         ok: true,
         tier: "android",
         summary,
-        response: { status: "needs_tap", requiresTap: true, phoneNumber, message },
+        response: { status: "needs_tap", requiresTap: true, phoneNumber, contactName, message },
         launchAction: {
           uri: smsUri,
           label: "Open SMS App",
@@ -16861,25 +17028,50 @@ async function executeAutomationAction(actionName, args = {}, callbacks) {
     case "search_contacts": {
       const query = String(args.query || args.name || "").trim();
       const { ContactsAuthError, searchAllAvailableContacts } = await __vitePreload(async () => {
-        const { ContactsAuthError: ContactsAuthError2, searchAllAvailableContacts: searchAllAvailableContacts2 } = await import("./googleContacts-CPveMpq_.js").then((n) => n.o);
+        const { ContactsAuthError: ContactsAuthError2, searchAllAvailableContacts: searchAllAvailableContacts2 } = await import("./googleContacts-HeQxpEvf.js").then((n) => n.o);
         return { ContactsAuthError: ContactsAuthError2, searchAllAvailableContacts: searchAllAvailableContacts2 };
-      }, true ? __vite__mapDeps([0,1]) : void 0);
+      }, true ? __vite__mapDeps([0,1,2]) : void 0);
+      const { evaluateContactResolution, learnContactAlias } = await __vitePreload(async () => {
+        const { evaluateContactResolution: evaluateContactResolution2, learnContactAlias: learnContactAlias2 } = await import("./contactMatcher-gfBCOxFC.js");
+        return { evaluateContactResolution: evaluateContactResolution2, learnContactAlias: learnContactAlias2 };
+      }, true ? [] : void 0);
       try {
         const matches = await searchAllAvailableContacts(query);
+        const decision = evaluateContactResolution(matches, { requirePhone: false });
+        if (decision.mode === "auto_proceed" && decision.bestMatch && query) {
+          learnContactAlias(query, decision.bestMatch);
+        }
         const top = matches.slice(0, 8).map((c) => ({
           resourceName: c.resourceName,
           displayName: c.displayName,
           phones: c.phones.map((p) => p.value),
           emails: c.emails.map((e) => e.value),
           organization: c.organization || null,
-          source: c.source
+          source: c.source,
+          matchScore: c.matchScore,
+          matchKind: c.matchKind,
+          ...c.matchedAlias ? { matchedAlias: c.matchedAlias } : {}
         }));
-        const summary = top.length > 0 ? `Found ${top.length} matching contact${top.length === 1 ? "" : "s"} for "${query || "all"}".` : `No contacts matched "${query}".`;
+        const autoProceedContact = decision.mode === "auto_proceed" && decision.bestMatch ? {
+          resourceName: decision.bestMatch.resourceName,
+          displayName: decision.bestMatch.displayName,
+          phone: ((_f = decision.bestMatch.phones[0]) == null ? void 0 : _f.value) || "",
+          matchScore: decision.bestMatch.matchScore,
+          matchKind: decision.bestMatch.matchKind
+        } : null;
+        const summary = autoProceedContact ? `Matched "${query}" to ${autoProceedContact.displayName} (${autoProceedContact.matchKind}, ${autoProceedContact.matchScore}%).` : top.length > 0 ? `Found ${top.length} matching contact${top.length === 1 ? "" : "s"} for "${query || "all"}".` : `No contacts matched "${query}".`;
         return {
           ok: true,
           tier: "web",
           summary,
-          response: { status: "success", query, count: top.length, contacts: top },
+          response: {
+            status: "success",
+            query,
+            count: top.length,
+            resolutionMode: decision.mode,
+            autoProceedContact,
+            contacts: top
+          },
           launchAction: {
             uri: "#open_google_contacts",
             label: "Open Contacts",
@@ -16889,7 +17081,7 @@ async function executeAutomationAction(actionName, args = {}, callbacks) {
         };
       } catch (err) {
         if (err instanceof ContactsAuthError) {
-          (_a = callbacks == null ? void 0 : callbacks.onOpenContacts) == null ? void 0 : _a.call(callbacks, query);
+          (_g = callbacks == null ? void 0 : callbacks.onOpenContacts) == null ? void 0 : _g.call(callbacks, query);
           return {
             ok: false,
             tier: "web",
@@ -16915,12 +17107,12 @@ async function executeAutomationAction(actionName, args = {}, callbacks) {
     case "list_contacts": {
       const limit = Math.min(50, Math.max(5, Number(args.limit ?? 20)));
       const { ContactsAuthError, listAllAvailableContacts } = await __vitePreload(async () => {
-        const { ContactsAuthError: ContactsAuthError2, listAllAvailableContacts: listAllAvailableContacts2 } = await import("./googleContacts-CPveMpq_.js").then((n) => n.o);
+        const { ContactsAuthError: ContactsAuthError2, listAllAvailableContacts: listAllAvailableContacts2 } = await import("./googleContacts-HeQxpEvf.js").then((n) => n.o);
         return { ContactsAuthError: ContactsAuthError2, listAllAvailableContacts: listAllAvailableContacts2 };
-      }, true ? __vite__mapDeps([0,1]) : void 0);
+      }, true ? __vite__mapDeps([0,1,2]) : void 0);
       try {
         const list = await listAllAvailableContacts(limit);
-        (_b = callbacks == null ? void 0 : callbacks.onOpenContacts) == null ? void 0 : _b.call(callbacks);
+        (_h = callbacks == null ? void 0 : callbacks.onOpenContacts) == null ? void 0 : _h.call(callbacks);
         const slim = list.slice(0, limit).map((c) => ({
           resourceName: c.resourceName,
           displayName: c.displayName,
@@ -16942,7 +17134,7 @@ async function executeAutomationAction(actionName, args = {}, callbacks) {
         };
       } catch (err) {
         if (err instanceof ContactsAuthError) {
-          (_c = callbacks == null ? void 0 : callbacks.onOpenContacts) == null ? void 0 : _c.call(callbacks);
+          (_i = callbacks == null ? void 0 : callbacks.onOpenContacts) == null ? void 0 : _i.call(callbacks);
           return {
             ok: false,
             tier: "web",
@@ -16980,9 +17172,9 @@ async function executeAutomationAction(actionName, args = {}, callbacks) {
         };
       }
       const { ContactsAuthError, createGoogleContact, saveLocalContact } = await __vitePreload(async () => {
-        const { ContactsAuthError: ContactsAuthError2, createGoogleContact: createGoogleContact2, saveLocalContact: saveLocalContact2 } = await import("./googleContacts-CPveMpq_.js").then((n) => n.o);
+        const { ContactsAuthError: ContactsAuthError2, createGoogleContact: createGoogleContact2, saveLocalContact: saveLocalContact2 } = await import("./googleContacts-HeQxpEvf.js").then((n) => n.o);
         return { ContactsAuthError: ContactsAuthError2, createGoogleContact: createGoogleContact2, saveLocalContact: saveLocalContact2 };
-      }, true ? __vite__mapDeps([0,1]) : void 0);
+      }, true ? __vite__mapDeps([0,1,2]) : void 0);
       try {
         const created = await createGoogleContact({
           givenName,
@@ -17046,9 +17238,9 @@ async function executeAutomationAction(actionName, args = {}, callbacks) {
         };
       }
       const { deleteGoogleContact, deleteLocalContact } = await __vitePreload(async () => {
-        const { deleteGoogleContact: deleteGoogleContact2, deleteLocalContact: deleteLocalContact2 } = await import("./googleContacts-CPveMpq_.js").then((n) => n.o);
+        const { deleteGoogleContact: deleteGoogleContact2, deleteLocalContact: deleteLocalContact2 } = await import("./googleContacts-HeQxpEvf.js").then((n) => n.o);
         return { deleteGoogleContact: deleteGoogleContact2, deleteLocalContact: deleteLocalContact2 };
-      }, true ? __vite__mapDeps([0,1]) : void 0);
+      }, true ? __vite__mapDeps([0,1,2]) : void 0);
       try {
         if (resourceName.startsWith("local/")) {
           deleteLocalContact(resourceName);
@@ -20594,7 +20786,7 @@ function useSpeechDictation({ onInterim, onFinal, onError }) {
   return { isListening, isSupported, start, stop, toggle };
 }
 const App$1 = registerPlugin("App", {
-  web: () => __vitePreload(() => import("./web-B95PLXtS.js"), true ? __vite__mapDeps([2,3,4,5,6]) : void 0).then((m) => new m.AppWeb())
+  web: () => __vitePreload(() => import("./web-DJ-A0084.js"), true ? __vite__mapDeps([3,4,5,6,7]) : void 0).then((m) => new m.AppWeb())
 });
 var Style;
 (function(Style2) {
@@ -20610,7 +20802,7 @@ var Animation;
 })(Animation || (Animation = {}));
 const StatusBar = registerPlugin("StatusBar");
 const SplashScreen = registerPlugin("SplashScreen", {
-  web: () => __vitePreload(() => import("./web-Cu5zWy1K.js"), true ? __vite__mapDeps([7,3,4,5,6]) : void 0).then((m) => new m.SplashScreenWeb())
+  web: () => __vitePreload(() => import("./web-CMd4J87H.js"), true ? __vite__mapDeps([8,4,5,6,7]) : void 0).then((m) => new m.SplashScreenWeb())
 });
 function useNativeAndroid({
   overlay,
@@ -24112,14 +24304,14 @@ const GlassCottonDock = React.memo(
 );
 GlassCottonDock.displayName = "GlassCottonDock";
 const LazyLiveVoiceMode = reactExports.lazy(
-  () => __vitePreload(() => import("./LiveVoiceMode-UhjJxk3H.js"), true ? __vite__mapDeps([8,3,9,5,4,6]) : void 0).then((m) => ({ default: m.LiveVoiceMode }))
+  () => __vitePreload(() => import("./LiveVoiceMode-B3Yuz0Et.js"), true ? __vite__mapDeps([9,4,10,6,5,7]) : void 0).then((m) => ({ default: m.LiveVoiceMode }))
 );
 const LazyLiveVisionMode = reactExports.lazy(
-  () => __vitePreload(() => import("./LiveVisionMode-u2eso5Ro.js"), true ? __vite__mapDeps([10,3,9,5,4,6]) : void 0).then((m) => ({ default: m.LiveVisionMode }))
+  () => __vitePreload(() => import("./LiveVisionMode-CLpcGSDZ.js"), true ? __vite__mapDeps([11,4,10,6,5,7]) : void 0).then((m) => ({ default: m.LiveVisionMode }))
 );
-const LazySettingsSheetContent = reactExports.lazy(() => __vitePreload(() => import("./SettingsSheetContent-kpr8HKEJ.js"), true ? __vite__mapDeps([11,3,5,4,6]) : void 0));
+const LazySettingsSheetContent = reactExports.lazy(() => __vitePreload(() => import("./SettingsSheetContent-DaLqJ2g9.js"), true ? __vite__mapDeps([12,4,6,5,7]) : void 0));
 const LazyGoogleContactsSheet = reactExports.lazy(
-  () => __vitePreload(() => import("./GoogleContactsSheet-BsLK6zZi.js"), true ? __vite__mapDeps([12,3,0,1,5,4,6]) : void 0).then((m) => ({ default: m.GoogleContactsSheet }))
+  () => __vitePreload(() => import("./GoogleContactsSheet-CYHTXpS-.js"), true ? __vite__mapDeps([13,4,0,1,2,6,5,7]) : void 0).then((m) => ({ default: m.GoogleContactsSheet }))
 );
 const STORAGE_MESSAGES_KEY = "jarvis_messages_v2";
 const STORAGE_SETTINGS_KEY = "jarvis_settings_v5";
