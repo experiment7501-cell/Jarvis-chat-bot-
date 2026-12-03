@@ -129,11 +129,86 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
         KNOWN_PACKAGES.put("battlegrounds mobile india", "com.pubg.imobile");
         KNOWN_PACKAGES.put("brave", "com.brave.browser");
         KNOWN_PACKAGES.put("edge", "com.microsoft.emmx");
+        KNOWN_PACKAGES.put("firefox", "org.mozilla.firefox");
+        KNOWN_PACKAGES.put("opera", "com.opera.browser");
+        KNOWN_PACKAGES.put("where is my train", "com.whereismytrain.android");
+        KNOWN_PACKAGES.put("where is train", "com.whereismytrain.android");
+        KNOWN_PACKAGES.put("macrodroid", "com.arlosoft.macrodroid");
+        KNOWN_PACKAGES.put("microdroid", "com.arlosoft.macrodroid");
+        KNOWN_PACKAGES.put("dji mimo", "dji.mimo");
+        KNOWN_PACKAGES.put("dji memo", "dji.mimo");
+        KNOWN_PACKAGES.put("dji fly", "dji.go.v5");
+        KNOWN_PACKAGES.put("tasker", "net.dinglisch.android.taskerm");
+        KNOWN_PACKAGES.put("irctc", "cris.org.in.prs.ima");
+        KNOWN_PACKAGES.put("ixigo", "com.ixigo.train.ixitrain");
+        KNOWN_PACKAGES.put("confirmtkt", "com.confirmtkt.lite");
+        KNOWN_PACKAGES.put("redbus", "in.redbus.android");
+        KNOWN_PACKAGES.put("makemytrip", "com.makemytrip");
+        KNOWN_PACKAGES.put("bookmyshow", "com.bt.bms");
+        KNOWN_PACKAGES.put("google maps", "com.google.android.apps.maps");
+        KNOWN_PACKAGES.put("maps", "com.google.android.apps.maps");
+        KNOWN_PACKAGES.put("google translate", "com.google.android.apps.translate");
+        KNOWN_PACKAGES.put("translate", "com.google.android.apps.translate");
+        KNOWN_PACKAGES.put("google lens", "com.google.ar.lens");
+        KNOWN_PACKAGES.put("capcut", "com.lemon.lvoverseas");
+        KNOWN_PACKAGES.put("vn", "com.frontrow.vlog");
+        KNOWN_PACKAGES.put("canva", "com.canva.editor");
+        KNOWN_PACKAGES.put("inshot", "com.camerasideas.instashot");
+        KNOWN_PACKAGES.put("snapseed", "com.niksoftware.snapseed");
+        KNOWN_PACKAGES.put("lightroom", "com.adobe.lrmobile");
+        KNOWN_PACKAGES.put("picsart", "com.picsart.studio");
+        KNOWN_PACKAGES.put("myjio", "com.jio.myjio");
+        KNOWN_PACKAGES.put("airtel", "com.myairtelapp");
+        KNOWN_PACKAGES.put("vi", "com.mventus.selfcare.activity");
+        KNOWN_PACKAGES.put("bharatpe", "com.bharatpe.app");
+        KNOWN_PACKAGES.put("sbi yono", "com.sbi.lotusintouch");
+        KNOWN_PACKAGES.put("hdfc", "com.snapwork.hdfc");
+        KNOWN_PACKAGES.put("digilocker", "com.digilocker.android");
+        KNOWN_PACKAGES.put("umang", "in.gov.umang.negd.g2c");
+        KNOWN_PACKAGES.put("mparivahan", "com.nic.mparivahan");
+        KNOWN_PACKAGES.put("free fire", "com.dts.freefireth");
+        KNOWN_PACKAGES.put("free fire max", "com.dts.freefiremax");
+        KNOWN_PACKAGES.put("codm", "com.activision.callofduty.shooter");
+        KNOWN_PACKAGES.put("clash of clans", "com.supercell.clashofclans");
+        KNOWN_PACKAGES.put("roblox", "com.roblox.client");
+        KNOWN_PACKAGES.put("subway surfers", "com.kiloo.subwaysurf");
+        KNOWN_PACKAGES.put("ludo king", "com.ludo.king");
+        KNOWN_PACKAGES.put("sonyliv", "com.sonyliv");
+        KNOWN_PACKAGES.put("zee5", "com.graymatrix.did");
+        KNOWN_PACKAGES.put("bigbasket", "com.bigbasket.mobileapp");
+        KNOWN_PACKAGES.put("1mg", "com.aranoah.healthkart.plus");
+        KNOWN_PACKAGES.put("netmeds", "com.NetmedsMarketplace.Netmeds");
+        KNOWN_PACKAGES.put("nykaa", "com.fsn.nykaa");
+        KNOWN_PACKAGES.put("ajio", "com.ril.ajio");
+        KNOWN_PACKAGES.put("groww", "com.nextbillion.groww");
+        KNOWN_PACKAGES.put("kite", "com.zerodha.kite3");
+        KNOWN_PACKAGES.put("zerodha", "com.zerodha.kite3");
+        KNOWN_PACKAGES.put("notion", "notion.id");
+        KNOWN_PACKAGES.put("duolingo", "com.duolingo");
+        KNOWN_PACKAGES.put("shazam", "com.shazam.android");
+    }
+
+    @Override
+    public void load() {
+        super.load();
+        JarvisVoiceService.setCommandListener((command, rawTranscript) -> {
+            JSObject payload = new JSObject();
+            payload.put("command", command);
+            payload.put("rawTranscript", rawTranscript);
+            notifyListeners("nativeBackgroundCommand", payload, true);
+        });
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        JarvisVoiceService.setCommandListener(null);
+        super.handleOnDestroy();
     }
 
     @PluginMethod
     public void setHandsFreeBackgroundService(PluginCall call) {
         Boolean enabled = call.getBoolean("enabled", true);
+        Boolean nativeListen = call.getBoolean("nativeListen", false);
         String status = call.getString("status", "Listening for \"Hey Jarvis\" in background");
         Context ctx = getContext();
         try {
@@ -141,6 +216,7 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
             if (Boolean.TRUE.equals(enabled)) {
                 serviceIntent.setAction(JarvisVoiceService.ACTION_START);
                 serviceIntent.putExtra("status", status);
+                serviceIntent.putExtra("nativeListen", Boolean.TRUE.equals(nativeListen));
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     ctx.startForegroundService(serviceIntent);
                 } else {
@@ -166,6 +242,109 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
             ret.put("running", JarvisVoiceService.isServiceRunning());
             ret.put("message", "Failed to toggle background service: " + e.getMessage());
             call.resolve(ret);
+        }
+    }
+
+    @PluginMethod
+    public void isAccessibilityEnabled(PluginCall call) {
+        boolean connected = JarvisAccessibilityService.isConnected();
+        JSObject ret = new JSObject();
+        ret.put("enabled", connected);
+        ret.put("message", connected ? "JARVIS Screen Control is active." : "JARVIS Screen Control is not enabled.");
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void openAccessibilitySettings(PluginCall call) {
+        try {
+            Intent intent = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(intent);
+            resolveSuccess(call, "Opened Android Accessibility Settings. Enable JARVIS Screen Control.");
+        } catch (Exception e) {
+            resolveFailure(call, "Could not open Accessibility Settings: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void uiAutomation(PluginCall call) {
+        JarvisAccessibilityService acc = JarvisAccessibilityService.getInstance();
+        if (acc == null) {
+            resolveFailure(call, "JARVIS Screen Control Accessibility Service is not enabled.");
+            return;
+        }
+
+        String command = call.getString("command", "").trim().toLowerCase(Locale.ROOT);
+        String target = call.getString("target", "").trim();
+        String text = call.getString("text", "").trim();
+        String direction = call.getString("direction", "").trim().toLowerCase(Locale.ROOT);
+        int count = Math.max(1, Math.min(5, call.getInt("count", 1)));
+        boolean submit = Boolean.TRUE.equals(call.getBoolean("submit", true));
+
+        try {
+            boolean ok;
+            String msg;
+            switch (command) {
+                case "scroll_down":
+                case "swipe_up":
+                    ok = acc.performSwipe("up", count);
+                    msg = ok ? "Swiped up on screen" + (count > 1 ? " (" + count + "x)" : "") : "Swipe up failed";
+                    break;
+                case "scroll_up":
+                case "swipe_down":
+                    ok = acc.performSwipe("down", count);
+                    msg = ok ? "Swiped down on screen" + (count > 1 ? " (" + count + "x)" : "") : "Swipe down failed";
+                    break;
+                case "swipe_left":
+                    ok = acc.performSwipe("left", count);
+                    msg = ok ? "Swiped left on screen" : "Swipe left failed";
+                    break;
+                case "swipe_right":
+                    ok = acc.performSwipe("right", count);
+                    msg = ok ? "Swiped right on screen" : "Swipe right failed";
+                    break;
+                case "click": {
+                    String clickNeedle = !target.isEmpty() ? target : text;
+                    ok = acc.clickByText(clickNeedle);
+                    msg = ok ? "Clicked \"" + clickNeedle + "\"" : "Could not find \"" + clickNeedle + "\" on screen";
+                    break;
+                }
+                case "type": {
+                    String typeStr = !text.isEmpty() ? text : target;
+                    ok = acc.typeText(typeStr, submit);
+                    msg = ok ? "Typed \"" + typeStr + "\"" : "No editable input box found on screen";
+                    break;
+                }
+                case "search": {
+                    String queryStr = !text.isEmpty() ? text : target;
+                    ok = acc.searchOnScreen(queryStr);
+                    msg = ok ? "Searched \"" + queryStr + "\" on screen" : "Could not find search bar on screen";
+                    break;
+                }
+                case "back":
+                case "home":
+                case "recents":
+                    ok = acc.performGlobalNav(command);
+                    msg = ok ? "Navigated " + command : "Navigation action failed";
+                    break;
+                case "enter":
+                    ok = acc.pressEnterOrSubmit();
+                    msg = ok ? "Submitted active field" : "Could not trigger enter/submit";
+                    break;
+                default:
+                    if (!direction.isEmpty()) {
+                        ok = acc.performSwipe(direction, count);
+                        msg = ok ? "Swiped " + direction : "Swipe failed";
+                    } else {
+                        ok = false;
+                        msg = "Unsupported screen command: " + command;
+                    }
+                    break;
+            }
+            if (ok) resolveSuccess(call, msg);
+            else resolveFailure(call, msg);
+        } catch (Exception e) {
+            resolveFailure(call, "Screen control error: " + e.getMessage());
         }
     }
 

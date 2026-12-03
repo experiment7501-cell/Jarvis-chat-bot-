@@ -7390,6 +7390,9 @@ async function _getAndClearPendingRedirectStatus(resolver, auth) {
   await persistence._remove(key);
   return hasPendingRedirect;
 }
+async function _setPendingRedirectStatus(resolver, auth) {
+  return resolverPersistence(resolver)._set(pendingRedirectKey(auth), "true");
+}
 function _overrideRedirectResult(auth, result) {
   redirectOutcomeMap.set(auth._key(), result);
 }
@@ -7398,6 +7401,45 @@ function resolverPersistence(resolver) {
 }
 function pendingRedirectKey(auth) {
   return _persistenceKeyName(PENDING_REDIRECT_KEY, auth.config.apiKey, auth.name);
+}
+/**
+ * @license
+ * Copyright 2020 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *   http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+function signInWithRedirect(auth, provider, resolver) {
+  return _signInWithRedirect(auth, provider, resolver);
+}
+async function _signInWithRedirect(auth, provider, resolver) {
+  if (_isFirebaseServerApp(auth.app)) {
+    return Promise.reject(_serverAppCurrentUserOperationNotSupportedError(auth));
+  }
+  const authInternal = _castAuth(auth);
+  _assertInstanceOf(auth, provider, FederatedAuthProvider);
+  await authInternal._initializationPromise;
+  const resolverInternal = _withDefaultResolver(authInternal, resolver);
+  await _setPendingRedirectStatus(resolverInternal, authInternal);
+  return resolverInternal._openRedirect(
+    authInternal,
+    provider,
+    "signInViaRedirect"
+    /* AuthEventType.SIGN_IN_VIA_REDIRECT */
+  );
+}
+async function getRedirectResult(auth, resolver) {
+  await _castAuth(auth)._initializationPromise;
+  return _getRedirectResult(auth, resolver, false);
 }
 async function _getRedirectResult(auth, resolverExtern, bypassAuthState = false) {
   if (_isFirebaseServerApp(auth.app)) {
@@ -8315,7 +8357,9 @@ export {
   GoogleAuthProvider as G,
   getApp as a,
   getAuth as b,
-  signOut as c,
+  signInWithRedirect as c,
+  signOut as d,
+  getRedirectResult as e,
   getApps as g,
   initializeApp as i,
   onAuthStateChanged as o,

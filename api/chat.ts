@@ -161,20 +161,71 @@ const automationToolDeclarations: FunctionDeclaration[] = [
   {
     name: 'open_android_app',
     description:
-      'Launches an installed native Android mobile application via its dedicated Per-App Webhook URL (priority 1), Single Master Webhook URL (priority 2), native Android APK PackageManager, or pure native intent URI — never opens web versions on Android. Supports WhatsApp, YouTube, YouTube Music, Instagram, Chrome, Camera, Settings, Spotify, BGMI, Free Fire, Calculator, Clock/Alarms, Telegram, Gmail, Gallery, Netflix, Prime Video, JioHotstar, Paytm, PhonePe, GPay, CRED, Amazon, Flipkart, Meesho, Swiggy, Zomato, Uber, Ola, Truecaller, Discord, Snapchat, X, LinkedIn, and any custom app.',
+      'Launches an installed native Android mobile application via native Android APK PackageManager, Single Master Webhook URL, or pure native intent URI — never opens web versions on Android. ALWAYS supply the verified Android Play Store packageName whenever you know it (especially for utility, camera, rail, or niche apps like Where is my Train -> com.whereismytrain.android, MacroDroid -> com.arlosoft.macrodroid, DJI Mimo -> dji.mimo, IRCTC -> cris.org.in.prs.ima, CapCut -> com.lemon.lvoverseas, Canva -> com.canva.editor).',
     parameters: {
       type: Type.OBJECT,
       properties: {
-        app_name: { type: Type.STRING, description: 'Android app name to open (e.g. WhatsApp, YouTube, Instagram, Chrome, Camera, Settings, Spotify, BGMI, Free Fire, Calculator, Clock).' },
+        app_name: {
+          type: Type.STRING,
+          description:
+            'Android app name to open (e.g. WhatsApp, YouTube, Instagram, Chrome, BGMI, Where is my Train, MacroDroid, DJI Mimo, Spotify, Settings).',
+        },
         appName: { type: Type.STRING, description: 'Optional alias for app_name.' },
-        packageName: { type: Type.STRING, description: 'Optional Android package name.' },
+        packageName: {
+          type: Type.STRING,
+          description:
+            'Verified Android Play Store package ID (e.g. com.whereismytrain.android, com.arlosoft.macrodroid, dji.mimo, com.pubg.imobile). Strongly recommended for any app outside the core built-in set so MacroDroid Launch [lv=package] launches the exact app.',
+        },
       },
       required: ['app_name'],
     },
   },
   {
+    name: 'android_ui_automation',
+    description:
+      'Controls on-screen UI interactions inside any open Android app via Native Android Accessibility Service or MacroDroid UI Interaction Webhook: scroll up/down, swipe up/down/left/right (e.g. next reel, previous reel, Instagram Reels, YouTube Shorts), click/tap a visible button or text label, type text into the focused input field, search inside an app or active search bar, or press Back / Home / Recents.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        action: {
+          type: Type.STRING,
+          description:
+            'One of: scroll_down, scroll_up, swipe_up, swipe_down, swipe_left, swipe_right, click, type, search, back, home, recents, enter.',
+        },
+        target: {
+          type: Type.STRING,
+          description:
+            'Visible button/element text to click (for action="click", e.g. "Subscribe", "Like", "Skip Ad", "Search", "Send").',
+        },
+        text: {
+          type: Type.STRING,
+          description:
+            'Text to type or search query (for action="type" or action="search").',
+        },
+        direction: {
+          type: Type.STRING,
+          description: 'Optional direction for swipe/scroll: up, down, left, or right.',
+        },
+        count: {
+          type: Type.INTEGER,
+          description: 'Optional repeat count (1-5) for scroll or swipe actions (default 1).',
+        },
+        app: {
+          type: Type.STRING,
+          description:
+            'Optional app name if searching inside a specific app (e.g. YouTube, Spotify, Maps, Play Store, Chrome).',
+        },
+        submit: {
+          type: Type.BOOLEAN,
+          description: 'Whether to press Enter/Search after typing (default true for search, false for type).',
+        },
+      },
+      required: ['action'],
+    },
+  },
+  {
     name: 'run_android_os_action',
-    description: 'Triggers deep native Android OS hardware automation via the MacroDroid / Tasker Mobile Automation Bridge (auto-supports both Single Master URL `?action=...&value=...` and Device Base URL `/<action>?value=...`). Supported actions: torch_on, torch_off, volume_set, brightness_set, wifi_toggle, bluetooth_toggle, dnd_on, dnd_off, lock_screen, battery_status, custom_macro. For opening apps, always use open_android_app instead.',
+    description: 'Triggers deep native Android OS hardware automation via the MacroDroid / Tasker Mobile Automation Bridge (auto-supports both Single Master URL `?action=...&value=...` and Device Base URL `/<action>?value=...`). Supported actions: torch_on, torch_off, volume_set, brightness_set, wifi_toggle, bluetooth_toggle, dnd_on, dnd_off, lock_screen, battery_status, custom_macro. For opening apps use open_android_app; for screen click/type/scroll/swipe/search use android_ui_automation.',
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -459,9 +510,9 @@ function buildSystemInstruction(localTime?: string, memoryContext?: string): str
     '- When asked for entertainment (songs, shayari, jokes), share real, culturally grounded Bollywood/classic/popular content unless explicitly asked to compose something original.',
     '- Always respect and personalize replies using the Persistent Memory Bank below whenever relevant.',
     '- You have real browser, Android mobile OS (Direct Android Intents + MacroDroid/Tasker Webhook Bridge), Google Contacts (People API), and Local PC OS automation tools. Whenever the user asks to open/close an app, search YouTube, search/manage Google Contacts, send WhatsApp/SMS, place a call, set a timer/alarm, copy text, control Android flashlight/torch/volume/brightness/Wi-Fi/Bluetooth/DND/lock screen/battery/macros, or run PC actions (apps, windows, mouse, keyboard, clipboard, files, screenshots, system stats), invoke the matching tool directly without asking redundant permission. (Sensitive actions like `send_sms`, `create_contact`, `delete_contact`, `lock_screen`, PC `shutdown`, or `run_custom_script` automatically prompt an inline confirmation button in the UI.)',
-    '- Platform-aware tool routing: For opening ANY Android mobile app (WhatsApp, YouTube, Instagram, Chrome, Camera, Settings, Spotify, BGMI, Free Fire, CODM, Calculator, Clock/Alarms, Telegram, Gmail, Netflix, Amazon, Flipkart, GPay, PhonePe, Paytm, Swiggy, Zomato, Uber, Ola, etc.), ALWAYS use `open_android_app` — NEVER call `open_url` with a website link for mobile apps. IMPORTANT Hinglish rule: Never interpret Hinglish filler like "mere phone me BGMI kholo" / "mere phone se WhatsApp kholo" / "phone mein Instagram open karo" as `app_name: "phone"` — extract the actual app name (`bgmi`, `whatsapp`, `instagram`). NEVER call `make_call` unless you have real phone digits (>=3 digits); if the user says a contact name like "Mom ko call karo" or "Rahul ko WhatsApp bhejo", ALWAYS call `search_contacts` first to look up their number! For YouTube searches use `search_youtube`, for WhatsApp messages use `send_whatsapp`, and for SMS/calls/alarms use `send_sms`, `make_call`, `set_alarm`. For deep Android OS hardware toggles via MacroDroid/Tasker (`torch_on`, `torch_off`, `volume_set`, `brightness_set`, `wifi_toggle`, `bluetooth_toggle`, `dnd_on`, `dnd_off`, `lock_screen`, `battery_status`, `custom_macro`), use `run_android_os_action`. If the user specifies "on my PC / computer / laptop / Windows" or asks for desktop window/mouse/keyboard/file actions, use the PC tools (`open_pc_app`, `close_pc_app`, `window_control`, `mouse_control`, `type_text`, `press_hotkey`, `pc_clipboard`, `file_operation`, `take_pc_screenshot`, `system_control`, `get_system_stats`).',
-    '- Strict Native Android Policy: If `open_android_app` returns `status: "not_installed"`, NEVER fall back to `open_url` or Play Store — clearly tell the user the app is not installed on their phone. If it returns `status: "needs_os_launcher"` (for games like BGMI or custom apps without a saved Per-App or Single Master Webhook URL yet), explain briefly to tap "Configure App Webhook" below to add either a Single Master Webhook URL or a dedicated Per-App URL in Settings (NEVER open Play Store or web). If it returns `status: "needs_tap"` (or `requiresTap: true`), tell the user briefly to tap the "Open App" button right below to launch the native app directly.',
-    '- If `run_android_os_action` responds with `webhook_not_configured`, politely tell the user to set up their Single Master Webhook URL (or Base URL) in Settings under "Mobile Automation Bridge (MacroDroid / Tasker)". If the Local PC Bridge responds offline, politely tell the user to start `jarvis_os_bridge.py` on their PC.',
+    '- Platform-aware tool routing: For opening ANY Android mobile app (WhatsApp, YouTube, Instagram, Chrome, Camera, Settings, Spotify, BGMI, Free Fire, Where is my Train, MacroDroid, DJI Mimo, IRCTC, CapCut, Canva, etc.), ALWAYS use `open_android_app` — NEVER call `open_url` with a website link for mobile apps, and ALWAYS include `packageName` whenever you know the verified Play Store package ID (e.g., `com.whereismytrain.android`, `com.arlosoft.macrodroid`, `dji.mimo`). For on-screen Android gestures and interaction — scrolling feeds/reels ("scroll down", "next reel", "swipe up", "reels scroll karo"), clicking/tapping a visible button or text ("click Subscribe", "Skip Ad dabao"), typing text into a field ("type hello"), searching inside an app ("search lofi songs"), or pressing Back/Home — ALWAYS call `android_ui_automation`! IMPORTANT Hinglish rule: Never interpret Hinglish filler like "mere phone me BGMI kholo" / "mere phone se WhatsApp kholo" / "phone mein Instagram open karo" as `app_name: "phone"` — extract the actual app name (`bgmi`, `whatsapp`, `instagram`). NEVER call `make_call` unless you have real phone digits (>=3 digits); if the user says a contact name like "Mom ko call karo" or "Rahul ko WhatsApp bhejo", ALWAYS call `search_contacts` first to look up their number! For YouTube searches use `search_youtube`, for WhatsApp messages use `send_whatsapp`, and for SMS/calls/alarms use `send_sms`, `make_call`, `set_alarm`. For deep Android OS hardware toggles via MacroDroid/Tasker (`torch_on`, `torch_off`, `volume_set`, `brightness_set`, `wifi_toggle`, `bluetooth_toggle`, `dnd_on`, `dnd_off`, `lock_screen`, `battery_status`, `custom_macro`), use `run_android_os_action`. If the user specifies "on my PC / computer / laptop / Windows" or asks for desktop window/mouse/keyboard/file actions, use the PC tools (`open_pc_app`, `close_pc_app`, `window_control`, `mouse_control`, `type_text`, `press_hotkey`, `pc_clipboard`, `file_operation`, `take_pc_screenshot`, `system_control`, `get_system_stats`).',
+    '- Strict Native Android Policy: If `open_android_app` returns `status: "not_installed"`, NEVER fall back to `open_url` or Play Store — clearly tell the user the app is not installed on their phone. If it returns `status: "needs_os_launcher"` (for games like BGMI or custom apps without a Webhook URL configured yet), explain briefly to tap "Configure Webhook" below to add their MacroDroid Webhook URL in Settings under Mobile Automation (NEVER open Play Store or web). If it returns `status: "needs_tap"` (or `requiresTap: true`), tell the user briefly to tap the "Open App" button right below to launch the native app directly.',
+    '- If `run_android_os_action` responds with `webhook_not_configured`, politely tell the user to set up their Webhook URL in Settings under "Mobile Automation". If the Desktop Bridge responds offline, politely tell the user to start `jarvis_os_bridge.py` on their PC.',
     memoryContext ? `\nPersistent Memory Bank & Relevant Context:\n${memoryContext}` : '',
   ]
     .filter(Boolean)

@@ -3,7 +3,8 @@ const DEVICE_ID_SEGMENT_REGEX = /^[a-zA-Z0-9_-]{8,80}$/;
 const TRIGGER_DECODED_REGEX = /^[a-zA-Z0-9._~ -]{1,80}$/;
 const ACTION_NAME_REGEX = /^[a-zA-Z0-9_-]{1,64}$/;
 const APP_SLUG_REGEX = /^[a-zA-Z0-9._ -]{1,64}$/;
-const PACKAGE_NAME_REGEX = /^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z0-9_]+)+$/;
+const PACKAGE_NAME_REGEX = /^(?:none|[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z0-9_]+)+)$/;
+const DIRECTION_REGEX = /^(?:up|down|left|right)$/i;
 const QUERY_KEY_REGEX = /^[a-zA-Z0-9_-]{1,32}$/;
 
 const NATIVE_CAPACITOR_ORIGINS = new Set([
@@ -21,6 +22,8 @@ interface RelayRequestBody {
   action?: string;
   app?: string;
   value?: string;
+  text?: string;
+  direction?: string;
   packageName?: string;
 }
 
@@ -158,7 +161,9 @@ export async function POST(request: Request): Promise<Response> {
   const rawWebhookUrl = sanitizeParamValue(body.webhookUrl, 256).replace(/\/+$/, '');
   const bodyAction = sanitizeParamValue(body.action, 64);
   const bodyApp = sanitizeParamValue(body.app, 64);
-  const bodyValue = sanitizeParamValue(body.value, 180);
+  const bodyValue = sanitizeParamValue(body.value, 240);
+  const bodyText = sanitizeParamValue(body.text, 240);
+  const bodyDirection = sanitizeParamValue(body.direction, 16).toLowerCase();
   const bodyPackage = sanitizeParamValue(body.packageName, 120);
 
   let targetUrl = '';
@@ -228,8 +233,17 @@ export async function POST(request: Request): Promise<Response> {
     if (bodyValue) {
       paramMap.set('value', bodyValue);
     }
+    if (bodyText) {
+      paramMap.set('text', bodyText);
+    }
+    if (bodyDirection && DIRECTION_REGEX.test(bodyDirection)) {
+      paramMap.set('direction', bodyDirection);
+    }
     if (bodyPackage && PACKAGE_NAME_REGEX.test(bodyPackage)) {
       paramMap.set('package', bodyPackage);
+    } else if (bodyAction) {
+      // Always overwrite MacroDroid's persistent [lv=package] so prior apps (e.g. Chrome/YouTube) never relaunch
+      paramMap.set('package', 'none');
     }
 
     const qs = encodeMacroDroidQuery(Array.from(paramMap.entries()));
@@ -282,8 +296,16 @@ export async function POST(request: Request): Promise<Response> {
     if (bodyValue) {
       queryEntries.push(['value', bodyValue]);
     }
+    if (bodyText) {
+      queryEntries.push(['text', bodyText]);
+    }
+    if (bodyDirection && DIRECTION_REGEX.test(bodyDirection)) {
+      queryEntries.push(['direction', bodyDirection]);
+    }
     if (bodyPackage && PACKAGE_NAME_REGEX.test(bodyPackage)) {
       queryEntries.push(['package', bodyPackage]);
+    } else {
+      queryEntries.push(['package', 'none']);
     }
 
     const qs = encodeMacroDroidQuery(queryEntries);

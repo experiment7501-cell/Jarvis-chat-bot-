@@ -25,8 +25,10 @@ export interface ContactRecord {
   address?: string;
   birthday?: string;
   photoUrl?: string;
-  source: 'contacts' | 'other';
+  source: 'contacts' | 'other' | 'local';
 }
+
+const STORAGE_LOCAL_CONTACTS_KEY = 'jarvis_local_contacts_v1';
 
 export interface ContactWriteInput {
   givenName: string;
@@ -331,4 +333,264 @@ export async function deleteGoogleContact(resourceName: string): Promise<void> {
   await peopleApiFetch(`/${resourceName}:deleteContact`, {
     method: 'DELETE',
   });
+}
+
+// ============================================================================
+// Zero-Login On-Device Contacts Vault + Android Chrome Contact Picker API
+// Works immediately on Android Chrome PWA without Firebase Auth domain setup,
+// and merges seamlessly with Google Contacts when signed in.
+// ============================================================================
+
+interface BrowserPickedContact {
+  name?: string[];
+  tel?: string[];
+  email?: string[];
+}
+
+interface NavigatorContactsManager {
+  select: (
+    properties: Array<'name' | 'tel' | 'email'>,
+    options?: { multiple?: boolean }
+  ) => Promise<BrowserPickedContact[]>;
+}
+
+export function isPhoneContactPickerSupported(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const contactsApi = (navigator as Navigator & { contacts?: NavigatorContactsManager }).contacts;
+  return Boolean(contactsApi && typeof contactsApi.select === 'function');
+}
+
+export function getLocalContacts(): ContactRecord[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(STORAGE_LOCAL_CONTACTS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (item): item is ContactRecord =>
+          Boolean(item) &&
+          typeof item === 'object' &&
+          typeof (item as ContactRecord).resourceName === 'string' &&
+          typeof (item as ContactRecord).displayName === 'string'
+      )
+      .map((item) => ({ ...item, source: 'local' as const }))
+      .sort((a, b) => a.displayName.localeCompare(b.displayName));
+  } catch {
+    return [];
+  }
+}
+
+function persistLocalContacts(contacts: ContactRecord[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(STORAGE_LOCAL_CONTACTS_KEY, JSON.stringify(contacts));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function saveLocalContact(
+  input: ContactWriteInput,
+  existingResourceName?: string
+): ContactRecord {
+  const givenName = input.givenName.trim();
+  const familyName = (input.familyName || '').trim();
+  const displayName = [givenName, familyName].filter(Boolean).join(' ') || 'Unnamed Contact';
+  const phone = (input.phone || '').trim();
+  const email = (input.email || '').trim();
+  const organization = (input.organization || '').trim() || undefined;
+  const jobTitle = (input.jobTitle || '').trim() || undefined;
+
+  const resourceName =
+    existingResourceName && existingResourceName.startsWith('local/')
+      ? existingResourceName
+      : `local/${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+
+  const record: ContactRecord = {
+    resourceName,
+    displayName,
+    givenName: givenName || displayName.split(' ')[0] || '',
+    familyName,
+    phones: phone ? [{ value: phone, type: 'mobile' }] : [],
+    emails: email ? [{ value: email, type: 'home' }] : [],
+    organization,
+    jobTitle,
+    source: 'local',
+  };
+
+  const current = getLocalContacts();
+  const existsIdx = current.findIndex((c) => c.resourceName === resourceName);
+  const next =
+    existsIdx >= 0
+      ? current.map((c, idx) => (idx === existsIdx ? record : c))
+      : [record, ...current];
+  next.sort((a, b) => a.displayName.localeCompare(b.displayName));
+  persistLocalContacts(next);
+  return record;
+}
+
+export function deleteLocalContact(resourceName: string): void {
+  const next = getLocalContacts().filter((c) => c.resourceName !== resourceName);
+  persistLocalContacts(next);
+}
+
+function normalizePhoneDigits(phone: string): string {
+  return phone.replace(/[^\d]/g, '').slice(-10);
+}
+
+export async function importFromPhoneContactPicker(): Promise<{
+  imported: number;
+  contacts: ContactRecord[];
+}> {
+  if (!isPhoneContactPickerSupported()) {
+    throw new Error(
+      'Phone Contact Picker is only supported in Android Chrome. You can add contacts manually below or sign in with Google.'
+    );
+  }
+
+  const contactsApi = (navigator as Navigator & { contacts: NavigatorContactsManager }).contacts;
+  const picked = await contactsApi.select(['name', 'tel', 'email'], { multiple: true });
+  const existing = getLocalContacts();
+  const seenPhones = new Set<string>();
+  const seenNames = new Set<string>();
+
+  for (const c of existing) {
+    seenNames.add(c.displayName.trim().toLowerCase());
+    for (const p of c.phones) {
+      const d = normalizePhoneDigits(p.value);
+      if (d) seenPhones.add(d);
+    }
+  }
+
+  let imported = 0;
+  const added: ContactRecord[] = [];
+
+  for (const item of picked || []) {
+    const rawName = (item.name?.[0] || '').trim();
+    const phones: ContactPhone[] = (item.tel || [])
+      .map((v) => String(v || '').trim())
+      .filter(Boolean)
+      .map((value) => ({ value, type: 'mobile' }));
+    const emails: ContactEmail[] = (item.email || [])
+      .map((v) => String(v || '').trim())
+      .filter(Boolean)
+      .map((value) => ({ value, type: 'home' }));
+
+    const displayName = rawName || phones[0]?.value || emails[0]?.value || '';
+    if (!displayName) continue;
+
+    const primaryDigits = phones[0]?.value ? normalizePhoneDigits(phones[0].value) : '';
+    const lowerName = displayName.toLowerCase();
+    if ((primaryDigits && seenPhones.has(primaryDigits)) || (!primaryDigits && seenNames.has(lowerName))) {
+      continue;
+    }
+
+    const parts = displayName.split(/\s+/);
+    const givenName = parts[0] || displayName;
+    const familyName = parts.slice(1).join(' ');
+
+    added.push({
+      resourceName: `local/${Date.now()}_${Math.random().toString(36).slice(2, 7)}_${imported}`,
+      displayName,
+      givenName,
+      familyName,
+      phones,
+      emails,
+      source: 'local',
+    });
+
+    if (primaryDigits) seenPhones.add(primaryDigits);
+    seenNames.add(lowerName);
+    imported += 1;
+  }
+
+  const merged = [...added, ...existing].sort((a, b) =>
+    a.displayName.localeCompare(b.displayName)
+  );
+  persistLocalContacts(merged);
+  return { imported, contacts: merged };
+}
+
+function mergeContactsLists(primary: ContactRecord[], secondary: ContactRecord[]): ContactRecord[] {
+  const result: ContactRecord[] = [];
+  const seenResource = new Set<string>();
+  const seenKey = new Set<string>();
+
+  const pushIfUnique = (contact: ContactRecord) => {
+    if (seenResource.has(contact.resourceName)) return;
+    const primaryDigits = contact.phones[0]?.value
+      ? normalizePhoneDigits(contact.phones[0].value)
+      : '';
+    const dedupeKey = `${contact.displayName.trim().toLowerCase()}|${primaryDigits}`;
+    if (seenKey.has(dedupeKey)) return;
+    seenResource.add(contact.resourceName);
+    seenKey.add(dedupeKey);
+    result.push(contact);
+  };
+
+  for (const c of primary) pushIfUnique(c);
+  for (const c of secondary) pushIfUnique(c);
+  return result.sort((a, b) => a.displayName.localeCompare(b.displayName));
+}
+
+function filterContactsLocally(list: ContactRecord[], rawQuery: string): ContactRecord[] {
+  const needle = rawQuery.trim().toLowerCase();
+  if (!needle) return list;
+  const digitsNeedle = needle.replace(/[^\d]/g, '');
+  return list.filter(
+    (c) =>
+      c.displayName.toLowerCase().includes(needle) ||
+      c.phones.some(
+        (p) =>
+          p.value.toLowerCase().includes(needle) ||
+          (digitsNeedle.length >= 3 && p.value.replace(/[^\d]/g, '').includes(digitsNeedle))
+      ) ||
+      c.emails.some((e) => e.value.toLowerCase().includes(needle)) ||
+      (c.organization && c.organization.toLowerCase().includes(needle))
+  );
+}
+
+export async function listAllAvailableContacts(pageSize = 150): Promise<ContactRecord[]> {
+  const local = getLocalContacts();
+  const hasGoogleToken = Boolean(getGoogleAccessToken());
+
+  if (!hasGoogleToken) {
+    if (local.length > 0) return local;
+    throw new ContactsAuthError(
+      'not_signed_in',
+      'Import phone contacts or sign in with Google Contacts so JARVIS can find numbers.'
+    );
+  }
+
+  try {
+    const google = await listGoogleContacts(pageSize);
+    return mergeContactsLists(google, local);
+  } catch (err) {
+    if (local.length > 0) return local;
+    throw err;
+  }
+}
+
+export async function searchAllAvailableContacts(rawQuery: string): Promise<ContactRecord[]> {
+  const local = getLocalContacts();
+  const localMatches = filterContactsLocally(local, rawQuery);
+  const hasGoogleToken = Boolean(getGoogleAccessToken());
+
+  if (!hasGoogleToken) {
+    if (local.length > 0) return localMatches;
+    throw new ContactsAuthError(
+      'not_signed_in',
+      'Import phone contacts or sign in with Google Contacts so JARVIS can search contacts.'
+    );
+  }
+
+  try {
+    const googleMatches = await searchGoogleContacts(rawQuery);
+    return mergeContactsLists(googleMatches, localMatches);
+  } catch (err) {
+    if (localMatches.length > 0) return localMatches;
+    throw err;
+  }
 }

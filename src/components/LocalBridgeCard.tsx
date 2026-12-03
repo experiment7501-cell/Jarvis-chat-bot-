@@ -36,14 +36,14 @@ export const LocalBridgeCard: React.FC = () => {
     const res = setBridgeUrl(urlInput);
     if (!res.ok) {
       haptics.error();
-      setSaveError(res.error || 'Invalid Local OS Bridge URL.');
+      setSaveError(res.error || 'Enter a valid bridge URL.');
       setSaveMessage(null);
       return;
     }
     setBridgeToken(tokenInput);
     setUrlInput(res.value);
     setSaveError(null);
-    setSaveMessage('Bridge configuration saved.');
+    setSaveMessage('Bridge saved.');
     haptics.success();
     window.setTimeout(() => setSaveMessage(null), 2200);
   };
@@ -74,16 +74,18 @@ export const LocalBridgeCard: React.FC = () => {
   };
 
   return (
-    <div className="rounded-3xl clay-card p-4 space-y-3.5">
-      <div className="flex items-start justify-between gap-3">
+    <div className="rounded-3xl clay-card p-4 space-y-3">
+      <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-9 h-9 rounded-2xl clay-inset flex items-center justify-center text-[#2C6769] dark:text-[#63BEB9] shrink-0">
             <Terminal size={16} />
           </div>
           <div className="min-w-0">
-            <p className="text-sm font-semibold text-[#1F1B18] dark:text-[#F4EEE6]">Local OS Bridge v3.0 (PC &amp; MCP)</p>
-            <p className="text-xs text-[#6B6259] dark:text-[#A89C8E] mt-0.5">
-              Apps, windows, mouse/keyboard, files, stats &amp; <code className="font-mono">/mcp</code>
+            <p className="text-sm font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate">
+              Desktop Bridge
+            </p>
+            <p className="text-xs text-[#6B6259] dark:text-[#A89C8E] truncate">
+              Optional PC companion script
             </p>
           </div>
         </div>
@@ -91,19 +93,16 @@ export const LocalBridgeCard: React.FC = () => {
         <button
           type="button"
           onClick={handleDownloadScript}
-          className="min-h-[38px] px-3 rounded-xl clay-btn-soft text-xs font-semibold text-[#2C6769] dark:text-[#63BEB9] flex items-center gap-1.5 shrink-0"
-          title="Download jarvis_os_bridge.py v3.0"
+          className="min-h-[36px] px-3 rounded-xl clay-btn-soft text-xs font-semibold text-[#2C6769] dark:text-[#63BEB9] flex items-center gap-1.5 shrink-0"
+          title="Download jarvis_os_bridge.py"
         >
-          <Download size={14} />
-          <span>Script v3</span>
+          <Download size={13} />
+          <span>Script</span>
         </button>
       </div>
 
       {/* Bridge URL + Optional Token */}
       <div className="space-y-2">
-        <label className="block text-[11px] font-medium text-[#6B6259] dark:text-[#A89C8E]">
-          Local OS Bridge URL
-        </label>
         <input
           type="url"
           value={urlInput}
@@ -112,6 +111,7 @@ export const LocalBridgeCard: React.FC = () => {
             setSaveError(null);
           }}
           placeholder={DEFAULT_LOCAL_BRIDGE_URL}
+          aria-label="Desktop Bridge URL"
           className="w-full min-h-[44px] rounded-2xl clay-inset px-3.5 text-xs font-mono text-[#1F1B18] dark:text-[#F4EEE6] placeholder-[#8A8075] dark:placeholder-[#8E8275] outline-none"
         />
 
@@ -120,7 +120,8 @@ export const LocalBridgeCard: React.FC = () => {
             type={showToken ? 'text' : 'password'}
             value={tokenInput}
             onChange={(e) => setTokenInput(e.target.value)}
-            placeholder="Optional X-Bridge-Token secret"
+            placeholder="Optional bridge token"
+            aria-label="Desktop Bridge token"
             className="w-full min-h-[44px] rounded-2xl clay-inset pl-3.5 pr-11 text-xs font-mono text-[#1F1B18] dark:text-[#F4EEE6] placeholder-[#8A8075] dark:placeholder-[#8E8275] outline-none"
           />
           <button
@@ -134,10 +135,14 @@ export const LocalBridgeCard: React.FC = () => {
         </div>
       </div>
 
-      {saveError && <p className="text-xs font-medium text-[#B93232] dark:text-[#F27D76]">{saveError}</p>}
+      {saveError && (
+        <p className="text-[11px] font-medium text-[#B93232] dark:text-[#F27D76] px-0.5">
+          {saveError}
+        </p>
+      )}
       {saveMessage && (
-        <p className="text-xs font-medium text-[#2C6E63] dark:text-[#63BEB9] flex items-center gap-1.5">
-          <Check size={13} />
+        <p className="text-[11px] font-medium text-[#2C6E63] dark:text-[#63BEB9] flex items-center gap-1 px-0.5">
+          <Check size={12} />
           <span>{saveMessage}</span>
         </p>
       )}
@@ -147,15 +152,15 @@ export const LocalBridgeCard: React.FC = () => {
         <button
           type="button"
           onClick={handleSave}
-          className="min-h-[44px] rounded-2xl clay-btn-soft text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6]"
+          className="min-h-[42px] rounded-2xl clay-btn-soft text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6]"
         >
-          Save Bridge
+          Save
         </button>
         <button
           type="button"
           onClick={() => void handleTest()}
           disabled={testing}
-          className="min-h-[44px] rounded-2xl clay-btn-teal text-xs font-semibold flex items-center justify-center gap-1.5 disabled:opacity-60"
+          className="min-h-[42px] rounded-2xl clay-btn-teal text-xs font-semibold flex items-center justify-center gap-1.5 disabled:opacity-60"
         >
           {testing ? <Loader2 size={14} className="animate-spin" /> : null}
           <span>{testing ? 'Testing...' : 'Test Bridge'}</span>
@@ -177,10 +182,10 @@ export const LocalBridgeCard: React.FC = () => {
             <AlertCircle size={15} className="shrink-0 mt-0.5 text-[#C94B30] dark:text-[#F07A5B]" />
           )}
           <div className="min-w-0">
-            <p className="font-semibold">
+            <p className="font-semibold tabular-nums">
               {health.online
-                ? `Connected${health.platform ? ` · ${health.platform}` : ''} · MCP Ready · ${health.latencyMs}ms`
-                : 'Local Bridge Offline'}
+                ? `Connected${health.platform ? ` · ${health.platform}` : ''} (${health.latencyMs}ms)`
+                : 'Bridge offline'}
             </p>
             {!health.online && health.error && (
               <p className="text-[11px] mt-0.5 leading-relaxed opacity-90">{health.error}</p>
@@ -189,29 +194,29 @@ export const LocalBridgeCard: React.FC = () => {
         </div>
       )}
 
-      {/* Collapsible 3-Step Setup Guide */}
+      {/* Collapsible Setup Guide */}
       <button
         type="button"
         onClick={() => {
           haptics.light();
           setShowGuide((v) => !v);
         }}
-        className="w-full min-h-[38px] px-3 rounded-xl bg-[#EDE7DC]/60 dark:bg-[#2A231E] text-xs font-medium text-[#5E544B] hover:text-[#1F1B18] dark:text-[#C9BEB0] dark:hover:text-[#F4EEE6] flex items-center justify-between transition-colors"
+        className="w-full min-h-[40px] px-3.5 rounded-2xl bg-[#EDE7DC]/55 dark:bg-[#2A231E]/90 text-xs font-medium text-[#5E544B] hover:text-[#1F1B18] dark:text-[#C9BEB0] dark:hover:text-[#F4EEE6] flex items-center justify-between transition-colors"
       >
-        <span>3-Step PC &amp; MCP Setup Guide</span>
+        <span>Setup Guide</span>
         {showGuide ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
       </button>
 
       {showGuide && (
         <ol className="rounded-2xl clay-inset px-3.5 py-3 text-[11px] text-[#4E453D] dark:text-[#D4C9BC] space-y-1.5 leading-relaxed list-decimal list-inside">
           <li>
-            Tap <strong>Script v3</strong> above to download <code className="font-mono">jarvis_os_bridge.py</code> (includes zero-dependency Windows Win32 <code className="font-mono">ctypes</code> &amp; PowerShell support + <code className="font-mono">/mcp</code> JSON-RPC 2.0 server for <code className="font-mono">pchomemcp</code>).
+            Download <code className="font-mono">jarvis_os_bridge.py</code> using the Script button above.
           </li>
           <li>
-            Optional Python packages for enhanced control: <code className="font-mono">pip install pyautogui psutil pyperclip pygetwindow pillow pycaw</code>
+            Run <code className="font-mono">python jarvis_os_bridge.py</code> on your PC.
           </li>
           <li>
-            Run <code className="font-mono">python jarvis_os_bridge.py</code> on your PC, then tap <strong>Test Bridge</strong>. Sensitive commands always ask for confirmation first.
+            Tap <strong>Test Bridge</strong> to verify the connection.
           </li>
         </ol>
       )}

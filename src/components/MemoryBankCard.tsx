@@ -98,7 +98,7 @@ export const MemoryBankCard: React.FC<MemoryBankCardProps> = ({
           <div className="min-w-0">
             <p className="text-sm font-semibold text-[#1F1B18] dark:text-[#F4EEE6]">Memory Bank</p>
             <p className="text-xs text-[#6B6259] dark:text-[#A89C8E] mt-0.5 tabular-nums">
-              {memories.length} saved {memories.length === 1 ? 'memory' : 'memories'} · Editable &amp; local
+              {memories.length} {memories.length === 1 ? 'entry' : 'entries'} saved
             </p>
           </div>
         </div>
@@ -238,14 +238,12 @@ export const MemoryBankCard: React.FC<MemoryBankCardProps> = ({
           className="rounded-2xl clay-inset px-3.5 py-4 text-center space-y-1"
         >
           <p className="text-xs font-medium text-[#4A4139] dark:text-[#EAE2D7]">
-            {memories.length === 0
-              ? 'Memory Bank is empty'
-              : 'No memories saved in this category yet.'}
+            {memories.length === 0 ? 'No memories yet' : 'Nothing in this category'}
           </p>
-          <p className="text-[11px] text-[#73685E] dark:text-[#A89C8E] leading-relaxed">
+          <p className="text-[11px] text-[#73685E] dark:text-[#A89C8E]">
             {memories.length === 0
-              ? 'Tell JARVIS your name or preferences in chat, or tap Add to store your own details. Until then, JARVIS addresses you as Sir.'
-              : 'Tap Add above to save a memory under this category.'}
+              ? 'Details learned from chat or added manually appear here.'
+              : 'Tap Add to save one here.'}
           </p>
         </motion.div>
       ) : (
@@ -379,10 +377,7 @@ export const MemoryBankCard: React.FC<MemoryBankCardProps> = ({
 
       {/* Footer Clear Action */}
       {memories.length > 0 && (
-        <div className="pt-1 flex items-center justify-between gap-2">
-          <span className="text-[11px] text-[#7D7369] dark:text-[#9A8E80]">
-            Auto-injected into Chat, Voice Call &amp; Camera
-          </span>
+        <div className="pt-1 flex items-center justify-end gap-2">
           {confirmClear ? (
             <div className="flex items-center gap-1.5">
               <button

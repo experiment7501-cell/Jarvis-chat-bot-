@@ -1,4 +1,4 @@
-import { g as getApps, a as getApp, i as initializeApp, b as getAuth, o as onAuthStateChanged, G as GoogleAuthProvider, s as signInWithPopup, c as signOut } from "./vendor-firebase-BXhvm1I-.js";
+import { g as getApps, a as getApp, i as initializeApp, b as getAuth, o as onAuthStateChanged, G as GoogleAuthProvider, s as signInWithPopup, c as signInWithRedirect, d as signOut, e as getRedirectResult } from "./vendor-firebase-C2PYyePI.js";
 const projectId = "gen-lang-client-0321327816";
 const appId = "1:495158626737:web:7f42813825d512a86dd590";
 const apiKey = "AIzaSyAwhBHuMIKA_Cm41Fk5i3hEmxRRYMTCcxA";
@@ -31,8 +31,19 @@ const GOOGLE_CONTACTS_SCOPES = [
   "https://www.googleapis.com/auth/user.organization.read",
   "https://www.googleapis.com/auth/user.phonenumbers.read"
 ];
+class GoogleAuthDomainError extends Error {
+  constructor(domain, authDomain2) {
+    super(
+      `This domain (${domain}) is not yet authorized in Firebase Authentication. Add "${domain}" under Firebase Console → Authentication → Settings → Authorized domains, or import phone contacts directly below.`
+    );
+    this.name = "GoogleAuthDomainError";
+    this.domain = domain;
+    this.authDomain = authDomain2;
+  }
+}
 let appInstance = null;
 let authInstance = null;
+let redirectResultChecked = false;
 let inMemoryAccessToken = null;
 let tokenExpiresAt = 0;
 const listeners = /* @__PURE__ */ new Set();
@@ -44,6 +55,32 @@ let currentAuthState = {
 function notifyListeners() {
   const snapshot = { ...currentAuthState };
   listeners.forEach((cb) => cb(snapshot));
+}
+function cacheAuthSession(user, accessToken) {
+  inMemoryAccessToken = accessToken;
+  tokenExpiresAt = Date.now() + 50 * 60 * 1e3;
+  currentAuthState = {
+    user,
+    hasAccessToken: true,
+    ready: true
+  };
+  notifyListeners();
+}
+async function handleGoogleRedirectResult() {
+  const auth = getFirebaseAuth();
+  try {
+    const result = await getRedirectResult(auth);
+    if (!result) return false;
+    const credential = GoogleAuthProvider.credentialFromResult(result);
+    const accessToken = credential == null ? void 0 : credential.accessToken;
+    if (result.user && accessToken) {
+      cacheAuthSession(result.user, accessToken);
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
 }
 function getFirebaseAuth() {
   if (!appInstance) {
@@ -63,6 +100,10 @@ function getFirebaseAuth() {
       };
       notifyListeners();
     });
+    if (!redirectResultChecked) {
+      redirectResultChecked = true;
+      void handleGoogleRedirectResult();
+    }
   }
   return authInstance;
 }
@@ -98,6 +139,7 @@ function clearGoogleAccessToken() {
   notifyListeners();
 }
 async function signInWithGoogleContacts() {
+  var _a;
   const auth = getFirebaseAuth();
   const provider = new GoogleAuthProvider();
   for (const scope of GOOGLE_CONTACTS_SCOPES) {
@@ -106,21 +148,33 @@ async function signInWithGoogleContacts() {
   provider.setCustomParameters({
     prompt: "select_account"
   });
-  const result = await signInWithPopup(auth, provider);
-  const credential = GoogleAuthProvider.credentialFromResult(result);
-  const accessToken = credential == null ? void 0 : credential.accessToken;
-  if (!accessToken) {
-    throw new Error("Google sign-in completed, but no Contacts access token was returned.");
+  try {
+    const result = await signInWithPopup(auth, provider);
+    const credential = GoogleAuthProvider.credentialFromResult(result);
+    const accessToken = credential == null ? void 0 : credential.accessToken;
+    if (!accessToken) {
+      throw new Error("Google sign-in completed, but no Contacts access token was returned.");
+    }
+    cacheAuthSession(result.user, accessToken);
+    return { user: result.user, accessToken, redirected: false };
+  } catch (err) {
+    const code = typeof err === "object" && err !== null && "code" in err ? String(err.code || "") : "";
+    if (code === "auth/unauthorized-domain") {
+      const currentHost = typeof window !== "undefined" && ((_a = window.location) == null ? void 0 : _a.hostname) ? window.location.hostname : "this domain";
+      throw new GoogleAuthDomainError(
+        currentHost,
+        firebaseConfig.authDomain || ""
+      );
+    }
+    if (code === "auth/popup-blocked" || code === "auth/operation-not-supported-in-this-environment") {
+      await signInWithRedirect(auth, provider);
+      return { redirected: true };
+    }
+    if (code === "auth/popup-closed-by-user") {
+      throw new Error("Google sign-in window was closed before completing.");
+    }
+    throw err;
   }
-  inMemoryAccessToken = accessToken;
-  tokenExpiresAt = Date.now() + 50 * 60 * 1e3;
-  currentAuthState = {
-    user: result.user,
-    hasAccessToken: true,
-    ready: true
-  };
-  notifyListeners();
-  return { user: result.user, accessToken };
 }
 async function signOutGoogleContacts() {
   const auth = getFirebaseAuth();
@@ -135,6 +189,7 @@ async function signOutGoogleContacts() {
   notifyListeners();
 }
 const PEOPLE_API_BASE = "https://people.googleapis.com/v1";
+const STORAGE_LOCAL_CONTACTS_KEY = "jarvis_local_contacts_v1";
 class ContactsAuthError extends Error {
   constructor(code, message) {
     super(message);
@@ -350,23 +405,215 @@ async function deleteGoogleContact(resourceName) {
     method: "DELETE"
   });
 }
+function isPhoneContactPickerSupported() {
+  if (typeof navigator === "undefined") return false;
+  const contactsApi = navigator.contacts;
+  return Boolean(contactsApi && typeof contactsApi.select === "function");
+}
+function getLocalContacts() {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(STORAGE_LOCAL_CONTACTS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item) => Boolean(item) && typeof item === "object" && typeof item.resourceName === "string" && typeof item.displayName === "string"
+    ).map((item) => ({ ...item, source: "local" })).sort((a, b) => a.displayName.localeCompare(b.displayName));
+  } catch {
+    return [];
+  }
+}
+function persistLocalContacts(contacts) {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(STORAGE_LOCAL_CONTACTS_KEY, JSON.stringify(contacts));
+  } catch {
+  }
+}
+function saveLocalContact(input, existingResourceName) {
+  const givenName = input.givenName.trim();
+  const familyName = (input.familyName || "").trim();
+  const displayName = [givenName, familyName].filter(Boolean).join(" ") || "Unnamed Contact";
+  const phone = (input.phone || "").trim();
+  const email = (input.email || "").trim();
+  const organization = (input.organization || "").trim() || void 0;
+  const jobTitle = (input.jobTitle || "").trim() || void 0;
+  const resourceName = existingResourceName && existingResourceName.startsWith("local/") ? existingResourceName : `local/${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const record = {
+    resourceName,
+    displayName,
+    givenName: givenName || displayName.split(" ")[0] || "",
+    familyName,
+    phones: phone ? [{ value: phone, type: "mobile" }] : [],
+    emails: email ? [{ value: email, type: "home" }] : [],
+    organization,
+    jobTitle,
+    source: "local"
+  };
+  const current = getLocalContacts();
+  const existsIdx = current.findIndex((c) => c.resourceName === resourceName);
+  const next = existsIdx >= 0 ? current.map((c, idx) => idx === existsIdx ? record : c) : [record, ...current];
+  next.sort((a, b) => a.displayName.localeCompare(b.displayName));
+  persistLocalContacts(next);
+  return record;
+}
+function deleteLocalContact(resourceName) {
+  const next = getLocalContacts().filter((c) => c.resourceName !== resourceName);
+  persistLocalContacts(next);
+}
+function normalizePhoneDigits(phone) {
+  return phone.replace(/[^\d]/g, "").slice(-10);
+}
+async function importFromPhoneContactPicker() {
+  var _a, _b, _c, _d;
+  if (!isPhoneContactPickerSupported()) {
+    throw new Error(
+      "Phone Contact Picker is only supported in Android Chrome. You can add contacts manually below or sign in with Google."
+    );
+  }
+  const contactsApi = navigator.contacts;
+  const picked = await contactsApi.select(["name", "tel", "email"], { multiple: true });
+  const existing = getLocalContacts();
+  const seenPhones = /* @__PURE__ */ new Set();
+  const seenNames = /* @__PURE__ */ new Set();
+  for (const c of existing) {
+    seenNames.add(c.displayName.trim().toLowerCase());
+    for (const p of c.phones) {
+      const d = normalizePhoneDigits(p.value);
+      if (d) seenPhones.add(d);
+    }
+  }
+  let imported = 0;
+  const added = [];
+  for (const item of picked || []) {
+    const rawName = (((_a = item.name) == null ? void 0 : _a[0]) || "").trim();
+    const phones = (item.tel || []).map((v) => String(v || "").trim()).filter(Boolean).map((value) => ({ value, type: "mobile" }));
+    const emails = (item.email || []).map((v) => String(v || "").trim()).filter(Boolean).map((value) => ({ value, type: "home" }));
+    const displayName = rawName || ((_b = phones[0]) == null ? void 0 : _b.value) || ((_c = emails[0]) == null ? void 0 : _c.value) || "";
+    if (!displayName) continue;
+    const primaryDigits = ((_d = phones[0]) == null ? void 0 : _d.value) ? normalizePhoneDigits(phones[0].value) : "";
+    const lowerName = displayName.toLowerCase();
+    if (primaryDigits && seenPhones.has(primaryDigits) || !primaryDigits && seenNames.has(lowerName)) {
+      continue;
+    }
+    const parts = displayName.split(/\s+/);
+    const givenName = parts[0] || displayName;
+    const familyName = parts.slice(1).join(" ");
+    added.push({
+      resourceName: `local/${Date.now()}_${Math.random().toString(36).slice(2, 7)}_${imported}`,
+      displayName,
+      givenName,
+      familyName,
+      phones,
+      emails,
+      source: "local"
+    });
+    if (primaryDigits) seenPhones.add(primaryDigits);
+    seenNames.add(lowerName);
+    imported += 1;
+  }
+  const merged = [...added, ...existing].sort(
+    (a, b) => a.displayName.localeCompare(b.displayName)
+  );
+  persistLocalContacts(merged);
+  return { imported, contacts: merged };
+}
+function mergeContactsLists(primary, secondary) {
+  const result = [];
+  const seenResource = /* @__PURE__ */ new Set();
+  const seenKey = /* @__PURE__ */ new Set();
+  const pushIfUnique = (contact) => {
+    var _a;
+    if (seenResource.has(contact.resourceName)) return;
+    const primaryDigits = ((_a = contact.phones[0]) == null ? void 0 : _a.value) ? normalizePhoneDigits(contact.phones[0].value) : "";
+    const dedupeKey = `${contact.displayName.trim().toLowerCase()}|${primaryDigits}`;
+    if (seenKey.has(dedupeKey)) return;
+    seenResource.add(contact.resourceName);
+    seenKey.add(dedupeKey);
+    result.push(contact);
+  };
+  for (const c of primary) pushIfUnique(c);
+  for (const c of secondary) pushIfUnique(c);
+  return result.sort((a, b) => a.displayName.localeCompare(b.displayName));
+}
+function filterContactsLocally(list, rawQuery) {
+  const needle = rawQuery.trim().toLowerCase();
+  if (!needle) return list;
+  const digitsNeedle = needle.replace(/[^\d]/g, "");
+  return list.filter(
+    (c) => c.displayName.toLowerCase().includes(needle) || c.phones.some(
+      (p) => p.value.toLowerCase().includes(needle) || digitsNeedle.length >= 3 && p.value.replace(/[^\d]/g, "").includes(digitsNeedle)
+    ) || c.emails.some((e) => e.value.toLowerCase().includes(needle)) || c.organization && c.organization.toLowerCase().includes(needle)
+  );
+}
+async function listAllAvailableContacts(pageSize = 150) {
+  const local = getLocalContacts();
+  const hasGoogleToken = Boolean(getGoogleAccessToken());
+  if (!hasGoogleToken) {
+    if (local.length > 0) return local;
+    throw new ContactsAuthError(
+      "not_signed_in",
+      "Import phone contacts or sign in with Google Contacts so JARVIS can find numbers."
+    );
+  }
+  try {
+    const google = await listGoogleContacts(pageSize);
+    return mergeContactsLists(google, local);
+  } catch (err) {
+    if (local.length > 0) return local;
+    throw err;
+  }
+}
+async function searchAllAvailableContacts(rawQuery) {
+  const local = getLocalContacts();
+  const localMatches = filterContactsLocally(local, rawQuery);
+  const hasGoogleToken = Boolean(getGoogleAccessToken());
+  if (!hasGoogleToken) {
+    if (local.length > 0) return localMatches;
+    throw new ContactsAuthError(
+      "not_signed_in",
+      "Import phone contacts or sign in with Google Contacts so JARVIS can search contacts."
+    );
+  }
+  try {
+    const googleMatches = await searchGoogleContacts(rawQuery);
+    return mergeContactsLists(googleMatches, localMatches);
+  } catch (err) {
+    if (localMatches.length > 0) return localMatches;
+    throw err;
+  }
+}
 const googleContacts = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProperty({
   __proto__: null,
   ContactsAuthError,
   createGoogleContact,
   deleteGoogleContact,
+  deleteLocalContact,
+  getLocalContacts,
+  importFromPhoneContactPicker,
+  isPhoneContactPickerSupported,
+  listAllAvailableContacts,
   listGoogleContacts,
+  saveLocalContact,
+  searchAllAvailableContacts,
   searchGoogleContacts,
   updateGoogleContact
 }, Symbol.toStringTag, { value: "Module" }));
 export {
   ContactsAuthError as C,
-  signInWithGoogleContacts as a,
-  signOutGoogleContacts as b,
-  createGoogleContact as c,
-  deleteGoogleContact as d,
-  googleContacts as g,
-  listGoogleContacts as l,
+  GoogleAuthDomainError as G,
+  importFromPhoneContactPicker as a,
+  signInWithGoogleContacts as b,
+  signOutGoogleContacts as c,
+  createGoogleContact as d,
+  saveLocalContact as e,
+  deleteLocalContact as f,
+  getLocalContacts as g,
+  deleteGoogleContact as h,
+  isPhoneContactPickerSupported as i,
+  googleContacts as j,
+  listAllAvailableContacts as l,
   subscribeGoogleAuth as s,
   updateGoogleContact as u
 };

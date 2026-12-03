@@ -4,4 +4,6 @@
     <string name="title_activity_main">Jarvis OS</string>
     <string name="package_name">com.jarvis.assistant</string>
     <string name="custom_url_scheme">com.jarvis.assistant</string>
+    <string name="jarvis_accessibility_label">JARVIS Screen Control</string>
+    <string name="jarvis_accessibility_description">Allows JARVIS to perform hands-free voice scrolling, swiping, clicking, typing, and searching across apps on your behalf.</string>
 </resources>

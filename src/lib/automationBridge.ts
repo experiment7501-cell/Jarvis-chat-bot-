@@ -25,7 +25,24 @@ export const MACRODROID_SUPPORTED_ACTIONS = [
   'custom_macro',
 ] as const;
 
+export const MACRODROID_UI_ACTIONS = [
+  'ui_scroll_down',
+  'ui_scroll_up',
+  'ui_swipe_up',
+  'ui_swipe_down',
+  'ui_swipe_left',
+  'ui_swipe_right',
+  'ui_click',
+  'ui_type',
+  'ui_search',
+  'ui_back',
+  'ui_home',
+  'ui_recents',
+  'ui_enter',
+] as const;
+
 export type MacroDroidActionType = (typeof MACRODROID_SUPPORTED_ACTIONS)[number];
+export type MacroDroidUiActionType = (typeof MACRODROID_UI_ACTIONS)[number];
 
 export function getBridgeUrl(): string {
   if (typeof window === 'undefined') return DEFAULT_LOCAL_BRIDGE_URL;
@@ -82,7 +99,14 @@ export interface DetectedWebhookUrlInfo {
   summary: string;
 }
 
-const MACRODROID_RESERVED_QUERY_KEYS = new Set(['action', 'app', 'value', 'package']);
+const MACRODROID_RESERVED_QUERY_KEYS = new Set([
+  'action',
+  'app',
+  'value',
+  'package',
+  'text',
+  'direction',
+]);
 
 function validateAndEncodeMacroDroidTrigger(rawSegment: string): string | null {
   let decoded: string;
@@ -232,24 +256,25 @@ export function detectWebhookUrlMode(rawUrl: string): DetectedWebhookUrlInfo {
   };
 }
 
-export function getMasterWebhookControlsApps(): boolean {
-  if (typeof window === 'undefined') return true;
+export function clearLegacyAppWebhooks(): void {
+  if (typeof window === 'undefined') return;
   try {
-    const raw = localStorage.getItem(STORAGE_MASTER_WEBHOOK_APPS_KEY);
-    if (raw === null) return true;
-    return raw !== 'false';
+    localStorage.removeItem(STORAGE_APP_WEBHOOKS_KEY);
+    localStorage.removeItem(STORAGE_MASTER_WEBHOOK_APPS_KEY);
   } catch {
-    return true;
+    // ignore storage errors
   }
 }
 
-export function setMasterWebhookControlsApps(enabled: boolean): void {
-  if (typeof window === 'undefined') return;
-  try {
-    localStorage.setItem(STORAGE_MASTER_WEBHOOK_APPS_KEY, enabled ? 'true' : 'false');
-  } catch {
-    // ignore storage quota errors
-  }
+// Purge any previously saved Per-App Webhook overrides on startup so the Single Master URL controls everything.
+clearLegacyAppWebhooks();
+
+export function getMasterWebhookControlsApps(): boolean {
+  return true;
+}
+
+export function setMasterWebhookControlsApps(_enabled: boolean): void {
+  clearLegacyAppWebhooks();
 }
 
 export function getMobileWebhookUrl(): string {
@@ -267,6 +292,7 @@ export function setMobileWebhookUrl(rawUrl: string): {
   mode?: WebhookUrlMode;
   error?: string;
 } {
+  clearLegacyAppWebhooks();
   const trimmed = rawUrl.trim();
   if (!trimmed) {
     try {
@@ -323,6 +349,7 @@ export interface AndroidAutomationPluginInterface {
   setHandsFreeBackgroundService(options: {
     enabled: boolean;
     status?: string;
+    nativeListen?: boolean;
   }): Promise<NativeAndroidResult>;
   openApp(options: { appName: string; packageName?: string }): Promise<NativeAndroidResult>;
   searchYouTube(options: { query: string }): Promise<NativeAndroidResult>;
@@ -341,6 +368,20 @@ export interface AndroidAutomationPluginInterface {
   getDeviceStatus(): Promise<NativeAndroidResult>;
   shareText(options: { title?: string; text: string }): Promise<NativeAndroidResult>;
   systemControl(options: { action: string; value?: number }): Promise<NativeAndroidResult>;
+  uiAutomation(options: {
+    command: string;
+    target?: string;
+    text?: string;
+    direction?: string;
+    count?: number;
+    submit?: boolean;
+  }): Promise<NativeAndroidResult>;
+  isAccessibilityEnabled(): Promise<{ enabled: boolean; message?: string }>;
+  openAccessibilitySettings(): Promise<NativeAndroidResult>;
+  addListener(
+    eventName: 'nativeBackgroundCommand',
+    listenerFunc: (event: { command?: string; rawTranscript?: string }) => void
+  ): Promise<{ remove: () => Promise<void> }>;
 }
 
 const AndroidAutomation = registerPlugin<AndroidAutomationPluginInterface>('AndroidAutomation');
@@ -361,29 +402,12 @@ export interface AppWebhookEntry {
 }
 
 export function getAppWebhooks(): AppWebhookEntry[] {
-  if (typeof window === 'undefined') return [];
-  try {
-    const raw = localStorage.getItem(STORAGE_APP_WEBHOOKS_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (item): item is AppWebhookEntry =>
-        Boolean(item) &&
-        typeof item === 'object' &&
-        typeof (item as AppWebhookEntry).id === 'string' &&
-        typeof (item as AppWebhookEntry).appName === 'string' &&
-        typeof (item as AppWebhookEntry).normalizedKey === 'string' &&
-        typeof (item as AppWebhookEntry).webhookUrl === 'string' &&
-        (item as AppWebhookEntry).webhookUrl.trim().length > 0
-    );
-  } catch {
-    return [];
-  }
+  clearLegacyAppWebhooks();
+  return [];
 }
 
 export function hasAnyAppWebhookConfigured(): boolean {
-  return getAppWebhooks().length > 0;
+  return false;
 }
 
 function persistAppWebhooks(entries: AppWebhookEntry[]): void {
@@ -636,14 +660,78 @@ export function isAndroidDevice(): boolean {
 
 export async function setNativeHandsFreeBackgroundService(
   enabled: boolean,
-  status?: string
+  status?: string,
+  nativeListen?: boolean
 ): Promise<void> {
   if (!isNativeApp()) return;
   try {
-    await AndroidAutomation.setHandsFreeBackgroundService({ enabled, status });
+    await AndroidAutomation.setHandsFreeBackgroundService({
+      enabled,
+      status,
+      ...(typeof nativeListen === 'boolean' ? { nativeListen } : {}),
+    });
   } catch {
     // Ignore if plugin method is unavailable on older web builds
   }
+}
+
+export async function checkNativeAccessibilityEnabled(): Promise<boolean> {
+  if (!isNativeApp()) return false;
+  try {
+    const res = await AndroidAutomation.isAccessibilityEnabled();
+    return Boolean(res?.enabled);
+  } catch {
+    return false;
+  }
+}
+
+export async function openNativeAccessibilitySettings(): Promise<boolean> {
+  if (!isNativeApp()) return false;
+  try {
+    const res = await AndroidAutomation.openAccessibilitySettings();
+    return Boolean(res?.success);
+  } catch {
+    return false;
+  }
+}
+
+export async function requestNativeUnrestrictedBattery(): Promise<boolean> {
+  if (!isNativeApp()) return false;
+  try {
+    const res = await AndroidAutomation.systemControl({ action: 'battery_optimization_ignore' });
+    return Boolean(res?.success);
+  } catch {
+    return false;
+  }
+}
+
+export function subscribeNativeBackgroundCommands(
+  onCommand: (commandText: string) => void
+): () => void {
+  if (!isNativeApp()) return () => {};
+  let disposed = false;
+  let removeFn: (() => Promise<void>) | null = null;
+  void AndroidAutomation.addListener('nativeBackgroundCommand', (event) => {
+    if (disposed) return;
+    const text = String(event?.command || '').trim();
+    if (text) onCommand(text);
+  })
+    .then((handle) => {
+      if (disposed) {
+        void handle.remove().catch(() => {});
+      } else {
+        removeFn = handle.remove;
+      }
+    })
+    .catch(() => {
+      // Ignore if native listener is unavailable
+    });
+  return () => {
+    disposed = true;
+    if (removeFn) {
+      void removeFn().catch(() => {});
+    }
+  };
 }
 
 export interface BridgeHealthResult {
@@ -684,6 +772,7 @@ const TIER_MAP: Record<string, AutomationTier> = {
   set_alarm: 'android',
   open_android_app: 'android',
   android_system_control: 'android',
+  android_ui_automation: 'android',
   run_android_os_action: 'android',
   open_pc_app: 'pc_bridge',
   close_pc_app: 'pc_bridge',
@@ -717,6 +806,7 @@ const ACTION_DISPLAY_LABELS: Record<string, string> = {
   set_alarm: 'Setting native Android alarm',
   open_android_app: 'Launching native Android app',
   android_system_control: 'Running Android OS control',
+  android_ui_automation: 'Automating Android screen interaction',
   run_android_os_action: 'Triggering Android OS Webhook Bridge',
   open_pc_app: 'Launching PC application',
   close_pc_app: 'Closing PC application',
@@ -730,10 +820,10 @@ const ACTION_DISPLAY_LABELS: Record<string, string> = {
   take_pc_screenshot: 'Capturing live PC screenshot',
   run_custom_script: 'Running PC terminal command',
   get_system_stats: 'Reading PC hardware telemetry',
-  search_contacts: 'Searching Google Contacts',
-  list_contacts: 'Opening Google Contacts',
-  create_contact: 'Creating Google Contact',
-  delete_contact: 'Deleting Google Contact',
+  search_contacts: 'Searching Contacts',
+  list_contacts: 'Opening Contacts',
+  create_contact: 'Creating Contact',
+  delete_contact: 'Deleting Contact',
 };
 
 export function getAutomationTier(actionName: string): AutomationTier {
@@ -1005,7 +1095,9 @@ function buildMasterTargetUrl(
   action: string,
   app?: string,
   value?: string,
-  packageName?: string
+  packageName?: string,
+  text?: string,
+  direction?: string
 ): string {
   const queryEntries: Array<[string, string]> = [];
   let baseWithoutQuery = cleanUrl;
@@ -1023,7 +1115,11 @@ function buildMasterTargetUrl(
   queryEntries.push(['action', action]);
   if (app) queryEntries.push(['app', app]);
   if (value) queryEntries.push(['value', value]);
-  if (packageName) queryEntries.push(['package', packageName]);
+  // Always emit package (defaulting to "none") so MacroDroid overwrites stale [lv=package]
+  // local variables from earlier runs (prevents unlisted apps from re-opening Chrome/YouTube).
+  queryEntries.push(['package', packageName?.trim() || 'none']);
+  if (text) queryEntries.push(['text', text]);
+  if (direction) queryEntries.push(['direction', direction]);
 
   const encodedQuery = encodeMacroDroidQuery(queryEntries);
   return mode === 'full_single'
@@ -1037,18 +1133,23 @@ async function dispatchRawMobileWebhook(params: {
   app?: string;
   value: string;
   packageName?: string;
+  text?: string;
+  direction?: string;
   timeoutMs?: number;
 }): Promise<RawWebhookDispatchResult> {
-  const { baseUrl, action, app, value, packageName, timeoutMs = 6000 } = params;
+  const { baseUrl, action, app, value, packageName, text, direction, timeoutMs = 6000 } = params;
   const detected = detectWebhookUrlMode(baseUrl);
   const cleanUrl = detected.cleanUrl || baseUrl.trim().replace(/\/+$/, '');
+  const effectivePackage = packageName?.trim() || 'none';
   const targetUrl = buildMasterTargetUrl(
     cleanUrl,
     detected.mode,
     action,
     app,
     value,
-    packageName
+    effectivePackage,
+    text,
+    direction
   );
 
   // 1. For MacroDroid Cloud URLs (both Full Single Trigger URLs & Device Base URLs),
@@ -1064,14 +1165,18 @@ async function dispatchRawMobileWebhook(params: {
               action,
               ...(app ? { app } : {}),
               value,
-              ...(packageName ? { packageName } : {}),
+              packageName: effectivePackage,
+              ...(text ? { text } : {}),
+              ...(direction ? { direction } : {}),
             }
           : {
               webhookUrl: cleanUrl,
               action,
               ...(app ? { app } : {}),
               value,
-              ...(packageName ? { packageName } : {}),
+              packageName: effectivePackage,
+              ...(text ? { text } : {}),
+              ...(direction ? { direction } : {}),
             };
 
       const relayRes = await fetch(resolveApiUrl('/api/mobile-webhook'), {
@@ -1380,6 +1485,71 @@ export async function testMasterAppWebhook(
         ? `Timed out testing ${displayName}`
         : `Could not send ${displayName} test (HTTP ${dispatched.httpStatus || 'ERR'})`,
     error: dispatched.relayError || 'Verify your Master Webhook URL and internet connection.',
+  };
+}
+
+export async function testMasterUiWebhook(
+  uiAction: 'ui_scroll_down' | 'ui_swipe_up' | 'ui_back',
+  overrideUrl?: string
+): Promise<MobileBridgeTestResult> {
+  const rawInput = (overrideUrl ?? getMobileWebhookUrl()).trim();
+  const started = performance.now();
+
+  if (!rawInput || rawInput.includes('YOUR_DEVICE_ID')) {
+    return {
+      online: false,
+      latencyMs: 0,
+      endpointUrl: rawInput,
+      message: 'No Master Webhook URL configured',
+      error: 'Enter your Single Master Webhook URL first before testing UI gestures.',
+    };
+  }
+
+  const detected = detectWebhookUrlMode(rawInput);
+  if (detected.mode === 'invalid' || !detected.cleanUrl) {
+    return {
+      online: false,
+      latencyMs: 0,
+      endpointUrl: rawInput,
+      message: 'Invalid Master Webhook URL',
+      error: detected.summary,
+    };
+  }
+
+  const direction = uiAction === 'ui_scroll_down' ? 'down' : uiAction === 'ui_swipe_up' ? 'up' : '';
+  const dispatched = await dispatchRawMobileWebhook({
+    baseUrl: detected.cleanUrl,
+    action: uiAction,
+    value: '1',
+    direction: direction || undefined,
+    packageName: 'none',
+    timeoutMs: 6500,
+  });
+  const latencyMs = Math.max(1, Math.round(performance.now() - started));
+
+  if (dispatched.ok) {
+    return {
+      online: true,
+      latencyMs,
+      endpointUrl: dispatched.endpointUrl,
+      message:
+        dispatched.unverifiedNoCors || dispatched.httpStatus === 0
+          ? `Sent ${uiAction} via Browser Fallback · ${latencyMs}ms`
+          : `Sent ${uiAction} · ${latencyMs}ms · HTTP ${dispatched.httpStatus || 200}`,
+    };
+  }
+
+  return {
+    online: false,
+    latencyMs,
+    endpointUrl: dispatched.endpointUrl,
+    message:
+      dispatched.statusCode === 'macro_not_found'
+        ? `Trigger not found for ${uiAction} (HTTP ${dispatched.httpStatus || 404})`
+        : `Could not send ${uiAction} (HTTP ${dispatched.httpStatus || 'ERR'})`,
+    error:
+      dispatched.relayError ||
+      'Make sure your Single Master macro handles UI actions ([lv=action] = ui_scroll_down / ui_swipe_up).',
   };
 }
 
@@ -2421,6 +2591,251 @@ const KNOWN_ANDROID_APPS: Record<string, AndroidAppSpec> = {
     scheme: 'kite',
     hostPath: '',
   },
+  // Travel, Trains, Drones, Automation, Video/Photo Editors, Telecom & Popular Indian/Global Apps
+  'where is my train': {
+    displayName: 'Where is my Train',
+    packageName: 'com.whereismytrain.android',
+    launchMode: 'os_launcher_only',
+  },
+  macrodroid: {
+    displayName: 'MacroDroid',
+    packageName: 'com.arlosoft.macrodroid',
+    launchMode: 'os_launcher_only',
+  },
+  'dji mimo': {
+    displayName: 'DJI Mimo',
+    packageName: 'dji.mimo',
+    launchMode: 'os_launcher_only',
+  },
+  'dji fly': {
+    displayName: 'DJI Fly',
+    packageName: 'dji.go.v5',
+    launchMode: 'os_launcher_only',
+  },
+  tasker: {
+    displayName: 'Tasker',
+    packageName: 'net.dinglisch.android.taskerm',
+    launchMode: 'os_launcher_only',
+  },
+  ixigo: {
+    displayName: 'ixigo Trains',
+    packageName: 'com.ixigo.train.ixitrain',
+    launchMode: 'os_launcher_only',
+  },
+  confirmtkt: {
+    displayName: 'ConfirmTkt',
+    packageName: 'com.confirmtkt.lite',
+    launchMode: 'os_launcher_only',
+  },
+  redbus: {
+    displayName: 'redBus',
+    packageName: 'in.redbus.android',
+    launchMode: 'os_launcher_only',
+  },
+  'google maps': {
+    displayName: 'Google Maps',
+    packageName: 'com.google.android.apps.maps',
+    launchMode: 'browsable_intent',
+    scheme: 'geo',
+    hostPath: '0,0',
+  },
+  maps: {
+    displayName: 'Google Maps',
+    packageName: 'com.google.android.apps.maps',
+    launchMode: 'browsable_intent',
+    scheme: 'geo',
+    hostPath: '0,0',
+  },
+  'google translate': {
+    displayName: 'Google Translate',
+    packageName: 'com.google.android.apps.translate',
+    launchMode: 'os_launcher_only',
+  },
+  translate: {
+    displayName: 'Google Translate',
+    packageName: 'com.google.android.apps.translate',
+    launchMode: 'os_launcher_only',
+  },
+  'google lens': {
+    displayName: 'Google Lens',
+    packageName: 'com.google.ar.lens',
+    launchMode: 'os_launcher_only',
+  },
+  'google docs': {
+    displayName: 'Google Docs',
+    packageName: 'com.google.android.apps.docs.editors.docs',
+    launchMode: 'os_launcher_only',
+  },
+  'google sheets': {
+    displayName: 'Google Sheets',
+    packageName: 'com.google.android.apps.docs.editors.sheets',
+    launchMode: 'os_launcher_only',
+  },
+  'google meet': {
+    displayName: 'Google Meet',
+    packageName: 'com.google.android.apps.tachyon',
+    launchMode: 'os_launcher_only',
+  },
+  meet: {
+    displayName: 'Google Meet',
+    packageName: 'com.google.android.apps.tachyon',
+    launchMode: 'os_launcher_only',
+  },
+  zoom: {
+    displayName: 'Zoom',
+    packageName: 'us.zoom.videomeetings',
+    launchMode: 'os_launcher_only',
+  },
+  teams: {
+    displayName: 'Microsoft Teams',
+    packageName: 'com.microsoft.teams',
+    launchMode: 'os_launcher_only',
+  },
+  capcut: {
+    displayName: 'CapCut',
+    packageName: 'com.lemon.lvoverseas',
+    launchMode: 'os_launcher_only',
+  },
+  vn: {
+    displayName: 'VN Video Editor',
+    packageName: 'com.frontrow.vlog',
+    launchMode: 'os_launcher_only',
+  },
+  canva: {
+    displayName: 'Canva',
+    packageName: 'com.canva.editor',
+    launchMode: 'os_launcher_only',
+  },
+  inshot: {
+    displayName: 'InShot',
+    packageName: 'com.camerasideas.instashot',
+    launchMode: 'os_launcher_only',
+  },
+  snapseed: {
+    displayName: 'Snapseed',
+    packageName: 'com.niksoftware.snapseed',
+    launchMode: 'os_launcher_only',
+  },
+  lightroom: {
+    displayName: 'Adobe Lightroom',
+    packageName: 'com.adobe.lrmobile',
+    launchMode: 'os_launcher_only',
+  },
+  picsart: {
+    displayName: 'Picsart',
+    packageName: 'com.picsart.studio',
+    launchMode: 'os_launcher_only',
+  },
+  myjio: {
+    displayName: 'MyJio',
+    packageName: 'com.jio.myjio',
+    launchMode: 'os_launcher_only',
+  },
+  airtel: {
+    displayName: 'Airtel Thanks',
+    packageName: 'com.myairtelapp',
+    launchMode: 'os_launcher_only',
+  },
+  vi: {
+    displayName: 'Vi App',
+    packageName: 'com.mventus.selfcare.activity',
+    launchMode: 'os_launcher_only',
+  },
+  bharatpe: {
+    displayName: 'BharatPe',
+    packageName: 'com.bharatpe.app',
+    launchMode: 'os_launcher_only',
+  },
+  'sbi yono': {
+    displayName: 'YONO SBI',
+    packageName: 'com.sbi.lotusintouch',
+    launchMode: 'os_launcher_only',
+  },
+  hdfc: {
+    displayName: 'HDFC Bank',
+    packageName: 'com.snapwork.hdfc',
+    launchMode: 'os_launcher_only',
+  },
+  notion: {
+    displayName: 'Notion',
+    packageName: 'notion.id',
+    launchMode: 'os_launcher_only',
+  },
+  duolingo: {
+    displayName: 'Duolingo',
+    packageName: 'com.duolingo',
+    launchMode: 'os_launcher_only',
+  },
+  shazam: {
+    displayName: 'Shazam',
+    packageName: 'com.shazam.android',
+    launchMode: 'os_launcher_only',
+  },
+  edge: {
+    displayName: 'Microsoft Edge',
+    packageName: 'com.microsoft.emmx',
+    launchMode: 'os_launcher_only',
+  },
+  opera: {
+    displayName: 'Opera',
+    packageName: 'com.opera.browser',
+    launchMode: 'os_launcher_only',
+  },
+  roblox: {
+    displayName: 'Roblox',
+    packageName: 'com.roblox.client',
+    launchMode: 'os_launcher_only',
+  },
+  'subway surfers': {
+    displayName: 'Subway Surfers',
+    packageName: 'com.kiloo.subwaysurf',
+    launchMode: 'os_launcher_only',
+  },
+  'ludo king': {
+    displayName: 'Ludo King',
+    packageName: 'com.ludo.king',
+    launchMode: 'os_launcher_only',
+  },
+  sonyliv: {
+    displayName: 'SonyLIV',
+    packageName: 'com.sonyliv',
+    launchMode: 'os_launcher_only',
+  },
+  zee5: {
+    displayName: 'ZEE5',
+    packageName: 'com.graymatrix.did',
+    launchMode: 'os_launcher_only',
+  },
+  bigbasket: {
+    displayName: 'BigBasket',
+    packageName: 'com.bigbasket.mobileapp',
+    launchMode: 'os_launcher_only',
+  },
+  '1mg': {
+    displayName: 'Tata 1mg',
+    packageName: 'com.aranoah.healthkart.plus',
+    launchMode: 'os_launcher_only',
+  },
+  netmeds: {
+    displayName: 'Netmeds',
+    packageName: 'com.NetmedsMarketplace.Netmeds',
+    launchMode: 'os_launcher_only',
+  },
+  umang: {
+    displayName: 'UMANG',
+    packageName: 'in.gov.umang.negd.g2c',
+    launchMode: 'os_launcher_only',
+  },
+  mparivahan: {
+    displayName: 'NextGen mParivahan',
+    packageName: 'com.nic.mparivahan',
+    launchMode: 'os_launcher_only',
+  },
+  'google chrome': {
+    displayName: 'Chrome',
+    packageName: 'com.android.chrome',
+    launchMode: 'os_launcher_only',
+  },
 };
 
 const SHORTHAND_APP_ALIASES: Record<string, string> = {
@@ -2443,6 +2858,33 @@ const SHORTHAND_APP_ALIASES: Record<string, string> = {
   cod: 'codm',
   mmt: 'makemytrip',
   bms: 'bookmyshow',
+  // Common Hinglish & voice-recognition spellings
+  'where is train': 'where is my train',
+  'where is the train': 'where is my train',
+  whereismytrain: 'where is my train',
+  'train app': 'where is my train',
+  'train status': 'where is my train',
+  microdroid: 'macrodroid',
+  'macro droid': 'macrodroid',
+  'micro droid': 'macrodroid',
+  'dji memo': 'dji mimo',
+  djimimo: 'dji mimo',
+  djimemo: 'dji mimo',
+  dji: 'dji mimo',
+  'irctc rail connect': 'irctc',
+  'rail connect': 'irctc',
+  'airtel thanks': 'airtel',
+  'my jio': 'myjio',
+  jio: 'myjio',
+  yono: 'sbi yono',
+  'yono sbi': 'sbi yono',
+  'vn editor': 'vn',
+  'vn video editor': 'vn',
+  'tata 1mg': '1mg',
+  parivahan: 'mparivahan',
+  'sony liv': 'sonyliv',
+  ludo: 'ludo king',
+  'confirm ticket': 'confirmtkt',
 };
 
 // Pre-computed O(1) normalized lookup table (zero per-call allocations or object scans)
@@ -2524,21 +2966,7 @@ function rescueTargetAppFromUtterance(rawAppName: string, userUtterance?: string
 
   if (!strippedUtterance) return cleanedRaw;
 
-  // 1. Check user's saved dedicated Per-App Webhooks first
-  const savedWebhooks = getAppWebhooks();
-  for (const entry of savedWebhooks) {
-    if (entry.normalizedKey === 'phone' || entry.normalizedKey === 'dialer') continue;
-    const escapedKey = entry.normalizedKey.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const escapedName = entry.appName.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    if (
-      (escapedKey.length >= 2 && new RegExp(`\\b${escapedKey}\\b`, 'i').test(strippedUtterance)) ||
-      (escapedName.length >= 2 && new RegExp(`\\b${escapedName}\\b`, 'i').test(strippedUtterance))
-    ) {
-      return entry.appName;
-    }
-  }
-
-  // 2. Check known Android apps registry (excluding phone/dialer)
+  // Check known Android apps registry (excluding phone/dialer)
   const known = findKnownAndroidApp(strippedUtterance);
   if (known && known.key !== 'phone' && known.key !== 'dialer') {
     return known.spec.displayName;
@@ -2773,13 +3201,10 @@ async function openAndroidAppSmart(
   userUtterance?: string
 ): Promise<AutomationExecutionResult> {
   const effectiveAppName = rescueTargetAppFromUtterance(rawAppName, userUtterance);
-  const savedAppWebhook = findSavedAppWebhook(effectiveAppName);
   const matched = findKnownAndroidApp(effectiveAppName);
-  const canonicalKey =
-    matched?.key || savedAppWebhook?.normalizedKey || effectiveAppName.trim().toLowerCase();
+  const canonicalKey = matched?.key || effectiveAppName.trim().toLowerCase();
   const appSlug = toMacroDroidAppSlug(canonicalKey);
-  const displayName =
-    savedAppWebhook?.appName || matched?.spec.displayName || effectiveAppName.trim() || 'App';
+  const displayName = matched?.spec.displayName || effectiveAppName.trim() || 'App';
   const pkg = explicitPackage?.trim() || matched?.spec.packageName;
   const launchMode: AndroidLaunchMode = matched?.spec.launchMode || 'os_launcher_only';
 
@@ -2798,14 +3223,12 @@ async function openAndroidAppSmart(
         }
       : undefined;
 
-  const androidContext =
-    isAndroidDevice() || hasMobileWebhookConfigured() || hasAnyAppWebhookConfigured();
-  const hasWebhookFallback =
-    Boolean(savedAppWebhook) || (hasMobileWebhookConfigured() && getMasterWebhookControlsApps());
+  const androidContext = isAndroidDevice() || hasMobileWebhookConfigured();
+  const hasWebhookFallback = hasMobileWebhookConfigured();
 
   // 1. Inside Native Android APK -> Invoke Capacitor PackageManager plugin directly.
   // If PackageManager cannot find the app (e.g. OEM package visibility restriction),
-  // fall through to configured Per-App / Single Master webhooks before reporting not_installed.
+  // fall through to the configured Single Master Webhook before reporting not_installed.
   if (isNativeApp()) {
     try {
       const res = await AndroidAutomation.openApp({ appName: canonicalKey, packageName: pkg });
@@ -2855,100 +3278,18 @@ async function openAndroidAppSmart(
     }
   }
 
-  // 2. Dedicated Per-App Webhook URL (FIRST priority on Android Chrome / PWA):
-  // Fires the user's exact saved Webhook URL for this specific app (zero if-clauses, zero Magic Text!).
-  if (savedAppWebhook) {
-    const dispatched = await dispatchDirectWebhookUrl(savedAppWebhook.webhookUrl, 6000);
-    if (dispatched.ok) {
-      const summary = dispatched.unverifiedNoCors
-        ? `Sent ${displayName} launch via dedicated app webhook (browser fallback).`
-        : `Launched ${displayName} via dedicated app webhook.`;
-      return {
-        ok: true,
-        tier: 'android',
-        summary,
-        response: {
-          status: 'success',
-          appName: displayName,
-          packageName: pkg,
-          viaPerAppWebhook: true,
-          ...(dispatched.unverifiedNoCors ? { unverifiedNoCors: true } : {}),
-          httpStatus: dispatched.httpStatus || 200,
-          message: summary,
-        },
-        ...(safeLaunchAction
-          ? { launchAction: { ...safeLaunchAction, requiresTap: false } }
-          : {}),
-      };
-    }
-
-    if (dispatched.statusCode === 'macro_not_found') {
-      const notFoundMsg = `MacroDroid trigger for ${displayName} returned HTTP ${
-        dispatched.httpStatus || 404
-      }. Check that the macro is enabled and its Webhook URL in Settings matches.`;
-      return {
-        ok: false,
-        tier: 'android',
-        summary: notFoundMsg,
-        response: {
-          status: 'macro_not_found',
-          appName: displayName,
-          httpStatus: dispatched.httpStatus || 404,
-          message: notFoundMsg,
-        },
-        launchAction: safeLaunchAction || {
-          uri: '#open_macrodroid_setup',
-          label: `Edit ${displayName} Webhook`,
-          appName: displayName,
-          packageName: pkg,
-          requiresTap: true,
-          actionType: 'open_settings',
-        },
-      };
-    }
-
-    // If unreachable/timeout for a Class A app, fall through to direct native intent below;
-    // for Class B apps, report the exact failure cleanly with a Settings button.
-    if (!safeLaunchAction) {
-      const errMsg =
-        dispatched.relayError ||
-        (dispatched.statusCode === 'timeout'
-          ? `Timed out calling the dedicated Webhook URL for ${displayName}.`
-          : `Could not reach the dedicated Webhook URL for ${displayName}. Please check it in Settings.`);
-      return {
-        ok: false,
-        tier: 'android',
-        summary: errMsg,
-        response: {
-          status: 'error',
-          appName: displayName,
-          httpStatus: dispatched.httpStatus,
-          message: errMsg,
-        },
-        launchAction: {
-          uri: '#open_macrodroid_setup',
-          label: `Edit ${displayName} Webhook`,
-          appName: displayName,
-          packageName: pkg,
-          requiresTap: true,
-          actionType: 'open_settings',
-        },
-      };
-    }
-  }
-
-  // 3. Single Master Webhook URL (Priority 2 on Android Chrome / PWA):
-  // Controls all unlisted apps via one Master URL (auto-detecting Full Single URL vs Device Base URL)
-  // sending action=open_app, app=<space_free_slug>, value=<display_name>, and package=<pkg>.
+  // 2. Single Master Webhook URL (Controls all apps, hardware, and UI actions):
+  // Auto-detects Full Single URL vs Device Base URL and sends action=open_app,
+  // app=<space_free_slug>, value=<display_name>, and package=<pkg || 'none'>.
   const masterWebhookUrl = getMobileWebhookUrl();
-  if (hasMobileWebhookConfigured() && getMasterWebhookControlsApps() && masterWebhookUrl) {
+  if (hasMobileWebhookConfigured() && masterWebhookUrl) {
     const masterMode = detectWebhookUrlMode(masterWebhookUrl);
     const dispatched = await dispatchRawMobileWebhook({
       baseUrl: masterWebhookUrl,
       action: 'open_app',
       app: appSlug,
       value: displayName,
-      packageName: pkg,
+      packageName: pkg || 'none',
       timeoutMs: 6000,
     });
 
@@ -2994,8 +3335,8 @@ async function openAndroidAppSmart(
     if (dispatched.statusCode === 'macro_not_found' && !safeLaunchAction) {
       const notFoundMsg =
         masterMode.mode === 'full_single'
-          ? `Single Master Webhook returned HTTP ${dispatched.httpStatus || 404}. Verify your Master macro is enabled in MacroDroid or add a Per-App Webhook for ${displayName}.`
-          : `MacroDroid "open_app" trigger was not found (HTTP ${dispatched.httpStatus || 404}). Create an "open_app" trigger, use a Full Single URL (e.g. .../YOUR_ID/jarvis), or add a Per-App Webhook for ${displayName}.`;
+          ? `Mobile Automation Webhook returned HTTP ${dispatched.httpStatus || 404}. Verify your MacroDroid webhook macro is enabled.`
+          : `MacroDroid "open_app" trigger was not found (HTTP ${dispatched.httpStatus || 404}). Create an "open_app" trigger or use a full single webhook URL (e.g. .../YOUR_ID/jarvis).`;
       return {
         ok: false,
         tier: 'android',
@@ -3008,7 +3349,7 @@ async function openAndroidAppSmart(
         },
         launchAction: {
           uri: '#open_macrodroid_setup',
-          label: `Configure ${displayName} Webhook`,
+          label: 'Webhook Settings',
           appName: displayName,
           packageName: pkg,
           requiresTap: true,
@@ -3021,8 +3362,8 @@ async function openAndroidAppSmart(
       const errMsg =
         dispatched.relayError ||
         (dispatched.statusCode === 'timeout'
-          ? `Timed out calling Single Master Webhook for ${displayName}.`
-          : `Could not reach Single Master Webhook for ${displayName}. Check your URL in Settings.`);
+          ? `Timed out calling Mobile Automation Webhook for ${displayName}.`
+          : `Could not reach Mobile Automation Webhook for ${displayName}. Check your URL in Settings.`);
       return {
         ok: false,
         tier: 'android',
@@ -3035,7 +3376,7 @@ async function openAndroidAppSmart(
         },
         launchAction: {
           uri: '#open_macrodroid_setup',
-          label: `Configure ${displayName} Webhook`,
+          label: 'Webhook Settings',
           appName: displayName,
           packageName: pkg,
           requiresTap: true,
@@ -3045,7 +3386,7 @@ async function openAndroidAppSmart(
     }
   }
 
-  // 4. Android Chrome / PWA Fallback when no Per-App or Master Webhook handled the launch:
+  // 3. Android Chrome / PWA Fallback when no Webhook handled the launch:
   //    - Class A apps (WhatsApp, YouTube, Instagram, Spotify, Gmail, UPI, etc.): Direct native BROWSABLE
   //      intent with JARVIS self-fallback — NEVER opens Play Store or Phone app!
   //    - Class B apps (BGMI, Free Fire, Photos, Drive, Calendar, custom apps): Prompt 1-tap Settings CTA.
@@ -3072,8 +3413,8 @@ async function openAndroidAppSmart(
     // Class B OS-Launcher-Only App (e.g. BGMI): NEVER trigger Play Store or Phone app!
     const osLauncherMsg =
       launchMode === 'os_launcher_only'
-        ? `No Webhook URL is configured for ${displayName} yet. Tap "Configure ${displayName} Webhook" below to set a Single Master Webhook URL (for all apps + hardware) or add a dedicated Per-App URL for ${displayName}.`
-        : `Configure a Single Master Webhook URL or dedicated Per-App Webhook URL for ${displayName} in Settings to launch it directly.`;
+        ? `No Webhook URL is configured yet. Open Settings to add your MacroDroid Webhook URL so JARVIS can launch ${displayName}.`
+        : `Add your MacroDroid Webhook URL in Settings to launch ${displayName} directly.`;
 
     return {
       ok: false,
@@ -3087,7 +3428,7 @@ async function openAndroidAppSmart(
       },
       launchAction: {
         uri: '#open_macrodroid_setup',
-        label: `Configure ${displayName} Webhook`,
+        label: 'Configure Webhook',
         appName: displayName,
         packageName: pkg,
         requiresTap: true,
@@ -3189,8 +3530,7 @@ export async function executeAutomationAction(
 
       // Strict Native App Interception: On Android (or when Mobile Webhook is configured),
       // intercept any known app domain or YouTube link and launch the NATIVE app instead of Chrome!
-      const androidContext =
-        androidDevice || hasMobileWebhookConfigured() || hasAnyAppWebhookConfigured();
+      const androidContext = androidDevice || hasMobileWebhookConfigured();
       const matched = matchNativeAppFromUrl(rawUrl);
       if (matched && androidContext) {
         if (matched.type === 'youtube_search') {
@@ -3625,6 +3965,195 @@ export async function executeAutomationAction(
       return openAndroidAppSmart(rawAppName, explicitPkg, callbacks?.userUtterance);
     }
 
+    case 'android_ui_automation': {
+      const rawCmd = String(args.command || args.action || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+      const target = String(args.target || '').trim();
+      const text = String(args.text || args.query || '').trim();
+      const rawDir = String(args.direction || '').trim().toLowerCase();
+      const rawApp = String(args.app || '').trim().toLowerCase();
+      const submit = args.submit !== false;
+      const count = Math.min(5, Math.max(1, Math.round(Number(args.count ?? 1) || 1)));
+
+      const validCommands = new Set([
+        'scroll_down',
+        'scroll_up',
+        'swipe_up',
+        'swipe_down',
+        'swipe_left',
+        'swipe_right',
+        'click',
+        'type',
+        'search',
+        'back',
+        'home',
+        'recents',
+        'enter',
+      ]);
+
+      // Normalize natural aliases (e.g. "tap" -> "click", "next_reel" -> "swipe_up")
+      let command = rawCmd;
+      if (command === 'tap' || command === 'press') command = 'click';
+      else if (command === 'next_reel' || command === 'next_short' || command === 'next_video') command = 'swipe_up';
+      else if (command === 'prev_reel' || command === 'previous_reel' || command === 'prev_short') command = 'swipe_down';
+      else if (command === 'scroll') command = rawDir === 'up' ? 'scroll_up' : 'scroll_down';
+      else if (command === 'swipe') {
+        command =
+          rawDir === 'down'
+            ? 'swipe_down'
+            : rawDir === 'left'
+              ? 'swipe_left'
+              : rawDir === 'right'
+                ? 'swipe_right'
+                : 'swipe_up';
+      }
+
+      if (!validCommands.has(command)) {
+        return {
+          ok: false,
+          tier: 'android',
+          summary: `Unsupported screen automation command: "${rawCmd || 'empty'}".`,
+          response: { status: 'error', message: `Unsupported UI command: ${rawCmd}` },
+        };
+      }
+
+      // Smart shortcut: if user asked to search specifically inside YouTube, launch native YouTube search directly!
+      if (command === 'search' && text && (rawApp === 'youtube' || rawApp === 'yt')) {
+        return executeAutomationAction('search_youtube', { query: text }, callbacks);
+      }
+
+      const direction =
+        rawDir === 'up' || rawDir === 'down' || rawDir === 'left' || rawDir === 'right'
+          ? rawDir
+          : command.endsWith('_up')
+            ? 'up'
+            : command.endsWith('_down')
+              ? 'down'
+              : command.endsWith('_left')
+                ? 'left'
+                : command.endsWith('_right')
+                  ? 'right'
+                  : undefined;
+
+      // Priority 1: Native Android APK with Accessibility Service enabled
+      if (native) {
+        try {
+          const accStatus = await AndroidAutomation.isAccessibilityEnabled();
+          if (accStatus?.enabled) {
+            const uiRes = await AndroidAutomation.uiAutomation({
+              command,
+              ...(target ? { target } : {}),
+              ...(text ? { text } : {}),
+              ...(direction ? { direction } : {}),
+              count,
+              submit,
+            });
+            return {
+              ok: uiRes.success,
+              tier: 'android',
+              summary: uiRes.message || `Executed native screen action: ${command.replace(/_/g, ' ')}.`,
+              response: {
+                status: uiRes.success ? 'success' : 'error',
+                native: true,
+                command,
+                target,
+                text,
+                direction,
+                count,
+                message: uiRes.message,
+              },
+            };
+          } else if (!hasMobileWebhookConfigured()) {
+            const enableMsg =
+              'Enable "JARVIS Screen Control" in Android Accessibility Settings to scroll, swipe, click, type, and search across apps hands-free.';
+            return {
+              ok: false,
+              tier: 'android',
+              summary: enableMsg,
+              response: { status: 'accessibility_disabled', command, message: enableMsg },
+              launchAction: {
+                uri: '#open_macrodroid_setup',
+                label: 'Enable Screen Control',
+                requiresTap: true,
+                actionType: 'open_settings',
+              },
+            };
+          }
+        } catch {
+          // Fall through to MacroDroid Webhook if native Accessibility throws
+        }
+      }
+
+      // Priority 2: MacroDroid Single Master Webhook (works in Chrome PWA AND APK fallback)
+      const masterUrl = getMobileWebhookUrl();
+      if (hasMobileWebhookConfigured() && masterUrl) {
+        const uiActionKey = `ui_${command}`;
+        const primaryText = command === 'click' ? target || text : text || target;
+        const dispatched = await dispatchRawMobileWebhook({
+          baseUrl: masterUrl,
+          action: uiActionKey,
+          value: primaryText || String(count),
+          text: primaryText || undefined,
+          direction,
+          packageName: 'none',
+          timeoutMs: 6000,
+        });
+
+        if (dispatched.ok) {
+          const prettyCmd = command.replace(/_/g, ' ');
+          const detail = primaryText ? ` ("${primaryText}")` : count > 1 ? ` (${count}x)` : '';
+          const summary = dispatched.unverifiedNoCors
+            ? `Sent screen action "${prettyCmd}"${detail} via MacroDroid (browser fallback).`
+            : `Executed screen action "${prettyCmd}"${detail} via MacroDroid.`;
+          return {
+            ok: true,
+            tier: 'android',
+            summary,
+            response: {
+              status: 'success',
+              viaMasterWebhook: true,
+              action: uiActionKey,
+              text: primaryText,
+              direction,
+              count,
+              message: summary,
+            },
+          };
+        }
+
+        const errMsg =
+          dispatched.relayError ||
+          `MacroDroid webhook could not run "${uiActionKey}" (HTTP ${dispatched.httpStatus || 'ERR'}). Check your Master Macro UI Interaction rules in Settings.`;
+        return {
+          ok: false,
+          tier: 'android',
+          summary: errMsg,
+          response: { status: 'error', action: uiActionKey, message: errMsg },
+          launchAction: {
+            uri: '#open_macrodroid_setup',
+            label: 'Open Screen Control Guide',
+            requiresTap: true,
+            actionType: 'open_settings',
+          },
+        };
+      }
+
+      // Priority 3: Neither Accessibility nor Master Webhook configured
+      const setupMsg =
+        'Screen control (scroll, swipe, click, type, search) requires your MacroDroid Single Master Webhook URL (with UI Interaction actions) or the JARVIS Android APK with Accessibility enabled.';
+      return {
+        ok: false,
+        tier: 'android',
+        summary: setupMsg,
+        response: { status: 'webhook_not_configured', command, message: setupMsg },
+        launchAction: {
+          uri: '#open_macrodroid_setup',
+          label: 'Configure Screen Control',
+          requiresTap: true,
+          actionType: 'open_settings',
+        },
+      };
+    }
+
     case 'run_android_os_action': {
       const action = String(args.action || args.command || '').trim();
       const value = args.value !== undefined && args.value !== null ? String(args.value) : '';
@@ -3806,7 +4335,7 @@ export async function executeAutomationAction(
     case 'open_pc_app': {
       // If user is on Android mobile (or has Mobile Webhooks configured) and Gemini called open_pc_app,
       // route straight to the native Android app launcher!
-      if (androidDevice || hasMobileWebhookConfigured() || hasAnyAppWebhookConfigured()) {
+      if (androidDevice || hasMobileWebhookConfigured()) {
         const appName = String(args.app_name || args.appName || '').trim();
         if (appName) {
           return openAndroidAppSmart(appName, undefined, callbacks?.userUtterance);
@@ -3830,20 +4359,21 @@ export async function executeAutomationAction(
 
     case 'search_contacts': {
       const query = String(args.query || args.name || '').trim();
-      const { ContactsAuthError, searchGoogleContacts } = await import('./googleContacts');
+      const { ContactsAuthError, searchAllAvailableContacts } = await import('./googleContacts');
       try {
-        const matches = await searchGoogleContacts(query);
+        const matches = await searchAllAvailableContacts(query);
         const top = matches.slice(0, 8).map((c) => ({
           resourceName: c.resourceName,
           displayName: c.displayName,
           phones: c.phones.map((p) => p.value),
           emails: c.emails.map((e) => e.value),
           organization: c.organization || null,
+          source: c.source,
         }));
         const summary =
           top.length > 0
-            ? `Found ${top.length} matching Google Contact${top.length === 1 ? '' : 's'} for "${query || 'all'}".`
-            : `No Google Contacts matched "${query}".`;
+            ? `Found ${top.length} matching contact${top.length === 1 ? '' : 's'} for "${query || 'all'}".`
+            : `No contacts matched "${query}".`;
         return {
           ok: true,
           tier: 'web',
@@ -3851,7 +4381,7 @@ export async function executeAutomationAction(
           response: { status: 'success', query, count: top.length, contacts: top },
           launchAction: {
             uri: '#open_google_contacts',
-            label: 'Open Google Contacts',
+            label: 'Open Contacts',
             actionType: 'open_contacts',
             requiresTap: false,
           },
@@ -3866,13 +4396,13 @@ export async function executeAutomationAction(
             response: { status: 'sign_in_required', message: err.message },
             launchAction: {
               uri: '#open_google_contacts',
-              label: 'Sign in to Google Contacts',
+              label: 'Open Contacts / Import from Phone',
               actionType: 'open_contacts',
               requiresTap: true,
             },
           };
         }
-        const msg = err instanceof Error ? err.message : 'Failed to search Google Contacts.';
+        const msg = err instanceof Error ? err.message : 'Failed to search contacts.';
         return {
           ok: false,
           tier: 'web',
@@ -3884,24 +4414,25 @@ export async function executeAutomationAction(
 
     case 'list_contacts': {
       const limit = Math.min(50, Math.max(5, Number(args.limit ?? 20)));
-      const { ContactsAuthError, listGoogleContacts } = await import('./googleContacts');
+      const { ContactsAuthError, listAllAvailableContacts } = await import('./googleContacts');
       try {
-        const list = await listGoogleContacts(limit);
+        const list = await listAllAvailableContacts(limit);
         callbacks?.onOpenContacts?.();
         const slim = list.slice(0, limit).map((c) => ({
           resourceName: c.resourceName,
           displayName: c.displayName,
           phones: c.phones.map((p) => p.value),
           emails: c.emails.map((e) => e.value),
+          source: c.source,
         }));
         return {
           ok: true,
           tier: 'web',
-          summary: `Loaded ${slim.length} Google Contacts.`,
+          summary: `Loaded ${slim.length} contact${slim.length === 1 ? '' : 's'}.`,
           response: { status: 'success', count: slim.length, contacts: slim },
           launchAction: {
             uri: '#open_google_contacts',
-            label: 'View Google Contacts',
+            label: 'View Contacts',
             actionType: 'open_contacts',
             requiresTap: false,
           },
@@ -3916,13 +4447,13 @@ export async function executeAutomationAction(
             response: { status: 'sign_in_required', message: err.message },
             launchAction: {
               uri: '#open_google_contacts',
-              label: 'Sign in to Google Contacts',
+              label: 'Open Contacts / Import from Phone',
               actionType: 'open_contacts',
               requiresTap: true,
             },
           };
         }
-        const msg = err instanceof Error ? err.message : 'Unable to load Google Contacts.';
+        const msg = err instanceof Error ? err.message : 'Unable to load contacts.';
         return {
           ok: false,
           tier: 'web',
@@ -3946,7 +4477,9 @@ export async function executeAutomationAction(
           response: { status: 'error', message: 'Missing contact name.' },
         };
       }
-      const { createGoogleContact } = await import('./googleContacts');
+      const { ContactsAuthError, createGoogleContact, saveLocalContact } = await import(
+        './googleContacts'
+      );
       try {
         const created = await createGoogleContact({
           givenName,
@@ -3968,7 +4501,29 @@ export async function executeAutomationAction(
           },
         };
       } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Failed to create Google Contact.';
+        if (err instanceof ContactsAuthError) {
+          const savedLocal = saveLocalContact({
+            givenName,
+            familyName,
+            phone,
+            email,
+            organization,
+          });
+          return {
+            ok: true,
+            tier: 'web',
+            summary: `Saved "${savedLocal.displayName}" to on-device JARVIS Contacts.`,
+            response: {
+              status: 'success',
+              source: 'local',
+              resourceName: savedLocal.resourceName,
+              displayName: savedLocal.displayName,
+              phones: savedLocal.phones.map((p) => p.value),
+              emails: savedLocal.emails.map((e) => e.value),
+            },
+          };
+        }
+        const msg = err instanceof Error ? err.message : 'Failed to create contact.';
         return {
           ok: false,
           tier: 'web',
@@ -3988,8 +4543,17 @@ export async function executeAutomationAction(
           response: { status: 'error', message: 'Search contacts first to get resource_name.' },
         };
       }
-      const { deleteGoogleContact } = await import('./googleContacts');
+      const { deleteGoogleContact, deleteLocalContact } = await import('./googleContacts');
       try {
+        if (resourceName.startsWith('local/')) {
+          deleteLocalContact(resourceName);
+          return {
+            ok: true,
+            tier: 'web',
+            summary: `Deleted local contact (${resourceName}).`,
+            response: { status: 'success', resourceName, source: 'local' },
+          };
+        }
         await deleteGoogleContact(resourceName);
         return {
           ok: true,
@@ -3998,7 +4562,7 @@ export async function executeAutomationAction(
           response: { status: 'success', resourceName },
         };
       } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Failed to delete Google Contact.';
+        const msg = err instanceof Error ? err.message : 'Failed to delete contact.';
         return {
           ok: false,
           tier: 'web',

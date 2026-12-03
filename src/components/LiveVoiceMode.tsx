@@ -27,6 +27,7 @@ import {
   executeAutomationAction,
   formatActionDisplayLabel,
   isSafeNativeLaunchUri,
+  setNativeHandsFreeBackgroundService,
 } from '../lib/automationBridge';
 import { playWakeAcknowledgementTone } from '../lib/soundEffects';
 import { EASE_OUT_EXPO, SPRING_SNAPPY } from '../lib/motion';
@@ -928,12 +929,38 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
 
   useEffect(() => {
     mountedRef.current = true;
+    void setNativeHandsFreeBackgroundService(true, 'Live Voice Call active', false);
     void startSession();
+
+    const handleVisibilityRecovery = () => {
+      if (document.visibilityState !== 'visible' || intentionalCloseRef.current) return;
+      if (audioEngineRef.current?.isAudioSuspended()) {
+        void audioEngineRef.current.unlockAudio().catch(() => {});
+      }
+      if (
+        speechLoopActiveRef.current &&
+        !isMutedRef.current &&
+        !loopTurnInProgressRef.current &&
+        !loopRecRunningRef.current
+      ) {
+        window.setTimeout(() => {
+          startSpeechLoopListening();
+        }, 260);
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityRecovery);
+    window.addEventListener('pageshow', handleVisibilityRecovery);
+    window.addEventListener('focus', handleVisibilityRecovery);
+
     return () => {
       mountedRef.current = false;
+      document.removeEventListener('visibilitychange', handleVisibilityRecovery);
+      window.removeEventListener('pageshow', handleVisibilityRecovery);
+      window.removeEventListener('focus', handleVisibilityRecovery);
       cleanupAll();
     };
-  }, [startSession, cleanupAll]);
+  }, [startSession, cleanupAll, startSpeechLoopListening]);
 
   useEffect(() => {
     if (status !== 'connected') return;

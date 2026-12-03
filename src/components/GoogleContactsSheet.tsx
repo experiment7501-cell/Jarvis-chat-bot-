@@ -15,8 +15,12 @@ import {
   Loader2,
   X,
   Users,
+  Smartphone,
+  Copy,
+  Check,
 } from 'lucide-react';
 import {
+  GoogleAuthDomainError,
   signInWithGoogleContacts,
   signOutGoogleContacts,
   subscribeGoogleAuth,
@@ -26,7 +30,12 @@ import {
   ContactsAuthError,
   createGoogleContact,
   deleteGoogleContact,
-  listGoogleContacts,
+  deleteLocalContact,
+  getLocalContacts,
+  importFromPhoneContactPicker,
+  isPhoneContactPickerSupported,
+  listAllAvailableContacts,
+  saveLocalContact,
   updateGoogleContact,
   type ContactRecord,
   type ContactWriteInput,
@@ -42,7 +51,7 @@ interface GoogleContactsSheetProps {
 }
 
 type PendingMutation =
-  | { kind: 'create'; input: ContactWriteInput }
+  | { kind: 'create'; targetScope: 'google' | 'local'; input: ContactWriteInput }
   | { kind: 'update'; target: ContactRecord; input: ContactWriteInput }
   | { kind: 'delete'; target: ContactRecord };
 
@@ -86,11 +95,14 @@ export const GoogleContactsSheet: React.FC<GoogleContactsSheetProps> = ({
     hasAccessToken: false,
     ready: false,
   });
-  const [contacts, setContacts] = useState<ContactRecord[]>([]);
+  const [contacts, setContacts] = useState<ContactRecord[]>(() => getLocalContacts());
   const [searchQuery, setSearchQuery] = useState(initialQuery);
   const [loading, setLoading] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
+  const [importingPhone, setImportingPhone] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [unauthorizedDomain, setUnauthorizedDomain] = useState<string | null>(null);
+  const [copiedDomain, setCopiedDomain] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
   const [editorMode, setEditorMode] = useState<'closed' | 'create' | 'edit'>('closed');
@@ -98,6 +110,10 @@ export const GoogleContactsSheet: React.FC<GoogleContactsSheetProps> = ({
   const [form, setForm] = useState<ContactWriteInput>(EMPTY_FORM);
   const [pendingMutation, setPendingMutation] = useState<PendingMutation | null>(null);
   const [mutating, setMutating] = useState(false);
+
+  const isConnected = Boolean(authState.user && authState.hasAccessToken);
+  const onAndroid = isAndroidDevice();
+  const pickerSupported = useMemo(() => isPhoneContactPickerSupported(), []);
 
   useEffect(() => {
     return subscribeGoogleAuth(setAuthState);
@@ -113,13 +129,14 @@ export const GoogleContactsSheet: React.FC<GoogleContactsSheetProps> = ({
     setLoading(true);
     setErrorMsg(null);
     try {
-      const list = await listGoogleContacts(150);
+      const list = await listAllAvailableContacts(150);
       setContacts(list);
     } catch (err) {
       if (err instanceof ContactsAuthError) {
-        setErrorMsg(err.message);
+        setContacts(getLocalContacts());
       } else {
-        setErrorMsg(err instanceof Error ? err.message : 'Unable to load Google Contacts.');
+        setErrorMsg(err instanceof Error ? err.message : 'Unable to load contacts.');
+        setContacts(getLocalContacts());
       }
     } finally {
       setLoading(false);
@@ -127,7 +144,7 @@ export const GoogleContactsSheet: React.FC<GoogleContactsSheetProps> = ({
   }, []);
 
   useEffect(() => {
-    if (isOpen && authState.user && authState.hasAccessToken) {
+    if (isOpen) {
       void loadContacts();
     }
   }, [isOpen, authState.user, authState.hasAccessToken, loadContacts]);
@@ -136,14 +153,24 @@ export const GoogleContactsSheet: React.FC<GoogleContactsSheetProps> = ({
     haptics.medium();
     setSigningIn(true);
     setErrorMsg(null);
+    setUnauthorizedDomain(null);
     try {
-      await signInWithGoogleContacts();
-      haptics.success();
+      const res = await signInWithGoogleContacts();
+      if (!('redirected' in res && res.redirected)) {
+        haptics.success();
+        setStatusMsg('Connected to Google Contacts.');
+        window.setTimeout(() => setStatusMsg(null), 2800);
+      }
     } catch (err) {
       haptics.error();
-      setErrorMsg(
-        err instanceof Error ? err.message : 'Google sign-in was cancelled or blocked.'
-      );
+      if (err instanceof GoogleAuthDomainError) {
+        setUnauthorizedDomain(err.domain);
+        setErrorMsg(null);
+      } else {
+        setErrorMsg(
+          err instanceof Error ? err.message : 'Google sign-in was cancelled or blocked.'
+        );
+      }
     } finally {
       setSigningIn(false);
     }
@@ -152,10 +179,49 @@ export const GoogleContactsSheet: React.FC<GoogleContactsSheetProps> = ({
   const handleSignOut = async () => {
     haptics.light();
     await signOutGoogleContacts();
-    setContacts([]);
+    setContacts(getLocalContacts());
     setEditorMode('closed');
     setPendingMutation(null);
-    setStatusMsg('Signed out of Google Contacts.');
+    setStatusMsg('Signed out of Google Contacts (local phone contacts kept).');
+    window.setTimeout(() => setStatusMsg(null), 3200);
+  };
+
+  const handleImportFromPhone = async () => {
+    haptics.medium();
+    setImportingPhone(true);
+    setErrorMsg(null);
+    try {
+      const result = await importFromPhoneContactPicker();
+      await loadContacts();
+      haptics.success();
+      setStatusMsg(
+        result.imported > 0
+          ? `Imported ${result.imported} phone contact${result.imported === 1 ? '' : 's'} to JARVIS.`
+          : 'Selected contacts are already saved in JARVIS.'
+      );
+      window.setTimeout(() => setStatusMsg(null), 3200);
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        // User dismissed the Android Contact Picker sheet — no error needed
+      } else {
+        haptics.error();
+        setErrorMsg(
+          err instanceof Error ? err.message : 'Could not import phone contacts.'
+        );
+      }
+    } finally {
+      setImportingPhone(false);
+    }
+  };
+
+  const handleCopyDomain = () => {
+    if (!unauthorizedDomain) return;
+    haptics.light();
+    if (navigator.clipboard) {
+      void navigator.clipboard.writeText(unauthorizedDomain);
+    }
+    setCopiedDomain(true);
+    window.setTimeout(() => setCopiedDomain(false), 1800);
   };
 
   const filteredContacts = useMemo(() => {
@@ -204,7 +270,11 @@ export const GoogleContactsSheet: React.FC<GoogleContactsSheetProps> = ({
     if (editorMode === 'edit' && editingTarget) {
       setPendingMutation({ kind: 'update', target: editingTarget, input: { ...form } });
     } else {
-      setPendingMutation({ kind: 'create', input: { ...form } });
+      setPendingMutation({
+        kind: 'create',
+        targetScope: isConnected ? 'google' : 'local',
+        input: { ...form },
+      });
     }
   };
 
@@ -214,29 +284,58 @@ export const GoogleContactsSheet: React.FC<GoogleContactsSheetProps> = ({
     setErrorMsg(null);
     try {
       if (pendingMutation.kind === 'create') {
-        const created = await createGoogleContact(pendingMutation.input);
-        setContacts((prev) =>
-          [created, ...prev].sort((a, b) => a.displayName.localeCompare(b.displayName))
-        );
-        setStatusMsg(`Saved "${created.displayName}" to Google Contacts.`);
+        if (pendingMutation.targetScope === 'google' && isConnected) {
+          const created = await createGoogleContact(pendingMutation.input);
+          setContacts((prev) =>
+            [created, ...prev].sort((a, b) => a.displayName.localeCompare(b.displayName))
+          );
+          setStatusMsg(`Saved "${created.displayName}" to Google Contacts.`);
+        } else {
+          const created = saveLocalContact(pendingMutation.input);
+          setContacts((prev) =>
+            [created, ...prev].sort((a, b) => a.displayName.localeCompare(b.displayName))
+          );
+          setStatusMsg(`Saved "${created.displayName}" on this device.`);
+        }
       } else if (pendingMutation.kind === 'update') {
-        const updated = await updateGoogleContact(
-          pendingMutation.target.resourceName,
-          pendingMutation.target.etag,
-          pendingMutation.input
-        );
-        setContacts((prev) =>
-          prev
-            .map((c) => (c.resourceName === updated.resourceName ? updated : c))
-            .sort((a, b) => a.displayName.localeCompare(b.displayName))
-        );
-        setStatusMsg(`Updated "${updated.displayName}".`);
+        if (pendingMutation.target.source === 'local') {
+          const updated = saveLocalContact(
+            pendingMutation.input,
+            pendingMutation.target.resourceName
+          );
+          setContacts((prev) =>
+            prev
+              .map((c) => (c.resourceName === updated.resourceName ? updated : c))
+              .sort((a, b) => a.displayName.localeCompare(b.displayName))
+          );
+          setStatusMsg(`Updated "${updated.displayName}".`);
+        } else {
+          const updated = await updateGoogleContact(
+            pendingMutation.target.resourceName,
+            pendingMutation.target.etag,
+            pendingMutation.input
+          );
+          setContacts((prev) =>
+            prev
+              .map((c) => (c.resourceName === updated.resourceName ? updated : c))
+              .sort((a, b) => a.displayName.localeCompare(b.displayName))
+          );
+          setStatusMsg(`Updated "${updated.displayName}".`);
+        }
       } else if (pendingMutation.kind === 'delete') {
-        await deleteGoogleContact(pendingMutation.target.resourceName);
-        setContacts((prev) =>
-          prev.filter((c) => c.resourceName !== pendingMutation.target.resourceName)
-        );
-        setStatusMsg(`Deleted "${pendingMutation.target.displayName}" from Google Contacts.`);
+        if (pendingMutation.target.source === 'local') {
+          deleteLocalContact(pendingMutation.target.resourceName);
+          setContacts((prev) =>
+            prev.filter((c) => c.resourceName !== pendingMutation.target.resourceName)
+          );
+          setStatusMsg(`Removed "${pendingMutation.target.displayName}" from device contacts.`);
+        } else {
+          await deleteGoogleContact(pendingMutation.target.resourceName);
+          setContacts((prev) =>
+            prev.filter((c) => c.resourceName !== pendingMutation.target.resourceName)
+          );
+          setStatusMsg(`Deleted "${pendingMutation.target.displayName}" from Google Contacts.`);
+        }
       }
       haptics.success();
       setPendingMutation(null);
@@ -252,57 +351,118 @@ export const GoogleContactsSheet: React.FC<GoogleContactsSheetProps> = ({
     }
   };
 
-  const isConnected = Boolean(authState.user && authState.hasAccessToken);
-  const onAndroid = isAndroidDevice();
-
   return (
     <MobileBottomSheet
       isOpen={isOpen}
       onClose={onClose}
-      title="Google Contacts"
+      title="Contacts"
       subtitle={
         isConnected && authState.user?.email
-          ? `Connected as ${authState.user.email}`
-          : 'Connect your Google Contacts so JARVIS can call & message people by name'
+          ? `Google synced (${authState.user.email}) · ${contacts.length} contacts`
+          : contacts.length > 0
+            ? `${contacts.length} on-device contact${contacts.length === 1 ? '' : 's'} ready for voice calls & WhatsApp`
+            : 'Import from your phone or connect Google Contacts for voice calls & WhatsApp'
       }
     >
-      {!isConnected ? (
-        <div className="rounded-3xl clay-card p-6 text-center space-y-4">
-          <div className="w-14 h-14 mx-auto rounded-2xl clay-inset flex items-center justify-center text-[#2C6769] dark:text-[#63BEB9]">
-            <Users size={24} />
-          </div>
-          <div className="space-y-1.5">
-            <h3 className="font-display text-base font-semibold text-[#1F1B18] dark:text-[#F4EEE6]">
-              {authState.user ? 'Reconnect Google Contacts' : 'Connect Google Contacts'}
-            </h3>
-            <p className="text-xs text-[#6B6259] dark:text-[#A89C8E] leading-relaxed max-w-sm mx-auto">
-              Sign in with Google so JARVIS can look up phone numbers when you say &ldquo;Call Rahul&rdquo; or &ldquo;WhatsApp Mom&rdquo;, and manage contacts with your explicit confirmation.
-            </p>
-          </div>
-
-          {errorMsg && (
-            <div className="rounded-2xl bg-[#FDF1EE] dark:bg-[#2F1B18] border border-[#E5B0A4] dark:border-[#6B332C] px-3.5 py-2.5 text-xs text-[#8E2A1C] dark:text-[#F5B4A8] flex items-start gap-2 text-left">
-              <AlertCircle size={15} className="shrink-0 mt-0.5 text-[#C94B30] dark:text-[#F07A5B]" />
-              <span>{errorMsg}</span>
+      <div className="space-y-3.5">
+        {/* Connection & Import Toolbar */}
+        {!isConnected ? (
+          <div className="rounded-3xl clay-card p-4 space-y-3.5">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-2xl clay-inset flex items-center justify-center text-[#2C6769] dark:text-[#63BEB9] shrink-0">
+                <Users size={19} />
+              </div>
+              <div className="min-w-0">
+                <h3 className="font-display text-sm font-semibold text-[#1F1B18] dark:text-[#F4EEE6]">
+                  Connect Contacts for Voice Calling
+                </h3>
+                <p className="text-xs text-[#6B6259] dark:text-[#A89C8E] mt-0.5 leading-relaxed">
+                  Import directly from your phone without signing in, or connect Google Contacts so JARVIS can call &amp; WhatsApp people by name.
+                </p>
+              </div>
             </div>
-          )}
 
-          {/* Official Google Sign-In Button Styling */}
-          <div className="flex justify-center pt-1">
-            <button
-              type="button"
-              disabled={signingIn}
-              onClick={() => void handleSignIn()}
-              className="inline-flex items-center justify-center gap-3 min-h-[44px] px-5 rounded-full bg-[#FFFFFF] hover:bg-[#F8F9FA] active:bg-[#F1F3F4] border border-[#747775] text-[#1F1F1F] dark:bg-[#131314] dark:hover:bg-[#1F1F21] dark:active:bg-[#2A2A2D] dark:border-[#8E918F] dark:text-[#E3E3E3] text-sm font-medium shadow-sm transition-colors disabled:opacity-60"
-            >
-              {signingIn ? <Loader2 size={16} className="animate-spin text-[#4285F4]" /> : <GoogleLogoSvg />}
-              <span>{signingIn ? 'Signing in...' : 'Sign in with Google'}</span>
-            </button>
+            {/* Actionable Firebase Authorized Domain Fix Card */}
+            {unauthorizedDomain && (
+              <div className="rounded-2xl bg-[#FDF1EE] dark:bg-[#2F1B18] border border-[#E5B0A4] dark:border-[#6B332C] p-3 text-xs text-[#8E2A1C] dark:text-[#F5B4A8] space-y-2">
+                <div className="flex items-start gap-2">
+                  <AlertCircle size={15} className="shrink-0 mt-0.5 text-[#C94B30] dark:text-[#F07A5B]" />
+                  <div className="min-w-0 space-y-1">
+                    <p className="font-semibold">Domain not yet authorized in Firebase</p>
+                    <p className="text-[11px] leading-relaxed opacity-90">
+                      To enable Google Sign-In on this website, add this domain in{' '}
+                      <strong>Firebase Console &rarr; Authentication &rarr; Settings &rarr; Authorized domains</strong>. You can still use <strong>Import from Phone</strong> or <strong>Add Contact</strong> right now.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleCopyDomain}
+                  className="w-full min-h-[40px] rounded-xl bg-[#FFFDF9] dark:bg-[#221614] border border-[#E5B0A4]/80 dark:border-[#6B332C] px-3 flex items-center justify-between gap-2 text-[11px] font-mono text-[#1F1B18] dark:text-[#F4EEE6]"
+                >
+                  <span className="truncate">{unauthorizedDomain}</span>
+                  <span className="inline-flex items-center gap-1 text-[#C94B30] dark:text-[#F07A5B] font-sans font-semibold shrink-0">
+                    {copiedDomain ? <Check size={12} /> : <Copy size={12} />}
+                    <span>{copiedDomain ? 'Copied' : 'Copy'}</span>
+                  </span>
+                </button>
+              </div>
+            )}
+
+            {errorMsg && (
+              <div className="rounded-2xl bg-[#FDF1EE] dark:bg-[#2F1B18] border border-[#E5B0A4] dark:border-[#6B332C] px-3.5 py-2.5 text-xs text-[#8E2A1C] dark:text-[#F5B4A8] flex items-start gap-2 text-left">
+                <AlertCircle size={15} className="shrink-0 mt-0.5 text-[#C94B30] dark:text-[#F07A5B]" />
+                <span>{errorMsg}</span>
+              </div>
+            )}
+
+            {/* Quick Local / Phone Picker Actions (Work with zero login!) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {pickerSupported && (
+                <button
+                  type="button"
+                  disabled={importingPhone}
+                  onClick={() => void handleImportFromPhone()}
+                  className="min-h-[44px] px-3.5 rounded-2xl clay-btn-teal text-xs font-semibold flex items-center justify-center gap-2 whitespace-nowrap disabled:opacity-60"
+                >
+                  {importingPhone ? (
+                    <Loader2 size={14} className="animate-spin" />
+                  ) : (
+                    <Smartphone size={14} />
+                  )}
+                  <span>{importingPhone ? 'Importing...' : 'Import from Phone'}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={openCreateForm}
+                className={`min-h-[44px] px-3.5 rounded-2xl clay-btn-soft text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6] flex items-center justify-center gap-1.5 whitespace-nowrap ${
+                  !pickerSupported ? 'sm:col-span-2' : ''
+                }`}
+              >
+                <UserPlus size={14} className="text-[#2C6769] dark:text-[#63BEB9]" />
+                <span>Add Contact</span>
+              </button>
+            </div>
+
+            {/* Official Google Sign-In Button */}
+            <div className="flex justify-center pt-0.5">
+              <button
+                type="button"
+                disabled={signingIn}
+                onClick={() => void handleSignIn()}
+                className="w-full inline-flex items-center justify-center gap-3 min-h-[44px] px-5 rounded-full bg-[#FFFFFF] hover:bg-[#F8F9FA] active:bg-[#F1F3F4] border border-[#747775] text-[#1F1F1F] dark:bg-[#131314] dark:hover:bg-[#1F1F21] dark:active:bg-[#2A2A2D] dark:border-[#8E918F] dark:text-[#E3E3E3] text-sm font-medium shadow-sm transition-colors disabled:opacity-60"
+              >
+                {signingIn ? (
+                  <Loader2 size={16} className="animate-spin text-[#4285F4]" />
+                ) : (
+                  <GoogleLogoSvg />
+                )}
+                <span>{signingIn ? 'Signing in...' : 'Sign in with Google'}</span>
+              </button>
+            </div>
           </div>
-        </div>
-      ) : (
-        <div className="space-y-3.5">
-          {/* Connected Account Toolbar */}
+        ) : (
           <div className="rounded-2xl clay-card px-3.5 py-2.5 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
               {authState.user?.photoURL ? (
@@ -327,11 +487,26 @@ export const GoogleContactsSheet: React.FC<GoogleContactsSheetProps> = ({
               </div>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
+              {pickerSupported && (
+                <button
+                  type="button"
+                  disabled={importingPhone}
+                  onClick={() => void handleImportFromPhone()}
+                  aria-label="Import from phone contacts"
+                  className="min-h-[38px] min-w-[38px] rounded-xl clay-btn-soft flex items-center justify-center text-[#2C6769] dark:text-[#63BEB9]"
+                >
+                  {importingPhone ? (
+                    <Loader2 size={14} className="animate-spin" />
+                  ) : (
+                    <Smartphone size={14} />
+                  )}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={openCreateForm}
                 aria-label="New contact"
-                className="min-h-[36px] px-2.5 rounded-xl clay-btn-teal text-xs font-semibold flex items-center gap-1"
+                className="min-h-[38px] px-2.5 rounded-xl clay-btn-teal text-xs font-semibold flex items-center gap-1"
               >
                 <UserPlus size={13} />
                 <span>Add</span>
@@ -344,7 +519,7 @@ export const GoogleContactsSheet: React.FC<GoogleContactsSheetProps> = ({
                 }}
                 disabled={loading}
                 aria-label="Refresh contacts"
-                className="min-h-[36px] min-w-[36px] rounded-xl clay-btn-soft flex items-center justify-center text-[#5A5148] dark:text-[#C9BEB0]"
+                className="min-h-[38px] min-w-[38px] rounded-xl clay-btn-soft flex items-center justify-center text-[#5A5148] dark:text-[#C9BEB0]"
               >
                 <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
               </button>
@@ -352,296 +527,312 @@ export const GoogleContactsSheet: React.FC<GoogleContactsSheetProps> = ({
                 type="button"
                 onClick={() => void handleSignOut()}
                 aria-label="Sign out"
-                className="min-h-[36px] min-w-[36px] rounded-xl clay-btn-soft flex items-center justify-center text-[#5A5148] hover:text-[#B93232] dark:text-[#C9BEB0] dark:hover:text-[#F27D76]"
+                className="min-h-[38px] min-w-[38px] rounded-xl clay-btn-soft flex items-center justify-center text-[#5A5148] hover:text-[#B93232] dark:text-[#C9BEB0] dark:hover:text-[#F27D76]"
               >
                 <LogOut size={14} />
               </button>
             </div>
           </div>
+        )}
 
-          {statusMsg && (
-            <div className="rounded-2xl bg-[#EAF5F2] dark:bg-[#192F2B] border border-[#A6D3C9] dark:border-[#2F5E56] px-3.5 py-2 text-xs font-medium text-[#1E5950] dark:text-[#84D8CE]">
-              {statusMsg}
-            </div>
-          )}
+        {statusMsg && (
+          <div className="rounded-2xl bg-[#EAF5F2] dark:bg-[#192F2B] border border-[#A6D3C9] dark:border-[#2F5E56] px-3.5 py-2 text-xs font-medium text-[#1E5950] dark:text-[#84D8CE]">
+            {statusMsg}
+          </div>
+        )}
 
-          {errorMsg && (
-            <div className="rounded-2xl bg-[#FDF1EE] dark:bg-[#2F1B18] border border-[#E5B0A4] dark:border-[#6B332C] px-3.5 py-2.5 text-xs text-[#8E2A1C] dark:text-[#F5B4A8] flex items-start gap-2">
-              <AlertCircle size={15} className="shrink-0 mt-0.5 text-[#C94B30] dark:text-[#F07A5B]" />
-              <span>{errorMsg}</span>
-            </div>
-          )}
+        {isConnected && errorMsg && (
+          <div className="rounded-2xl bg-[#FDF1EE] dark:bg-[#2F1B18] border border-[#E5B0A4] dark:border-[#6B332C] px-3.5 py-2.5 text-xs text-[#8E2A1C] dark:text-[#F5B4A8] flex items-start gap-2">
+            <AlertCircle size={15} className="shrink-0 mt-0.5 text-[#C94B30] dark:text-[#F07A5B]" />
+            <span>{errorMsg}</span>
+          </div>
+        )}
 
-          {/* Mandatory Confirmation Banner for Create / Update / Delete */}
-          {pendingMutation && (
-            <div className="rounded-3xl bg-[#FCF5EC] dark:bg-[#2E2318] border border-[#E5B0A4] dark:border-[#6B4230] p-4 space-y-3 shadow-sm">
-              <div className="flex items-start gap-2.5">
-                <ShieldAlert size={18} className="text-[#C94B30] dark:text-[#F07A5B] shrink-0 mt-0.5" />
-                <div className="min-w-0 flex-1 space-y-1">
-                  <p className="text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6]">
-                    {pendingMutation.kind === 'delete'
-                      ? `Permanently delete "${pendingMutation.target.displayName}"?`
-                      : pendingMutation.kind === 'update'
-                        ? `Confirm updating "${pendingMutation.target.displayName}"?`
-                        : `Confirm adding "${[
-                            pendingMutation.input.givenName,
-                            pendingMutation.input.familyName,
-                          ]
-                            .filter(Boolean)
-                            .join(' ')}" to Google Contacts?`}
-                  </p>
-                  <p className="text-[11px] text-[#6B5A4C] dark:text-[#D1C0AE] leading-relaxed">
-                    {pendingMutation.kind === 'delete'
-                      ? 'This will remove the contact from your Google Contacts account.'
-                      : [
-                          pendingMutation.input.phone && `Phone: ${pendingMutation.input.phone}`,
-                          pendingMutation.input.email && `Email: ${pendingMutation.input.email}`,
-                          pendingMutation.input.organization &&
-                            `Org: ${pendingMutation.input.organization}`,
+        {/* Mandatory Confirmation Banner for Create / Update / Delete */}
+        {pendingMutation && (
+          <div className="rounded-3xl bg-[#FCF5EC] dark:bg-[#2E2318] border border-[#E5B0A4] dark:border-[#6B4230] p-4 space-y-3 shadow-sm">
+            <div className="flex items-start gap-2.5">
+              <ShieldAlert size={18} className="text-[#C94B30] dark:text-[#F07A5B] shrink-0 mt-0.5" />
+              <div className="min-w-0 flex-1 space-y-1">
+                <p className="text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6]">
+                  {pendingMutation.kind === 'delete'
+                    ? `Delete "${pendingMutation.target.displayName}"?`
+                    : pendingMutation.kind === 'update'
+                      ? `Confirm updating "${pendingMutation.target.displayName}"?`
+                      : `Confirm saving "${[
+                          pendingMutation.input.givenName,
+                          pendingMutation.input.familyName,
                         ]
                           .filter(Boolean)
-                          .join(' · ') || 'Name-only contact entry.'}
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  disabled={mutating}
-                  onClick={() => void handleExecuteConfirmedMutation()}
-                  className={`min-h-[38px] px-4 rounded-xl text-xs font-semibold flex items-center gap-1.5 disabled:opacity-60 ${
-                    pendingMutation.kind === 'delete' ? 'clay-btn-danger' : 'clay-btn-primary'
-                  }`}
-                >
-                  {mutating ? <Loader2 size={13} className="animate-spin" /> : null}
-                  <span>
-                    {pendingMutation.kind === 'delete' ? 'Confirm Delete' : 'Confirm & Save'}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  disabled={mutating}
-                  onClick={() => {
-                    haptics.light();
-                    setPendingMutation(null);
-                  }}
-                  className="min-h-[38px] px-3.5 rounded-xl clay-btn-soft text-xs font-semibold text-[#5A5148] dark:text-[#C9BEB0]"
-                >
-                  Cancel
-                </button>
+                          .join(' ')}"?`}
+                </p>
+                <p className="text-[11px] text-[#6B5A4C] dark:text-[#D1C0AE] leading-relaxed">
+                  {pendingMutation.kind === 'delete'
+                    ? pendingMutation.target.source === 'local'
+                      ? 'This will remove the contact from your JARVIS on-device contacts.'
+                      : 'This will remove the contact from your Google Contacts account.'
+                    : [
+                        pendingMutation.input.phone && `Phone: ${pendingMutation.input.phone}`,
+                        pendingMutation.input.email && `Email: ${pendingMutation.input.email}`,
+                        pendingMutation.input.organization &&
+                          `Org: ${pendingMutation.input.organization}`,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ') || 'Name-only contact entry.'}
+                </p>
               </div>
             </div>
-          )}
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={mutating}
+                onClick={() => void handleExecuteConfirmedMutation()}
+                className={`min-h-[40px] px-4 rounded-xl text-xs font-semibold flex items-center gap-1.5 disabled:opacity-60 ${
+                  pendingMutation.kind === 'delete' ? 'clay-btn-danger' : 'clay-btn-primary'
+                }`}
+              >
+                {mutating ? <Loader2 size={13} className="animate-spin" /> : null}
+                <span>
+                  {pendingMutation.kind === 'delete' ? 'Confirm Delete' : 'Confirm & Save'}
+                </span>
+              </button>
+              <button
+                type="button"
+                disabled={mutating}
+                onClick={() => {
+                  haptics.light();
+                  setPendingMutation(null);
+                }}
+                className="min-h-[40px] px-3.5 rounded-xl clay-btn-soft text-xs font-semibold text-[#5A5148] dark:text-[#C9BEB0]"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
 
-          {/* Create / Edit Contact Form */}
-          {editorMode !== 'closed' && (
-            <form onSubmit={handleRequestSave} className="rounded-3xl clay-card p-4 space-y-2.5">
-              <div className="flex items-center justify-between">
-                <p className="text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6]">
-                  {editorMode === 'edit' ? 'Edit Contact' : 'New Google Contact'}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setEditorMode('closed')}
-                  aria-label="Close contact form"
-                  className="p-1 rounded-lg text-[#6B6259] hover:text-[#1F1B18] dark:text-[#A89C8E] dark:hover:text-[#F4EEE6]"
-                >
-                  <X size={15} />
-                </button>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <input
-                  type="text"
-                  required
-                  placeholder="First name *"
-                  value={form.givenName}
-                  onChange={(e) => setForm((f) => ({ ...f, givenName: e.target.value }))}
-                  className="min-h-[40px] rounded-xl clay-inset px-3 text-xs text-[#1F1B18] dark:text-[#F4EEE6] placeholder:text-[#8A8075] dark:placeholder:text-[#8E8275] outline-none"
-                />
-                <input
-                  type="text"
-                  placeholder="Last name"
-                  value={form.familyName || ''}
-                  onChange={(e) => setForm((f) => ({ ...f, familyName: e.target.value }))}
-                  className="min-h-[40px] rounded-xl clay-inset px-3 text-xs text-[#1F1B18] dark:text-[#F4EEE6] placeholder:text-[#8A8075] dark:placeholder:text-[#8E8275] outline-none"
-                />
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <input
-                  type="tel"
-                  placeholder="Phone number (e.g. +91...)"
-                  value={form.phone || ''}
-                  onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
-                  className="min-h-[40px] rounded-xl clay-inset px-3 text-xs text-[#1F1B18] dark:text-[#F4EEE6] placeholder:text-[#8A8075] dark:placeholder:text-[#8E8275] outline-none"
-                />
-                <input
-                  type="email"
-                  placeholder="Email address"
-                  value={form.email || ''}
-                  onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
-                  className="min-h-[40px] rounded-xl clay-inset px-3 text-xs text-[#1F1B18] dark:text-[#F4EEE6] placeholder:text-[#8A8075] dark:placeholder:text-[#8E8275] outline-none"
-                />
-              </div>
+        {/* Create / Edit Contact Form */}
+        {editorMode !== 'closed' && (
+          <form onSubmit={handleRequestSave} className="rounded-3xl clay-card p-4 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6]">
+                {editorMode === 'edit'
+                  ? 'Edit Contact'
+                  : isConnected
+                    ? 'New Google Contact'
+                    : 'New Device Contact'}
+              </p>
+              <button
+                type="button"
+                onClick={() => setEditorMode('closed')}
+                aria-label="Close contact form"
+                className="p-1 rounded-lg text-[#6B6259] hover:text-[#1F1B18] dark:text-[#A89C8E] dark:hover:text-[#F4EEE6]"
+              >
+                <X size={15} />
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
               <input
                 type="text"
-                placeholder="Company / Organization"
-                value={form.organization || ''}
-                onChange={(e) => setForm((f) => ({ ...f, organization: e.target.value }))}
-                className="w-full min-h-[40px] rounded-xl clay-inset px-3 text-xs text-[#1F1B18] dark:text-[#F4EEE6] placeholder:text-[#8A8075] dark:placeholder:text-[#8E8275] outline-none"
+                required
+                placeholder="First name *"
+                value={form.givenName}
+                onChange={(e) => setForm((f) => ({ ...f, givenName: e.target.value }))}
+                className="min-h-[42px] rounded-xl clay-inset px-3 text-xs text-[#1F1B18] dark:text-[#F4EEE6] placeholder:text-[#8A8075] dark:placeholder:text-[#8E8275] outline-none"
               />
-              <div className="flex items-center justify-end gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setEditorMode('closed')}
-                  className="min-h-[38px] px-3.5 rounded-xl clay-btn-soft text-xs font-semibold text-[#5A5148] dark:text-[#C9BEB0]"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="min-h-[38px] px-4 rounded-xl clay-btn-primary text-xs font-semibold"
-                >
-                  Review &amp; Save
-                </button>
-              </div>
-            </form>
-          )}
-
-          {/* Search Bar */}
-          <div className="relative">
-            <Search
-              size={15}
-              className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#8A8075] dark:text-[#8E8275]"
-            />
+              <input
+                type="text"
+                placeholder="Last name"
+                value={form.familyName || ''}
+                onChange={(e) => setForm((f) => ({ ...f, familyName: e.target.value }))}
+                className="min-h-[42px] rounded-xl clay-inset px-3 text-xs text-[#1F1B18] dark:text-[#F4EEE6] placeholder:text-[#8A8075] dark:placeholder:text-[#8E8275] outline-none"
+              />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <input
+                type="tel"
+                placeholder="Phone number (e.g. +91...)"
+                value={form.phone || ''}
+                onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
+                className="min-h-[42px] rounded-xl clay-inset px-3 text-xs text-[#1F1B18] dark:text-[#F4EEE6] placeholder:text-[#8A8075] dark:placeholder:text-[#8E8275] outline-none"
+              />
+              <input
+                type="email"
+                placeholder="Email address"
+                value={form.email || ''}
+                onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
+                className="min-h-[42px] rounded-xl clay-inset px-3 text-xs text-[#1F1B18] dark:text-[#F4EEE6] placeholder:text-[#8A8075] dark:placeholder:text-[#8E8275] outline-none"
+              />
+            </div>
             <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search contacts by name, phone, or email..."
-              className="w-full min-h-[44px] rounded-2xl clay-inset pl-10 pr-4 text-xs text-[#1F1B18] dark:text-[#F4EEE6] placeholder-[#8A8075] dark:placeholder-[#8E8275] outline-none"
+              type="text"
+              placeholder="Company / Organization"
+              value={form.organization || ''}
+              onChange={(e) => setForm((f) => ({ ...f, organization: e.target.value }))}
+              className="w-full min-h-[42px] rounded-xl clay-inset px-3 text-xs text-[#1F1B18] dark:text-[#F4EEE6] placeholder:text-[#8A8075] dark:placeholder:text-[#8E8275] outline-none"
             />
-          </div>
-
-          {/* Contacts List */}
-          {loading ? (
-            <div className="py-10 flex items-center justify-center gap-2 text-xs text-[#6B6259] dark:text-[#A89C8E]">
-              <Loader2 size={16} className="animate-spin text-[#2C6769] dark:text-[#63BEB9]" />
-              <span>Loading Google Contacts...</span>
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setEditorMode('closed')}
+                className="min-h-[40px] px-3.5 rounded-xl clay-btn-soft text-xs font-semibold text-[#5A5148] dark:text-[#C9BEB0]"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="min-h-[40px] px-4 rounded-xl clay-btn-primary text-xs font-semibold"
+              >
+                Review &amp; Save
+              </button>
             </div>
-          ) : filteredContacts.length === 0 ? (
-            <div className="py-8 text-center rounded-3xl clay-inset px-4">
-              <p className="text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6]">
-                {searchQuery.trim() ? 'No matching contacts found' : 'No contacts in your Google account yet'}
-              </p>
-              <p className="text-[11px] text-[#6B6259] dark:text-[#A89C8E] mt-1">
-                {searchQuery.trim()
-                  ? 'Try another name, phone number, or email.'
-                  : 'Tap Add above to create your first contact.'}
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-2 max-h-[52vh] overflow-y-auto pr-0.5 custom-scrollbar">
-              {filteredContacts.slice(0, 80).map((contact) => {
-                const primaryPhone = contact.phones[0]?.value || '';
-                const cleanDigits = primaryPhone.replace(/[^\d]/g, '');
-                const waHref = cleanDigits
-                  ? onAndroid
-                    ? `whatsapp://send?phone=${cleanDigits}`
-                    : `https://wa.me/${cleanDigits}`
-                  : '';
+          </form>
+        )}
 
-                return (
-                  <div
-                    key={contact.resourceName}
-                    className="rounded-2xl clay-card px-3.5 py-3 flex items-start justify-between gap-2.5"
-                  >
-                    <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                      {contact.photoUrl ? (
-                        <img
-                          src={contact.photoUrl}
-                          alt={contact.displayName}
-                          referrerPolicy="no-referrer"
-                          className="w-9 h-9 rounded-full object-cover shrink-0 border border-[#1F1B18]/10 dark:border-[#F4EEE6]/14 mt-0.5"
-                        />
-                      ) : (
-                        <div className="w-9 h-9 rounded-full clay-inset flex items-center justify-center text-xs font-bold text-[#C94B30] dark:text-[#F07A5B] shrink-0 mt-0.5">
-                          {contact.displayName.slice(0, 1).toUpperCase()}
+        {/* Unified Contacts Search & List (shown whenever connected OR local contacts exist) */}
+        {(isConnected || contacts.length > 0) && (
+          <>
+            <div className="relative">
+              <Search
+                size={15}
+                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#8A8075] dark:text-[#8E8275]"
+              />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search contacts by name, phone, or email..."
+                className="w-full min-h-[44px] rounded-2xl clay-inset pl-10 pr-4 text-xs text-[#1F1B18] dark:text-[#F4EEE6] placeholder-[#8A8075] dark:placeholder-[#8E8275] outline-none"
+              />
+            </div>
+
+            {loading ? (
+              <div className="py-10 flex items-center justify-center gap-2 text-xs text-[#6B6259] dark:text-[#A89C8E]">
+                <Loader2 size={16} className="animate-spin text-[#2C6769] dark:text-[#63BEB9]" />
+                <span>Loading Contacts...</span>
+              </div>
+            ) : filteredContacts.length === 0 ? (
+              <div className="py-8 text-center rounded-3xl clay-inset px-4">
+                <p className="text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6]">
+                  {searchQuery.trim() ? 'No matching contacts found' : 'No contacts saved yet'}
+                </p>
+                <p className="text-[11px] text-[#6B6259] dark:text-[#A89C8E] mt-1">
+                  {searchQuery.trim()
+                    ? 'Try another name, phone number, or email.'
+                    : 'Import from your phone or tap Add above.'}
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-2 max-h-[50vh] overflow-y-auto pr-0.5 custom-scrollbar">
+                {filteredContacts.slice(0, 80).map((contact) => {
+                  const primaryPhone = contact.phones[0]?.value || '';
+                  const cleanDigits = primaryPhone.replace(/[^\d]/g, '');
+                  const waHref = cleanDigits
+                    ? onAndroid
+                      ? `whatsapp://send?phone=${cleanDigits}`
+                      : `https://wa.me/${cleanDigits}`
+                    : '';
+
+                  return (
+                    <div
+                      key={contact.resourceName}
+                      className="rounded-2xl clay-card px-3.5 py-3 flex items-start justify-between gap-2.5"
+                    >
+                      <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                        {contact.photoUrl ? (
+                          <img
+                            src={contact.photoUrl}
+                            alt={contact.displayName}
+                            referrerPolicy="no-referrer"
+                            className="w-9 h-9 rounded-full object-cover shrink-0 border border-[#1F1B18]/10 dark:border-[#F4EEE6]/14 mt-0.5"
+                          />
+                        ) : (
+                          <div className="w-9 h-9 rounded-full clay-inset flex items-center justify-center text-xs font-bold text-[#C94B30] dark:text-[#F07A5B] shrink-0 mt-0.5">
+                            {contact.displayName.slice(0, 1).toUpperCase()}
+                          </div>
+                        )}
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <p className="text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate">
+                              {contact.displayName}
+                            </p>
+                            {contact.source === 'local' && (
+                              <span className="text-[9px] font-medium px-1.5 py-0.5 rounded-md bg-[#EDE7DC] dark:bg-[#2E2620] text-[#6B6259] dark:text-[#B5A99B] shrink-0">
+                                Phone
+                              </span>
+                            )}
+                          </div>
+                          {primaryPhone && (
+                            <p className="text-[11px] font-mono text-[#5A5148] dark:text-[#C9BEB0] truncate">
+                              {primaryPhone}
+                            </p>
+                          )}
+                          {contact.emails[0]?.value && (
+                            <p className="text-[11px] text-[#6B6259] dark:text-[#A89C8E] truncate flex items-center gap-1">
+                              <Mail size={10} className="shrink-0" />
+                              <span className="truncate">{contact.emails[0].value}</span>
+                            </p>
+                          )}
+                          {contact.organization && (
+                            <p className="text-[10px] text-[#7D7369] dark:text-[#9A8E80] truncate flex items-center gap-1">
+                              <Building2 size={10} className="shrink-0" />
+                              <span className="truncate">{contact.organization}</span>
+                            </p>
+                          )}
                         </div>
-                      )}
-                      <div className="min-w-0 flex-1 space-y-0.5">
-                        <p className="text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate">
-                          {contact.displayName}
-                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-1 shrink-0">
                         {primaryPhone && (
-                          <p className="text-[11px] font-mono text-[#5A5148] dark:text-[#C9BEB0] truncate">
-                            {primaryPhone}
-                          </p>
+                          <>
+                            <a
+                              href={`tel:${encodeURIComponent(primaryPhone)}`}
+                              onClick={() => haptics.medium()}
+                              aria-label={`Call ${contact.displayName}`}
+                              className="w-9 h-9 rounded-xl clay-btn-teal flex items-center justify-center"
+                            >
+                              <Phone size={13} />
+                            </a>
+                            <a
+                              href={waHref}
+                              target={onAndroid ? undefined : '_blank'}
+                              rel={onAndroid ? undefined : 'noopener noreferrer'}
+                              onClick={() => haptics.medium()}
+                              aria-label={`WhatsApp ${contact.displayName}`}
+                              className="w-9 h-9 rounded-xl clay-btn-soft text-[#1E7A4C] dark:text-[#5DD39E] flex items-center justify-center"
+                            >
+                              <MessageCircle size={13} />
+                            </a>
+                          </>
                         )}
-                        {contact.emails[0]?.value && (
-                          <p className="text-[11px] text-[#6B6259] dark:text-[#A89C8E] truncate flex items-center gap-1">
-                            <Mail size={10} className="shrink-0" />
-                            <span className="truncate">{contact.emails[0].value}</span>
-                          </p>
-                        )}
-                        {contact.organization && (
-                          <p className="text-[10px] text-[#7D7369] dark:text-[#9A8E80] truncate flex items-center gap-1">
-                            <Building2 size={10} className="shrink-0" />
-                            <span className="truncate">{contact.organization}</span>
-                          </p>
-                        )}
+                        <button
+                          type="button"
+                          onClick={() => openEditForm(contact)}
+                          aria-label={`Edit ${contact.displayName}`}
+                          className="w-9 h-9 rounded-xl clay-btn-soft text-[#5A5148] dark:text-[#C9BEB0] flex items-center justify-center"
+                        >
+                          <Pencil size={12} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            haptics.light();
+                            setPendingMutation({ kind: 'delete', target: contact });
+                          }}
+                          aria-label={`Delete ${contact.displayName}`}
+                          className="w-9 h-9 rounded-xl clay-btn-soft text-[#8E2A1C] dark:text-[#F27D76] flex items-center justify-center"
+                        >
+                          <Trash2 size={12} />
+                        </button>
                       </div>
                     </div>
-
-                    <div className="flex items-center gap-1 shrink-0">
-                      {primaryPhone && (
-                        <>
-                          <a
-                            href={`tel:${encodeURIComponent(primaryPhone)}`}
-                            onClick={() => haptics.medium()}
-                            aria-label={`Call ${contact.displayName}`}
-                            className="w-8 h-8 rounded-xl clay-btn-teal flex items-center justify-center"
-                          >
-                            <Phone size={13} />
-                          </a>
-                          <a
-                            href={waHref}
-                            target={onAndroid ? undefined : '_blank'}
-                            rel={onAndroid ? undefined : 'noopener noreferrer'}
-                            onClick={() => haptics.medium()}
-                            aria-label={`WhatsApp ${contact.displayName}`}
-                            className="w-8 h-8 rounded-xl clay-btn-soft text-[#1E7A4C] dark:text-[#5DD39E] flex items-center justify-center"
-                          >
-                            <MessageCircle size={13} />
-                          </a>
-                        </>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => openEditForm(contact)}
-                        aria-label={`Edit ${contact.displayName}`}
-                        className="w-8 h-8 rounded-xl clay-btn-soft text-[#5A5148] dark:text-[#C9BEB0] flex items-center justify-center"
-                      >
-                        <Pencil size={12} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          haptics.light();
-                          setPendingMutation({ kind: 'delete', target: contact });
-                        }}
-                        aria-label={`Delete ${contact.displayName}`}
-                        className="w-8 h-8 rounded-xl clay-btn-soft text-[#8E2A1C] dark:text-[#F27D76] flex items-center justify-center"
-                      >
-                        <Trash2 size={12} />
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
+                  );
+                })}
+              </div>
+            )}
+          </>
+        )}
+      </div>
     </MobileBottomSheet>
   );
 };

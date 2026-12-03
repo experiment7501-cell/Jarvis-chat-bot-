@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { playWakeAcknowledgementTone } from '../lib/soundEffects';
 import { haptics } from '../lib/haptics';
-import { setNativeHandsFreeBackgroundService } from '../lib/automationBridge';
+import { isNativeApp } from '../lib/apiConfig';
+import {
+  setNativeHandsFreeBackgroundService,
+  subscribeNativeBackgroundCommands,
+} from '../lib/automationBridge';
 
 interface SpeechRecognitionAlternative {
   transcript: string;
@@ -99,6 +103,8 @@ export function useWakeWord({
   const wasPausedRef = useRef(isPaused);
   const lastDispatchedRef = useRef<{ text: string; time: number }>({ text: '', time: 0 });
   const latestInterimCommandRef = useRef<string>('');
+  const hasStartedOnceRef = useRef(false);
+  const backgroundSuspendedRef = useRef(false);
   const wakeLockRef = useRef<{
     released?: boolean;
     release: () => Promise<void>;
@@ -302,12 +308,17 @@ export function useWakeWord({
     }
 
     // 1. Start Native Android Foreground Service (if running inside Capacitor APK)
+    // When app is visible, WebView owns the mic (nativeListen=false). When app switches to background,
+    // we hand off the mic to native JarvisVoiceService (nativeListen=true) so it keeps hearing "Hey Jarvis"!
     if (enabled) {
+      const isHiddenNow =
+        typeof document !== 'undefined' && document.visibilityState === 'hidden';
       void setNativeHandsFreeBackgroundService(
         true,
         isFollowUpMode
           ? 'Hands-Free conversation active — speak anytime'
-          : 'Listening for "Hey Jarvis" in background'
+          : 'Listening for "Hey Jarvis" in background',
+        isNativeApp() && isHiddenNow
       );
     }
 
@@ -402,18 +413,53 @@ export function useWakeWord({
 
     const handleVisibilityOrFocus = () => {
       if (document.visibilityState === 'visible') {
+        backgroundSuspendedRef.current = false;
         void requestWakeLock();
         ensureAudioAndMediaSession();
+        if (enabled && isNativeApp()) {
+          void setNativeHandsFreeBackgroundService(
+            true,
+            'Hands-Free ready — say "Hey Jarvis"',
+            false
+          );
+        }
+      } else if (document.visibilityState === 'hidden') {
+        backgroundSuspendedRef.current = true;
+        if (enabled && isNativeApp()) {
+          // Stop WebView SpeechRecognition cleanly so native JarvisVoiceService gets exclusive mic access
+          try {
+            recognitionRef.current?.stop();
+          } catch {
+            // ignore
+          }
+          isRunningRef.current = false;
+          void setNativeHandsFreeBackgroundService(
+            true,
+            'Listening for "Hey Jarvis" while other apps are open',
+            true
+          );
+        }
       }
     };
 
     document.addEventListener('visibilitychange', handleVisibilityOrFocus);
     window.addEventListener('focus', handleVisibilityOrFocus);
+    window.addEventListener('pageshow', handleVisibilityOrFocus);
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
       window.removeEventListener('focus', handleVisibilityOrFocus);
+      window.removeEventListener('pageshow', handleVisibilityOrFocus);
     };
   }, [shouldKeepAlive, enabled, isFollowUpMode, activateImmediateListen]);
+
+  // Subscribe to native Android background SpeechRecognizer commands (when running inside APK)
+  useEffect(() => {
+    if (!enabled || !isNativeApp()) return;
+    return subscribeNativeBackgroundCommands((commandText) => {
+      if (!enabledRef.current) return;
+      triggerCommandDispatch(commandText);
+    });
+  }, [enabled, triggerCommandDispatch]);
 
   // Gemini-Style Multi-Turn Follow-Up Window:
   // When JARVIS finishes processing & speaking its reply (`isPaused` transitions true -> false)
@@ -474,6 +520,10 @@ export function useWakeWord({
       ) {
         return;
       }
+      // On Native APK, when app is in background, native JarvisVoiceService owns the microphone
+      if (isNativeApp() && document.visibilityState === 'hidden') {
+        return;
+      }
       try {
         recognition.start();
       } catch {
@@ -483,6 +533,8 @@ export function useWakeWord({
 
     recognition.onstart = () => {
       isRunningRef.current = true;
+      hasStartedOnceRef.current = true;
+      backgroundSuspendedRef.current = false;
       if (!unmounted) {
         setIsArmed(true);
         setPermissionDenied(false);
@@ -557,12 +609,24 @@ export function useWakeWord({
     };
 
     recognition.onerror = (event: SpeechRecognitionErrorEvent) => {
+      const isHidden = document.visibilityState === 'hidden';
       if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
         isRunningRef.current = false;
         setIsArmed(false);
-        setPermissionDenied(true);
+        // Critical fix for Android Chrome PWA: switching to another app causes Chrome to fire
+        // 'not-allowed' or 'service-not-allowed' while hidden. Never lock out hands-free permanently
+        // when hidden or after mic permission was already granted — auto-recover on return!
+        if (isHidden || (event.error === 'service-not-allowed' && hasStartedOnceRef.current)) {
+          backgroundSuspendedRef.current = true;
+        } else {
+          setPermissionDenied(true);
+        }
       } else if (event.error === 'aborted' || event.error === 'audio-capture') {
         isRunningRef.current = false;
+        if (isHidden) {
+          backgroundSuspendedRef.current = true;
+          setIsArmed(false);
+        }
       }
     };
 
@@ -580,48 +644,66 @@ export function useWakeWord({
         return;
       }
 
+      // If the tab/app is currently backgrounded, wait for visibilitychange/focus instead of hot-looping
+      if (document.visibilityState === 'hidden') {
+        backgroundSuspendedRef.current = true;
+        setIsArmed(false);
+        return;
+      }
+
       // Automatically re-arm continuous wake-word listening with minimal gap
       if (restartTimerRef.current !== null) {
         window.clearTimeout(restartTimerRef.current);
       }
       restartTimerRef.current = window.setTimeout(() => {
         safeStart();
-      }, 140);
+      }, 160);
     };
 
     safeStart();
 
-    // Watchdog + Visibility Recovery: Ensure SpeechRecognition never silently dies in background/mobile
+    // Watchdog + Visibility Recovery: Ensure SpeechRecognition recovers smoothly on app return
     const watchdogInterval = window.setInterval(() => {
       if (
         !unmounted &&
         enabledRef.current &&
         !isPausedRef.current &&
-        !isRunningRef.current
+        !isRunningRef.current &&
+        document.visibilityState === 'visible'
       ) {
         safeStart();
       }
-    }, 2800);
+    }, 2600);
 
     const handleResumeCheck = () => {
+      if (document.visibilityState !== 'visible') return;
+      backgroundSuspendedRef.current = false;
       if (
         !unmounted &&
         enabledRef.current &&
         !isPausedRef.current &&
         !isRunningRef.current
       ) {
-        safeStart();
+        // Brief delay on Android return so OS releases previous app's audio focus cleanly
+        if (restartTimerRef.current !== null) {
+          window.clearTimeout(restartTimerRef.current);
+        }
+        restartTimerRef.current = window.setTimeout(() => {
+          safeStart();
+        }, 280);
       }
     };
 
     document.addEventListener('visibilitychange', handleResumeCheck);
     window.addEventListener('focus', handleResumeCheck);
+    window.addEventListener('pageshow', handleResumeCheck);
 
     return () => {
       unmounted = true;
       window.clearInterval(watchdogInterval);
       document.removeEventListener('visibilitychange', handleResumeCheck);
       window.removeEventListener('focus', handleResumeCheck);
+      window.removeEventListener('pageshow', handleResumeCheck);
       clearTimers();
       try {
         recognition.onend = null;

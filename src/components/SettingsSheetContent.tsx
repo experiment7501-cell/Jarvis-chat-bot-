@@ -1,13 +1,15 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { motion } from 'motion/react';
-import { Users, ChevronRight } from 'lucide-react';
+import { Users, ChevronRight, ChevronDown, ChevronUp, SlidersHorizontal } from 'lucide-react';
 import type { AppSettings, MemoryCategory, MemoryItem, VoiceEngineType } from '../types';
 import { haptics } from '../lib/haptics';
 import { SPRING_SNAPPY } from '../lib/motion';
+import { getCustomBackendUrl } from '../lib/apiConfig';
+import { getBridgeUrl, DEFAULT_LOCAL_BRIDGE_URL } from '../lib/automationBridge';
 import { PWAInstallButton } from './PWAInstallButton';
 import { VoiceEngineCard } from './VoiceEngineCard';
 import { MemoryBankCard } from './MemoryBankCard';
-import { ServerConnectionCard } from './ServerConnectionCard';
+import { GeminiApiKeyCard, BackendServerCard } from './ServerConnectionCard';
 import { MobileAutomationBridgeCard } from './MobileAutomationBridgeCard';
 import { LocalBridgeCard } from './LocalBridgeCard';
 
@@ -17,6 +19,12 @@ interface SettingToggleRowProps {
   checked: boolean;
   onChange: (next: boolean) => void;
 }
+
+const SectionLabel: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <p className="px-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#7A7066] dark:text-[#9A8E80]">
+    {children}
+  </p>
+);
 
 const SettingToggleRow: React.FC<SettingToggleRowProps> = React.memo(
   ({ title, description, checked, onChange }) => (
@@ -28,7 +36,7 @@ const SettingToggleRow: React.FC<SettingToggleRowProps> = React.memo(
         haptics.light();
         onChange(!checked);
       }}
-      className="w-full min-h-[58px] px-4 py-3 flex items-center justify-between gap-4 text-left hover:bg-[#1F1B18]/[0.025] dark:hover:bg-[#F4EEE6]/[0.045] transition-colors"
+      className="w-full min-h-[56px] px-4 py-3 flex items-center justify-between gap-4 text-left hover:bg-[#1F1B18]/[0.025] dark:hover:bg-[#F4EEE6]/[0.045] transition-colors"
     >
       <div className="min-w-0">
         <p className="text-sm font-semibold text-[#1F1B18] dark:text-[#F4EEE6]">{title}</p>
@@ -84,119 +92,177 @@ const SettingsSheetContent: React.FC<SettingsSheetContentProps> = ({
   onClearMemories,
   onOpenContacts,
 }) => {
+  const [showAdvanced, setShowAdvanced] = useState<boolean>(() => {
+    const customBackend = getCustomBackendUrl().trim();
+    const customBridge = getBridgeUrl().trim();
+    return Boolean(customBackend) || (Boolean(customBridge) && customBridge !== DEFAULT_LOCAL_BRIDGE_URL);
+  });
+
   return (
-    <div className="space-y-4">
+    <div className="space-y-5 pb-2">
       <PWAInstallButton variant="card" />
 
-      {/* Connected Google Contacts Quick Access */}
-      <div className="rounded-3xl clay-card overflow-hidden">
-        <button
-          type="button"
-          onClick={() => {
-            haptics.light();
-            onOpenContacts();
-          }}
-          className="w-full min-h-[58px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#1F1B18]/[0.025] dark:hover:bg-[#F4EEE6]/[0.045] transition-colors"
-        >
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-2xl clay-inset flex items-center justify-center text-[#2C6769] dark:text-[#63BEB9] shrink-0">
-              <Users size={17} />
+      {/* Contacts */}
+      <section className="space-y-2">
+        <SectionLabel>Directory</SectionLabel>
+        <div className="rounded-3xl clay-card overflow-hidden">
+          <button
+            type="button"
+            onClick={() => {
+              haptics.light();
+              onOpenContacts();
+            }}
+            className="w-full min-h-[58px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#1F1B18]/[0.025] dark:hover:bg-[#F4EEE6]/[0.045] transition-colors"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-2xl clay-inset flex items-center justify-center text-[#2C6769] dark:text-[#63BEB9] shrink-0">
+                <Users size={17} />
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate">
+                  Contacts
+                </p>
+                <p className="text-xs text-[#6B6259] dark:text-[#A89C8E] truncate">
+                  Google &amp; phone directory for calls and messages
+                </p>
+              </div>
             </div>
-            <div className="min-w-0">
-              <p className="text-sm font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate">Google Contacts</p>
-              <p className="text-xs text-[#6B6259] dark:text-[#A89C8E] truncate">
-                Sign in to search, call, WhatsApp, and manage contacts
-              </p>
-            </div>
-          </div>
-          <ChevronRight size={16} className="text-[#8A8075] dark:text-[#8E8275] shrink-0" />
-        </button>
-      </div>
-
-      <div className="rounded-3xl clay-card divide-y divide-[#1F1B18]/[0.06] dark:divide-[#F4EEE6]/[0.08] overflow-hidden">
-        <SettingToggleRow
-          title="Wake Word Mode (“Jarvis”)"
-          description={
-            wakeWordSupported
-              ? wakeWordPermissionDenied
-                ? 'Microphone permission blocked — allow mic access to use hands-free mode'
-                : 'Listen continuously for “Jarvis” or “Hey Jarvis” hands-free'
-              : 'Web Speech API is not supported in this browser'
-          }
-          checked={settings.wakeWord}
-          onChange={(val) => onUpdateSetting('wakeWord', val)}
-        />
-        <SettingToggleRow
-          title="Keep Jarvis Awake (Screen Wake Lock)"
-          description={
-            wakeLockActive
-              ? 'Screen Wake Lock & MediaSession audio keep-alive active'
-              : 'Prevent screen sleep & keep audio session alive while listening'
-          }
-          checked={settings.keepAwake}
-          onChange={(val) => onUpdateSetting('keepAwake', val)}
-        />
-        <SettingToggleRow
-          title="Web Search Grounding"
-          description="Use live Google Search for up-to-date answers"
-          checked={settings.webSearch}
-          onChange={(val) => onUpdateSetting('webSearch', val)}
-        />
-        <SettingToggleRow
-          title="Device Hardware & OS Automation"
-          description="Allow browser, Android mobile, camera, GPS, and PC bridge actions"
-          checked={settings.hardwareTools}
-          onChange={(val) => onUpdateSetting('hardwareTools', val)}
-        />
-        <SettingToggleRow
-          title="Conversation Memory & Self-Learning"
-          description="Auto-learn personal facts & preferences into Memory Bank"
-          checked={settings.memory}
-          onChange={(val) => onUpdateSetting('memory', val)}
-        />
-        <SettingToggleRow
-          title="Spoken Replies"
-          description="Read chat responses aloud automatically"
-          checked={settings.spokenReplies}
-          onChange={(val) => onUpdateSetting('spokenReplies', val)}
-        />
-        <SettingToggleRow
-          title="Haptic Feedback"
-          description="Subtle vibration on mobile taps and actions"
-          checked={settings.haptics}
-          onChange={(val) => onUpdateSetting('haptics', val)}
-        />
-      </div>
-
-      <VoiceEngineCard
-        selectedEngine={settings.voiceEngine}
-        onChangeEngine={(engine) => onUpdateSetting('voiceEngine', engine)}
-        onPreviewVoice={onPreviewVoice}
-      />
-
-      <MemoryBankCard
-        memories={memories}
-        onAddMemory={onAddMemory}
-        onUpdateMemory={onUpdateMemory}
-        onDeleteMemory={onDeleteMemory}
-        onClearAll={onClearMemories}
-      />
-
-      <ServerConnectionCard />
-
-      <MobileAutomationBridgeCard />
-
-      <LocalBridgeCard />
-
-      <div className="rounded-3xl clay-card p-4 space-y-2.5">
-        <p className="text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6]">Voice Quick Commands</p>
-        <div className="grid grid-cols-2 gap-2 text-xs text-[#5E544B] dark:text-[#D4C9BC] font-medium">
-          <div className="rounded-2xl clay-inset px-3 py-2">&ldquo;Hey Jarvis&rdquo;</div>
-          <div className="rounded-2xl clay-inset px-3 py-2">&ldquo;Open camera&rdquo;</div>
-          <div className="rounded-2xl clay-inset px-3 py-2">&ldquo;Voice call&rdquo;</div>
-          <div className="rounded-2xl clay-inset px-3 py-2">&ldquo;Awaaz band karo&rdquo;</div>
+            <ChevronRight size={16} className="text-[#8A8075] dark:text-[#8E8275] shrink-0" />
+          </button>
         </div>
-      </div>
+      </section>
+
+      {/* Core Preferences */}
+      <section className="space-y-2">
+        <SectionLabel>Preferences</SectionLabel>
+        <div className="rounded-3xl clay-card divide-y divide-[#1F1B18]/[0.06] dark:divide-[#F4EEE6]/[0.08] overflow-hidden">
+          <SettingToggleRow
+            title="Wake Word"
+            description={
+              wakeWordSupported
+                ? wakeWordPermissionDenied
+                  ? 'Microphone permission blocked'
+                  : 'Listen hands-free for “Hey Jarvis”'
+                : 'Not supported in this browser'
+            }
+            checked={settings.wakeWord}
+            onChange={(val) => onUpdateSetting('wakeWord', val)}
+          />
+          <SettingToggleRow
+            title="Keep Screen Awake"
+            description={
+              wakeLockActive
+                ? 'Active while listening'
+                : 'Prevent screen sleep during voice sessions'
+            }
+            checked={settings.keepAwake}
+            onChange={(val) => onUpdateSetting('keepAwake', val)}
+          />
+          <SettingToggleRow
+            title="Web Search"
+            description="Include live Google Search results"
+            checked={settings.webSearch}
+            onChange={(val) => onUpdateSetting('webSearch', val)}
+          />
+          <SettingToggleRow
+            title="Device Automation"
+            description="Allow apps, screen, and hardware actions"
+            checked={settings.hardwareTools}
+            onChange={(val) => onUpdateSetting('hardwareTools', val)}
+          />
+          <SettingToggleRow
+            title="Memory"
+            description="Remember facts and preferences"
+            checked={settings.memory}
+            onChange={(val) => onUpdateSetting('memory', val)}
+          />
+          <SettingToggleRow
+            title="Spoken Replies"
+            description="Read responses aloud automatically"
+            checked={settings.spokenReplies}
+            onChange={(val) => onUpdateSetting('spokenReplies', val)}
+          />
+          <SettingToggleRow
+            title="Haptics"
+            description="Subtle vibration feedback"
+            checked={settings.haptics}
+            onChange={(val) => onUpdateSetting('haptics', val)}
+          />
+        </div>
+      </section>
+
+      {/* Voice */}
+      <section className="space-y-2">
+        <SectionLabel>Voice</SectionLabel>
+        <VoiceEngineCard
+          selectedEngine={settings.voiceEngine}
+          onChangeEngine={(engine) => onUpdateSetting('voiceEngine', engine)}
+          onPreviewVoice={onPreviewVoice}
+        />
+      </section>
+
+      {/* Memory */}
+      <section className="space-y-2">
+        <SectionLabel>Memory</SectionLabel>
+        <MemoryBankCard
+          memories={memories}
+          onAddMemory={onAddMemory}
+          onUpdateMemory={onUpdateMemory}
+          onDeleteMemory={onDeleteMemory}
+          onClearAll={onClearMemories}
+        />
+      </section>
+
+      {/* Automation & API */}
+      <section className="space-y-2">
+        <SectionLabel>Automation &amp; API</SectionLabel>
+        <div className="space-y-3">
+          <MobileAutomationBridgeCard />
+          <GeminiApiKeyCard />
+        </div>
+      </section>
+
+      {/* Advanced (Backend Server & Desktop Bridge) */}
+      <section className="space-y-2">
+        <SectionLabel>Advanced</SectionLabel>
+        <div className="rounded-3xl clay-card overflow-hidden">
+          <button
+            type="button"
+            onClick={() => {
+              haptics.light();
+              setShowAdvanced((v) => !v);
+            }}
+            aria-expanded={showAdvanced}
+            className="w-full min-h-[56px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#1F1B18]/[0.025] dark:hover:bg-[#F4EEE6]/[0.045] transition-colors"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-2xl clay-inset flex items-center justify-center text-[#5A5148] dark:text-[#C9BEB0] shrink-0">
+                <SlidersHorizontal size={16} />
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate">
+                  Server &amp; Desktop Bridge
+                </p>
+                <p className="text-xs text-[#6B6259] dark:text-[#A89C8E] truncate">
+                  Custom backend host and PC companion
+                </p>
+              </div>
+            </div>
+            {showAdvanced ? (
+              <ChevronUp size={16} className="text-[#8A8075] dark:text-[#8E8275] shrink-0" />
+            ) : (
+              <ChevronDown size={16} className="text-[#8A8075] dark:text-[#8E8275] shrink-0" />
+            )}
+          </button>
+        </div>
+
+        {showAdvanced && (
+          <div className="space-y-3 pt-1">
+            <BackendServerCard />
+            <LocalBridgeCard />
+          </div>
+        )}
+      </section>
     </div>
   );
 };

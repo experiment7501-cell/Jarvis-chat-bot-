@@ -1,5 +1,6 @@
 package com.jarvis.assistant;
 
+import android.Manifest;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -7,31 +8,65 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 import android.os.PowerManager;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
 
 import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
+import androidx.core.content.ContextCompat;
+
+import java.util.ArrayList;
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Native Android Foreground Service that keeps JARVIS Hands-Free Wake-Word
- * and continuous voice conversation alive when the app is minimized or the
- * screen is off, preventing Android OS from suspending microphone capture
- * or WebView JavaScript execution.
+ * and continuous voice conversation alive when the user switches to other apps
+ * (YouTube, Instagram, BGMI, etc.) or locks the screen.
  */
 public class JarvisVoiceService extends Service {
     public static final String CHANNEL_ID = "jarvis_hands_free_channel";
     public static final int NOTIFICATION_ID = 1042;
     public static final String ACTION_START = "com.jarvis.assistant.ACTION_START_HANDS_FREE";
     public static final String ACTION_STOP = "com.jarvis.assistant.ACTION_STOP_HANDS_FREE";
+    public static final String ACTION_LISTEN_NOW = "com.jarvis.assistant.ACTION_LISTEN_NOW";
+
+    private static final Pattern WAKE_PATTERN = Pattern.compile(
+        "\\b(?:hey\\s+jarvis|hi\\s+jarvis|hello\\s+jarvis|ok(?:ay)?\\s+jarvis|yo\\s+jarvis|oye\\s+jarvis|suno\\s+jarvis|jarvis)\\b[\\s,.:;!?-]*(.*)",
+        Pattern.CASE_INSENSITIVE
+    );
+
+    public interface CommandListener {
+        void onBackgroundCommand(String command, String rawTranscript);
+    }
 
     private static volatile boolean isRunning = false;
+    private static volatile CommandListener commandListener;
+
     private PowerManager.WakeLock wakeLock;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private SpeechRecognizer speechRecognizer;
+    private boolean nativeListenActive = false;
+    private boolean recognizerListening = false;
+    private long directCommandWindowUntilMs = 0L;
+    private int consecutiveErrors = 0;
 
     public static boolean isServiceRunning() {
         return isRunning;
+    }
+
+    public static void setCommandListener(@Nullable CommandListener listener) {
+        commandListener = listener;
     }
 
     @Override
@@ -48,6 +83,14 @@ public class JarvisVoiceService extends Service {
             return START_NOT_STICKY;
         }
 
+        if (intent != null && ACTION_LISTEN_NOW.equals(intent.getAction())) {
+            directCommandWindowUntilMs = System.currentTimeMillis() + 12_000L;
+            nativeListenActive = true;
+            updateNotification("Listening now — speak your command");
+            scheduleNativeListen(150L);
+            return START_STICKY;
+        }
+
         String statusText = "Listening for \"Hey Jarvis\" in background";
         if (intent != null && intent.hasExtra("status")) {
             String customStatus = intent.getStringExtra("status");
@@ -56,6 +99,7 @@ public class JarvisVoiceService extends Service {
             }
         }
 
+        boolean requestedNativeListen = intent != null && intent.getBooleanExtra("nativeListen", false);
         Notification notification = buildNotification(statusText);
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -69,7 +113,6 @@ public class JarvisVoiceService extends Service {
             }
             isRunning = true;
         } catch (Exception e) {
-            // Fallback if microphone foreground permission isn't granted yet on Android 14+
             try {
                 startForeground(NOTIFICATION_ID, notification);
                 isRunning = true;
@@ -78,7 +121,189 @@ public class JarvisVoiceService extends Service {
         }
 
         acquireWakeLock();
+
+        if (requestedNativeListen) {
+            nativeListenActive = true;
+            consecutiveErrors = 0;
+            scheduleNativeListen(350L);
+        } else {
+            nativeListenActive = false;
+            stopNativeRecognizer();
+        }
+
         return START_STICKY;
+    }
+
+    private void updateNotification(String statusText) {
+        try {
+            NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (manager != null) {
+                manager.notify(NOTIFICATION_ID, buildNotification(statusText));
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void scheduleNativeListen(long delayMs) {
+        mainHandler.removeCallbacks(startListenRunnable);
+        if (!isRunning || !nativeListenActive) return;
+        mainHandler.postDelayed(startListenRunnable, delayMs);
+    }
+
+    private final Runnable startListenRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (!isRunning || !nativeListenActive || recognizerListening) return;
+            if (ContextCompat.checkSelfPermission(JarvisVoiceService.this, Manifest.permission.RECORD_AUDIO)
+                    != PackageManager.PERMISSION_GRANTED) {
+                return;
+            }
+            if (!SpeechRecognizer.isRecognitionAvailable(JarvisVoiceService.this)) {
+                return;
+            }
+
+            try {
+                if (speechRecognizer == null) {
+                    speechRecognizer = SpeechRecognizer.createSpeechRecognizer(JarvisVoiceService.this);
+                    speechRecognizer.setRecognitionListener(recognitionListener);
+                }
+
+                Intent recognizerIntent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                recognizerIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                recognizerIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag());
+                recognizerIntent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+                recognizerIntent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
+                recognizerIntent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1400L);
+                recognizerIntent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1200L);
+
+                recognizerListening = true;
+                speechRecognizer.startListening(recognizerIntent);
+            } catch (Exception e) {
+                recognizerListening = false;
+                scheduleNativeListen(1500L);
+            }
+        }
+    };
+
+    private final RecognitionListener recognitionListener = new RecognitionListener() {
+        @Override
+        public void onReadyForSpeech(Bundle params) {
+            consecutiveErrors = 0;
+        }
+
+        @Override
+        public void onBeginningOfSpeech() {
+        }
+
+        @Override
+        public void onRmsChanged(float rmsdB) {
+        }
+
+        @Override
+        public void onBufferReceived(byte[] buffer) {
+        }
+
+        @Override
+        public void onEndOfSpeech() {
+            recognizerListening = false;
+        }
+
+        @Override
+        public void onError(int error) {
+            recognizerListening = false;
+            if (!isRunning || !nativeListenActive) return;
+
+            if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+                nativeListenActive = false;
+                return;
+            }
+
+            consecutiveErrors = Math.min(consecutiveErrors + 1, 6);
+            long delayMs;
+            if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+                delayMs = 450L;
+            } else if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) {
+                destroyNativeRecognizerOnly();
+                delayMs = 1200L;
+            } else {
+                delayMs = Math.min(2800L, 600L * consecutiveErrors);
+            }
+            scheduleNativeListen(delayMs);
+        }
+
+        @Override
+        public void onResults(Bundle results) {
+            recognizerListening = false;
+            ArrayList<String> matches = results != null
+                ? results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                : null;
+            if (matches != null && !matches.isEmpty()) {
+                handleRecognizedTranscript(matches.get(0));
+            }
+            if (isRunning && nativeListenActive) {
+                scheduleNativeListen(450L);
+            }
+        }
+
+        @Override
+        public void onPartialResults(Bundle partialResults) {
+        }
+
+        @Override
+        public void onEvent(int eventType, Bundle params) {
+        }
+    };
+
+    private void handleRecognizedTranscript(String rawTranscript) {
+        if (rawTranscript == null) return;
+        String cleaned = rawTranscript.trim();
+        if (cleaned.isEmpty()) return;
+
+        long now = System.currentTimeMillis();
+        Matcher matcher = WAKE_PATTERN.matcher(cleaned);
+        String commandToDispatch = null;
+
+        if (matcher.find()) {
+            String trailing = matcher.group(1) != null ? matcher.group(1).trim() : "";
+            if (trailing.length() >= 2) {
+                commandToDispatch = trailing;
+                directCommandWindowUntilMs = now + 10_000L;
+            } else {
+                // User said "Hey Jarvis" alone — open 10s follow-up command window
+                directCommandWindowUntilMs = now + 10_000L;
+                updateNotification("Heard \"Hey Jarvis\" — speak command now");
+                return;
+            }
+        } else if (now <= directCommandWindowUntilMs) {
+            commandToDispatch = cleaned;
+            directCommandWindowUntilMs = now + 8_000L;
+        }
+
+        if (commandToDispatch != null && !commandToDispatch.isEmpty()) {
+            updateNotification("Heard: " + commandToDispatch);
+            CommandListener listener = commandListener;
+            if (listener != null) {
+                listener.onBackgroundCommand(commandToDispatch, cleaned);
+            }
+        }
+    }
+
+    private void destroyNativeRecognizerOnly() {
+        try {
+            if (speechRecognizer != null) {
+                speechRecognizer.cancel();
+                speechRecognizer.destroy();
+                speechRecognizer = null;
+            }
+        } catch (Exception ignored) {
+            speechRecognizer = null;
+        }
+        recognizerListening = false;
+    }
+
+    private void stopNativeRecognizer() {
+        mainHandler.removeCallbacks(startListenRunnable);
+        destroyNativeRecognizerOnly();
     }
 
     private void acquireWakeLock() {
@@ -94,7 +319,6 @@ public class JarvisVoiceService extends Service {
                 }
             }
             if (wakeLock != null && !wakeLock.isHeld()) {
-                // Hold wake lock for up to 12 hours at a time while hands-free is active
                 wakeLock.acquire(12 * 60 * 60 * 1000L);
             }
         } catch (Exception ignored) {
@@ -112,6 +336,8 @@ public class JarvisVoiceService extends Service {
 
     private void stopHandsFreeService() {
         isRunning = false;
+        nativeListenActive = false;
+        stopNativeRecognizer();
         releaseWakeLock();
         try {
             stopForeground(true);
@@ -123,6 +349,8 @@ public class JarvisVoiceService extends Service {
     @Override
     public void onDestroy() {
         isRunning = false;
+        nativeListenActive = false;
+        stopNativeRecognizer();
         releaseWakeLock();
         super.onDestroy();
     }
@@ -159,6 +387,10 @@ public class JarvisVoiceService extends Service {
         }
         PendingIntent pendingOpenIntent = PendingIntent.getActivity(this, 0, openAppIntent, pendingFlags);
 
+        Intent listenIntent = new Intent(this, JarvisVoiceService.class);
+        listenIntent.setAction(ACTION_LISTEN_NOW);
+        PendingIntent pendingListenIntent = PendingIntent.getService(this, 2, listenIntent, pendingFlags);
+
         Intent stopIntent = new Intent(this, JarvisVoiceService.class);
         stopIntent.setAction(ACTION_STOP);
         PendingIntent pendingStopIntent = PendingIntent.getService(this, 1, stopIntent, pendingFlags);
@@ -171,7 +403,8 @@ public class JarvisVoiceService extends Service {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setContentIntent(pendingOpenIntent)
-            .addAction(android.R.drawable.ic_media_pause, "Stop Hands-Free", pendingStopIntent)
+            .addAction(android.R.drawable.ic_btn_speak_now, "Speak Now", pendingListenIntent)
+            .addAction(android.R.drawable.ic_media_pause, "Stop", pendingStopIntent)
             .build();
     }
 }

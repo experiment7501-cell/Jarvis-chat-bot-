@@ -172,6 +172,18 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
+    public void onStop() {
+        super.onStop();
+        try {
+            if (JarvisVoiceService.isServiceRunning() && this.bridge != null && this.bridge.getWebView() != null) {
+                this.bridge.getWebView().onResume();
+                this.bridge.getWebView().resumeTimers();
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    @Override
     public void onResume() {
         super.onResume();
         try {

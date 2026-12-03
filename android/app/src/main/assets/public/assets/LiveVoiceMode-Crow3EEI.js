@@ -1,7 +1,7 @@
 import { r as reactExports, j as jsxRuntimeExports, m as motion, A as AnimatePresence } from "./vendor-motion-CMWHd819.js";
 import { L as LiveAudioEngine } from "./liveAudioEngine-Bd65IGwT.js";
-import { h as haptics, e as executeAutomationAction, i as isSafeNativeLaunchUri, s as stopSpokenReply, g as getCustomApiKey, c as connectDirectLiveSession, r as resolveWsUrl, p as playWakeAcknowledgementTone, E as EASE_OUT_EXPO, J as JarvisMark, S as SPRING_SNAPPY, f as formatActionDisplayLabel, a as createStreamingSpeechSession, b as streamChat } from "./index-DjD3fZxx.js";
-import { y as Captions, e as RotateCcw, Z as Zap, j as Settings, U as Users, E as ExternalLink, M as MicOff, a as Mic, z as PhoneOff, b as Camera } from "./vendor-icons-DS7LAwAR.js";
+import { h as haptics, e as executeAutomationAction, i as isSafeNativeLaunchUri, s as stopSpokenReply, g as getCustomApiKey, c as connectDirectLiveSession, r as resolveWsUrl, p as playWakeAcknowledgementTone, a as setNativeHandsFreeBackgroundService, E as EASE_OUT_EXPO, J as JarvisMark, S as SPRING_SNAPPY, f as formatActionDisplayLabel, b as createStreamingSpeechSession, d as streamChat } from "./index-7YjXqTSb.js";
+import { y as Captions, e as RotateCcw, Z as Zap, j as Settings, U as Users, E as ExternalLink, M as MicOff, a as Mic, z as PhoneOff, b as Camera } from "./vendor-icons-CrqjlTUl.js";
 import "./vendor-genai-DDA1pPv0.js";
 import "./vendor-markdown-ByIrXuz_.js";
 function getSpeechRecognitionCtor() {
@@ -751,12 +751,32 @@ const LiveVoiceMode = ({
   }, [startSession, startSpeechLoopListening, status]);
   reactExports.useEffect(() => {
     mountedRef.current = true;
+    void setNativeHandsFreeBackgroundService(true, "Live Voice Call active", false);
     void startSession();
+    const handleVisibilityRecovery = () => {
+      var _a;
+      if (document.visibilityState !== "visible" || intentionalCloseRef.current) return;
+      if ((_a = audioEngineRef.current) == null ? void 0 : _a.isAudioSuspended()) {
+        void audioEngineRef.current.unlockAudio().catch(() => {
+        });
+      }
+      if (speechLoopActiveRef.current && !isMutedRef.current && !loopTurnInProgressRef.current && !loopRecRunningRef.current) {
+        window.setTimeout(() => {
+          startSpeechLoopListening();
+        }, 260);
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibilityRecovery);
+    window.addEventListener("pageshow", handleVisibilityRecovery);
+    window.addEventListener("focus", handleVisibilityRecovery);
     return () => {
       mountedRef.current = false;
+      document.removeEventListener("visibilitychange", handleVisibilityRecovery);
+      window.removeEventListener("pageshow", handleVisibilityRecovery);
+      window.removeEventListener("focus", handleVisibilityRecovery);
       cleanupAll();
     };
-  }, [startSession, cleanupAll]);
+  }, [startSession, cleanupAll, startSpeechLoopListening]);
   reactExports.useEffect(() => {
     if (status !== "connected") return;
     const interval = window.setInterval(() => {
