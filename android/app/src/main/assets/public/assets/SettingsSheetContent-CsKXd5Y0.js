@@ -1,6 +1,6 @@
 import { r as reactExports, j as jsxRuntimeExports, m as motion, A as AnimatePresence, R as React } from "./vendor-motion-CMWHd819.js";
-import { w as getPiperEngineSnapshot, x as subscribePiperEngine, y as checkPiperModelCached, z as downloadPiperVoiceModel, S as SPRING_SNAPPY, h as haptics, E as EASE_OUT_EXPO, A as removeCachedPiperVoiceModel, B as reactDomExports, C as EASE_FLUID, M as MEMORY_CATEGORY_LABELS, g as getCustomApiKey, D as setCustomApiKey, F as clearCustomApiKey, i as isNativeApp, o as getAutoScreenVisionEnabled, G as getNativePermissionsStatus, H as getNativeTorchInfo, n as subscribeNativeScreenShareState, I as subscribeNativeTorchState, K as openNativeAccessibilitySettings, L as requestNativeCallPermission, N as requestNativeContactsPermission, O as openNativeOverlaySettings, P as openNativeWriteSettingsPermission, Q as openNativeDndPolicySettings, R as requestNativeUnrestrictedBattery, T as setNativeTorchIntensity, a as startNativeScreenShare, s as stopNativeScreenShare, U as setAutoScreenVisionEnabled, V as getBridgeUrl, W as getBridgeToken, X as isAndroidDevice, Y as testLocalBridgeHealth, Z as DEFAULT_LOCAL_BRIDGE_URL, _ as __vitePreload, $ as setBridgeUrl, a0 as setBridgeToken, a1 as getHapticsIntensity, a2 as PWAInstallButton, a3 as ASSISTANT_LANGUAGE_META, a4 as ALLOWED_ASSISTANT_LANGUAGES, a5 as getHapticsIntensityLabel, a6 as setHapticsIntensity } from "./index-CIMWrwoQ.js";
-import { x as RefreshCw, V as Volume2, a1 as Cpu, a2 as Cloud, h as Check, D as Download, T as Trash2, N as ChevronDown, J as Brain, a3 as Plus, X, j as Pencil, a4 as KeyRound, a5 as EyeOff, a6 as Eye, a7 as ShieldCheck, O as Monitor, Q as MonitorOff, _ as Flashlight, a8 as Hand, a9 as PhoneCall, aa as Contact, ab as Layers, y as Sun, ac as BellOff, ad as BatteryCharging, ae as Terminal, L as LoaderCircle, k as CircleCheck, f as CircleAlert, af as ChevronUp, p as Copy, U as Users, C as ChevronRight, ag as Languages } from "./vendor-icons-DZpmBbv_.js";
+import { w as getPiperEngineSnapshot, x as subscribePiperEngine, y as checkPiperModelCached, z as downloadPiperVoiceModel, S as SPRING_SNAPPY, h as haptics, E as EASE_OUT_EXPO, A as removeCachedPiperVoiceModel, B as reactDomExports, C as EASE_FLUID, M as MEMORY_CATEGORY_LABELS, g as getCustomApiKey, D as setCustomApiKey, F as clearCustomApiKey, i as isNativeApp, o as getAutoScreenVisionEnabled, G as getNativePermissionsStatus, n as subscribeNativeScreenShareState, H as openNativeAccessibilitySettings, I as openNativeOverlaySettings, K as openNativeWriteSettingsPermission, L as requestNativeUnrestrictedBattery, a as startNativeScreenShare, s as stopNativeScreenShare, N as setAutoScreenVisionEnabled, O as getBridgeUrl, P as getBridgeToken, Q as isAndroidDevice, R as testLocalBridgeHealth, T as DEFAULT_LOCAL_BRIDGE_URL, _ as __vitePreload, U as setBridgeUrl, V as setBridgeToken, W as getHapticsIntensity, X as PWAInstallButton, Y as ASSISTANT_LANGUAGE_META, Z as ALLOWED_ASSISTANT_LANGUAGES, $ as getHapticsIntensityLabel, a0 as setHapticsIntensity } from "./index-CUf8duqN.js";
+import { x as RefreshCw, V as Volume2, a1 as Cpu, a2 as Cloud, h as Check, D as Download, T as Trash2, N as ChevronDown, J as Brain, a3 as Plus, X, j as Pencil, a4 as KeyRound, a5 as EyeOff, a6 as Eye, a7 as ShieldCheck, O as Monitor, Q as MonitorOff, a8 as Hand, a9 as Layers, aa as SlidersHorizontal, ab as BatteryCharging, ac as Terminal, L as LoaderCircle, k as CircleCheck, f as CircleAlert, ad as ChevronUp, p as Copy, U as Users, C as ChevronRight, ae as Languages } from "./vendor-icons-jsg86_wm.js";
 import "./vendor-genai-DDA1pPv0.js";
 import "./vendor-markdown-ByIrXuz_.js";
 const ENGINE_OPTIONS = [
@@ -904,31 +904,14 @@ const DEFAULT_PERMS = {
   screenShareMode: "none",
   canAccessibilityScreenshot: false
 };
-const DEFAULT_TORCH = {
-  supported: false,
-  strengthSupported: false,
-  enabled: false,
-  level: 0,
-  maxLevel: 1,
-  defaultLevel: 1,
-  percent: 0
-};
 const MobileAutomationBridgeCard = () => {
   const isNativeApk = isNativeApp();
   const [perms, setPerms] = reactExports.useState(DEFAULT_PERMS);
-  const [torch, setTorch] = reactExports.useState(DEFAULT_TORCH);
-  const [torchDraftPct, setTorchDraftPct] = reactExports.useState(0);
   const [autoVision, setAutoVision] = reactExports.useState(() => getAutoScreenVisionEnabled());
   const [busyAction, setBusyAction] = reactExports.useState(null);
-  const lastTorchCallRef = reactExports.useRef(0);
-  const pendingTorchTimerRef = reactExports.useRef(null);
   const refreshStatus = reactExports.useCallback(() => {
     if (!isNativeApk) return;
     void getNativePermissionsStatus().then(setPerms);
-    void getNativeTorchInfo().then((info) => {
-      setTorch(info);
-      setTorchDraftPct(info.enabled ? info.percent : 0);
-    });
   }, [isNativeApk]);
   reactExports.useEffect(() => {
     if (!isNativeApk) return;
@@ -940,53 +923,21 @@ const MobileAutomationBridgeCard = () => {
         screenShareMode: ev.mode || "none"
       }));
     });
-    const unsubTorch = subscribeNativeTorchState((info) => {
-      setTorch(info);
-      setTorchDraftPct(info.enabled ? info.percent : 0);
-    });
     window.addEventListener("focus", refreshStatus);
     document.addEventListener("visibilitychange", refreshStatus);
     return () => {
       unsubState();
-      unsubTorch();
-      if (pendingTorchTimerRef.current !== null) {
-        window.clearTimeout(pendingTorchTimerRef.current);
-      }
       window.removeEventListener("focus", refreshStatus);
       document.removeEventListener("visibilitychange", refreshStatus);
     };
   }, [isNativeApk, refreshStatus]);
-  const applyTorchValue = reactExports.useCallback((pct, immediate = false) => {
-    const clamped = Math.max(0, Math.min(100, Math.round(pct)));
-    setTorchDraftPct(clamped);
-    const run = () => {
-      lastTorchCallRef.current = Date.now();
-      void setNativeTorchIntensity(clamped).then((updated) => {
-        setTorch(updated);
-        setTorchDraftPct(updated.enabled ? updated.percent : 0);
-      });
-    };
-    if (pendingTorchTimerRef.current !== null) {
-      window.clearTimeout(pendingTorchTimerRef.current);
-      pendingTorchTimerRef.current = null;
-    }
-    const elapsed = Date.now() - lastTorchCallRef.current;
-    if (immediate || elapsed >= 75) {
-      run();
-    } else {
-      pendingTorchTimerRef.current = window.setTimeout(run, 75 - elapsed);
-    }
-  }, []);
   if (!isNativeApk) {
     return null;
   }
   const grantedCoreCount = [
     perms.accessibility,
-    perms.callPhone,
-    perms.contacts,
     perms.overlay,
     perms.writeSettings,
-    perms.dndPolicy,
     perms.batteryUnrestricted
   ].filter(Boolean).length;
   const handleToggleScreenShare = async () => {
@@ -1019,15 +970,6 @@ const MobileAutomationBridgeCard = () => {
     setAutoVision(next);
     setAutoScreenVisionEnabled(next);
   };
-  const handleToggleFlashlight = () => {
-    haptics.medium();
-    if (torch.enabled) {
-      applyTorchValue(0, true);
-    } else {
-      const target = torchDraftPct > 0 ? torchDraftPct : 100;
-      applyTorchValue(target, true);
-    }
-  };
   const StatusBadge = ({ active }) => /* @__PURE__ */ jsxRuntimeExports.jsx(
     "span",
     {
@@ -1041,12 +983,12 @@ const MobileAutomationBridgeCard = () => {
         /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "w-9 h-9 rounded-2xl clay-inset flex items-center justify-center text-[#2C6769] dark:text-[#63BEB9] shrink-0", children: /* @__PURE__ */ jsxRuntimeExports.jsx(ShieldCheck, { size: 16 }) }),
         /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "min-w-0", children: [
           /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-sm font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate", children: "Android Native Control" }),
-          /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-xs text-[#6B6259] dark:text-[#A89C8E] truncate", children: "Screen vision, calls, contacts & system access" })
+          /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-xs text-[#6B6259] dark:text-[#A89C8E] truncate", children: "Screen vision, app launching & system access" })
         ] })
       ] }),
       /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "text-[11px] font-mono tabular-nums font-semibold px-2.5 py-1 rounded-xl clay-inset text-[#2C6769] dark:text-[#63BEB9] shrink-0", children: [
         grantedCoreCount,
-        "/7"
+        "/4"
       ] })
     ] }),
     /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "rounded-2xl clay-inset divide-y divide-[#1F1B18]/[0.06] dark:divide-[#F4EEE6]/[0.08] overflow-hidden", children: [
@@ -1116,70 +1058,6 @@ const MobileAutomationBridgeCard = () => {
         }
       )
     ] }),
-    torch.supported && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "rounded-2xl clay-inset px-3.5 py-3 space-y-2.5", children: [
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center justify-between gap-3", children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-2.5 min-w-0", children: [
-          /* @__PURE__ */ jsxRuntimeExports.jsx(
-            Flashlight,
-            {
-              size: 15,
-              className: `shrink-0 transition-colors ${torch.enabled ? "text-[#D66A36] dark:text-[#F09A5B]" : "text-[#6B6259] dark:text-[#A89C8E]"}`
-            }
-          ),
-          /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "min-w-0", children: [
-            /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate", children: "Flashlight Intensity" }),
-            /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-[11px] text-[#6B6259] dark:text-[#A89C8E] truncate", children: torch.enabled ? torch.strengthSupported ? `ON · ${torchDraftPct}% (Level ${torch.level}/${torch.maxLevel})` : "Flashlight ON" : torch.strengthSupported ? `OFF · ${torch.maxLevel} brightness levels available` : "ON/OFF supported on this LED" })
-          ] })
-        ] }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx(
-          "button",
-          {
-            type: "button",
-            onClick: handleToggleFlashlight,
-            className: `min-h-[34px] px-3 rounded-xl text-[11px] font-semibold whitespace-nowrap shrink-0 ${torch.enabled ? "clay-btn-primary" : "clay-btn-soft text-[#1F1B18] dark:text-[#F4EEE6]"}`,
-            children: torch.enabled ? "Turn Off" : "Turn On"
-          }
-        )
-      ] }),
-      torch.strengthSupported && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "space-y-2 pt-0.5", children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "py-1 flex items-center", children: /* @__PURE__ */ jsxRuntimeExports.jsx(
-          "input",
-          {
-            type: "range",
-            min: 0,
-            max: 100,
-            step: 5,
-            value: torchDraftPct,
-            "aria-label": "Flashlight brightness intensity",
-            style: { "--slider-pct": `${torchDraftPct}%` },
-            onChange: (e) => applyTorchValue(Number(e.target.value)),
-            onPointerUp: () => haptics.light(),
-            className: "clay-slider clay-slider-warm"
-          }
-        ) }),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "grid grid-cols-4 gap-1.5", children: [
-          { label: "Low", value: 25 },
-          { label: "Med", value: 50 },
-          { label: "High", value: 75 },
-          { label: "Max", value: 100 }
-        ].map((preset) => {
-          const active = torch.enabled && Math.abs(torchDraftPct - preset.value) <= 10;
-          return /* @__PURE__ */ jsxRuntimeExports.jsx(
-            "button",
-            {
-              type: "button",
-              onClick: () => {
-                haptics.light();
-                applyTorchValue(preset.value, true);
-              },
-              className: `min-h-[30px] rounded-xl text-[11px] font-semibold transition-colors ${active ? "clay-btn-primary" : "clay-btn-soft text-[#5E544B] dark:text-[#C9BEB0]"}`,
-              children: preset.label
-            },
-            preset.label
-          );
-        }) })
-      ] })
-    ] }),
     /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "rounded-2xl clay-inset divide-y divide-[#1F1B18]/[0.06] dark:divide-[#F4EEE6]/[0.08] overflow-hidden", children: [
       /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "px-3.5 py-2.5 flex items-center justify-between gap-3", children: [
         /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-2.5 min-w-0", children: [
@@ -1199,54 +1077,6 @@ const MobileAutomationBridgeCard = () => {
             },
             className: `min-h-[36px] px-3 rounded-xl text-[11px] font-semibold whitespace-nowrap shrink-0 ${perms.accessibility ? "clay-btn-soft text-[#2C6E63] dark:text-[#63BEB9]" : "clay-btn-primary"}`,
             children: perms.accessibility ? "Active" : "Enable"
-          }
-        )
-      ] }),
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "px-3.5 py-2.5 flex items-center justify-between gap-3", children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-2.5 min-w-0", children: [
-          /* @__PURE__ */ jsxRuntimeExports.jsx(PhoneCall, { size: 15, className: "text-[#2C6769] dark:text-[#63BEB9] shrink-0" }),
-          /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "min-w-0", children: [
-            /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate", children: "Direct Phone Calls" }),
-            /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-[11px] text-[#6B6259] dark:text-[#A89C8E] truncate", children: perms.callPhone ? "Calls connect immediately hands-free" : "Place calls directly without tapping dialer" })
-          ] })
-        ] }),
-        perms.callPhone ? /* @__PURE__ */ jsxRuntimeExports.jsx(StatusBadge, { active: true }) : /* @__PURE__ */ jsxRuntimeExports.jsx(
-          "button",
-          {
-            type: "button",
-            onClick: () => {
-              haptics.light();
-              void requestNativeCallPermission().then((granted) => {
-                setPerms((p) => ({ ...p, callPhone: granted }));
-                if (granted) haptics.success();
-              });
-            },
-            className: "min-h-[36px] px-3 rounded-xl clay-btn-soft text-[11px] font-semibold text-[#1F1B18] dark:text-[#F4EEE6] whitespace-nowrap shrink-0",
-            children: "Allow"
-          }
-        )
-      ] }),
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "px-3.5 py-2.5 flex items-center justify-between gap-3", children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-2.5 min-w-0", children: [
-          /* @__PURE__ */ jsxRuntimeExports.jsx(Contact, { size: 15, className: "text-[#2C6769] dark:text-[#63BEB9] shrink-0" }),
-          /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "min-w-0", children: [
-            /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate", children: "Phone Contacts" }),
-            /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-[11px] text-[#6B6259] dark:text-[#A89C8E] truncate", children: perms.contacts ? "Can call & WhatsApp anyone in phonebook" : "Required to call or WhatsApp saved contacts" })
-          ] })
-        ] }),
-        perms.contacts ? /* @__PURE__ */ jsxRuntimeExports.jsx(StatusBadge, { active: true }) : /* @__PURE__ */ jsxRuntimeExports.jsx(
-          "button",
-          {
-            type: "button",
-            onClick: () => {
-              haptics.light();
-              void requestNativeContactsPermission().then((granted) => {
-                setPerms((p) => ({ ...p, contacts: granted }));
-                if (granted) haptics.success();
-              });
-            },
-            className: "min-h-[36px] px-3 rounded-xl clay-btn-soft text-[11px] font-semibold text-[#1F1B18] dark:text-[#F4EEE6] whitespace-nowrap shrink-0",
-            children: "Allow"
           }
         )
       ] }),
@@ -1273,10 +1103,10 @@ const MobileAutomationBridgeCard = () => {
       ] }),
       /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "px-3.5 py-2.5 flex items-center justify-between gap-3", children: [
         /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-2.5 min-w-0", children: [
-          /* @__PURE__ */ jsxRuntimeExports.jsx(Sun, { size: 15, className: "text-[#2C6769] dark:text-[#63BEB9] shrink-0" }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx(SlidersHorizontal, { size: 15, className: "text-[#2C6769] dark:text-[#63BEB9] shrink-0" }),
           /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "min-w-0", children: [
             /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate", children: "Modify System Settings" }),
-            /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-[11px] text-[#6B6259] dark:text-[#A89C8E] truncate", children: perms.writeSettings ? "Direct screen brightness control active" : "Required for hands-free brightness control" })
+            /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-[11px] text-[#6B6259] dark:text-[#A89C8E] truncate", children: perms.writeSettings ? "System-level device settings access active" : "Allow JARVIS to adjust device system settings" })
           ] })
         ] }),
         perms.writeSettings ? /* @__PURE__ */ jsxRuntimeExports.jsx(StatusBadge, { active: true }) : /* @__PURE__ */ jsxRuntimeExports.jsx(
@@ -1286,27 +1116,6 @@ const MobileAutomationBridgeCard = () => {
             onClick: () => {
               haptics.light();
               void openNativeWriteSettingsPermission();
-            },
-            className: "min-h-[36px] px-3 rounded-xl clay-btn-soft text-[11px] font-semibold text-[#1F1B18] dark:text-[#F4EEE6] whitespace-nowrap shrink-0",
-            children: "Allow"
-          }
-        )
-      ] }),
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "px-3.5 py-2.5 flex items-center justify-between gap-3", children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-2.5 min-w-0", children: [
-          /* @__PURE__ */ jsxRuntimeExports.jsx(BellOff, { size: 15, className: "text-[#2C6769] dark:text-[#63BEB9] shrink-0" }),
-          /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "min-w-0", children: [
-            /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate", children: "Do Not Disturb Access" }),
-            /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-[11px] text-[#6B6259] dark:text-[#A89C8E] truncate", children: perms.dndPolicy ? "Can toggle DND & silent mode directly" : "Allow JARVIS to toggle Do Not Disturb" })
-          ] })
-        ] }),
-        perms.dndPolicy ? /* @__PURE__ */ jsxRuntimeExports.jsx(StatusBadge, { active: true }) : /* @__PURE__ */ jsxRuntimeExports.jsx(
-          "button",
-          {
-            type: "button",
-            onClick: () => {
-              haptics.light();
-              void openNativeDndPolicySettings();
             },
             className: "min-h-[36px] px-3 rounded-xl clay-btn-soft text-[11px] font-semibold text-[#1F1B18] dark:text-[#F4EEE6] whitespace-nowrap shrink-0",
             children: "Allow"
@@ -1432,10 +1241,10 @@ const LocalBridgeCard = () => {
           type: "button",
           onClick: handleDownloadScript,
           className: "min-h-[36px] px-3 rounded-xl clay-btn-soft text-xs font-semibold text-[#2C6769] dark:text-[#63BEB9] flex items-center gap-1.5 shrink-0",
-          title: "Download jarvis_os_bridge.py v4.0",
+          title: "Download jarvis_os_bridge.py PC Script",
           children: [
             /* @__PURE__ */ jsxRuntimeExports.jsx(Download, { size: 13 }),
-            /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "v4 Script" })
+            /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "PC Script" })
           ]
         }
       )
@@ -1552,7 +1361,7 @@ const LocalBridgeCard = () => {
           "Download ",
           /* @__PURE__ */ jsxRuntimeExports.jsx("code", { className: "font-mono", children: "jarvis_os_bridge.py" }),
           " using ",
-          /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: "v4 Script" }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: "PC Script" }),
           " above."
         ] }),
         /* @__PURE__ */ jsxRuntimeExports.jsxs("li", { children: [

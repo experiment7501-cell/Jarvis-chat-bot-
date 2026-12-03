@@ -1,7 +1,7 @@
 import { r as reactExports, j as jsxRuntimeExports, m as motion, A as AnimatePresence } from "./vendor-motion-CMWHd819.js";
-import { L as LiveAudioEngine } from "./liveAudioEngine-Bd65IGwT.js";
-import { i as isNativeApp, e as executeAutomationAction, g as getCustomApiKey, d as getLockedAssistantLanguage, f as connectDirectLiveSession, h as haptics, r as resolveWsUrl, E as EASE_OUT_EXPO, S as SPRING_SNAPPY, j as detectLanguageSwitchCommand, k as setLockedAssistantLanguage } from "./index-CIMWrwoQ.js";
-import { X, _ as Flashlight, $ as FlashlightOff, S as SwitchCamera, g as RotateCcw, M as MicOff, a as Mic, a0 as Aperture, Y as PhoneOff } from "./vendor-icons-DZpmBbv_.js";
+import { L as LiveAudioEngine } from "./liveAudioEngine-BOj3EshB.js";
+import { i as isNativeApp, e as executeAutomationAction, g as getCustomApiKey, f as getLockedAssistantLanguage, j as connectDirectLiveSession, h as haptics, r as resolveWsUrl, E as EASE_OUT_EXPO, S as SPRING_SNAPPY, k as detectLanguageSwitchCommand, l as setLockedAssistantLanguage } from "./index-CUf8duqN.js";
+import { X, _ as Flashlight, $ as FlashlightOff, S as SwitchCamera, g as RotateCcw, M as MicOff, a as Mic, a0 as Aperture, Y as PhoneOff } from "./vendor-icons-jsg86_wm.js";
 import "./vendor-genai-DDA1pPv0.js";
 import "./vendor-markdown-ByIrXuz_.js";
 const MAX_RECONNECT_ATTEMPTS = 3;

@@ -424,7 +424,7 @@ public class JarvisAccessibilityService extends AccessibilityService {
             return;
         }
 
-        if (screenshotInFlight) {
+        if (screenshotInFlight && (now - screenshotStartedAtMs) < 3500L) {
             if (cachedScreenshotBase64 != null) {
                 callback.onResult(cachedScreenshotBase64, sw, sh, null);
             } else {
@@ -434,6 +434,7 @@ public class JarvisAccessibilityService extends AccessibilityService {
         }
 
         screenshotInFlight = true;
+        screenshotStartedAtMs = now;
         try {
             takeScreenshot(
                 Display.DEFAULT_DISPLAY,

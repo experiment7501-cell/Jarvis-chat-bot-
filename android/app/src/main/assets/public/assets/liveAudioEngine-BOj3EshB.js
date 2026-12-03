@@ -65,10 +65,34 @@ class LiveAudioEngine {
     this.sourceNode = null;
     this.processorNode = null;
     this.silentGainNode = null;
+    this.keepAliveTimer = null;
     this.activeSources = /* @__PURE__ */ new Set();
     this.nextStartTime = 0;
     this.muted = false;
     this.disposed = false;
+  }
+  attachAutoResume(ctx) {
+    ctx.onstatechange = () => {
+      if (this.disposed) return;
+      if (ctx.state === "suspended") {
+        ctx.resume().catch(() => {
+        });
+      }
+    };
+  }
+  startBackgroundWatchdog() {
+    if (this.keepAliveTimer !== null || typeof window === "undefined") return;
+    this.keepAliveTimer = window.setInterval(() => {
+      if (this.disposed) return;
+      if (this.inputCtx && this.inputCtx.state === "suspended") {
+        this.inputCtx.resume().catch(() => {
+        });
+      }
+      if (this.outputCtx && this.outputCtx.state === "suspended") {
+        this.outputCtx.resume().catch(() => {
+        });
+      }
+    }, 1500);
   }
   /**
    * Eagerly creates/resumes the 24kHz output AudioContext so early Gemini audio
@@ -78,6 +102,7 @@ class LiveAudioEngine {
     if (this.disposed) return null;
     if (!this.outputCtx) {
       this.outputCtx = createSafeAudioContext(OUTPUT_SAMPLE_RATE);
+      this.attachAutoResume(this.outputCtx);
     }
     if (this.outputCtx.state === "suspended") {
       this.outputCtx.resume().catch(() => {
@@ -124,6 +149,8 @@ class LiveAudioEngine {
       return;
     }
     this.inputCtx = createSafeAudioContext(TARGET_INPUT_RATE);
+    this.attachAutoResume(this.inputCtx);
+    this.startBackgroundWatchdog();
     if (this.inputCtx.state === "suspended") {
       await Promise.race([
         this.inputCtx.resume().catch(() => {
@@ -212,6 +239,10 @@ class LiveAudioEngine {
   dispose() {
     var _a, _b, _c, _d;
     this.disposed = true;
+    if (this.keepAliveTimer !== null && typeof window !== "undefined") {
+      window.clearInterval(this.keepAliveTimer);
+      this.keepAliveTimer = null;
+    }
     this.interrupt();
     try {
       (_a = this.processorNode) == null ? void 0 : _a.disconnect();
@@ -230,13 +261,19 @@ class LiveAudioEngine {
     this.silentGainNode = null;
     (_d = this.micStream) == null ? void 0 : _d.getTracks().forEach((t) => t.stop());
     this.micStream = null;
-    if (this.inputCtx && this.inputCtx.state !== "closed") {
-      this.inputCtx.close().catch(() => {
-      });
+    if (this.inputCtx) {
+      this.inputCtx.onstatechange = null;
+      if (this.inputCtx.state !== "closed") {
+        this.inputCtx.close().catch(() => {
+        });
+      }
     }
-    if (this.outputCtx && this.outputCtx.state !== "closed") {
-      this.outputCtx.close().catch(() => {
-      });
+    if (this.outputCtx) {
+      this.outputCtx.onstatechange = null;
+      if (this.outputCtx.state !== "closed") {
+        this.outputCtx.close().catch(() => {
+        });
+      }
     }
     this.inputCtx = null;
     this.outputCtx = null;

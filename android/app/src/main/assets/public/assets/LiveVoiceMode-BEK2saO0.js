@@ -1,7 +1,7 @@
 import { r as reactExports, j as jsxRuntimeExports, m as motion, A as AnimatePresence } from "./vendor-motion-CMWHd819.js";
-import { L as LiveAudioEngine } from "./liveAudioEngine-Bd65IGwT.js";
-import { i as isNativeApp, s as stopNativeScreenShare, h as haptics, a as startNativeScreenShare, e as executeAutomationAction, b as isSafeNativeLaunchUri, c as stopSpokenReply, g as getCustomApiKey, d as getLockedAssistantLanguage, f as connectDirectLiveSession, r as resolveWsUrl, j as detectLanguageSwitchCommand, k as setLockedAssistantLanguage, p as playWakeAcknowledgementTone, l as setNativeHandsFreeBackgroundService, m as subscribeNativeScreenFrames, n as subscribeNativeScreenShareState, o as getAutoScreenVisionEnabled, q as checkNativeAccessibilityEnabled, E as EASE_OUT_EXPO, J as JarvisMark, S as SPRING_SNAPPY, t as formatActionDisplayLabel, u as createStreamingSpeechSession, v as streamChat } from "./index-CIMWrwoQ.js";
-import { K as Captions, N as ChevronDown, g as RotateCcw, Z as Zap, n as Settings, U as Users, E as ExternalLink, M as MicOff, a as Mic, O as Monitor, Q as MonitorOff, Y as PhoneOff, b as Camera } from "./vendor-icons-DZpmBbv_.js";
+import { L as LiveAudioEngine } from "./liveAudioEngine-BOj3EshB.js";
+import { i as isNativeApp, s as stopNativeScreenShare, h as haptics, a as startNativeScreenShare, e as executeAutomationAction, b as isSafeNativeLaunchUri, c as stopSpokenReply, d as setNativeHandsFreeBackgroundService, g as getCustomApiKey, f as getLockedAssistantLanguage, j as connectDirectLiveSession, r as resolveWsUrl, k as detectLanguageSwitchCommand, l as setLockedAssistantLanguage, p as playWakeAcknowledgementTone, m as subscribeNativeScreenFrames, n as subscribeNativeScreenShareState, o as getAutoScreenVisionEnabled, q as checkNativeAccessibilityEnabled, E as EASE_OUT_EXPO, J as JarvisMark, S as SPRING_SNAPPY, t as formatActionDisplayLabel, u as createStreamingSpeechSession, v as streamChat } from "./index-CUf8duqN.js";
+import { K as Captions, N as ChevronDown, g as RotateCcw, Z as Zap, n as Settings, U as Users, E as ExternalLink, M as MicOff, a as Mic, O as Monitor, Q as MonitorOff, Y as PhoneOff, b as Camera } from "./vendor-icons-jsg86_wm.js";
 import "./vendor-genai-DDA1pPv0.js";
 import "./vendor-markdown-ByIrXuz_.js";
 function getSpeechRecognitionCtor() {
@@ -84,6 +84,12 @@ const LiveVoiceMode = ({
   const loopRestartTimerRef = reactExports.useRef(null);
   const loopOutputMeterIntervalRef = reactExports.useRef(null);
   const loopInterimTextRef = reactExports.useRef("");
+  const latestScreenFrameRef = reactExports.useRef(null);
+  const isScreenSharingRef = reactExports.useRef(false);
+  const dispatchSpokenTurnRef = reactExports.useRef(null);
+  reactExports.useEffect(() => {
+    isScreenSharingRef.current = isScreenSharing;
+  }, [isScreenSharing]);
   reactExports.useEffect(() => {
     memoryContextRef.current = memoryContext;
   }, [memoryContext]);
@@ -451,15 +457,6 @@ const LiveVoiceMode = ({
     if (!mountedRef.current || intentionalCloseRef.current || !speechLoopActiveRef.current || isMutedRef.current || loopTurnInProgressRef.current) {
       return;
     }
-    const SpeechRec = getSpeechRecognitionCtor();
-    if (!SpeechRec) return;
-    stopLoopRecognition();
-    loopInterimTextRef.current = "";
-    const rec = new SpeechRec();
-    rec.continuous = true;
-    rec.interimResults = true;
-    rec.lang = ((_a = navigator.language) == null ? void 0 : _a.startsWith("hi")) ? "hi-IN" : "en-IN";
-    loopRecRef.current = rec;
     const dispatchSpokenTurn = async (spokenText) => {
       const cleaned = spokenText.trim();
       if (!cleaned || !mountedRef.current || intentionalCloseRef.current || !speechLoopActiveRef.current || loopTurnInProgressRef.current) {
@@ -468,6 +465,9 @@ const LiveVoiceMode = ({
       loopTurnInProgressRef.current = true;
       loopInterimTextRef.current = "";
       stopLoopRecognition();
+      if (isNativeApp() && document.visibilityState === "hidden") {
+        void setNativeHandsFreeBackgroundService(true, "JARVIS speaking...", false, true);
+      }
       setInputLevel(0);
       latestUserUtteranceRef.current = cleaned;
       setUserCaption(cleaned);
@@ -478,9 +478,18 @@ const LiveVoiceMode = ({
       }
       const controller = new AbortController();
       loopChatAbortRef.current = controller;
+      const userParts = [{ text: cleaned }];
+      if (isScreenSharingRef.current && latestScreenFrameRef.current) {
+        userParts.push({
+          inlineData: {
+            mimeType: "image/jpeg",
+            data: latestScreenFrameRef.current
+          }
+        });
+      }
       const userTurn = {
         role: "user",
-        parts: [{ text: cleaned }]
+        parts: userParts
       };
       const turnsForCall = [...loopHistoryRef.current.slice(-6), userTurn];
       let replyText = "";
@@ -603,14 +612,38 @@ const LiveVoiceMode = ({
           loopChatAbortRef.current = null;
         }
         loopTurnInProgressRef.current = false;
-        if (mountedRef.current && !intentionalCloseRef.current && speechLoopActiveRef.current && !isMutedRef.current) {
+        if (mountedRef.current && !intentionalCloseRef.current && speechLoopActiveRef.current && !isMutedRef.current && !pausedRef.current) {
           setUserCaption("");
-          loopRestartTimerRef.current = window.setTimeout(() => {
-            startSpeechLoopListening();
-          }, 180);
+          if (isNativeApp() && document.visibilityState === "hidden") {
+            void setNativeHandsFreeBackgroundService(
+              true,
+              "JARVIS Continuous Voice Active",
+              true,
+              true
+            );
+          } else {
+            loopRestartTimerRef.current = window.setTimeout(() => {
+              startSpeechLoopListening();
+            }, 180);
+          }
         }
       }
     };
+    dispatchSpokenTurnRef.current = dispatchSpokenTurn;
+    if (isNativeApp() && document.visibilityState === "hidden") {
+      stopLoopRecognition();
+      void setNativeHandsFreeBackgroundService(true, "JARVIS Continuous Voice Active", true, true);
+      return;
+    }
+    const SpeechRec = getSpeechRecognitionCtor();
+    if (!SpeechRec) return;
+    stopLoopRecognition();
+    loopInterimTextRef.current = "";
+    const rec = new SpeechRec();
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.lang = ((_a = navigator.language) == null ? void 0 : _a.startsWith("hi")) ? "hi-IN" : "en-IN";
+    loopRecRef.current = rec;
     rec.onstart = () => {
       loopRecRunningRef.current = true;
       if (mountedRef.current) {
@@ -657,6 +690,10 @@ const LiveVoiceMode = ({
     rec.onerror = (event) => {
       loopRecRunningRef.current = false;
       if (mountedRef.current) setInputLevel(0);
+      if (isNativeApp() && document.visibilityState === "hidden" && !isMutedRef.current && !pausedRef.current) {
+        void setNativeHandsFreeBackgroundService(true, "JARVIS Continuous Voice Active", true, true);
+        return;
+      }
       if (autoStartedFromUrl && (event == null ? void 0 : event.error) && (event.error === "not-allowed" || event.error === "aborted")) {
         setNeedsGestureOverlay(true);
       }
@@ -672,6 +709,10 @@ const LiveVoiceMode = ({
         void dispatchSpokenTurn(pending);
         return;
       }
+      if (isNativeApp() && document.visibilityState === "hidden") {
+        void setNativeHandsFreeBackgroundService(true, "JARVIS Continuous Voice Active", true, true);
+        return;
+      }
       loopRestartTimerRef.current = window.setTimeout(() => {
         startSpeechLoopListening();
       }, 220);
@@ -679,7 +720,9 @@ const LiveVoiceMode = ({
     try {
       rec.start();
     } catch {
-      if (autoStartedFromUrl && mountedRef.current) {
+      if (isNativeApp() && document.visibilityState === "hidden") {
+        void setNativeHandsFreeBackgroundService(true, "JARVIS Continuous Voice Active", true, true);
+      } else if (autoStartedFromUrl && mountedRef.current) {
         setNeedsGestureOverlay(true);
       }
     }
@@ -694,7 +737,7 @@ const LiveVoiceMode = ({
         audioEngineRef.current = null;
       }
       const SpeechRec = getSpeechRecognitionCtor();
-      if (!SpeechRec) {
+      if (!SpeechRec && !isNativeApp()) {
         setStatus("error");
         setErrorMsg(
           fallbackNotice || "Live Voice API is unavailable and SpeechRecognition is not supported in this browser."
@@ -1164,6 +1207,9 @@ const LiveVoiceMode = ({
       if (next) {
         stopLoopRecognition();
         setInputLevel(0);
+        if (isNativeApp()) {
+          void setNativeHandsFreeBackgroundService(true, "Live Voice muted", false, false);
+        }
       } else if (!loopTurnInProgressRef.current) {
         startSpeechLoopListening();
       }
@@ -1254,7 +1300,7 @@ const LiveVoiceMode = ({
                 children: /* @__PURE__ */ jsxRuntimeExports.jsx(Captions, { size: 18 })
               }
             ),
-            backgroundKeepAlive && /* @__PURE__ */ jsxRuntimeExports.jsx(
+            /* @__PURE__ */ jsxRuntimeExports.jsx(
               motion.button,
               {
                 type: "button",

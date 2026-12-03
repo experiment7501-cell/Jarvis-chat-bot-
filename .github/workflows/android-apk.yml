@@ -92,11 +92,12 @@ jobs:
             Download **`JARVIS-AI-Assistant-latest.apk`** below on your Android phone and tap it to install or upgrade directly over your previous version.
 
             ### Features Included
-            - Standalone native Android app (`com.jarvis.assistant`) with Warm Cotton & Sculpted 3D Clay UI and haptic feedback
-            - Gemini multimodal Chat with multi-model rate-limit failover, built-in Photo & Video camera capture upload, and persistent Memory Bank
-            - Real-time Hands-Free Live Voice calls, wake-word listening ("Hey Jarvis"), offline Piper WASM neural speech, and Live Camera Vision
-            - Native Android automation: Accessibility screen control & Live Screen Vision, direct phone calls, native phonebook sync, and WhatsApp / Instagram / YouTube automation
-            - Local PC Companion Bridge (v4) with MCP support for desktop automation from PC or mobile
+            - Standalone native Android app (`com.jarvis.assistant`) with 60/120fps GPU-accelerated Warm Cotton & Sculpted 3D Clay UI and haptic feedback
+            - Always-On Background Live Voice & Live Screen Vision that continue running seamlessly when pressing Back or switching to other apps (WhatsApp, YouTube, Instagram, Home screen)
+            - Live Camera Vision with built-in hardware Flashlight ON/OFF toggle and photo capture
+            - Natural Hindi, Bengali, and English voice & conversation support with offline Piper WASM neural speech
+            - Native Android OS automation: Accessibility screen control, automatic runtime permission prompts for direct phone calls & contacts, flashlight brightness voice control, and Do Not Disturb control
+            - Local PC Companion Bridge (`PC Script`) with full OS automation and MCP tool server support
 
             *Commit:* `${{ github.sha }}`
           files: |

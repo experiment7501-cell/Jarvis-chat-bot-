@@ -31,10 +31,12 @@ import {
   executeAutomationAction,
   formatActionDisplayLabel,
   getAutoScreenVisionEnabled,
+  getNativeScreenShareStatus,
   isSafeNativeLaunchUri,
   setNativeHandsFreeBackgroundService,
   startNativeScreenShare,
   stopNativeScreenShare,
+  subscribeNativeBackgroundCommands,
   subscribeNativeScreenFrames,
   subscribeNativeScreenShareState,
 } from '../lib/automationBridge';
@@ -174,6 +176,13 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
   const loopRestartTimerRef = useRef<number | null>(null);
   const loopOutputMeterIntervalRef = useRef<number | null>(null);
   const loopInterimTextRef = useRef('');
+  const latestScreenFrameRef = useRef<string | null>(null);
+  const isScreenSharingRef = useRef(false);
+  const dispatchSpokenTurnRef = useRef<((spokenText: string) => Promise<void>) | null>(null);
+
+  useEffect(() => {
+    isScreenSharingRef.current = isScreenSharing;
+  }, [isScreenSharing]);
 
   useEffect(() => {
     memoryContextRef.current = memoryContext;
@@ -602,18 +611,6 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
       return;
     }
 
-    const SpeechRec = getSpeechRecognitionCtor();
-    if (!SpeechRec) return;
-
-    stopLoopRecognition();
-    loopInterimTextRef.current = '';
-
-    const rec = new SpeechRec();
-    rec.continuous = true;
-    rec.interimResults = true;
-    rec.lang = navigator.language?.startsWith('hi') ? 'hi-IN' : 'en-IN';
-    loopRecRef.current = rec;
-
     const dispatchSpokenTurn = async (spokenText: string) => {
       const cleaned = spokenText.trim();
       if (
@@ -629,6 +626,9 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
       loopTurnInProgressRef.current = true;
       loopInterimTextRef.current = '';
       stopLoopRecognition();
+      if (isNativeApp() && document.visibilityState === 'hidden') {
+        void setNativeHandsFreeBackgroundService(true, 'JARVIS speaking...', false, true);
+      }
       setInputLevel(0);
       latestUserUtteranceRef.current = cleaned;
       setUserCaption(cleaned);
@@ -643,9 +643,19 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
       const controller = new AbortController();
       loopChatAbortRef.current = controller;
 
+      const userParts: ChatContentPart[] = [{ text: cleaned }];
+      if (isScreenSharingRef.current && latestScreenFrameRef.current) {
+        userParts.push({
+          inlineData: {
+            mimeType: 'image/jpeg',
+            data: latestScreenFrameRef.current,
+          },
+        });
+      }
+
       const userTurn: ChatContentTurn = {
         role: 'user',
-        parts: [{ text: cleaned }],
+        parts: userParts,
       };
       const turnsForCall = [...loopHistoryRef.current.slice(-6), userTurn];
       let replyText = '';
@@ -784,15 +794,47 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
           mountedRef.current &&
           !intentionalCloseRef.current &&
           speechLoopActiveRef.current &&
-          !isMutedRef.current
+          !isMutedRef.current &&
+          !pausedRef.current
         ) {
           setUserCaption('');
-          loopRestartTimerRef.current = window.setTimeout(() => {
-            startSpeechLoopListening();
-          }, 180);
+          if (isNativeApp() && document.visibilityState === 'hidden') {
+            void setNativeHandsFreeBackgroundService(
+              true,
+              'JARVIS Continuous Voice Active',
+              true,
+              true
+            );
+          } else {
+            loopRestartTimerRef.current = window.setTimeout(() => {
+              startSpeechLoopListening();
+            }, 180);
+          }
         }
       }
     };
+
+    dispatchSpokenTurnRef.current = dispatchSpokenTurn;
+
+    // When backgrounded on native Android, delegate continuous listening to JarvisVoiceService
+    // because Android Chromium WebView suspends window.webkitSpeechRecognition while hidden.
+    if (isNativeApp() && document.visibilityState === 'hidden') {
+      stopLoopRecognition();
+      void setNativeHandsFreeBackgroundService(true, 'JARVIS Continuous Voice Active', true, true);
+      return;
+    }
+
+    const SpeechRec = getSpeechRecognitionCtor();
+    if (!SpeechRec) return;
+
+    stopLoopRecognition();
+    loopInterimTextRef.current = '';
+
+    const rec = new SpeechRec();
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.lang = navigator.language?.startsWith('hi') ? 'hi-IN' : 'en-IN';
+    loopRecRef.current = rec;
 
     rec.onstart = () => {
       loopRecRunningRef.current = true;
@@ -845,6 +887,10 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
     rec.onerror = (event: any) => {
       loopRecRunningRef.current = false;
       if (mountedRef.current) setInputLevel(0);
+      if (isNativeApp() && document.visibilityState === 'hidden' && !isMutedRef.current && !pausedRef.current) {
+        void setNativeHandsFreeBackgroundService(true, 'JARVIS Continuous Voice Active', true, true);
+        return;
+      }
       if (
         autoStartedFromUrl &&
         event?.error &&
@@ -873,6 +919,11 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
         return;
       }
 
+      if (isNativeApp() && document.visibilityState === 'hidden') {
+        void setNativeHandsFreeBackgroundService(true, 'JARVIS Continuous Voice Active', true, true);
+        return;
+      }
+
       loopRestartTimerRef.current = window.setTimeout(() => {
         startSpeechLoopListening();
       }, 220);
@@ -881,7 +932,9 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
     try {
       rec.start();
     } catch {
-      if (autoStartedFromUrl && mountedRef.current) {
+      if (isNativeApp() && document.visibilityState === 'hidden') {
+        void setNativeHandsFreeBackgroundService(true, 'JARVIS Continuous Voice Active', true, true);
+      } else if (autoStartedFromUrl && mountedRef.current) {
         setNeedsGestureOverlay(true);
       }
     }
@@ -900,7 +953,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
       }
 
       const SpeechRec = getSpeechRecognitionCtor();
-      if (!SpeechRec) {
+      if (!SpeechRec && !isNativeApp()) {
         setStatus('error');
         setErrorMsg(
           fallbackNotice ||
@@ -1422,6 +1475,9 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
       if (next) {
         stopLoopRecognition();
         setInputLevel(0);
+        if (isNativeApp()) {
+          void setNativeHandsFreeBackgroundService(true, 'Live Voice muted', false, false);
+        }
       } else if (!loopTurnInProgressRef.current) {
         startSpeechLoopListening();
       }
@@ -1553,18 +1609,16 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
           >
             <Subtitles size={18} />
           </motion.button>
-          {backgroundKeepAlive && (
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.93 }}
-              transition={SPRING_SNAPPY}
-              onClick={handleMinimizeToBackground}
-              aria-label="Keep live voice running in background"
-              className="min-h-[44px] min-w-[44px] rounded-2xl clay-btn-soft text-[#1F1B18] dark:text-[#F4EEE6] flex items-center justify-center"
-            >
-              <ChevronDown size={20} />
-            </motion.button>
-          )}
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.93 }}
+            transition={SPRING_SNAPPY}
+            onClick={handleMinimizeToBackground}
+            aria-label="Keep live voice running in background"
+            className="min-h-[44px] min-w-[44px] rounded-2xl clay-btn-soft text-[#1F1B18] dark:text-[#F4EEE6] flex items-center justify-center"
+          >
+            <ChevronDown size={20} />
+          </motion.button>
         </div>
       </header>
 

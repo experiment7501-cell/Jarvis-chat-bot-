@@ -485,7 +485,15 @@ function JarvisShell() {
     overlay,
     activePane,
     isDark,
-    onCloseOverlay: () => setOverlay('none'),
+    onCloseOverlay: () => {
+      setOverlay((prev) => {
+        if (prev === 'voice' && !settingsRef.current.wakeWord) {
+          setSettings((s) => (s.wakeWord ? s : { ...s, wakeWord: true }));
+        }
+        return 'none';
+      });
+      setVoiceAutoStartedFromUrl(false);
+    },
     onGoToHub: () => setActivePane('hub'),
   });
 
@@ -670,7 +678,12 @@ function JarvisShell() {
   }, []);
 
   const closeOverlay = useCallback(() => {
-    setOverlay('none');
+    setOverlay((prev) => {
+      if (prev === 'voice' && !settingsRef.current.wakeWord) {
+        setSettings((s) => (s.wakeWord ? s : { ...s, wakeWord: true }));
+      }
+      return 'none';
+    });
     setVoiceAutoStartedFromUrl(false);
     if (getCustomApiKey()) {
       setAttachmentNotice((prev) => (prev?.showSettingsCta ? null : prev));

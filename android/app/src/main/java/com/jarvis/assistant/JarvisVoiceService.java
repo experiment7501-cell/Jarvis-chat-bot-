@@ -10,6 +10,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
+import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -51,18 +52,29 @@ public class JarvisVoiceService extends Service {
     }
 
     private static volatile boolean isRunning = false;
+    private static volatile boolean keepAliveRequested = false;
     private static volatile CommandListener commandListener;
 
     private PowerManager.WakeLock wakeLock;
+    private WifiManager.WifiLock wifiLock;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private SpeechRecognizer speechRecognizer;
     private boolean nativeListenActive = false;
+    private boolean continuousConversationMode = false;
     private boolean recognizerListening = false;
     private long directCommandWindowUntilMs = 0L;
     private int consecutiveErrors = 0;
 
     public static boolean isServiceRunning() {
-        return isRunning;
+        return isRunning || keepAliveRequested;
+    }
+
+    public static void setKeepAliveRequested(boolean requested) {
+        keepAliveRequested = requested;
+    }
+
+    public static boolean isKeepAliveRequested() {
+        return keepAliveRequested;
     }
 
     public static void setCommandListener(@Nullable CommandListener listener) {
@@ -79,9 +91,12 @@ public class JarvisVoiceService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && ACTION_STOP.equals(intent.getAction())) {
+            keepAliveRequested = false;
             stopHandsFreeService();
             return START_NOT_STICKY;
         }
+
+        keepAliveRequested = true;
 
         if (intent != null && ACTION_LISTEN_NOW.equals(intent.getAction())) {
             directCommandWindowUntilMs = System.currentTimeMillis() + 12_000L;
@@ -100,6 +115,7 @@ public class JarvisVoiceService extends Service {
         }
 
         boolean requestedNativeListen = intent != null && intent.getBooleanExtra("nativeListen", false);
+        continuousConversationMode = intent != null && intent.getBooleanExtra("continuousConversation", false);
         Notification notification = buildNotification(statusText);
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -125,7 +141,7 @@ public class JarvisVoiceService extends Service {
         if (requestedNativeListen) {
             nativeListenActive = true;
             consecutiveErrors = 0;
-            scheduleNativeListen(350L);
+            scheduleNativeListen(250L);
         } else {
             nativeListenActive = false;
             stopNativeRecognizer();
@@ -263,7 +279,14 @@ public class JarvisVoiceService extends Service {
         Matcher matcher = WAKE_PATTERN.matcher(cleaned);
         String commandToDispatch = null;
 
-        if (matcher.find()) {
+        if (continuousConversationMode) {
+            if (matcher.find()) {
+                String trailing = matcher.group(1) != null ? matcher.group(1).trim() : "";
+                commandToDispatch = trailing.length() >= 2 ? trailing : cleaned;
+            } else {
+                commandToDispatch = cleaned;
+            }
+        } else if (matcher.find()) {
             String trailing = matcher.group(1) != null ? matcher.group(1).trim() : "";
             if (trailing.length() >= 2) {
                 commandToDispatch = trailing;
@@ -323,6 +346,23 @@ public class JarvisVoiceService extends Service {
             }
         } catch (Exception ignored) {
         }
+
+        try {
+            if (wifiLock == null) {
+                WifiManager wm = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+                if (wm != null) {
+                    int lockMode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+                        ? WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                        : WifiManager.WIFI_MODE_FULL_HIGH_PERF;
+                    wifiLock = wm.createWifiLock(lockMode, "JarvisOS::HandsFreeWifiLock");
+                    wifiLock.setReferenceCounted(false);
+                }
+            }
+            if (wifiLock != null && !wifiLock.isHeld()) {
+                wifiLock.acquire();
+            }
+        } catch (Exception ignored) {
+        }
     }
 
     private void releaseWakeLock() {
@@ -332,11 +372,19 @@ public class JarvisVoiceService extends Service {
             }
         } catch (Exception ignored) {
         }
+        try {
+            if (wifiLock != null && wifiLock.isHeld()) {
+                wifiLock.release();
+            }
+        } catch (Exception ignored) {
+        }
     }
 
     private void stopHandsFreeService() {
         isRunning = false;
+        keepAliveRequested = false;
         nativeListenActive = false;
+        continuousConversationMode = false;
         stopNativeRecognizer();
         releaseWakeLock();
         try {
@@ -349,7 +397,9 @@ public class JarvisVoiceService extends Service {
     @Override
     public void onDestroy() {
         isRunning = false;
+        keepAliveRequested = false;
         nativeListenActive = false;
+        continuousConversationMode = false;
         stopNativeRecognizer();
         releaseWakeLock();
         super.onDestroy();

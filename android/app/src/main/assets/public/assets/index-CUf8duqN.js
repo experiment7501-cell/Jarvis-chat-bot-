@@ -1,7 +1,7 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/googleContacts-DX3kFiI9.js","assets/vendor-firebase-C2PYyePI.js","assets/contactMatcher-gfBCOxFC.js","assets/web-C0pL4bcG.js","assets/vendor-motion-CMWHd819.js","assets/vendor-genai-DDA1pPv0.js","assets/vendor-icons-DZpmBbv_.js","assets/vendor-markdown-ByIrXuz_.js","assets/web-BF85YunV.js","assets/LiveVoiceMode-C0qPy3_X.js","assets/liveAudioEngine-Bd65IGwT.js","assets/LiveVisionMode-Cw1QxT_V.js","assets/SettingsSheetContent-BZ84srIm.js","assets/GoogleContactsSheet-tqNfpwV8.js"])))=>i.map(i=>d[i]);
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/googleContacts-D5wDZBE_.js","assets/vendor-firebase-C2PYyePI.js","assets/contactMatcher-gfBCOxFC.js","assets/web-8CirWUOW.js","assets/vendor-motion-CMWHd819.js","assets/vendor-genai-DDA1pPv0.js","assets/vendor-icons-jsg86_wm.js","assets/vendor-markdown-ByIrXuz_.js","assets/web-CWOMGeNc.js","assets/LiveVoiceMode-BEK2saO0.js","assets/liveAudioEngine-BOj3EshB.js","assets/LiveVisionMode-D-96F0lP.js","assets/SettingsSheetContent-CsKXd5Y0.js","assets/GoogleContactsSheet-UszVO7Xz.js"])))=>i.map(i=>d[i]);
 import { a as requireReact, r as reactExports, j as jsxRuntimeExports, R as React, m as motion, A as AnimatePresence, u as useDragControls, b as useReducedMotion, c as useMotionValue, d as useSpring, e as useTransform, M as MotionConfig } from "./vendor-motion-CMWHd819.js";
 import { T as Type, G as GoogleGenAI, M as Modality, a as ThinkingLevel } from "./vendor-genai-DDA1pPv0.js";
-import { R as Radio, M as MicOff, a as Mic, V as Volume2, D as Download, C as ChevronRight, P as Phone, b as Camera, c as MessageSquare, X, d as Video, Z as Zap, e as ZapOff, S as SwitchCamera, f as CircleAlert, L as LoaderCircle, g as RotateCcw, h as Check, I as Image$1, i as Clock, F as Film, j as Pencil, G as Globe, k as CircleCheck, l as ShieldAlert, m as CircleX, n as Settings, U as Users, E as ExternalLink, o as Square, p as Copy, q as Paperclip, r as Send, T as Trash2, A as ArrowDown, s as Timer, t as Smartphone, u as Share, v as SquarePlus, W as WifiOff, H as House, w as TriangleAlert, x as RefreshCw, y as Sun, z as Moon, B as History, J as Brain } from "./vendor-icons-DZpmBbv_.js";
+import { R as Radio, M as MicOff, a as Mic, V as Volume2, D as Download, C as ChevronRight, P as Phone, b as Camera, c as MessageSquare, X, d as Video, Z as Zap, e as ZapOff, S as SwitchCamera, f as CircleAlert, L as LoaderCircle, g as RotateCcw, h as Check, I as Image$1, i as Clock, F as Film, j as Pencil, G as Globe, k as CircleCheck, l as ShieldAlert, m as CircleX, n as Settings, U as Users, E as ExternalLink, o as Square, p as Copy, q as Paperclip, r as Send, T as Trash2, A as ArrowDown, s as Timer, t as Smartphone, u as Share, v as SquarePlus, W as WifiOff, H as House, w as TriangleAlert, x as RefreshCw, y as Sun, z as Moon, B as History, J as Brain } from "./vendor-icons-jsg86_wm.js";
 import { M as Markdown, r as rehypeHighlight, a as remarkGfm } from "./vendor-markdown-ByIrXuz_.js";
 (function polyfill() {
   const relList = document.createElement("link").relList;
@@ -13015,9 +13015,9 @@ const STORAGE_LANGUAGE_KEY = "jarvis_assistant_language_v1";
 const ASSISTANT_LANGUAGE_META = {
   hinglish: {
     id: "hinglish",
-    label: "Hinglish",
-    shortLabel: "Hinglish",
-    subtitle: "Natural Hindi + English (Roman script)",
+    label: "Hindi",
+    shortLabel: "Hindi",
+    subtitle: "Hindi",
     spokenExamples: [
       "Bilkul Sir, maine aapka timer 5 minute par set kar diya hai.",
       "Ji Sir, flashlight 40% par set ho gayi hai. Kuch aur madad chahiye?"
@@ -13027,7 +13027,7 @@ const ASSISTANT_LANGUAGE_META = {
     id: "english",
     label: "English",
     shortLabel: "English",
-    subtitle: "Polished, concise Butler English",
+    subtitle: "English",
     spokenExamples: [
       "Certainly, Sir. I have set your timer for five minutes.",
       "Done, Sir. The flashlight is now at 40%. Anything else you need?"
@@ -13035,9 +13035,9 @@ const ASSISTANT_LANGUAGE_META = {
   },
   benglish: {
     id: "benglish",
-    label: "Benglish",
-    shortLabel: "Benglish",
-    subtitle: "Natural Bengali + English (Roman script)",
+    label: "Bengali",
+    shortLabel: "Bengali",
+    subtitle: "Bengali",
     spokenExamples: [
       "Nishchoi Sir, ami aapnar timer 5 minute er jonno set kore diyechi.",
       "Hoye geche Sir, flashlight 40% e set korechi. Aar kono sahajyo lagbe?"
@@ -14583,15 +14583,25 @@ function isAndroidDevice() {
   }
   return false;
 }
-async function setNativeHandsFreeBackgroundService(enabled, status, nativeListen) {
+async function setNativeHandsFreeBackgroundService(enabled, status, nativeListen, continuousConversation) {
   if (!isNativeApp()) return;
   try {
     await AndroidAutomation.setHandsFreeBackgroundService({
       enabled,
       status,
-      ...typeof nativeListen === "boolean" ? { nativeListen } : {}
+      ...typeof nativeListen === "boolean" ? { nativeListen } : {},
+      ...typeof continuousConversation === "boolean" ? { continuousConversation } : {}
     });
   } catch {
+  }
+}
+async function minimizeNativeAppToBackground() {
+  if (!isNativeApp()) return false;
+  try {
+    const res = await AndroidAutomation.minimizeApp();
+    return Boolean(res == null ? void 0 : res.success);
+  } catch {
+    return false;
   }
 }
 async function checkNativeAccessibilityEnabled() {
@@ -14608,15 +14618,6 @@ async function openNativeAccessibilitySettings() {
   try {
     const res = await AndroidAutomation.openAccessibilitySettings();
     return Boolean(res == null ? void 0 : res.success);
-  } catch {
-    return false;
-  }
-}
-async function requestNativeCallPermission() {
-  if (!isNativeApp()) return false;
-  try {
-    const res = await AndroidAutomation.requestCallPermission();
-    return Boolean(res == null ? void 0 : res.granted);
   } catch {
     return false;
   }
@@ -14642,15 +14643,6 @@ async function openNativeOverlaySettings() {
   if (!isNativeApp()) return false;
   try {
     const res = await AndroidAutomation.openOverlaySettings();
-    return Boolean(res == null ? void 0 : res.success);
-  } catch {
-    return false;
-  }
-}
-async function openNativeDndPolicySettings() {
-  if (!isNativeApp()) return false;
-  try {
-    const res = await AndroidAutomation.openDndPolicySettings();
     return Boolean(res == null ? void 0 : res.success);
   } catch {
     return false;
@@ -14790,104 +14782,6 @@ async function requestNativeUnrestrictedBattery() {
   } catch {
     return false;
   }
-}
-async function getNativeTorchInfo() {
-  const fallback = {
-    supported: false,
-    strengthSupported: false,
-    enabled: false,
-    level: 0,
-    maxLevel: 1,
-    defaultLevel: 1,
-    percent: 0
-  };
-  if (!isNativeApp()) return fallback;
-  try {
-    const res = await AndroidAutomation.getTorchInfo();
-    return {
-      supported: Boolean(res == null ? void 0 : res.supported),
-      strengthSupported: Boolean(res == null ? void 0 : res.strengthSupported),
-      enabled: Boolean(res == null ? void 0 : res.enabled),
-      level: typeof (res == null ? void 0 : res.level) === "number" ? res.level : 0,
-      maxLevel: typeof (res == null ? void 0 : res.maxLevel) === "number" ? Math.max(1, res.maxLevel) : 1,
-      defaultLevel: typeof (res == null ? void 0 : res.defaultLevel) === "number" ? Math.max(1, res.defaultLevel) : 1,
-      percent: typeof (res == null ? void 0 : res.percent) === "number" ? res.percent : 0,
-      message: res == null ? void 0 : res.message
-    };
-  } catch {
-    return fallback;
-  }
-}
-async function setNativeTorchIntensity(percent) {
-  const clamped = Math.max(0, Math.min(100, Math.round(percent)));
-  if (!isNativeApp()) {
-    return {
-      supported: false,
-      strengthSupported: false,
-      enabled: false,
-      level: 0,
-      maxLevel: 1,
-      defaultLevel: 1,
-      percent: 0,
-      message: "Flashlight control requires the installed JARVIS Android APK."
-    };
-  }
-  try {
-    const res = await AndroidAutomation.setTorchIntensity({ percent: clamped });
-    return {
-      supported: Boolean(res == null ? void 0 : res.supported),
-      strengthSupported: Boolean(res == null ? void 0 : res.strengthSupported),
-      enabled: Boolean(res == null ? void 0 : res.enabled),
-      level: typeof (res == null ? void 0 : res.level) === "number" ? res.level : 0,
-      maxLevel: typeof (res == null ? void 0 : res.maxLevel) === "number" ? Math.max(1, res.maxLevel) : 1,
-      defaultLevel: typeof (res == null ? void 0 : res.defaultLevel) === "number" ? Math.max(1, res.defaultLevel) : 1,
-      percent: typeof (res == null ? void 0 : res.percent) === "number" ? res.percent : clamped,
-      message: res == null ? void 0 : res.message
-    };
-  } catch (err) {
-    return {
-      supported: false,
-      strengthSupported: false,
-      enabled: false,
-      level: 0,
-      maxLevel: 1,
-      defaultLevel: 1,
-      percent: 0,
-      message: (err == null ? void 0 : err.message) || "Flashlight control failed."
-    };
-  }
-}
-function subscribeNativeTorchState(onUpdate) {
-  if (!isNativeApp()) return () => {
-  };
-  let disposed = false;
-  let removeFn = null;
-  void AndroidAutomation.addListener("nativeTorchState", (ev) => {
-    if (disposed || !ev) return;
-    onUpdate({
-      supported: Boolean(ev.supported),
-      strengthSupported: Boolean(ev.strengthSupported),
-      enabled: Boolean(ev.enabled),
-      level: typeof ev.level === "number" ? ev.level : 0,
-      maxLevel: typeof ev.maxLevel === "number" ? Math.max(1, ev.maxLevel) : 1,
-      defaultLevel: typeof ev.defaultLevel === "number" ? Math.max(1, ev.defaultLevel) : 1,
-      percent: typeof ev.percent === "number" ? ev.percent : 0,
-      message: typeof ev.message === "string" ? ev.message : void 0
-    });
-  }).then((handle) => {
-    if (disposed) {
-      void handle.remove().catch(() => {
-      });
-    } else {
-      removeFn = handle.remove;
-    }
-  }).catch(() => {
-  });
-  return () => {
-    disposed = true;
-    if (removeFn) void removeFn().catch(() => {
-    });
-  };
 }
 const TIER_MAP = {
   take_camera_snapshot: "web",
@@ -16569,7 +16463,7 @@ async function executeAutomationAction(actionName, args = {}, callbacks) {
       if (!phone && contactName) {
         try {
           const { resolveContactForAction } = await __vitePreload(async () => {
-            const { resolveContactForAction: resolveContactForAction2 } = await import("./googleContacts-DX3kFiI9.js").then((n) => n.o);
+            const { resolveContactForAction: resolveContactForAction2 } = await import("./googleContacts-D5wDZBE_.js").then((n) => n.o);
             return { resolveContactForAction: resolveContactForAction2 };
           }, true ? __vite__mapDeps([0,1,2]) : void 0);
           const decision = await resolveContactForAction(contactName, {
@@ -16759,7 +16653,7 @@ async function executeAutomationAction(actionName, args = {}, callbacks) {
       if (digitCount < 3 && contactName) {
         try {
           const { resolveContactForAction } = await __vitePreload(async () => {
-            const { resolveContactForAction: resolveContactForAction2 } = await import("./googleContacts-DX3kFiI9.js").then((n) => n.o);
+            const { resolveContactForAction: resolveContactForAction2 } = await import("./googleContacts-D5wDZBE_.js").then((n) => n.o);
             return { resolveContactForAction: resolveContactForAction2 };
           }, true ? __vite__mapDeps([0,1,2]) : void 0);
           const decision = await resolveContactForAction(contactName, {
@@ -16863,7 +16757,7 @@ async function executeAutomationAction(actionName, args = {}, callbacks) {
       if (phoneNumber.replace(/[^\d]/g, "").length < 3 && contactName) {
         try {
           const { resolveContactForAction } = await __vitePreload(async () => {
-            const { resolveContactForAction: resolveContactForAction2 } = await import("./googleContacts-DX3kFiI9.js").then((n) => n.o);
+            const { resolveContactForAction: resolveContactForAction2 } = await import("./googleContacts-D5wDZBE_.js").then((n) => n.o);
             return { resolveContactForAction: resolveContactForAction2 };
           }, true ? __vite__mapDeps([0,1,2]) : void 0);
           const decision = await resolveContactForAction(contactName, {
@@ -17437,7 +17331,7 @@ async function executeAutomationAction(actionName, args = {}, callbacks) {
     case "search_contacts": {
       const query = String(args.query || args.name || "").trim();
       const { ContactsAuthError, searchAllAvailableContacts } = await __vitePreload(async () => {
-        const { ContactsAuthError: ContactsAuthError2, searchAllAvailableContacts: searchAllAvailableContacts2 } = await import("./googleContacts-DX3kFiI9.js").then((n) => n.o);
+        const { ContactsAuthError: ContactsAuthError2, searchAllAvailableContacts: searchAllAvailableContacts2 } = await import("./googleContacts-D5wDZBE_.js").then((n) => n.o);
         return { ContactsAuthError: ContactsAuthError2, searchAllAvailableContacts: searchAllAvailableContacts2 };
       }, true ? __vite__mapDeps([0,1,2]) : void 0);
       const { evaluateContactResolution, learnContactAlias } = await __vitePreload(async () => {
@@ -17516,7 +17410,7 @@ async function executeAutomationAction(actionName, args = {}, callbacks) {
     case "list_contacts": {
       const limit = Math.min(50, Math.max(5, Number(args.limit ?? 20)));
       const { ContactsAuthError, listAllAvailableContacts } = await __vitePreload(async () => {
-        const { ContactsAuthError: ContactsAuthError2, listAllAvailableContacts: listAllAvailableContacts2 } = await import("./googleContacts-DX3kFiI9.js").then((n) => n.o);
+        const { ContactsAuthError: ContactsAuthError2, listAllAvailableContacts: listAllAvailableContacts2 } = await import("./googleContacts-D5wDZBE_.js").then((n) => n.o);
         return { ContactsAuthError: ContactsAuthError2, listAllAvailableContacts: listAllAvailableContacts2 };
       }, true ? __vite__mapDeps([0,1,2]) : void 0);
       try {
@@ -17581,7 +17475,7 @@ async function executeAutomationAction(actionName, args = {}, callbacks) {
         };
       }
       const { ContactsAuthError, createGoogleContact, saveLocalContact } = await __vitePreload(async () => {
-        const { ContactsAuthError: ContactsAuthError2, createGoogleContact: createGoogleContact2, saveLocalContact: saveLocalContact2 } = await import("./googleContacts-DX3kFiI9.js").then((n) => n.o);
+        const { ContactsAuthError: ContactsAuthError2, createGoogleContact: createGoogleContact2, saveLocalContact: saveLocalContact2 } = await import("./googleContacts-D5wDZBE_.js").then((n) => n.o);
         return { ContactsAuthError: ContactsAuthError2, createGoogleContact: createGoogleContact2, saveLocalContact: saveLocalContact2 };
       }, true ? __vite__mapDeps([0,1,2]) : void 0);
       try {
@@ -17647,7 +17541,7 @@ async function executeAutomationAction(actionName, args = {}, callbacks) {
         };
       }
       const { deleteGoogleContact, deleteLocalContact } = await __vitePreload(async () => {
-        const { deleteGoogleContact: deleteGoogleContact2, deleteLocalContact: deleteLocalContact2 } = await import("./googleContacts-DX3kFiI9.js").then((n) => n.o);
+        const { deleteGoogleContact: deleteGoogleContact2, deleteLocalContact: deleteLocalContact2 } = await import("./googleContacts-D5wDZBE_.js").then((n) => n.o);
         return { deleteGoogleContact: deleteGoogleContact2, deleteLocalContact: deleteLocalContact2 };
       }, true ? __vite__mapDeps([0,1,2]) : void 0);
       try {
@@ -21198,7 +21092,7 @@ function useSpeechDictation({ onInterim, onFinal, onError }) {
   return { isListening, isSupported, start, stop, toggle };
 }
 const App$1 = registerPlugin("App", {
-  web: () => __vitePreload(() => import("./web-C0pL4bcG.js"), true ? __vite__mapDeps([3,4,5,6,7]) : void 0).then((m) => new m.AppWeb())
+  web: () => __vitePreload(() => import("./web-8CirWUOW.js"), true ? __vite__mapDeps([3,4,5,6,7]) : void 0).then((m) => new m.AppWeb())
 });
 var Style;
 (function(Style2) {
@@ -21214,7 +21108,7 @@ var Animation;
 })(Animation || (Animation = {}));
 const StatusBar = registerPlugin("StatusBar");
 const SplashScreen = registerPlugin("SplashScreen", {
-  web: () => __vitePreload(() => import("./web-BF85YunV.js"), true ? __vite__mapDeps([8,4,5,6,7]) : void 0).then((m) => new m.SplashScreenWeb())
+  web: () => __vitePreload(() => import("./web-CWOMGeNc.js"), true ? __vite__mapDeps([8,4,5,6,7]) : void 0).then((m) => new m.SplashScreenWeb())
 });
 function useNativeAndroid({
   overlay,
@@ -21240,7 +21134,12 @@ function useNativeAndroid({
         current.onGoToHub();
         return;
       }
-      void App$1.exitApp();
+      void minimizeNativeAppToBackground().then((moved) => {
+        if (!moved) {
+          void App$1.minimizeApp().catch(() => {
+          });
+        }
+      });
     }).then((handle) => {
       listenerHandle = handle;
     }).catch(() => {
@@ -24537,14 +24436,14 @@ const GlassCottonDock = React.memo(
 );
 GlassCottonDock.displayName = "GlassCottonDock";
 const LazyLiveVoiceMode = reactExports.lazy(
-  () => __vitePreload(() => import("./LiveVoiceMode-C0qPy3_X.js"), true ? __vite__mapDeps([9,4,10,6,5,7]) : void 0).then((m) => ({ default: m.LiveVoiceMode }))
+  () => __vitePreload(() => import("./LiveVoiceMode-BEK2saO0.js"), true ? __vite__mapDeps([9,4,10,6,5,7]) : void 0).then((m) => ({ default: m.LiveVoiceMode }))
 );
 const LazyLiveVisionMode = reactExports.lazy(
-  () => __vitePreload(() => import("./LiveVisionMode-Cw1QxT_V.js"), true ? __vite__mapDeps([11,4,10,6,5,7]) : void 0).then((m) => ({ default: m.LiveVisionMode }))
+  () => __vitePreload(() => import("./LiveVisionMode-D-96F0lP.js"), true ? __vite__mapDeps([11,4,10,6,5,7]) : void 0).then((m) => ({ default: m.LiveVisionMode }))
 );
-const LazySettingsSheetContent = reactExports.lazy(() => __vitePreload(() => import("./SettingsSheetContent-BZ84srIm.js"), true ? __vite__mapDeps([12,4,6,5,7]) : void 0));
+const LazySettingsSheetContent = reactExports.lazy(() => __vitePreload(() => import("./SettingsSheetContent-CsKXd5Y0.js"), true ? __vite__mapDeps([12,4,6,5,7]) : void 0));
 const LazyGoogleContactsSheet = reactExports.lazy(
-  () => __vitePreload(() => import("./GoogleContactsSheet-tqNfpwV8.js"), true ? __vite__mapDeps([13,4,0,1,2,6,5,7]) : void 0).then((m) => ({ default: m.GoogleContactsSheet }))
+  () => __vitePreload(() => import("./GoogleContactsSheet-UszVO7Xz.js"), true ? __vite__mapDeps([13,4,0,1,2,6,5,7]) : void 0).then((m) => ({ default: m.GoogleContactsSheet }))
 );
 const STORAGE_MESSAGES_KEY = "jarvis_messages_v2";
 const STORAGE_SETTINGS_KEY = "jarvis_settings_v5";
@@ -24847,7 +24746,15 @@ function JarvisShell() {
     overlay,
     activePane,
     isDark,
-    onCloseOverlay: () => setOverlay("none"),
+    onCloseOverlay: () => {
+      setOverlay((prev) => {
+        if (prev === "voice" && !settingsRef.current.wakeWord) {
+          setSettings((s) => s.wakeWord ? s : { ...s, wakeWord: true });
+        }
+        return "none";
+      });
+      setVoiceAutoStartedFromUrl(false);
+    },
     onGoToHub: () => setActivePane("hub")
   });
   reactExports.useEffect(() => {
@@ -25012,7 +24919,12 @@ function JarvisShell() {
     });
   }, []);
   const closeOverlay = reactExports.useCallback(() => {
-    setOverlay("none");
+    setOverlay((prev) => {
+      if (prev === "voice" && !settingsRef.current.wakeWord) {
+        setSettings((s) => s.wakeWord ? s : { ...s, wakeWord: true });
+      }
+      return "none";
+    });
     setVoiceAutoStartedFromUrl(false);
     if (getCustomApiKey()) {
       setAttachmentNotice((prev) => (prev == null ? void 0 : prev.showSettingsCta) ? null : prev);
@@ -26237,7 +26149,7 @@ clientExports.createRoot(document.getElementById("root")).render(
   /* @__PURE__ */ jsxRuntimeExports.jsx(reactExports.StrictMode, { children: /* @__PURE__ */ jsxRuntimeExports.jsx(App, {}) })
 );
 export {
-  setBridgeUrl as $,
+  getHapticsIntensityLabel as $,
   removeCachedPiperVoiceModel as A,
   reactDomExports as B,
   EASE_FLUID as C,
@@ -26245,49 +26157,44 @@ export {
   EASE_OUT_EXPO as E,
   clearCustomApiKey as F,
   getNativePermissionsStatus as G,
-  getNativeTorchInfo as H,
-  subscribeNativeTorchState as I,
+  openNativeAccessibilitySettings as H,
+  openNativeOverlaySettings as I,
   JarvisMark as J,
-  openNativeAccessibilitySettings as K,
-  requestNativeCallPermission as L,
+  openNativeWriteSettingsPermission as K,
+  requestNativeUnrestrictedBattery as L,
   MEMORY_CATEGORY_LABELS as M,
-  requestNativeContactsPermission as N,
-  openNativeOverlaySettings as O,
-  openNativeWriteSettingsPermission as P,
-  openNativeDndPolicySettings as Q,
-  requestNativeUnrestrictedBattery as R,
+  setAutoScreenVisionEnabled as N,
+  getBridgeUrl as O,
+  getBridgeToken as P,
+  isAndroidDevice as Q,
+  testLocalBridgeHealth as R,
   SPRING_SNAPPY as S,
-  setNativeTorchIntensity as T,
-  setAutoScreenVisionEnabled as U,
-  getBridgeUrl as V,
-  getBridgeToken as W,
-  isAndroidDevice as X,
-  testLocalBridgeHealth as Y,
-  DEFAULT_LOCAL_BRIDGE_URL as Z,
+  DEFAULT_LOCAL_BRIDGE_URL as T,
+  setBridgeUrl as U,
+  setBridgeToken as V,
+  getHapticsIntensity as W,
+  PWAInstallButton as X,
+  ASSISTANT_LANGUAGE_META as Y,
+  ALLOWED_ASSISTANT_LANGUAGES as Z,
   __vitePreload as _,
   startNativeScreenShare as a,
-  setBridgeToken as a0,
-  getHapticsIntensity as a1,
-  PWAInstallButton as a2,
-  ASSISTANT_LANGUAGE_META as a3,
-  ALLOWED_ASSISTANT_LANGUAGES as a4,
-  getHapticsIntensityLabel as a5,
-  setHapticsIntensity as a6,
-  MobileBottomSheet as a7,
-  listNativePhonebookContacts as a8,
-  searchNativePhonebookContacts as a9,
-  WebPlugin as aa,
+  setHapticsIntensity as a0,
+  MobileBottomSheet as a1,
+  listNativePhonebookContacts as a2,
+  searchNativePhonebookContacts as a3,
+  requestNativeContactsPermission as a4,
+  WebPlugin as a5,
   isSafeNativeLaunchUri as b,
   stopSpokenReply as c,
-  getLockedAssistantLanguage as d,
+  setNativeHandsFreeBackgroundService as d,
   executeAutomationAction as e,
-  connectDirectLiveSession as f,
+  getLockedAssistantLanguage as f,
   getCustomApiKey as g,
   haptics as h,
   isNativeApp as i,
-  detectLanguageSwitchCommand as j,
-  setLockedAssistantLanguage as k,
-  setNativeHandsFreeBackgroundService as l,
+  connectDirectLiveSession as j,
+  detectLanguageSwitchCommand as k,
+  setLockedAssistantLanguage as l,
   subscribeNativeScreenFrames as m,
   subscribeNativeScreenShareState as n,
   getAutoScreenVisionEnabled as o,

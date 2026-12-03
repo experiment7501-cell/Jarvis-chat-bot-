@@ -6,6 +6,8 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.View;
 import android.view.WindowManager;
 import android.webkit.GeolocationPermissions;
@@ -27,6 +29,51 @@ import java.util.List;
 
 public class MainActivity extends BridgeActivity {
     private static final int PERMISSION_REQUEST_CODE = 9001;
+    private final Handler keepAliveHandler = new Handler(Looper.getMainLooper());
+    private volatile boolean isActivityInBackground = false;
+
+    private final Runnable backgroundWebViewKeepAliveRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (!isActivityInBackground) return;
+            if (shouldKeepWebViewAlive()) {
+                resumeWebViewAndTimers();
+                keepAliveHandler.postDelayed(this, 1600L);
+            }
+        }
+    };
+
+    public static boolean shouldKeepWebViewAlive() {
+        if (JarvisVoiceService.isServiceRunning()) return true;
+        if (JarvisScreenShareService.isRunning()) return true;
+        JarvisAccessibilityService acc = JarvisAccessibilityService.getInstance();
+        return acc != null && acc.isAccessibilityStreamActive();
+    }
+
+    private void resumeWebViewAndTimers() {
+        try {
+            if (this.bridge != null && this.bridge.getWebView() != null) {
+                WebView webView = this.bridge.getWebView();
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
+                }
+                webView.onResume();
+                webView.resumeTimers();
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void schedulePostBackgroundKeepAlive() {
+        keepAliveHandler.removeCallbacks(backgroundWebViewKeepAliveRunnable);
+        resumeWebViewAndTimers();
+        // Android ViewRootImpl dispatches onWindowVisibilityChanged(View.GONE) AFTER onStop().
+        // Re-assert WebView resume at +40ms, +180ms, +600ms, and then every 1600ms while backgrounded.
+        keepAliveHandler.postDelayed(this::resumeWebViewAndTimers, 40L);
+        keepAliveHandler.postDelayed(this::resumeWebViewAndTimers, 180L);
+        keepAliveHandler.postDelayed(this::resumeWebViewAndTimers, 600L);
+        keepAliveHandler.postDelayed(backgroundWebViewKeepAliveRunnable, 1600L);
+    }
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -212,40 +259,46 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        // Never destroy MainActivity on root back press when background voice or screen vision is running
+        if (shouldKeepWebViewAlive()) {
+            moveTaskToBack(true);
+            return;
+        }
+        super.onBackPressed();
+    }
+
+    @Override
     public void onPause() {
+        isActivityInBackground = true;
         super.onPause();
-        // When JARVIS Hands-Free foreground service is active, prevent Android WebView
-        // from pausing JavaScript timers and Web Audio / SpeechRecognition loops in background.
-        try {
-            if (JarvisVoiceService.isServiceRunning() && this.bridge != null && this.bridge.getWebView() != null) {
-                this.bridge.getWebView().onResume();
-                this.bridge.getWebView().resumeTimers();
-            }
-        } catch (Exception ignored) {
+        if (shouldKeepWebViewAlive()) {
+            schedulePostBackgroundKeepAlive();
         }
     }
 
     @Override
     public void onStop() {
+        isActivityInBackground = true;
         super.onStop();
-        try {
-            if (JarvisVoiceService.isServiceRunning() && this.bridge != null && this.bridge.getWebView() != null) {
-                this.bridge.getWebView().onResume();
-                this.bridge.getWebView().resumeTimers();
-            }
-        } catch (Exception ignored) {
+        if (shouldKeepWebViewAlive()) {
+            schedulePostBackgroundKeepAlive();
         }
     }
 
     @Override
     public void onResume() {
+        isActivityInBackground = false;
+        keepAliveHandler.removeCallbacks(backgroundWebViewKeepAliveRunnable);
         super.onResume();
-        try {
-            if (this.bridge != null && this.bridge.getWebView() != null) {
-                this.bridge.getWebView().onResume();
-                this.bridge.getWebView().resumeTimers();
-            }
-        } catch (Exception ignored) {
-        }
+        resumeWebViewAndTimers();
+    }
+
+    @Override
+    public void onDestroy() {
+        isActivityInBackground = false;
+        keepAliveHandler.removeCallbacksAndMessages(null);
+        super.onDestroy();
     }
 }

@@ -3,6 +3,7 @@ import { App as CapApp } from '@capacitor/app';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { SplashScreen } from '@capacitor/splash-screen';
 import { isNativeApp } from '../lib/apiConfig';
+import { minimizeNativeAppToBackground } from '../lib/automationBridge';
 
 interface UseNativeAndroidOptions {
   overlay: 'none' | 'voice' | 'camera' | 'settings' | 'history' | 'contacts';
@@ -14,7 +15,7 @@ interface UseNativeAndroidOptions {
 
 /**
  * Integrates native Android behaviors when running inside the Capacitor APK:
- * - Hardware back button: overlay -> chat -> hub -> exit app
+ * - Hardware back button: overlay -> chat -> hub -> move task to background (preserving Live Voice & Screen Share)
  * - StatusBar dynamic styling: syncs with Warm Cotton Light, Warm Espresso Dark, and Live Camera
  * - SplashScreen smooth dismissal after React mounts
  */
@@ -44,7 +45,13 @@ export function useNativeAndroid({
         current.onGoToHub();
         return;
       }
-      void CapApp.exitApp();
+      // Move task to background instead of destroying MainActivity (exitApp),
+      // so continuous background Live Voice and Screen Share keep running uninterrupted.
+      void minimizeNativeAppToBackground().then((moved) => {
+        if (!moved) {
+          void CapApp.minimizeApp().catch(() => {});
+        }
+      });
     })
       .then((handle) => {
         listenerHandle = handle;

@@ -4065,10 +4065,6 @@
     color: #d4c9bc;
   }
 
-  .text-\[\#D66A36\] {
-    color: #d66a36;
-  }
-
   .text-\[\#DC5537\] {
     color: #dc5537;
   }
@@ -5636,10 +5632,6 @@
 
   .dark\:text-\[\#F07A5B\]:where(.dark, .dark *) {
     color: #f07a5b;
-  }
-
-  .dark\:text-\[\#F09A5B\]:where(.dark, .dark *) {
-    color: #f09a5b;
   }
 
   .dark\:text-\[\#F27D76\]:where(.dark, .dark *) {

@@ -546,6 +546,23 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                 }
             );
             if (started) {
+                if (!JarvisVoiceService.isServiceRunning()) {
+                    try {
+                        JarvisVoiceService.setKeepAliveRequested(true);
+                        Context ctx = getContext();
+                        Intent keepAliveIntent = new Intent(ctx, JarvisVoiceService.class);
+                        keepAliveIntent.setAction(JarvisVoiceService.ACTION_START);
+                        keepAliveIntent.putExtra("status", "Live Screen Vision active in background");
+                        keepAliveIntent.putExtra("nativeListen", false);
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            ctx.startForegroundService(keepAliveIntent);
+                        } else {
+                            ctx.startService(keepAliveIntent);
+                        }
+                    } catch (Exception ignored) {
+                    }
+                }
+
                 JSObject stateEvt = new JSObject();
                 stateEvt.put("active", true);
                 stateEvt.put("mode", "accessibility");
@@ -1238,14 +1255,17 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
     public void setHandsFreeBackgroundService(PluginCall call) {
         Boolean enabled = call.getBoolean("enabled", true);
         Boolean nativeListen = call.getBoolean("nativeListen", false);
+        Boolean continuousConversation = call.getBoolean("continuousConversation", false);
         String status = call.getString("status", "Listening for \"Hey Jarvis\" in background");
         Context ctx = getContext();
         try {
             Intent serviceIntent = new Intent(ctx, JarvisVoiceService.class);
             if (Boolean.TRUE.equals(enabled)) {
+                JarvisVoiceService.setKeepAliveRequested(true);
                 serviceIntent.setAction(JarvisVoiceService.ACTION_START);
                 serviceIntent.putExtra("status", status);
                 serviceIntent.putExtra("nativeListen", Boolean.TRUE.equals(nativeListen));
+                serviceIntent.putExtra("continuousConversation", Boolean.TRUE.equals(continuousConversation));
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     ctx.startForegroundService(serviceIntent);
                 } else {
@@ -1257,6 +1277,27 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                 ret.put("message", "JARVIS Hands-Free background service active.");
                 call.resolve(ret);
             } else {
+                // Keep foreground service alive if Accessibility screen sharing is still active
+                JarvisAccessibilityService acc = JarvisAccessibilityService.getInstance();
+                if (acc != null && acc.isAccessibilityStreamActive()) {
+                    serviceIntent.setAction(JarvisVoiceService.ACTION_START);
+                    serviceIntent.putExtra("status", "Live Screen Vision active in background");
+                    serviceIntent.putExtra("nativeListen", false);
+                    serviceIntent.putExtra("continuousConversation", false);
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        ctx.startForegroundService(serviceIntent);
+                    } else {
+                        ctx.startService(serviceIntent);
+                    }
+                    JSObject ret = new JSObject();
+                    ret.put("success", true);
+                    ret.put("running", true);
+                    ret.put("message", "JARVIS background service kept alive for active screen sharing.");
+                    call.resolve(ret);
+                    return;
+                }
+
+                JarvisVoiceService.setKeepAliveRequested(false);
                 serviceIntent.setAction(JarvisVoiceService.ACTION_STOP);
                 ctx.startService(serviceIntent);
                 JSObject ret = new JSObject();
@@ -1272,6 +1313,26 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
             ret.put("message", "Failed to toggle background service: " + e.getMessage());
             call.resolve(ret);
         }
+    }
+
+    @PluginMethod
+    public void minimizeApp(PluginCall call) {
+        Activity activity = getActivity();
+        if (activity == null) {
+            resolveFailure(call, "Activity unavailable");
+            return;
+        }
+        activity.runOnUiThread(() -> {
+            try {
+                boolean moved = activity.moveTaskToBack(true);
+                JSObject ret = new JSObject();
+                ret.put("success", moved);
+                ret.put("message", "Moved JARVIS to background without stopping services.");
+                call.resolve(ret);
+            } catch (Exception e) {
+                resolveFailure(call, "Failed to move app to background: " + e.getMessage());
+            }
+        });
     }
 
     // =========================================================================

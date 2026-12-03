@@ -86,10 +86,33 @@ export class LiveAudioEngine {
   private sourceNode: MediaStreamAudioSourceNode | null = null;
   private processorNode: ScriptProcessorNode | null = null;
   private silentGainNode: GainNode | null = null;
+  private keepAliveTimer: number | null = null;
   private activeSources = new Set<AudioBufferSourceNode>();
   private nextStartTime = 0;
   private muted = false;
   private disposed = false;
+
+  private attachAutoResume(ctx: AudioContext): void {
+    ctx.onstatechange = () => {
+      if (this.disposed) return;
+      if (ctx.state === 'suspended') {
+        ctx.resume().catch(() => {});
+      }
+    };
+  }
+
+  private startBackgroundWatchdog(): void {
+    if (this.keepAliveTimer !== null || typeof window === 'undefined') return;
+    this.keepAliveTimer = window.setInterval(() => {
+      if (this.disposed) return;
+      if (this.inputCtx && this.inputCtx.state === 'suspended') {
+        this.inputCtx.resume().catch(() => {});
+      }
+      if (this.outputCtx && this.outputCtx.state === 'suspended') {
+        this.outputCtx.resume().catch(() => {});
+      }
+    }, 1500);
+  }
 
   /**
    * Eagerly creates/resumes the 24kHz output AudioContext so early Gemini audio
@@ -99,6 +122,7 @@ export class LiveAudioEngine {
     if (this.disposed) return null;
     if (!this.outputCtx) {
       this.outputCtx = createSafeAudioContext(OUTPUT_SAMPLE_RATE);
+      this.attachAutoResume(this.outputCtx);
     }
     if (this.outputCtx.state === 'suspended') {
       this.outputCtx.resume().catch(() => {});
@@ -155,6 +179,8 @@ export class LiveAudioEngine {
     }
 
     this.inputCtx = createSafeAudioContext(TARGET_INPUT_RATE);
+    this.attachAutoResume(this.inputCtx);
+    this.startBackgroundWatchdog();
     if (this.inputCtx.state === 'suspended') {
       // Do not hang indefinitely if browser blocks AudioContext.resume() before first user gesture (?live=true)
       await Promise.race([
@@ -269,6 +295,10 @@ export class LiveAudioEngine {
 
   dispose(): void {
     this.disposed = true;
+    if (this.keepAliveTimer !== null && typeof window !== 'undefined') {
+      window.clearInterval(this.keepAliveTimer);
+      this.keepAliveTimer = null;
+    }
     this.interrupt();
 
     try {
@@ -293,11 +323,17 @@ export class LiveAudioEngine {
     this.micStream?.getTracks().forEach((t) => t.stop());
     this.micStream = null;
 
-    if (this.inputCtx && this.inputCtx.state !== 'closed') {
-      this.inputCtx.close().catch(() => {});
+    if (this.inputCtx) {
+      this.inputCtx.onstatechange = null;
+      if (this.inputCtx.state !== 'closed') {
+        this.inputCtx.close().catch(() => {});
+      }
     }
-    if (this.outputCtx && this.outputCtx.state !== 'closed') {
-      this.outputCtx.close().catch(() => {});
+    if (this.outputCtx) {
+      this.outputCtx.onstatechange = null;
+      if (this.outputCtx.state !== 'closed') {
+        this.outputCtx.close().catch(() => {});
+      }
     }
     this.inputCtx = null;
     this.outputCtx = null;

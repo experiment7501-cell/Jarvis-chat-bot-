@@ -174,7 +174,9 @@ export interface AndroidAutomationPluginInterface {
     enabled: boolean;
     status?: string;
     nativeListen?: boolean;
+    continuousConversation?: boolean;
   }): Promise<NativeAndroidResult>;
+  minimizeApp(): Promise<NativeAndroidResult>;
   openApp(options: { appName: string; packageName?: string }): Promise<NativeAndroidResult>;
   searchYouTube(options: { query: string; autoPlay?: boolean }): Promise<NativeAndroidResult>;
   sendWhatsApp(options: {
@@ -350,7 +352,8 @@ export function isAndroidDevice(): boolean {
 export async function setNativeHandsFreeBackgroundService(
   enabled: boolean,
   status?: string,
-  nativeListen?: boolean
+  nativeListen?: boolean,
+  continuousConversation?: boolean
 ): Promise<void> {
   if (!isNativeApp()) return;
   try {
@@ -358,9 +361,20 @@ export async function setNativeHandsFreeBackgroundService(
       enabled,
       status,
       ...(typeof nativeListen === 'boolean' ? { nativeListen } : {}),
+      ...(typeof continuousConversation === 'boolean' ? { continuousConversation } : {}),
     });
   } catch {
     // Ignore if plugin method is unavailable on older web builds
+  }
+}
+
+export async function minimizeNativeAppToBackground(): Promise<boolean> {
+  if (!isNativeApp()) return false;
+  try {
+    const res = await AndroidAutomation.minimizeApp();
+    return Boolean(res?.success);
+  } catch {
+    return false;
   }
 }
 
@@ -495,6 +509,19 @@ export async function stopNativeScreenShare(): Promise<boolean> {
     return Boolean(res?.success);
   } catch {
     return false;
+  }
+}
+
+export async function getNativeScreenShareStatus(): Promise<{
+  active: boolean;
+  mode: 'media_projection' | 'accessibility' | 'none';
+  canAccessibilityScreenshot: boolean;
+} | null> {
+  if (!isNativeApp()) return null;
+  try {
+    return await AndroidAutomation.getScreenShareStatus();
+  } catch {
+    return null;
   }
 }
 
