@@ -52,6 +52,7 @@ public class JarvisAccessibilityService extends AccessibilityService {
     });
     private final ByteArrayOutputStream reusableScreenshotOut = new ByteArrayOutputStream(40 * 1024);
     private volatile long lastWhatsAppEventAttemptMs = 0L;
+private long screenshotStartedAtMs = 0L;
 
     public static class ActionOutcome {
         public final boolean success;
