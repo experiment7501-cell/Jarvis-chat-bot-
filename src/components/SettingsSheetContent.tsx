@@ -1,15 +1,14 @@
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
-import { Users, ChevronRight, ChevronDown, ChevronUp, SlidersHorizontal } from 'lucide-react';
+import { Users, ChevronRight, ChevronDown, ChevronUp, Monitor } from 'lucide-react';
 import type { AppSettings, MemoryCategory, MemoryItem, VoiceEngineType } from '../types';
 import { haptics } from '../lib/haptics';
 import { SPRING_SNAPPY } from '../lib/motion';
-import { getCustomBackendUrl } from '../lib/apiConfig';
 import { getBridgeUrl, DEFAULT_LOCAL_BRIDGE_URL, isAndroidDevice } from '../lib/automationBridge';
 import { PWAInstallButton } from './PWAInstallButton';
 import { VoiceEngineCard } from './VoiceEngineCard';
 import { MemoryBankCard } from './MemoryBankCard';
-import { GeminiApiKeyCard, BackendServerCard } from './ServerConnectionCard';
+import { GeminiApiKeyCard } from './ServerConnectionCard';
 import { MobileAutomationBridgeCard } from './MobileAutomationBridgeCard';
 import { LocalBridgeCard } from './LocalBridgeCard';
 
@@ -93,10 +92,9 @@ const SettingsSheetContent: React.FC<SettingsSheetContentProps> = ({
   onOpenContacts,
 }) => {
   const isDesktopPc = !isAndroidDevice();
-  const [showAdvanced, setShowAdvanced] = useState<boolean>(() => {
-    const customBackend = getCustomBackendUrl().trim();
+  const [showRemoteBridge, setShowRemoteBridge] = useState<boolean>(() => {
     const customBridge = getBridgeUrl().trim();
-    return Boolean(customBackend) || (Boolean(customBridge) && customBridge !== DEFAULT_LOCAL_BRIDGE_URL);
+    return Boolean(customBridge) && customBridge !== DEFAULT_LOCAL_BRIDGE_URL;
   });
 
   return (
@@ -224,49 +222,48 @@ const SettingsSheetContent: React.FC<SettingsSheetContentProps> = ({
         </div>
       </section>
 
-      {/* Advanced (Backend Server & Remote Desktop Bridge) */}
-      <section className="space-y-2">
-        <SectionLabel>Advanced</SectionLabel>
-        <div className="rounded-3xl clay-card overflow-hidden">
-          <button
-            type="button"
-            onClick={() => {
-              haptics.light();
-              setShowAdvanced((v) => !v);
-            }}
-            aria-expanded={showAdvanced}
-            className="w-full min-h-[56px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#1F1B18]/[0.025] dark:hover:bg-[#F4EEE6]/[0.045] transition-colors"
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-9 h-9 rounded-2xl clay-inset flex items-center justify-center text-[#5A5148] dark:text-[#C9BEB0] shrink-0">
-                <SlidersHorizontal size={16} />
+      {/* Remote Desktop Bridge (on mobile devices) */}
+      {!isDesktopPc && (
+        <section className="space-y-2">
+          <SectionLabel>Desktop Companion</SectionLabel>
+          <div className="rounded-3xl clay-card overflow-hidden">
+            <button
+              type="button"
+              onClick={() => {
+                haptics.light();
+                setShowRemoteBridge((v) => !v);
+              }}
+              aria-expanded={showRemoteBridge}
+              className="w-full min-h-[56px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#1F1B18]/[0.025] dark:hover:bg-[#F4EEE6]/[0.045] transition-colors"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-2xl clay-inset flex items-center justify-center text-[#2C6769] dark:text-[#63BEB9] shrink-0">
+                  <Monitor size={16} />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate">
+                    Remote PC Bridge
+                  </p>
+                  <p className="text-xs text-[#6B6259] dark:text-[#A89C8E] truncate">
+                    Control a Windows, macOS, or Linux PC on your network
+                  </p>
+                </div>
               </div>
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate">
-                  {isDesktopPc ? 'Backend Server' : 'Server & Desktop Bridge'}
-                </p>
-                <p className="text-xs text-[#6B6259] dark:text-[#A89C8E] truncate">
-                  {isDesktopPc
-                    ? 'Custom API server endpoint'
-                    : 'Custom backend host and remote PC bridge'}
-                </p>
-              </div>
-            </div>
-            {showAdvanced ? (
-              <ChevronUp size={16} className="text-[#8A8075] dark:text-[#8E8275] shrink-0" />
-            ) : (
-              <ChevronDown size={16} className="text-[#8A8075] dark:text-[#8E8275] shrink-0" />
-            )}
-          </button>
-        </div>
-
-        {showAdvanced && (
-          <div className="space-y-3 pt-1">
-            <BackendServerCard />
-            {!isDesktopPc && <LocalBridgeCard />}
+              {showRemoteBridge ? (
+                <ChevronUp size={16} className="text-[#8A8075] dark:text-[#8E8275] shrink-0" />
+              ) : (
+                <ChevronDown size={16} className="text-[#8A8075] dark:text-[#8E8275] shrink-0" />
+              )}
+            </button>
           </div>
-        )}
-      </section>
+
+          {showRemoteBridge && (
+            <div className="pt-1">
+              <LocalBridgeCard />
+            </div>
+          )}
+        </section>
+      )}
     </div>
   );
 };

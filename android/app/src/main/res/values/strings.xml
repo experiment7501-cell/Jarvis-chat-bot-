@@ -1,9 +1,9 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Jarvis OS</string>
-    <string name="title_activity_main">Jarvis OS</string>
+    <string name="app_name">JARVIS AI Assistant</string>
+    <string name="title_activity_main">JARVIS AI Assistant</string>
     <string name="package_name">com.jarvis.assistant</string>
     <string name="custom_url_scheme">com.jarvis.assistant</string>
     <string name="jarvis_accessibility_label">JARVIS Screen Control</string>
-    <string name="jarvis_accessibility_description">Allows JARVIS to perform hands-free voice scrolling, swiping, clicking, typing, and searching across apps on your behalf.</string>
+    <string name="jarvis_accessibility_description">Allows JARVIS AI Assistant to read screen elements, perform live screen vision, and execute hands-free voice scrolling, tapping, typing, messaging, and navigation across apps on your behalf.</string>
 </resources>

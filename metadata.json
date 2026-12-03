@@ -1,6 +1,6 @@
 {
-  "name": "Jarvis Operating System",
-  "description": "A highly advanced, AI-powered system orchestrator and tactical voice assistant.",
+  "name": "JARVIS AI Assistant",
+  "description": "Personal AI assistant with Gemini multimodal chat, photo and video camera upload, live voice & vision, native Android automation, PC companion bridge, and persistent memory.",
   "requestFramePermissions": [
     "microphone",
     "camera",

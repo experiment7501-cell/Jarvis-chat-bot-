@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.jarvis.assistant',
-  appName: 'Jarvis OS',
+  appName: 'JARVIS AI Assistant',
   webDir: 'dist',
   server: {
     // Secure https://localhost origin is required by Android WebView for microphone & camera access

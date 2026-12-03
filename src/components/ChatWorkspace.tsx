@@ -37,6 +37,7 @@ import { haptics } from '../lib/haptics';
 import { formatFileSize } from '../lib/mediaAttachments';
 import { EASE_OUT_EXPO, SPRING_SNAPPY } from '../lib/motion';
 import { JarvisMark } from './JarvisMark';
+import { ChatCameraCaptureModal } from './ChatCameraCaptureModal';
 
 export interface AttachmentNotice {
   message: string;
@@ -60,8 +61,7 @@ interface ChatWorkspaceProps {
   onToggleListening: () => void;
   onToggleSpeakMessage?: (message: Message) => void;
   onClearChat: () => void;
-  onOpenCamera: () => void;
-  onSelectMediaFiles: (files: FileList) => void;
+  onSelectMediaFiles: (files: FileList | File[]) => void;
   onRemoveAttachment: (attachmentId: string) => void;
   onDismissAttachmentNotice: () => void;
   onOpenSettings: () => void;
@@ -709,8 +709,7 @@ interface ChatComposerProps {
   onSend: (text: string) => void;
   onStopGeneration: () => void;
   onToggleListening: () => void;
-  onOpenCamera: () => void;
-  onSelectMediaFiles: (files: FileList) => void;
+  onSelectMediaFiles: (files: FileList | File[]) => void;
   onRemoveAttachment: (attachmentId: string) => void;
   onDismissAttachmentNotice: () => void;
   onOpenSettings: () => void;
@@ -732,13 +731,13 @@ const ChatComposer: React.FC<ChatComposerProps> = React.memo(
     onSend,
     onStopGeneration,
     onToggleListening,
-    onOpenCamera,
     onSelectMediaFiles,
     onRemoveAttachment,
     onDismissAttachmentNotice,
     onOpenSettings,
   }) => {
     const [draft, setDraft] = useState('');
+    const [isCameraCaptureOpen, setIsCameraCaptureOpen] = useState(false);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -883,14 +882,24 @@ const ChatComposer: React.FC<ChatComposerProps> = React.memo(
             type="button"
             onClick={() => {
               haptics.medium();
-              onOpenCamera();
+              setIsCameraCaptureOpen(true);
             }}
-            aria-label="Open live camera"
-            className="min-h-[44px] min-w-[44px] rounded-2xl clay-btn-soft flex items-center justify-center text-[#5A5148] hover:text-[#C94B30] dark:text-[#C9BEB0] dark:hover:text-[#F07A5B] shrink-0"
-            title="Live Camera"
+            disabled={isPreparingMedia}
+            aria-label="Take photo or record video"
+            className="min-h-[44px] min-w-[44px] rounded-2xl clay-btn-soft flex items-center justify-center text-[#5A5148] hover:text-[#C94B30] dark:text-[#C9BEB0] dark:hover:text-[#F07A5B] shrink-0 disabled:opacity-50"
+            title="Capture photo or video"
           >
             <Camera size={19} />
           </button>
+
+          <ChatCameraCaptureModal
+            isOpen={isCameraCaptureOpen}
+            onClose={() => setIsCameraCaptureOpen(false)}
+            onAttachFile={(file) => onSelectMediaFiles([file])}
+            onPickFromGallery={() => {
+              window.setTimeout(() => fileInputRef.current?.click(), 120);
+            }}
+          />
 
           <textarea
             ref={textareaRef}
@@ -977,7 +986,6 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = React.memo(
     onToggleListening,
     onToggleSpeakMessage,
     onClearChat,
-    onOpenCamera,
     onSelectMediaFiles,
     onRemoveAttachment,
     onDismissAttachmentNotice,
@@ -1183,7 +1191,6 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = React.memo(
           onSend={handleComposerSend}
           onStopGeneration={onStopGeneration}
           onToggleListening={onToggleListening}
-          onOpenCamera={onOpenCamera}
           onSelectMediaFiles={onSelectMediaFiles}
           onRemoveAttachment={onRemoveAttachment}
           onDismissAttachmentNotice={onDismissAttachmentNotice}

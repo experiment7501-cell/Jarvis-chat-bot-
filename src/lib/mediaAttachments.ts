@@ -171,6 +171,7 @@ export async function prepareMediaFiles(
     }
 
     if (mime.startsWith('video/')) {
+      const cleanVideoMime = (mime.split(';')[0] || 'video/mp4').trim();
       if (file.size > MAX_FILES_API_VIDEO_BYTES) {
         notices.push(
           `"${file.name}" is ${formatFileSize(file.size)}, which exceeds the 100 MB video upload limit.`
@@ -186,7 +187,7 @@ export async function prepareMediaFiles(
           attachments.push({
             id: createAttachmentId(),
             kind: 'video',
-            mimeType: file.type || 'video/mp4',
+            mimeType: cleanVideoMime,
             name: file.name || 'video.mp4',
             sizeBytes: file.size,
             previewUrl,
@@ -205,7 +206,7 @@ export async function prepareMediaFiles(
         attachments.push({
           id: createAttachmentId(),
           kind: 'video',
-          mimeType: file.type || 'video/mp4',
+          mimeType: cleanVideoMime,
           name: file.name || 'video.mp4',
           sizeBytes: file.size,
           previewUrl,

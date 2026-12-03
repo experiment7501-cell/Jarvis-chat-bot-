@@ -1,7 +1,7 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/googleContacts-osYjfdUK.js","assets/vendor-firebase-C2PYyePI.js","assets/web-BInvvPO5.js","assets/vendor-motion-CMWHd819.js","assets/vendor-genai-DDA1pPv0.js","assets/vendor-icons-BqRIaYj2.js","assets/vendor-markdown-ByIrXuz_.js","assets/web-BENrjZQz.js","assets/LiveVoiceMode-xiU8nsvL.js","assets/liveAudioEngine-Bd65IGwT.js","assets/LiveVisionMode-QvYBundN.js","assets/SettingsSheetContent-DbNPaa2Z.js","assets/GoogleContactsSheet-DRlkkHrW.js"])))=>i.map(i=>d[i]);
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/googleContacts-B1h2-SZU.js","assets/vendor-firebase-C2PYyePI.js","assets/web-D2AnVC68.js","assets/vendor-motion-CMWHd819.js","assets/vendor-genai-DDA1pPv0.js","assets/vendor-icons-D1tOvnKw.js","assets/vendor-markdown-ByIrXuz_.js","assets/web-BB9eQNHs.js","assets/LiveVoiceMode-CeZlyHTQ.js","assets/liveAudioEngine-Bd65IGwT.js","assets/LiveVisionMode-BsSrDgmO.js","assets/SettingsSheetContent-C6uFkiYe.js","assets/GoogleContactsSheet-mBm02vhC.js"])))=>i.map(i=>d[i]);
 import { a as requireReact, r as reactExports, j as jsxRuntimeExports, R as React, m as motion, A as AnimatePresence, u as useDragControls, b as useReducedMotion, c as useMotionValue, d as useSpring, e as useTransform, M as MotionConfig } from "./vendor-motion-CMWHd819.js";
 import { T as Type, G as GoogleGenAI, M as Modality, a as ThinkingLevel } from "./vendor-genai-DDA1pPv0.js";
-import { R as Radio, M as MicOff, D as Download, a as Mic, V as Volume2, C as ChevronRight, P as Phone, b as Camera, c as MessageSquare, d as Clock, e as RotateCcw, f as CircleAlert, F as Film, g as Pencil, G as Globe, Z as Zap, h as CircleCheck, L as LoaderCircle, S as ShieldAlert, i as CircleX, j as Settings, U as Users, E as ExternalLink, k as Square, l as Check, m as Copy, X, n as Paperclip, o as Send, T as Trash2, A as ArrowDown, p as Timer, q as Smartphone, r as Share, s as SquarePlus, W as WifiOff, H as House, t as TriangleAlert, u as RefreshCw, v as Sun, w as Moon, x as History, B as Brain } from "./vendor-icons-BqRIaYj2.js";
+import { R as Radio, M as MicOff, D as Download, a as Mic, V as Volume2, C as ChevronRight, P as Phone, b as Camera, c as MessageSquare, X, d as Video, Z as Zap, e as ZapOff, S as SwitchCamera, f as CircleAlert, L as LoaderCircle, g as RotateCcw, h as Check, I as Image$1, i as Clock, F as Film, j as Pencil, G as Globe, k as CircleCheck, l as ShieldAlert, m as CircleX, n as Settings, U as Users, E as ExternalLink, o as Square, p as Copy, q as Paperclip, r as Send, T as Trash2, A as ArrowDown, s as Timer, t as Smartphone, u as Share, v as SquarePlus, W as WifiOff, H as House, w as TriangleAlert, x as RefreshCw, y as Sun, z as Moon, B as History, J as Brain } from "./vendor-icons-D1tOvnKw.js";
 import { M as Markdown, r as rehypeHighlight, a as remarkGfm } from "./vendor-markdown-ByIrXuz_.js";
 (function polyfill() {
   const relList = document.createElement("link").relList;
@@ -12693,8 +12693,14 @@ class CapacitorHttpPluginWeb extends WebPlugin {
 registerPlugin("CapacitorHttp", {
   web: () => new CapacitorHttpPluginWeb()
 });
-const STORAGE_BACKEND_URL_KEY = "jarvis_backend_url_v1";
+const LEGACY_BACKEND_URL_KEY = "jarvis_backend_url_v1";
 const STORAGE_GEMINI_API_KEY = "jarvis_gemini_api_key_v1";
+if (typeof window !== "undefined") {
+  try {
+    localStorage.removeItem(LEGACY_BACKEND_URL_KEY);
+  } catch {
+  }
+}
 const DEFAULT_NATIVE_BACKEND_URL = ("https://jarvis-chat-bot-seven.vercel.app" == null ? void 0 : "https://jarvis-chat-bot-seven.vercel.app".trim().replace(/\/+$/, "")) || "https://ais-pre-z3zzxe47pyl5yji66pavqz-638226836144.asia-southeast1.run.app";
 function isNativeApp() {
   try {
@@ -12710,9 +12716,6 @@ function getCustomApiKey() {
   } catch {
     return "";
   }
-}
-function hasCustomApiKey() {
-  return getCustomApiKey().length > 0;
 }
 function setCustomApiKey(rawKey) {
   const trimmed = rawKey.trim();
@@ -12753,59 +12756,7 @@ function getApiRequestHeaders(extra = {}) {
   }
   return headers;
 }
-function normalizeBackendUrl(raw) {
-  const trimmed = raw.trim();
-  if (!trimmed) return "";
-  const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
-  try {
-    const parsed = new URL(withScheme);
-    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
-      return null;
-    }
-    if (!parsed.hostname) {
-      return null;
-    }
-    return parsed.origin.replace(/\/+$/, "");
-  } catch {
-    return null;
-  }
-}
-function getCustomBackendUrl() {
-  if (typeof window === "undefined") return "";
-  try {
-    const stored = localStorage.getItem(STORAGE_BACKEND_URL_KEY) || "";
-    const normalized = normalizeBackendUrl(stored);
-    return normalized || "";
-  } catch {
-    return "";
-  }
-}
-function setCustomBackendUrl(rawUrl) {
-  const trimmed = rawUrl.trim();
-  if (!trimmed) {
-    try {
-      localStorage.removeItem(STORAGE_BACKEND_URL_KEY);
-    } catch {
-    }
-    return { ok: true, value: "" };
-  }
-  const normalized = normalizeBackendUrl(trimmed);
-  if (!normalized) {
-    return {
-      ok: false,
-      value: "",
-      error: "Enter a valid https:// or http:// server URL."
-    };
-  }
-  try {
-    localStorage.setItem(STORAGE_BACKEND_URL_KEY, normalized);
-  } catch {
-  }
-  return { ok: true, value: normalized };
-}
 function getApiBaseUrl() {
-  const custom = getCustomBackendUrl();
-  if (custom) return custom;
   if (isNativeApp()) {
     return DEFAULT_NATIVE_BACKEND_URL;
   }
@@ -12825,75 +12776,6 @@ function resolveWsUrl(path) {
   }
   const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
   return `${protocol}//${window.location.host}${cleanPath}`;
-}
-async function checkBackendHealth(overrideBaseUrl) {
-  const customKeyPresent = hasCustomApiKey();
-  const normalizedOverride = overrideBaseUrl !== void 0 ? normalizeBackendUrl(overrideBaseUrl) : void 0;
-  if (overrideBaseUrl !== void 0 && overrideBaseUrl.trim() && normalizedOverride === null) {
-    return {
-      ok: false,
-      apiConfigured: false,
-      serverKeyConfigured: false,
-      hasCustomKey: customKeyPresent,
-      latencyMs: 0,
-      targetUrl: overrideBaseUrl.trim(),
-      error: "Invalid server URL format."
-    };
-  }
-  const base = normalizedOverride && normalizedOverride.length > 0 ? normalizedOverride : overrideBaseUrl !== void 0 && !overrideBaseUrl.trim() ? isNativeApp() ? DEFAULT_NATIVE_BACKEND_URL : "" : getApiBaseUrl();
-  const targetUrl = base ? `${base}/api/health` : "/api/health";
-  const startedAt = performance.now();
-  const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), 8e3);
-  try {
-    const res = await fetch(targetUrl, {
-      method: "GET",
-      cache: "no-store",
-      headers: getApiRequestHeaders(),
-      signal: controller.signal
-    });
-    const latencyMs = Math.round(performance.now() - startedAt);
-    if (!res.ok) {
-      return {
-        ok: false,
-        apiConfigured: false,
-        serverKeyConfigured: false,
-        hasCustomKey: customKeyPresent,
-        latencyMs,
-        targetUrl: base || window.location.origin,
-        error: `Server responded with status ${res.status}.`
-      };
-    }
-    const data = await res.json();
-    const healthy = (data == null ? void 0 : data.status) === "ok" || Boolean(data == null ? void 0 : data.ok);
-    const serverKeyConfigured = Boolean(
-      (data == null ? void 0 : data.serverKeyConfigured) !== void 0 ? data.serverKeyConfigured : data == null ? void 0 : data.apiConfigured
-    );
-    const apiConfigured = Boolean((data == null ? void 0 : data.apiConfigured) || serverKeyConfigured || customKeyPresent);
-    return {
-      ok: healthy,
-      apiConfigured,
-      serverKeyConfigured,
-      hasCustomKey: customKeyPresent,
-      latencyMs,
-      targetUrl: base || window.location.origin,
-      error: healthy ? void 0 : "Unexpected health response from server."
-    };
-  } catch (err) {
-    const latencyMs = Math.round(performance.now() - startedAt);
-    const isTimeout = err instanceof Error && err.name === "AbortError";
-    return {
-      ok: false,
-      apiConfigured: false,
-      serverKeyConfigured: false,
-      hasCustomKey: customKeyPresent,
-      latencyMs,
-      targetUrl: base || window.location.origin,
-      error: isTimeout ? "Connection timed out after 8 seconds." : "Could not reach the JARVIS backend server."
-    };
-  } finally {
-    window.clearTimeout(timer);
-  }
 }
 const CHAT_MODEL_CHAIN = [
   "gemini-3.5-flash-lite",
@@ -13546,7 +13428,7 @@ async function streamChatDirect(apiKey, options) {
   throw createDirectError(lastErr);
 }
 async function uploadVideoToGeminiFiles(apiKey, file, onStatus, signal) {
-  const mimeType = file.type || "video/mp4";
+  const mimeType = ((file.type || "video/mp4").split(";")[0] || "video/mp4").trim();
   const safeName = file.name || "jarvis-video.mp4";
   onStatus == null ? void 0 : onStatus("Uploading video to Gemini...");
   const startRes = await fetch(
@@ -13927,7 +13809,7 @@ function createAttachmentFromCameraBase64(base64) {
     uploadMode: "inline"
   };
 }
-async function prepareMediaFiles(fileList, hasCustomApiKey2, existingCount = 0) {
+async function prepareMediaFiles(fileList, hasCustomApiKey, existingCount = 0) {
   const files = Array.from(fileList);
   const attachments = [];
   const notices = [];
@@ -13953,6 +13835,7 @@ async function prepareMediaFiles(fileList, hasCustomApiKey2, existingCount = 0) 
       continue;
     }
     if (mime.startsWith("video/")) {
+      const cleanVideoMime = (mime.split(";")[0] || "video/mp4").trim();
       if (file.size > MAX_FILES_API_VIDEO_BYTES) {
         notices.push(
           `"${file.name}" is ${formatFileSize(file.size)}, which exceeds the 100 MB video upload limit.`
@@ -13967,7 +13850,7 @@ async function prepareMediaFiles(fileList, hasCustomApiKey2, existingCount = 0) 
           attachments.push({
             id: createAttachmentId(),
             kind: "video",
-            mimeType: file.type || "video/mp4",
+            mimeType: cleanVideoMime,
             name: file.name || "video.mp4",
             sizeBytes: file.size,
             previewUrl,
@@ -13979,12 +13862,12 @@ async function prepareMediaFiles(fileList, hasCustomApiKey2, existingCount = 0) 
         }
         continue;
       }
-      if (hasCustomApiKey2) {
+      if (hasCustomApiKey) {
         const previewUrl = URL.createObjectURL(file);
         attachments.push({
           id: createAttachmentId(),
           kind: "video",
-          mimeType: file.type || "video/mp4",
+          mimeType: cleanVideoMime,
           name: file.name || "video.mp4",
           sizeBytes: file.size,
           previewUrl,
@@ -16613,7 +16496,7 @@ async function executeAutomationAction(actionName, args = {}, callbacks) {
     case "search_contacts": {
       const query = String(args.query || args.name || "").trim();
       const { ContactsAuthError, searchAllAvailableContacts } = await __vitePreload(async () => {
-        const { ContactsAuthError: ContactsAuthError2, searchAllAvailableContacts: searchAllAvailableContacts2 } = await import("./googleContacts-osYjfdUK.js").then((n) => n.j);
+        const { ContactsAuthError: ContactsAuthError2, searchAllAvailableContacts: searchAllAvailableContacts2 } = await import("./googleContacts-B1h2-SZU.js").then((n) => n.o);
         return { ContactsAuthError: ContactsAuthError2, searchAllAvailableContacts: searchAllAvailableContacts2 };
       }, true ? __vite__mapDeps([0,1]) : void 0);
       try {
@@ -16667,7 +16550,7 @@ async function executeAutomationAction(actionName, args = {}, callbacks) {
     case "list_contacts": {
       const limit = Math.min(50, Math.max(5, Number(args.limit ?? 20)));
       const { ContactsAuthError, listAllAvailableContacts } = await __vitePreload(async () => {
-        const { ContactsAuthError: ContactsAuthError2, listAllAvailableContacts: listAllAvailableContacts2 } = await import("./googleContacts-osYjfdUK.js").then((n) => n.j);
+        const { ContactsAuthError: ContactsAuthError2, listAllAvailableContacts: listAllAvailableContacts2 } = await import("./googleContacts-B1h2-SZU.js").then((n) => n.o);
         return { ContactsAuthError: ContactsAuthError2, listAllAvailableContacts: listAllAvailableContacts2 };
       }, true ? __vite__mapDeps([0,1]) : void 0);
       try {
@@ -16732,7 +16615,7 @@ async function executeAutomationAction(actionName, args = {}, callbacks) {
         };
       }
       const { ContactsAuthError, createGoogleContact, saveLocalContact } = await __vitePreload(async () => {
-        const { ContactsAuthError: ContactsAuthError2, createGoogleContact: createGoogleContact2, saveLocalContact: saveLocalContact2 } = await import("./googleContacts-osYjfdUK.js").then((n) => n.j);
+        const { ContactsAuthError: ContactsAuthError2, createGoogleContact: createGoogleContact2, saveLocalContact: saveLocalContact2 } = await import("./googleContacts-B1h2-SZU.js").then((n) => n.o);
         return { ContactsAuthError: ContactsAuthError2, createGoogleContact: createGoogleContact2, saveLocalContact: saveLocalContact2 };
       }, true ? __vite__mapDeps([0,1]) : void 0);
       try {
@@ -16798,7 +16681,7 @@ async function executeAutomationAction(actionName, args = {}, callbacks) {
         };
       }
       const { deleteGoogleContact, deleteLocalContact } = await __vitePreload(async () => {
-        const { deleteGoogleContact: deleteGoogleContact2, deleteLocalContact: deleteLocalContact2 } = await import("./googleContacts-osYjfdUK.js").then((n) => n.j);
+        const { deleteGoogleContact: deleteGoogleContact2, deleteLocalContact: deleteLocalContact2 } = await import("./googleContacts-B1h2-SZU.js").then((n) => n.o);
         return { deleteGoogleContact: deleteGoogleContact2, deleteLocalContact: deleteLocalContact2 };
       }, true ? __vite__mapDeps([0,1]) : void 0);
       try {
@@ -20332,7 +20215,7 @@ function useSpeechDictation({ onInterim, onFinal, onError }) {
   return { isListening, isSupported, start, stop, toggle };
 }
 const App$1 = registerPlugin("App", {
-  web: () => __vitePreload(() => import("./web-BInvvPO5.js"), true ? __vite__mapDeps([2,3,4,5,6]) : void 0).then((m) => new m.AppWeb())
+  web: () => __vitePreload(() => import("./web-D2AnVC68.js"), true ? __vite__mapDeps([2,3,4,5,6]) : void 0).then((m) => new m.AppWeb())
 });
 var Style;
 (function(Style2) {
@@ -20348,7 +20231,7 @@ var Animation;
 })(Animation || (Animation = {}));
 const StatusBar = registerPlugin("StatusBar");
 const SplashScreen = registerPlugin("SplashScreen", {
-  web: () => __vitePreload(() => import("./web-BENrjZQz.js"), true ? __vite__mapDeps([7,3,4,5,6]) : void 0).then((m) => new m.SplashScreenWeb())
+  web: () => __vitePreload(() => import("./web-BB9eQNHs.js"), true ? __vite__mapDeps([7,3,4,5,6]) : void 0).then((m) => new m.SplashScreenWeb())
 });
 function useNativeAndroid({
   overlay,
@@ -20657,7 +20540,7 @@ function useWakeWord({
           navigator.mediaSession.metadata = new MediaMetadata({
             title: "JARVIS Voice Assistant",
             artist: isFollowUpMode ? "Listening for command · Speak Now" : enabled ? 'Hands-Free Active · Say "Hey Jarvis"' : "Keep-Awake Active · Ready",
-            album: "JARVIS OS"
+            album: "JARVIS AI Assistant"
           });
           navigator.mediaSession.playbackState = "playing";
           try {
@@ -21481,6 +21364,757 @@ const VoiceHub = React.memo(({
   ] });
 });
 VoiceHub.displayName = "VoiceHub";
+var reactDomExports = requireReactDom();
+function normalizeBaseMime(rawMime, fallback) {
+  const clean = rawMime.split(";")[0].trim().toLowerCase();
+  return clean || fallback;
+}
+function pickSupportedVideoRecorderMime() {
+  if (typeof MediaRecorder === "undefined" || typeof MediaRecorder.isTypeSupported !== "function") {
+    return "";
+  }
+  const candidates = [
+    "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
+    "video/mp4",
+    "video/webm;codecs=vp8,opus",
+    "video/webm;codecs=vp9,opus",
+    "video/webm"
+  ];
+  for (const candidate of candidates) {
+    try {
+      if (MediaRecorder.isTypeSupported(candidate)) {
+        return candidate;
+      }
+    } catch {
+    }
+  }
+  return "";
+}
+function formatTimer(seconds) {
+  const safe = Math.max(0, Math.floor(seconds));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+const ChatCameraCaptureModal = ({
+  isOpen,
+  onClose,
+  onAttachFile,
+  onPickFromGallery
+}) => {
+  const [mode, setMode] = reactExports.useState("photo");
+  const [facingMode, setFacingMode] = reactExports.useState("environment");
+  const [isInitializing, setIsInitializing] = reactExports.useState(false);
+  const [cameraError, setCameraError] = reactExports.useState(null);
+  const [isRecording, setIsRecording] = reactExports.useState(false);
+  const [recordSeconds, setRecordSeconds] = reactExports.useState(0);
+  const [hasAudioTrack, setHasAudioTrack] = reactExports.useState(true);
+  const [shutterFlash, setShutterFlash] = reactExports.useState(false);
+  const [torchSupported, setTorchSupported] = reactExports.useState(false);
+  const [torchOn, setTorchOn] = reactExports.useState(false);
+  const [captured, setCaptured] = reactExports.useState(null);
+  const videoRef = reactExports.useRef(null);
+  const streamRef = reactExports.useRef(null);
+  const recorderRef = reactExports.useRef(null);
+  const recordedChunksRef = reactExports.useRef([]);
+  const recordTimerRef = reactExports.useRef(null);
+  const recordSecondsRef = reactExports.useRef(0);
+  const mountedRef = reactExports.useRef(true);
+  const activeStartIdRef = reactExports.useRef(0);
+  const nativePhotoInputRef = reactExports.useRef(null);
+  const nativeVideoInputRef = reactExports.useRef(null);
+  const hasCustomKey = Boolean(getCustomApiKey());
+  const maxVideoSeconds = hasCustomKey ? 60 : 25;
+  const clearRecordTimer = reactExports.useCallback(() => {
+    if (recordTimerRef.current !== null) {
+      window.clearInterval(recordTimerRef.current);
+      recordTimerRef.current = null;
+    }
+  }, []);
+  const stopStream = reactExports.useCallback(() => {
+    clearRecordTimer();
+    const rec = recorderRef.current;
+    if (rec && rec.state !== "inactive") {
+      try {
+        rec.ondataavailable = null;
+        rec.onstop = null;
+        rec.stop();
+      } catch {
+      }
+    }
+    recorderRef.current = null;
+    recordedChunksRef.current = [];
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => {
+        try {
+          track.stop();
+        } catch {
+        }
+      });
+      streamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+    setIsRecording(false);
+    setRecordSeconds(0);
+    recordSecondsRef.current = 0;
+    setTorchOn(false);
+    setTorchSupported(false);
+  }, [clearRecordTimer]);
+  const revokeCapturedPreview = reactExports.useCallback((item) => {
+    var _a;
+    if ((_a = item == null ? void 0 : item.previewUrl) == null ? void 0 : _a.startsWith("blob:")) {
+      try {
+        URL.revokeObjectURL(item.previewUrl);
+      } catch {
+      }
+    }
+  }, []);
+  const startCamera = reactExports.useCallback(
+    async (targetFacing, targetMode) => {
+      var _a;
+      const startId = ++activeStartIdRef.current;
+      stopStream();
+      setIsInitializing(true);
+      setCameraError(null);
+      if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== "function") {
+        setIsInitializing(false);
+        setCameraError(
+          "Live viewfinder is unavailable in this browser. Use the device camera or gallery button below."
+        );
+        return;
+      }
+      const wantAudio = targetMode === "video";
+      const videoConstraints = {
+        facingMode: { ideal: targetFacing },
+        width: { ideal: targetMode === "photo" ? 1920 : 1280 },
+        height: { ideal: targetMode === "photo" ? 1080 : 720 }
+      };
+      let stream = null;
+      let audioGranted = wantAudio;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: videoConstraints,
+          audio: wantAudio
+        });
+      } catch {
+        if (wantAudio) {
+          audioGranted = false;
+          try {
+            stream = await navigator.mediaDevices.getUserMedia({
+              video: videoConstraints,
+              audio: false
+            });
+          } catch {
+          }
+        }
+        if (!stream) {
+          try {
+            stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+            audioGranted = false;
+          } catch (err) {
+            if (!mountedRef.current || activeStartIdRef.current !== startId) return;
+            const msg = err instanceof Error && err.name === "NotAllowedError" ? "Camera permission was blocked. Allow camera access or use the device camera button below." : "Could not access the camera. Check permissions or capture using your device camera below.";
+            setCameraError(msg);
+            setIsInitializing(false);
+            return;
+          }
+        }
+      }
+      if (!mountedRef.current || activeStartIdRef.current !== startId) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      streamRef.current = stream;
+      setHasAudioTrack(audioGranted && stream.getAudioTracks().length > 0);
+      try {
+        const videoTrack = stream.getVideoTracks()[0];
+        const caps = (_a = videoTrack == null ? void 0 : videoTrack.getCapabilities) == null ? void 0 : _a.call(videoTrack);
+        setTorchSupported(Boolean(caps == null ? void 0 : caps.torch) && targetFacing === "environment");
+      } catch {
+        setTorchSupported(false);
+      }
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        await videoRef.current.play().catch(() => {
+        });
+      }
+      setIsInitializing(false);
+    },
+    [stopStream]
+  );
+  reactExports.useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      activeStartIdRef.current += 1;
+      stopStream();
+    };
+  }, [stopStream]);
+  reactExports.useEffect(() => {
+    if (!isOpen) {
+      activeStartIdRef.current += 1;
+      stopStream();
+      setCaptured((prev) => {
+        revokeCapturedPreview(prev);
+        return null;
+      });
+      setCameraError(null);
+      setMode("photo");
+      return;
+    }
+    if (!captured) {
+      void startCamera(facingMode, mode);
+    }
+  }, [isOpen, facingMode, mode, captured, startCamera, stopStream, revokeCapturedPreview]);
+  reactExports.useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        haptics.light();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isOpen, onClose]);
+  const handleToggleTorch = reactExports.useCallback(async () => {
+    var _a;
+    const track = (_a = streamRef.current) == null ? void 0 : _a.getVideoTracks()[0];
+    if (!track || !torchSupported) return;
+    const next = !torchOn;
+    try {
+      await track.applyConstraints({
+        advanced: [{ torch: next }]
+      });
+      haptics.light();
+      setTorchOn(next);
+    } catch {
+      setTorchSupported(false);
+      setTorchOn(false);
+    }
+  }, [torchOn, torchSupported]);
+  const handleFlipCamera = reactExports.useCallback(() => {
+    if (isRecording) return;
+    haptics.light();
+    setFacingMode((prev) => prev === "environment" ? "user" : "environment");
+  }, [isRecording]);
+  const handleCapturePhoto = reactExports.useCallback(() => {
+    const video = videoRef.current;
+    if (!video || video.videoWidth === 0 || video.videoHeight === 0) return;
+    haptics.medium();
+    setShutterFlash(true);
+    window.setTimeout(() => setShutterFlash(false), 160);
+    const maxEdge = 1600;
+    const scale = Math.min(1, maxEdge / Math.max(video.videoWidth, video.videoHeight));
+    const width = Math.max(1, Math.round(video.videoWidth * scale));
+    const height = Math.max(1, Math.round(video.videoHeight * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    if (facingMode === "user") {
+      ctx.translate(width, 0);
+      ctx.scale(-1, 1);
+    }
+    ctx.drawImage(video, 0, 0, width, height);
+    canvas.toBlob(
+      (blob) => {
+        if (!blob || !mountedRef.current) return;
+        const stamp = (/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-").slice(0, 19);
+        const file = new File([blob], `photo-${stamp}.jpg`, { type: "image/jpeg" });
+        const previewUrl = URL.createObjectURL(blob);
+        stopStream();
+        setCaptured((prev) => {
+          revokeCapturedPreview(prev);
+          return { kind: "photo", file, previewUrl };
+        });
+      },
+      "image/jpeg",
+      0.88
+    );
+  }, [facingMode, stopStream, revokeCapturedPreview]);
+  const handleStopRecording = reactExports.useCallback(() => {
+    clearRecordTimer();
+    const rec = recorderRef.current;
+    if (rec && rec.state !== "inactive") {
+      haptics.medium();
+      try {
+        rec.stop();
+      } catch {
+        setIsRecording(false);
+      }
+    }
+  }, [clearRecordTimer]);
+  const handleStartRecording = reactExports.useCallback(() => {
+    const stream = streamRef.current;
+    if (!stream || typeof MediaRecorder === "undefined") {
+      setCameraError("In-app video recording is not supported in this browser. Use Record via Device below.");
+      return;
+    }
+    const supportedMime = pickSupportedVideoRecorderMime();
+    const options = {
+      videoBitsPerSecond: hasCustomKey ? 14e5 : 72e4,
+      audioBitsPerSecond: 64e3
+    };
+    if (supportedMime) {
+      options.mimeType = supportedMime;
+    }
+    let recorder;
+    try {
+      recorder = new MediaRecorder(stream, options);
+    } catch {
+      try {
+        recorder = new MediaRecorder(stream);
+      } catch {
+        setCameraError("Unable to start video recorder. Use Record via Device below.");
+        return;
+      }
+    }
+    recordedChunksRef.current = [];
+    recorderRef.current = recorder;
+    recordSecondsRef.current = 0;
+    setRecordSeconds(0);
+    recorder.ondataavailable = (ev) => {
+      if (ev.data && ev.data.size > 0) {
+        recordedChunksRef.current.push(ev.data);
+      }
+    };
+    recorder.onstop = () => {
+      clearRecordTimer();
+      const chunks = recordedChunksRef.current;
+      recordedChunksRef.current = [];
+      recorderRef.current = null;
+      if (!mountedRef.current || chunks.length === 0) {
+        setIsRecording(false);
+        return;
+      }
+      const rawMime = recorder.mimeType || supportedMime || "video/webm";
+      const cleanMime = normalizeBaseMime(rawMime, "video/webm");
+      const ext = cleanMime.includes("mp4") ? "mp4" : "webm";
+      const blob = new Blob(chunks, { type: cleanMime });
+      const stamp = (/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-").slice(0, 19);
+      const file = new File([blob], `video-${stamp}.${ext}`, { type: cleanMime });
+      const previewUrl = URL.createObjectURL(blob);
+      const finalDuration = Math.max(1, recordSecondsRef.current);
+      stopStream();
+      setCaptured((prev) => {
+        revokeCapturedPreview(prev);
+        return { kind: "video", file, previewUrl, durationSec: finalDuration };
+      });
+    };
+    haptics.medium();
+    setIsRecording(true);
+    recorder.start(250);
+    recordTimerRef.current = window.setInterval(() => {
+      recordSecondsRef.current += 1;
+      setRecordSeconds(recordSecondsRef.current);
+      if (recordSecondsRef.current >= maxVideoSeconds) {
+        handleStopRecording();
+      }
+    }, 1e3);
+  }, [clearRecordTimer, handleStopRecording, hasCustomKey, maxVideoSeconds, revokeCapturedPreview, stopStream]);
+  const handleShutterPress = reactExports.useCallback(() => {
+    if (mode === "photo") {
+      handleCapturePhoto();
+    } else if (isRecording) {
+      handleStopRecording();
+    } else {
+      handleStartRecording();
+    }
+  }, [mode, isRecording, handleCapturePhoto, handleStartRecording, handleStopRecording]);
+  const handleRetake = reactExports.useCallback(() => {
+    haptics.light();
+    setCaptured((prev) => {
+      revokeCapturedPreview(prev);
+      return null;
+    });
+  }, [revokeCapturedPreview]);
+  const handleConfirmAttach = reactExports.useCallback(() => {
+    if (!captured) return;
+    haptics.medium();
+    const fileToAttach = captured.file;
+    revokeCapturedPreview(captured);
+    setCaptured(null);
+    onAttachFile(fileToAttach);
+    onClose();
+  }, [captured, onAttachFile, onClose, revokeCapturedPreview]);
+  const handleNativeInputChange = reactExports.useCallback(
+    (e) => {
+      var _a;
+      const file = (_a = e.target.files) == null ? void 0 : _a[0];
+      e.target.value = "";
+      if (!file) return;
+      haptics.medium();
+      onAttachFile(file);
+      onClose();
+    },
+    [onAttachFile, onClose]
+  );
+  if (typeof document === "undefined") return null;
+  const progressRatio = Math.min(1, recordSeconds / maxVideoSeconds);
+  const ringCircumference = 2 * Math.PI * 34;
+  return reactDomExports.createPortal(
+    /* @__PURE__ */ jsxRuntimeExports.jsx(AnimatePresence, { children: isOpen && /* @__PURE__ */ jsxRuntimeExports.jsxs(
+      motion.div,
+      {
+        initial: { opacity: 0, y: 20 },
+        animate: { opacity: 1, y: 0 },
+        exit: { opacity: 0, y: 20 },
+        transition: { duration: 0.22, ease: EASE_OUT_EXPO },
+        role: "dialog",
+        "aria-modal": "true",
+        "aria-label": "Capture photo or video for chat",
+        className: "fixed inset-0 z-[190] bg-[#120F0D] text-[#F4EEE6] flex flex-col select-none overflow-hidden",
+        children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx(
+            "input",
+            {
+              ref: nativePhotoInputRef,
+              type: "file",
+              accept: "image/*",
+              capture: "environment",
+              onChange: handleNativeInputChange,
+              className: "hidden",
+              "aria-hidden": "true"
+            }
+          ),
+          /* @__PURE__ */ jsxRuntimeExports.jsx(
+            "input",
+            {
+              ref: nativeVideoInputRef,
+              type: "file",
+              accept: "video/*",
+              capture: "environment",
+              onChange: handleNativeInputChange,
+              className: "hidden",
+              "aria-hidden": "true"
+            }
+          ),
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "relative z-20 shrink-0 px-4 pt-3 pb-2.5 pt-safe flex items-center justify-between bg-gradient-to-b from-black/75 via-black/40 to-transparent", children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx(
+              "button",
+              {
+                type: "button",
+                onClick: () => {
+                  haptics.light();
+                  onClose();
+                },
+                "aria-label": "Close camera",
+                className: "w-11 h-11 rounded-2xl bg-white/12 hover:bg-white/20 active:scale-95 border border-white/15 flex items-center justify-center text-[#F4EEE6] transition",
+                children: /* @__PURE__ */ jsxRuntimeExports.jsx(X, { size: 20 })
+              }
+            ),
+            isRecording ? /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "px-3.5 py-1.5 rounded-full bg-[#C93B3B]/90 border border-white/20 flex items-center gap-2 text-xs font-mono font-semibold tracking-wider text-white shadow-lg", children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "w-2 h-2 rounded-full bg-white animate-pulse" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: formatTimer(recordSeconds) }),
+              /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "text-white/70", children: [
+                "/ ",
+                formatTimer(maxVideoSeconds)
+              ] })
+            ] }) : captured ? /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "px-3.5 py-1.5 rounded-full bg-white/12 border border-white/15 text-xs font-semibold text-[#F4EEE6] flex items-center gap-2", children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: captured.kind === "photo" ? "Photo Preview" : "Video Preview" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "text-[#C9BEB0] font-mono text-[11px]", children: [
+                "· ",
+                formatFileSize(captured.file.size)
+              ] })
+            ] }) : /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "px-3 py-1.5 rounded-full bg-white/10 border border-white/15 text-xs font-medium text-[#EAE2D7] flex items-center gap-1.5", children: [
+              mode === "photo" ? /* @__PURE__ */ jsxRuntimeExports.jsx(Camera, { size: 13 }) : /* @__PURE__ */ jsxRuntimeExports.jsx(Video, { size: 13 }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: mode === "photo" ? "Capture Photo" : "Record Video" })
+            ] }),
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-2 min-w-[44px] justify-end", children: [
+              !captured && torchSupported && /* @__PURE__ */ jsxRuntimeExports.jsx(
+                "button",
+                {
+                  type: "button",
+                  onClick: () => void handleToggleTorch(),
+                  "aria-label": torchOn ? "Turn flash off" : "Turn flash on",
+                  className: `w-11 h-11 rounded-2xl border flex items-center justify-center transition active:scale-95 ${torchOn ? "bg-[#F0B46B] text-[#1C1612] border-[#F0B46B]" : "bg-white/12 hover:bg-white/20 border-white/15 text-[#F4EEE6]"}`,
+                  children: torchOn ? /* @__PURE__ */ jsxRuntimeExports.jsx(Zap, { size: 18 }) : /* @__PURE__ */ jsxRuntimeExports.jsx(ZapOff, { size: 18 })
+                }
+              ),
+              !captured && !isRecording && !cameraError && /* @__PURE__ */ jsxRuntimeExports.jsx(
+                "button",
+                {
+                  type: "button",
+                  onClick: handleFlipCamera,
+                  "aria-label": "Switch camera",
+                  className: "w-11 h-11 rounded-2xl bg-white/12 hover:bg-white/20 active:scale-95 border border-white/15 flex items-center justify-center text-[#F4EEE6] transition",
+                  children: /* @__PURE__ */ jsxRuntimeExports.jsx(SwitchCamera, { size: 19 })
+                }
+              )
+            ] })
+          ] }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "relative flex-1 min-h-0 flex items-center justify-center overflow-hidden bg-[#0B0908]", children: captured ? /* @__PURE__ */ jsxRuntimeExports.jsx(
+            motion.div,
+            {
+              initial: { opacity: 0, scale: 0.97 },
+              animate: { opacity: 1, scale: 1 },
+              transition: { duration: 0.2, ease: EASE_OUT_EXPO },
+              className: "w-full h-full flex items-center justify-center p-3 sm:p-6",
+              children: captured.kind === "photo" ? /* @__PURE__ */ jsxRuntimeExports.jsx(
+                "img",
+                {
+                  src: captured.previewUrl,
+                  alt: "Captured preview",
+                  className: "max-w-full max-h-full object-contain rounded-3xl shadow-2xl border border-white/10"
+                }
+              ) : /* @__PURE__ */ jsxRuntimeExports.jsx(
+                "video",
+                {
+                  src: captured.previewUrl,
+                  controls: true,
+                  autoPlay: true,
+                  playsInline: true,
+                  className: "max-w-full max-h-full rounded-3xl shadow-2xl border border-white/10 bg-black"
+                }
+              )
+            },
+            "captured-preview"
+          ) : cameraError ? /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "max-w-sm mx-auto px-6 text-center space-y-4", children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "w-14 h-14 mx-auto rounded-2xl bg-[#C94B30]/20 border border-[#F07A5B]/35 text-[#F07A5B] flex items-center justify-center", children: /* @__PURE__ */ jsxRuntimeExports.jsx(CircleAlert, { size: 24 }) }),
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "space-y-1.5", children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-base font-semibold text-[#F4EEE6]", children: "Camera Viewfinder Unavailable" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-xs leading-relaxed text-[#BEB2A4]", children: cameraError })
+            ] }),
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center justify-center gap-2.5 pt-1", children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsxs(
+                "button",
+                {
+                  type: "button",
+                  onClick: () => {
+                    var _a;
+                    haptics.light();
+                    (_a = nativePhotoInputRef.current) == null ? void 0 : _a.click();
+                  },
+                  className: "min-h-[42px] px-4 rounded-2xl clay-btn-primary text-xs font-semibold flex items-center gap-2",
+                  children: [
+                    /* @__PURE__ */ jsxRuntimeExports.jsx(Camera, { size: 15 }),
+                    /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Take Photo" })
+                  ]
+                }
+              ),
+              /* @__PURE__ */ jsxRuntimeExports.jsxs(
+                "button",
+                {
+                  type: "button",
+                  onClick: () => {
+                    var _a;
+                    haptics.light();
+                    (_a = nativeVideoInputRef.current) == null ? void 0 : _a.click();
+                  },
+                  className: "min-h-[42px] px-4 rounded-2xl bg-white/12 hover:bg-white/20 border border-white/15 text-xs font-semibold text-[#F4EEE6] flex items-center gap-2",
+                  children: [
+                    /* @__PURE__ */ jsxRuntimeExports.jsx(Video, { size: 15 }),
+                    /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Record Video" })
+                  ]
+                }
+              )
+            ] }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx(
+              "button",
+              {
+                type: "button",
+                onClick: () => void startCamera(facingMode, mode),
+                className: "text-xs font-medium text-[#F07A5B] hover:underline pt-1",
+                children: "Retry viewfinder"
+              }
+            )
+          ] }) : /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx(
+              "video",
+              {
+                ref: videoRef,
+                autoPlay: true,
+                playsInline: true,
+                muted: true,
+                className: `w-full h-full object-cover ${facingMode === "user" ? "scale-x-[-1]" : ""}`
+              }
+            ),
+            isInitializing && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "absolute inset-0 bg-[#120F0D]/80 flex flex-col items-center justify-center gap-2.5", children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx(LoaderCircle, { size: 26, className: "animate-spin text-[#F07A5B]" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-xs font-medium text-[#D4C9BC]", children: "Starting camera..." })
+            ] }),
+            mode === "video" && !hasAudioTrack && !isInitializing && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "absolute top-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-black/65 border border-white/15 text-[11px] text-[#E6DACB] flex items-center gap-1.5", children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx(MicOff, { size: 12, className: "text-[#F0B46B]" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Recording video without audio" })
+            ] }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx(AnimatePresence, { children: shutterFlash && /* @__PURE__ */ jsxRuntimeExports.jsx(
+              motion.div,
+              {
+                initial: { opacity: 0.85 },
+                animate: { opacity: 0 },
+                exit: { opacity: 0 },
+                transition: { duration: 0.16 },
+                className: "pointer-events-none absolute inset-0 bg-white"
+              }
+            ) })
+          ] }) }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "relative z-20 shrink-0 px-5 pt-4 pb-6 pb-safe bg-gradient-to-t from-black/90 via-black/75 to-black/35", children: captured ? /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "max-w-md mx-auto flex items-center justify-between gap-3", children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsxs(
+              "button",
+              {
+                type: "button",
+                onClick: handleRetake,
+                className: "flex-1 min-h-[50px] px-4 rounded-2xl bg-white/12 hover:bg-white/18 active:scale-[0.98] border border-white/15 text-sm font-semibold text-[#F4EEE6] flex items-center justify-center gap-2 transition",
+                children: [
+                  /* @__PURE__ */ jsxRuntimeExports.jsx(RotateCcw, { size: 16 }),
+                  /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Retake" })
+                ]
+              }
+            ),
+            /* @__PURE__ */ jsxRuntimeExports.jsxs(
+              "button",
+              {
+                type: "button",
+                onClick: handleConfirmAttach,
+                className: "flex-1 min-h-[50px] px-5 rounded-2xl clay-btn-primary text-sm font-semibold flex items-center justify-center gap-2 active:scale-[0.98] transition-transform",
+                children: [
+                  /* @__PURE__ */ jsxRuntimeExports.jsx(Check, { size: 17, strokeWidth: 2.5 }),
+                  /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: captured.kind === "photo" ? "Use Photo" : "Use Video" })
+                ]
+              }
+            )
+          ] }) : /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "max-w-md mx-auto space-y-4", children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "flex justify-center", children: /* @__PURE__ */ jsxRuntimeExports.jsx(
+              "div",
+              {
+                role: "tablist",
+                "aria-label": "Capture mode",
+                className: "inline-flex items-center p-1 rounded-full bg-white/10 border border-white/15",
+                children: ["photo", "video"].map((tab) => {
+                  const active = mode === tab;
+                  return /* @__PURE__ */ jsxRuntimeExports.jsxs(
+                    "button",
+                    {
+                      type: "button",
+                      role: "tab",
+                      "aria-selected": active,
+                      disabled: isRecording,
+                      onClick: () => {
+                        if (mode === tab || isRecording) return;
+                        haptics.light();
+                        setMode(tab);
+                      },
+                      className: `relative min-h-[34px] px-4 rounded-full text-xs font-semibold transition-colors disabled:opacity-50 ${active ? "text-[#1F1B18]" : "text-[#D4C9BC] hover:text-white"}`,
+                      children: [
+                        active && /* @__PURE__ */ jsxRuntimeExports.jsx(
+                          motion.span,
+                          {
+                            layoutId: "camera-capture-mode-pill",
+                            transition: SPRING_SNAPPY,
+                            className: "absolute inset-0 rounded-full bg-[#F6F2EA] shadow-sm"
+                          }
+                        ),
+                        /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "relative z-10 flex items-center gap-1.5", children: [
+                          tab === "photo" ? /* @__PURE__ */ jsxRuntimeExports.jsx(Camera, { size: 13 }) : /* @__PURE__ */ jsxRuntimeExports.jsx(Video, { size: 13 }),
+                          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: tab === "photo" ? "Photo" : "Video" })
+                        ] })
+                      ]
+                    },
+                    tab
+                  );
+                })
+              }
+            ) }),
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center justify-between px-3", children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx(
+                "button",
+                {
+                  type: "button",
+                  disabled: isRecording,
+                  onClick: () => {
+                    haptics.light();
+                    onClose();
+                    onPickFromGallery == null ? void 0 : onPickFromGallery();
+                  },
+                  "aria-label": "Choose from gallery",
+                  className: "w-12 h-12 rounded-2xl bg-white/12 hover:bg-white/20 active:scale-95 border border-white/15 flex items-center justify-center text-[#F4EEE6] transition disabled:opacity-40",
+                  title: "Gallery",
+                  children: /* @__PURE__ */ jsxRuntimeExports.jsx(Image$1, { size: 20 })
+                }
+              ),
+              /* @__PURE__ */ jsxRuntimeExports.jsxs(
+                "button",
+                {
+                  type: "button",
+                  disabled: isInitializing || Boolean(cameraError),
+                  onClick: handleShutterPress,
+                  "aria-label": mode === "photo" ? "Take photo" : isRecording ? "Stop recording video" : "Start recording video",
+                  className: "relative w-[76px] h-[76px] rounded-full flex items-center justify-center active:scale-95 transition-transform disabled:opacity-40",
+                  children: [
+                    /* @__PURE__ */ jsxRuntimeExports.jsxs(
+                      "svg",
+                      {
+                        className: "absolute inset-0 w-full h-full -rotate-90",
+                        viewBox: "0 0 76 76",
+                        "aria-hidden": "true",
+                        children: [
+                          /* @__PURE__ */ jsxRuntimeExports.jsx(
+                            "circle",
+                            {
+                              cx: "38",
+                              cy: "38",
+                              r: "34",
+                              fill: "none",
+                              stroke: "rgba(255,255,255,0.38)",
+                              strokeWidth: "3.5"
+                            }
+                          ),
+                          isRecording && /* @__PURE__ */ jsxRuntimeExports.jsx(
+                            "circle",
+                            {
+                              cx: "38",
+                              cy: "38",
+                              r: "34",
+                              fill: "none",
+                              stroke: "#E5483A",
+                              strokeWidth: "4",
+                              strokeLinecap: "round",
+                              strokeDasharray: ringCircumference,
+                              strokeDashoffset: ringCircumference * (1 - progressRatio),
+                              style: { transition: "stroke-dashoffset 0.35s linear" }
+                            }
+                          )
+                        ]
+                      }
+                    ),
+                    mode === "photo" ? /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "w-[58px] h-[58px] rounded-full bg-[#F6F2EA] shadow-inner border border-black/10" }) : isRecording ? /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "w-7 h-7 rounded-lg bg-[#E5483A] shadow-md transition-all duration-150" }) : /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "w-[58px] h-[58px] rounded-full bg-[#DC4C3E] border-2 border-[#F6F2EA]/80 shadow-inner transition-all duration-150" })
+                  ]
+                }
+              ),
+              /* @__PURE__ */ jsxRuntimeExports.jsx(
+                "button",
+                {
+                  type: "button",
+                  disabled: isRecording,
+                  onClick: () => {
+                    var _a, _b;
+                    haptics.light();
+                    if (mode === "video") {
+                      (_a = nativeVideoInputRef.current) == null ? void 0 : _a.click();
+                    } else {
+                      (_b = nativePhotoInputRef.current) == null ? void 0 : _b.click();
+                    }
+                  },
+                  "aria-label": mode === "video" ? "Record using system camera" : "Take photo using system camera",
+                  title: "System Camera",
+                  className: "w-12 h-12 rounded-2xl bg-white/12 hover:bg-white/20 active:scale-95 border border-white/15 flex items-center justify-center text-[#F4EEE6] transition disabled:opacity-40",
+                  children: mode === "video" ? /* @__PURE__ */ jsxRuntimeExports.jsx(Video, { size: 19 }) : /* @__PURE__ */ jsxRuntimeExports.jsx(Camera, { size: 19 })
+                }
+              )
+            ] })
+          ] }) })
+        ]
+      },
+      "chat-camera-capture-modal"
+    ) }),
+    document.body
+  );
+};
 function extractTextFromNode(node) {
   if (typeof node === "string" || typeof node === "number") return String(node);
   if (Array.isArray(node)) return node.map(extractTextFromNode).join("");
@@ -21996,13 +22630,13 @@ const ChatComposer = React.memo(
     onSend,
     onStopGeneration,
     onToggleListening,
-    onOpenCamera,
     onSelectMediaFiles,
     onRemoveAttachment,
     onDismissAttachmentNotice,
     onOpenSettings
   }) => {
     const [draft, setDraft] = reactExports.useState("");
+    const [isCameraCaptureOpen, setIsCameraCaptureOpen] = reactExports.useState(false);
     const textareaRef = reactExports.useRef(null);
     const fileInputRef = reactExports.useRef(null);
     const hasSendablePayload = Boolean(draft.trim() || attachments.length > 0);
@@ -22146,12 +22780,27 @@ const ChatComposer = React.memo(
             type: "button",
             onClick: () => {
               haptics.medium();
-              onOpenCamera();
+              setIsCameraCaptureOpen(true);
             },
-            "aria-label": "Open live camera",
-            className: "min-h-[44px] min-w-[44px] rounded-2xl clay-btn-soft flex items-center justify-center text-[#5A5148] hover:text-[#C94B30] dark:text-[#C9BEB0] dark:hover:text-[#F07A5B] shrink-0",
-            title: "Live Camera",
+            disabled: isPreparingMedia,
+            "aria-label": "Take photo or record video",
+            className: "min-h-[44px] min-w-[44px] rounded-2xl clay-btn-soft flex items-center justify-center text-[#5A5148] hover:text-[#C94B30] dark:text-[#C9BEB0] dark:hover:text-[#F07A5B] shrink-0 disabled:opacity-50",
+            title: "Capture photo or video",
             children: /* @__PURE__ */ jsxRuntimeExports.jsx(Camera, { size: 19 })
+          }
+        ),
+        /* @__PURE__ */ jsxRuntimeExports.jsx(
+          ChatCameraCaptureModal,
+          {
+            isOpen: isCameraCaptureOpen,
+            onClose: () => setIsCameraCaptureOpen(false),
+            onAttachFile: (file) => onSelectMediaFiles([file]),
+            onPickFromGallery: () => {
+              window.setTimeout(() => {
+                var _a;
+                return (_a = fileInputRef.current) == null ? void 0 : _a.click();
+              }, 120);
+            }
           }
         ),
         /* @__PURE__ */ jsxRuntimeExports.jsx(
@@ -22231,7 +22880,6 @@ const ChatWorkspace = React.memo(
     onToggleListening,
     onToggleSpeakMessage,
     onClearChat,
-    onOpenCamera,
     onSelectMediaFiles,
     onRemoveAttachment,
     onDismissAttachmentNotice,
@@ -22412,7 +23060,6 @@ const ChatWorkspace = React.memo(
           onSend: handleComposerSend,
           onStopGeneration,
           onToggleListening,
-          onOpenCamera,
           onSelectMediaFiles,
           onRemoveAttachment,
           onDismissAttachmentNotice,
@@ -23065,14 +23712,14 @@ const GlassCottonDock = React.memo(
 );
 GlassCottonDock.displayName = "GlassCottonDock";
 const LazyLiveVoiceMode = reactExports.lazy(
-  () => __vitePreload(() => import("./LiveVoiceMode-xiU8nsvL.js"), true ? __vite__mapDeps([8,3,9,5,4,6]) : void 0).then((m) => ({ default: m.LiveVoiceMode }))
+  () => __vitePreload(() => import("./LiveVoiceMode-CeZlyHTQ.js"), true ? __vite__mapDeps([8,3,9,5,4,6]) : void 0).then((m) => ({ default: m.LiveVoiceMode }))
 );
 const LazyLiveVisionMode = reactExports.lazy(
-  () => __vitePreload(() => import("./LiveVisionMode-QvYBundN.js"), true ? __vite__mapDeps([10,3,9,5,4,6]) : void 0).then((m) => ({ default: m.LiveVisionMode }))
+  () => __vitePreload(() => import("./LiveVisionMode-BsSrDgmO.js"), true ? __vite__mapDeps([10,3,9,5,4,6]) : void 0).then((m) => ({ default: m.LiveVisionMode }))
 );
-const LazySettingsSheetContent = reactExports.lazy(() => __vitePreload(() => import("./SettingsSheetContent-DbNPaa2Z.js"), true ? __vite__mapDeps([11,3,5,4,6]) : void 0));
+const LazySettingsSheetContent = reactExports.lazy(() => __vitePreload(() => import("./SettingsSheetContent-C6uFkiYe.js"), true ? __vite__mapDeps([11,3,5,4,6]) : void 0));
 const LazyGoogleContactsSheet = reactExports.lazy(
-  () => __vitePreload(() => import("./GoogleContactsSheet-DRlkkHrW.js"), true ? __vite__mapDeps([12,3,0,1,5,4,6]) : void 0).then((m) => ({ default: m.GoogleContactsSheet }))
+  () => __vitePreload(() => import("./GoogleContactsSheet-mBm02vhC.js"), true ? __vite__mapDeps([12,3,0,1,5,4,6]) : void 0).then((m) => ({ default: m.GoogleContactsSheet }))
 );
 const STORAGE_MESSAGES_KEY = "jarvis_messages_v2";
 const STORAGE_SETTINGS_KEY = "jarvis_settings_v5";
@@ -24493,7 +25140,6 @@ function JarvisShell() {
                   onToggleListening: handleToggleDictation,
                   onToggleSpeakMessage: handleToggleSpeakMessage,
                   onClearChat: handleClearChat,
-                  onOpenCamera: handleOpenLiveVision,
                   onSelectMediaFiles: handleSelectMediaFiles,
                   onRemoveAttachment: handleRemoveAttachment,
                   onDismissAttachmentNotice: handleDismissAttachmentNotice,
@@ -24659,38 +25305,35 @@ clientExports.createRoot(document.getElementById("root")).render(
   /* @__PURE__ */ jsxRuntimeExports.jsx(reactExports.StrictMode, { children: /* @__PURE__ */ jsxRuntimeExports.jsx(App, {}) })
 );
 export {
-  MobileBottomSheet as $,
+  WebPlugin as $,
   setCustomApiKey as A,
   clearCustomApiKey as B,
-  setCustomBackendUrl as C,
-  DEFAULT_NATIVE_BACKEND_URL as D,
+  getNativePermissionsStatus as C,
+  openNativeAccessibilitySettings as D,
   EASE_OUT_EXPO as E,
-  checkBackendHealth as F,
-  getNativePermissionsStatus as G,
-  openNativeAccessibilitySettings as H,
-  requestNativeCallPermission as I,
+  requestNativeCallPermission as F,
+  requestNativeContactsPermission as G,
+  openNativeOverlaySettings as H,
+  openNativeWriteSettingsPermission as I,
   JarvisMark as J,
-  requestNativeContactsPermission as K,
-  openNativeOverlaySettings as L,
+  openNativeDndPolicySettings as K,
+  requestNativeUnrestrictedBattery as L,
   MEMORY_CATEGORY_LABELS as M,
-  openNativeWriteSettingsPermission as N,
-  openNativeDndPolicySettings as O,
-  requestNativeUnrestrictedBattery as P,
-  setAutoScreenVisionEnabled as Q,
-  getBridgeUrl as R,
+  setAutoScreenVisionEnabled as N,
+  getBridgeUrl as O,
+  getBridgeToken as P,
+  isAndroidDevice as Q,
+  testLocalBridgeHealth as R,
   SPRING_SNAPPY as S,
-  getBridgeToken as T,
-  isAndroidDevice as U,
-  testLocalBridgeHealth as V,
-  DEFAULT_LOCAL_BRIDGE_URL as W,
-  setBridgeUrl as X,
-  setBridgeToken as Y,
-  PWAInstallButton as Z,
+  DEFAULT_LOCAL_BRIDGE_URL as T,
+  setBridgeUrl as U,
+  setBridgeToken as V,
+  PWAInstallButton as W,
+  MobileBottomSheet as X,
+  listNativePhonebookContacts as Y,
+  searchNativePhonebookContacts as Z,
   __vitePreload as _,
   startNativeScreenShare as a,
-  listNativePhonebookContacts as a0,
-  searchNativePhonebookContacts as a1,
-  WebPlugin as a2,
   isSafeNativeLaunchUri as b,
   stopSpokenReply as c,
   connectDirectLiveSession as d,
@@ -24714,6 +25357,6 @@ export {
   checkPiperModelCached as v,
   downloadPiperVoiceModel as w,
   removeCachedPiperVoiceModel as x,
-  EASE_FLUID as y,
-  getCustomBackendUrl as z
+  reactDomExports as y,
+  EASE_FLUID as z
 };

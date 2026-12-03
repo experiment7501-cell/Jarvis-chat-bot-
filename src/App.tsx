@@ -526,7 +526,7 @@ function JarvisShell() {
     }
   }, [handleStopGeneration]);
 
-  const handleSelectMediaFiles = useCallback(async (files: FileList) => {
+  const handleSelectMediaFiles = useCallback(async (files: FileList | File[]) => {
     setIsPreparingMedia(true);
     setAttachmentNotice(null);
     try {
@@ -1789,7 +1789,6 @@ function JarvisShell() {
             onToggleListening={handleToggleDictation}
             onToggleSpeakMessage={handleToggleSpeakMessage}
             onClearChat={handleClearChat}
-            onOpenCamera={handleOpenLiveVision}
             onSelectMediaFiles={handleSelectMediaFiles}
             onRemoveAttachment={handleRemoveAttachment}
             onDismissAttachmentNotice={handleDismissAttachmentNotice}

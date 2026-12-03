@@ -758,7 +758,7 @@ export async function uploadVideoToGeminiFiles(
   onStatus?: (label: string) => void,
   signal?: AbortSignal
 ): Promise<{ fileUri: string; mimeType: string }> {
-  const mimeType = file.type || 'video/mp4';
+  const mimeType = ((file.type || 'video/mp4').split(';')[0] || 'video/mp4').trim();
   const safeName = file.name || 'jarvis-video.mp4';
 
   onStatus?.('Uploading video to Gemini...');

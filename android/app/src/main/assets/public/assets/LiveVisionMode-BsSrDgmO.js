@@ -1,7 +1,7 @@
 import { r as reactExports, j as jsxRuntimeExports, m as motion, A as AnimatePresence } from "./vendor-motion-CMWHd819.js";
 import { L as LiveAudioEngine } from "./liveAudioEngine-Bd65IGwT.js";
-import { g as getCustomApiKey, d as connectDirectLiveSession, h as haptics, r as resolveWsUrl, E as EASE_OUT_EXPO, S as SPRING_SNAPPY } from "./index-CNq6p21w.js";
-import { X, K as SwitchCamera, e as RotateCcw, M as MicOff, a as Mic, N as Aperture, J as PhoneOff } from "./vendor-icons-BqRIaYj2.js";
+import { g as getCustomApiKey, d as connectDirectLiveSession, h as haptics, r as resolveWsUrl, E as EASE_OUT_EXPO, S as SPRING_SNAPPY } from "./index-sS4yFVqa.js";
+import { X, S as SwitchCamera, g as RotateCcw, M as MicOff, a as Mic, Y as Aperture, Q as PhoneOff } from "./vendor-icons-D1tOvnKw.js";
 import "./vendor-genai-DDA1pPv0.js";
 import "./vendor-markdown-ByIrXuz_.js";
 const MAX_RECONNECT_ATTEMPTS = 3;

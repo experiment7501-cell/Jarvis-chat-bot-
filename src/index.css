@@ -417,6 +417,16 @@
     background: rgba(212, 201, 188, 0.36);
   }
 
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
   .pt-safe {
     padding-top: env(safe-area-inset-top, 0px);
   }

@@ -2,6 +2,7 @@ import { clearGoogleAccessToken, getGoogleAccessToken } from './firebaseAuth';
 import { isNativeApp } from './apiConfig';
 import {
   listNativePhonebookContacts,
+  requestNativeContactsPermission,
   searchNativePhonebookContacts,
   type NativePhonebookContact,
 } from './automationBridge';
@@ -360,10 +361,44 @@ interface NavigatorContactsManager {
   ) => Promise<BrowserPickedContact[]>;
 }
 
-export function isPhoneContactPickerSupported(): boolean {
+export class ContactsTopFrameError extends Error {
+  constructor(message = 'Direct phone picker requires a top-level browser tab.') {
+    super(message);
+    this.name = 'ContactsTopFrameError';
+  }
+}
+
+export function isTopLevelWindow(): boolean {
+  if (typeof window === 'undefined') return true;
+  try {
+    return window.self === window.top;
+  } catch {
+    // Accessing window.top across cross-origin frames throws SecurityError
+    return false;
+  }
+}
+
+export function isEmbeddedIframe(): boolean {
+  return !isTopLevelWindow();
+}
+
+export function hasWebContactPickerApi(): boolean {
   if (typeof navigator === 'undefined') return false;
   const contactsApi = (navigator as Navigator & { contacts?: NavigatorContactsManager }).contacts;
   return Boolean(contactsApi && typeof contactsApi.select === 'function');
+}
+
+export type PhoneContactImportMode = 'native_android' | 'web_picker' | 'vcf_file';
+
+export function getPhoneContactImportMode(): PhoneContactImportMode {
+  if (isNativeApp()) return 'native_android';
+  if (hasWebContactPickerApi() && isTopLevelWindow()) return 'web_picker';
+  return 'vcf_file';
+}
+
+export function isPhoneContactPickerSupported(): boolean {
+  // Always supported via Native Android Phonebook, Web Contact Picker (top frame), or .vcf/.csv file import
+  return true;
 }
 
 export function getLocalContacts(): ContactRecord[] {
@@ -446,18 +481,9 @@ function normalizePhoneDigits(phone: string): string {
   return phone.replace(/[^\d]/g, '').slice(-10);
 }
 
-export async function importFromPhoneContactPicker(): Promise<{
-  imported: number;
-  contacts: ContactRecord[];
-}> {
-  if (!isPhoneContactPickerSupported()) {
-    throw new Error(
-      'Phone Contact Picker is only supported in Android Chrome. You can add contacts manually below or sign in with Google.'
-    );
-  }
-
-  const contactsApi = (navigator as Navigator & { contacts: NavigatorContactsManager }).contacts;
-  const picked = await contactsApi.select(['name', 'tel', 'email'], { multiple: true });
+function mergePickedContactsIntoLocalVault(
+  items: Array<{ name: string; phones: string[]; emails?: string[]; organization?: string }>
+): { imported: number; contacts: ContactRecord[] } {
   const existing = getLocalContacts();
   const seenPhones = new Set<string>();
   const seenNames = new Set<string>();
@@ -473,13 +499,13 @@ export async function importFromPhoneContactPicker(): Promise<{
   let imported = 0;
   const added: ContactRecord[] = [];
 
-  for (const item of picked || []) {
-    const rawName = (item.name?.[0] || '').trim();
-    const phones: ContactPhone[] = (item.tel || [])
+  for (const item of items) {
+    const rawName = (item.name || '').trim();
+    const phones: ContactPhone[] = (item.phones || [])
       .map((v) => String(v || '').trim())
       .filter(Boolean)
       .map((value) => ({ value, type: 'mobile' }));
-    const emails: ContactEmail[] = (item.email || [])
+    const emails: ContactEmail[] = (item.emails || [])
       .map((v) => String(v || '').trim())
       .filter(Boolean)
       .map((value) => ({ value, type: 'home' }));
@@ -504,6 +530,7 @@ export async function importFromPhoneContactPicker(): Promise<{
       familyName,
       phones,
       emails,
+      organization: item.organization?.trim() || undefined,
       source: 'local',
     });
 
@@ -517,6 +544,239 @@ export async function importFromPhoneContactPicker(): Promise<{
   );
   persistLocalContacts(merged);
   return { imported, contacts: merged };
+}
+
+function decodeQuotedPrintable(input: string): string {
+  const unfolded = input.replace(/=\r?\n/g, '');
+  const bytes: number[] = [];
+  for (let i = 0; i < unfolded.length; i++) {
+    if (unfolded[i] === '=' && i + 2 < unfolded.length && /^[0-9A-Fa-f]{2}$/.test(unfolded.slice(i + 1, i + 3))) {
+      bytes.push(parseInt(unfolded.slice(i + 1, i + 3), 16));
+      i += 2;
+    } else {
+      bytes.push(unfolded.charCodeAt(i));
+    }
+  }
+  try {
+    return new TextDecoder('utf-8').decode(new Uint8Array(bytes));
+  } catch {
+    return unfolded;
+  }
+}
+
+function parseVcfContent(rawText: string): Array<{
+  name: string;
+  phones: string[];
+  emails: string[];
+  organization?: string;
+}> {
+  // Unfold RFC 6350 continuation lines (CRLF + space/tab)
+  const unfolded = rawText.replace(/\r\n[ \t]/g, '').replace(/\n[ \t]/g, '');
+  const cards = unfolded.split(/BEGIN:VCARD/i).slice(1);
+  const parsed: Array<{ name: string; phones: string[]; emails: string[]; organization?: string }> = [];
+
+  for (const card of cards) {
+    const lines = card.split(/\r?\n/);
+    let fullName = '';
+    let structuredName = '';
+    let org = '';
+    const phones: string[] = [];
+    const emails: string[] = [];
+
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      if (!line || /^END:VCARD/i.test(line)) continue;
+      const colonIdx = line.indexOf(':');
+      if (colonIdx <= 0) continue;
+
+      const meta = line.slice(0, colonIdx).toUpperCase();
+      let val = line.slice(colonIdx + 1).trim();
+      if (!val) continue;
+
+      if (meta.includes('ENCODING=QUOTED-PRINTABLE')) {
+        val = decodeQuotedPrintable(val).trim();
+      }
+      val = val.replace(/\\,/g, ',').replace(/\\;/g, ';').replace(/\\n/gi, ' ').trim();
+
+      const key = meta.split(';')[0].replace(/^ITEM\d+\./i, '');
+      if (key === 'FN') {
+        fullName = val;
+      } else if (key === 'N' && !structuredName) {
+        const parts = val.split(';').map((p) => p.trim());
+        const composed = [parts[1], parts[2], parts[0]].filter(Boolean).join(' ').trim();
+        if (composed) structuredName = composed;
+      } else if (key === 'TEL') {
+        const cleanPhone = val.replace(/^tel:/i, '').trim();
+        if (cleanPhone && !phones.includes(cleanPhone)) phones.push(cleanPhone);
+      } else if (key === 'EMAIL') {
+        if (val && !emails.includes(val)) emails.push(val);
+      } else if (key === 'ORG' && !org) {
+        org = val.split(';')[0].trim();
+      }
+    }
+
+    const name = fullName || structuredName || phones[0] || emails[0] || '';
+    if (name && (phones.length > 0 || emails.length > 0 || fullName || structuredName)) {
+      parsed.push({ name, phones, emails, organization: org || undefined });
+    }
+  }
+  return parsed;
+}
+
+function parseCsvLine(line: string): string[] {
+  const result: string[] = [];
+  let current = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        current += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === ',' && !inQuotes) {
+      result.push(current.trim());
+      current = '';
+    } else {
+      current += ch;
+    }
+  }
+  result.push(current.trim());
+  return result;
+}
+
+function parseCsvContacts(rawText: string): Array<{
+  name: string;
+  phones: string[];
+  emails: string[];
+  organization?: string;
+}> {
+  const lines = rawText
+    .replace(/^\uFEFF/, '')
+    .split(/\r?\n/)
+    .filter((l) => l.trim().length > 0);
+  if (lines.length < 2) return [];
+
+  const headers = parseCsvLine(lines[0]).map((h) => h.toLowerCase());
+  const findCol = (patterns: RegExp[]) =>
+    headers.findIndex((h) => patterns.some((re) => re.test(h)));
+
+  const fullNameIdx = findCol([/^name$/, /^full\s*name$/, /^display\s*name$/]);
+  const firstIdx = findCol([/^first\s*name$/, /^given\s*name$/]);
+  const lastIdx = findCol([/^last\s*name$/, /^family\s*name$/]);
+  const orgIdx = findCol([/^organization/, /^company/]);
+  const phoneCols = headers
+    .map((h, i) => (/phone|mobile|tel/.test(h) && !/type|label/.test(h) ? i : -1))
+    .filter((i) => i >= 0);
+  const emailCols = headers
+    .map((h, i) => (/e-?mail/.test(h) && !/type|label/.test(h) ? i : -1))
+    .filter((i) => i >= 0);
+
+  const parsed: Array<{ name: string; phones: string[]; emails: string[]; organization?: string }> = [];
+  for (const rowLine of lines.slice(1)) {
+    const cols = parseCsvLine(rowLine);
+    const name =
+      (fullNameIdx >= 0 ? cols[fullNameIdx] : '') ||
+      [firstIdx >= 0 ? cols[firstIdx] : '', lastIdx >= 0 ? cols[lastIdx] : '']
+        .filter(Boolean)
+        .join(' ')
+        .trim();
+    const phones = phoneCols
+      .map((i) => cols[i] || '')
+      .flatMap((v) => v.split(':::'))
+      .map((v) => v.trim())
+      .filter(Boolean);
+    const emails = emailCols
+      .map((i) => cols[i] || '')
+      .flatMap((v) => v.split(':::'))
+      .map((v) => v.trim())
+      .filter(Boolean);
+    const org = orgIdx >= 0 ? cols[orgIdx]?.trim() : undefined;
+
+    if (name || phones.length > 0 || emails.length > 0) {
+      parsed.push({
+        name: name || phones[0] || emails[0] || '',
+        phones,
+        emails,
+        organization: org || undefined,
+      });
+    }
+  }
+  return parsed;
+}
+
+export async function importContactsFromFile(file: File): Promise<{
+  imported: number;
+  totalParsed: number;
+  contacts: ContactRecord[];
+}> {
+  const text = await file.text();
+  const isVcf =
+    /\.vcf$|\.vcard$/i.test(file.name) ||
+    /BEGIN:VCARD/i.test(text);
+
+  const items = isVcf ? parseVcfContent(text) : parseCsvContacts(text);
+  if (items.length === 0) {
+    throw new Error('No readable contacts found in that file. Export a .vcf or .csv file from your Contacts app.');
+  }
+
+  const res = mergePickedContactsIntoLocalVault(items);
+  return {
+    imported: res.imported,
+    totalParsed: items.length,
+    contacts: res.contacts,
+  };
+}
+
+export async function importFromPhoneContactPicker(): Promise<{
+  imported: number;
+  contacts: ContactRecord[];
+  source: PhoneContactImportMode;
+}> {
+  // 1. Native Android APK — read directly from Android Device Phonebook
+  if (isNativeApp()) {
+    const granted = await requestNativeContactsPermission();
+    if (!granted) {
+      throw new Error('Allow Contacts permission on your phone so JARVIS can read your phonebook.');
+    }
+    const nativeList = await listNativePhonebookContacts(200);
+    const mapped = nativeList.contacts.map((c) => ({
+      name: c.displayName,
+      phones: c.phones || [],
+      emails: [],
+    }));
+    const res = mergePickedContactsIntoLocalVault(mapped);
+    return { ...res, source: 'native_android' };
+  }
+
+  // 2. Embedded preview iframe — Chrome blocks navigator.contacts.select() outside the top frame
+  if (isEmbeddedIframe()) {
+    throw new ContactsTopFrameError();
+  }
+
+  if (!hasWebContactPickerApi()) {
+    throw new ContactsTopFrameError('Use a .vcf or .csv contact export file on this browser.');
+  }
+
+  try {
+    const contactsApi = (navigator as Navigator & { contacts: NavigatorContactsManager }).contacts;
+    const picked = await contactsApi.select(['name', 'tel', 'email'], { multiple: true });
+    const mapped = (picked || []).map((item) => ({
+      name: (item.name?.[0] || '').trim(),
+      phones: (item.tel || []).map((v) => String(v || '').trim()).filter(Boolean),
+      emails: (item.email || []).map((v) => String(v || '').trim()).filter(Boolean),
+    }));
+    const res = mergePickedContactsIntoLocalVault(mapped);
+    return { ...res, source: 'web_picker' };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (/top\s*frame|SecurityError|InvalidStateError|NotAllowedError/i.test(msg)) {
+      throw new ContactsTopFrameError();
+    }
+    throw err;
+  }
 }
 
 function mergeContactsLists(primary: ContactRecord[], secondary: ContactRecord[]): ContactRecord[] {

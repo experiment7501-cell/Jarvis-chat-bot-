@@ -49,9 +49,9 @@ export default defineConfig({
       ],
       manifest: {
         id: '/',
-        name: 'Jarvis Operating System',
+        name: 'JARVIS AI Assistant',
         short_name: 'JARVIS',
-        description: 'A highly advanced, AI-powered system orchestrator and tactical voice assistant.',
+        description: 'Personal AI assistant with Gemini multimodal chat, live voice & vision, native Android automation, PC companion bridge, and persistent memory.',
         theme_color: '#F6F2EA',
         background_color: '#F6F2EA',
         display: 'standalone',

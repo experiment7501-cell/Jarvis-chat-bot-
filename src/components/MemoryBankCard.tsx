@@ -5,6 +5,7 @@ import type { MemoryCategory, MemoryItem } from '../types';
 import { MEMORY_CATEGORY_LABELS } from '../lib/memoryBank';
 import { haptics } from '../lib/haptics';
 import { EASE_FLUID, EASE_OUT_EXPO, SPRING_SNAPPY } from '../lib/motion';
+import { ClaySelect, type ClaySelectOption } from './ClaySelect';
 
 interface MemoryBankCardProps {
   memories: MemoryItem[];
@@ -33,6 +34,22 @@ const MEMORY_PLACEHOLDERS: Record<MemoryCategory, string> = {
   facts: 'Record a key fact, project detail, or important reference',
   corrections: 'Add a permanent correction JARVIS should always follow',
 };
+
+const CATEGORY_SELECT_OPTIONS: Array<ClaySelectOption<MemoryCategory>> = [
+  { value: 'user_profile', label: 'User Profile' },
+  { value: 'preferences', label: 'Preferences' },
+  { value: 'habits_routines', label: 'Habits & Routines' },
+  { value: 'facts', label: 'Facts' },
+  { value: 'corrections', label: 'Corrections' },
+];
+
+const PRIORITY_SELECT_OPTIONS: Array<ClaySelectOption<number>> = [
+  { value: 5, label: 'Priority 5', badge: 'Core' },
+  { value: 4, label: 'Priority 4', badge: 'High' },
+  { value: 3, label: 'Priority 3', badge: 'Normal' },
+  { value: 2, label: 'Priority 2', badge: 'Low' },
+  { value: 1, label: 'Priority 1', badge: 'Note' },
+];
 
 export const MemoryBankCard: React.FC<MemoryBankCardProps> = ({
   memories,
@@ -147,31 +164,19 @@ export const MemoryBankCard: React.FC<MemoryBankCardProps> = ({
           >
             <div className="rounded-2xl clay-inset p-3 space-y-2.5">
               <div className="grid grid-cols-2 gap-2">
-                <select
+                <ClaySelect
                   value={newCategory}
-                  onChange={(e) => setNewCategory(e.target.value as MemoryCategory)}
-                  aria-label="Memory category"
-                  className="min-h-[40px] rounded-xl bg-[#FCFBF8] dark:bg-[#1B1714] border border-[#1F1B18]/10 dark:border-[#F4EEE6]/14 px-2.5 text-xs font-medium text-[#1F1B18] dark:text-[#F4EEE6] outline-none"
-                >
-                  <option value="user_profile">User Profile</option>
-                  <option value="preferences">Preferences</option>
-                  <option value="habits_routines">Habits &amp; Routines</option>
-                  <option value="facts">Facts</option>
-                  <option value="corrections">Corrections</option>
-                </select>
+                  options={CATEGORY_SELECT_OPTIONS}
+                  onChange={setNewCategory}
+                  ariaLabel="Memory category"
+                />
 
-                <select
+                <ClaySelect
                   value={newImportance}
-                  onChange={(e) => setNewImportance(Number(e.target.value))}
-                  aria-label="Memory importance"
-                  className="min-h-[40px] rounded-xl bg-[#FCFBF8] dark:bg-[#1B1714] border border-[#1F1B18]/10 dark:border-[#F4EEE6]/14 px-2.5 text-xs font-medium text-[#1F1B18] dark:text-[#F4EEE6] outline-none"
-                >
-                  <option value={5}>Priority 5 · Core</option>
-                  <option value={4}>Priority 4 · High</option>
-                  <option value={3}>Priority 3 · Normal</option>
-                  <option value={2}>Priority 2 · Low</option>
-                  <option value={1}>Priority 1 · Note</option>
-                </select>
+                  options={PRIORITY_SELECT_OPTIONS}
+                  onChange={setNewImportance}
+                  ariaLabel="Memory importance"
+                />
               </div>
 
               <textarea
@@ -206,7 +211,7 @@ export const MemoryBankCard: React.FC<MemoryBankCardProps> = ({
       </AnimatePresence>
 
       {/* Interactive Category Filter Bar */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 custom-scrollbar">
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
         {CATEGORIES.map((cat) => {
           const active = filter === cat.id;
           return (
@@ -274,31 +279,21 @@ export const MemoryBankCard: React.FC<MemoryBankCardProps> = ({
                       className="space-y-2.5"
                     >
                       <div className="grid grid-cols-2 gap-2">
-                        <select
+                        <ClaySelect
                           value={editCategory}
-                          onChange={(e) => setEditCategory(e.target.value as MemoryCategory)}
-                          aria-label="Edit memory category"
-                          className="min-h-[38px] rounded-xl bg-[#FCFBF8] dark:bg-[#1B1714] border border-[#1F1B18]/10 dark:border-[#F4EEE6]/14 px-2.5 text-xs font-medium text-[#1F1B18] dark:text-[#F4EEE6] outline-none"
-                        >
-                          <option value="user_profile">User Profile</option>
-                          <option value="preferences">Preferences</option>
-                          <option value="habits_routines">Habits &amp; Routines</option>
-                          <option value="facts">Facts</option>
-                          <option value="corrections">Corrections</option>
-                        </select>
+                          options={CATEGORY_SELECT_OPTIONS}
+                          onChange={setEditCategory}
+                          ariaLabel="Edit memory category"
+                          compact
+                        />
 
-                        <select
+                        <ClaySelect
                           value={editImportance}
-                          onChange={(e) => setEditImportance(Number(e.target.value))}
-                          aria-label="Edit memory priority"
-                          className="min-h-[38px] rounded-xl bg-[#FCFBF8] dark:bg-[#1B1714] border border-[#1F1B18]/10 dark:border-[#F4EEE6]/14 px-2.5 text-xs font-medium text-[#1F1B18] dark:text-[#F4EEE6] outline-none"
-                        >
-                          <option value={5}>Priority 5 · Core</option>
-                          <option value={4}>Priority 4 · High</option>
-                          <option value={3}>Priority 3 · Normal</option>
-                          <option value={2}>Priority 2 · Low</option>
-                          <option value={1}>Priority 1 · Note</option>
-                        </select>
+                          options={PRIORITY_SELECT_OPTIONS}
+                          onChange={setEditImportance}
+                          ariaLabel="Edit memory priority"
+                          compact
+                        />
                       </div>
 
                       <textarea

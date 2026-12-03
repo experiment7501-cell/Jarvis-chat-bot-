@@ -1,4 +1,4 @@
-name: Build & Release Jarvis OS Android APK
+name: Build & Release JARVIS AI Assistant Android APK
 
 on:
   push:
@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   build-android-apk:
-    name: Build Jarvis OS APK
+    name: Build JARVIS AI Assistant APK
     runs-on: ubuntu-latest
 
     steps:
@@ -44,7 +44,6 @@ jobs:
           set +o pipefail
           yes | "${SDK_DIR}/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
 
-
       - name: Setup Gradle caching
         uses: gradle/actions/setup-gradle@v4
 
@@ -69,36 +68,37 @@ jobs:
       - name: Prepare downloadable APK files
         run: |
           mkdir -p release
-          cp android/app/build/outputs/apk/debug/app-debug.apk release/Jarvis-OS-latest.apk
-          cp android/app/build/outputs/apk/debug/app-debug.apk "release/Jarvis-OS-v${GITHUB_RUN_NUMBER}.apk"
+          cp android/app/build/outputs/apk/debug/app-debug.apk release/JARVIS-AI-Assistant-latest.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk "release/JARVIS-AI-Assistant-v${GITHUB_RUN_NUMBER}.apk"
           ls -lh release/
 
       - name: Upload APK build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Jarvis-OS-APK-v${{ github.run_number }}
-          path: release/Jarvis-OS-latest.apk
+          name: JARVIS-AI-Assistant-APK-v${{ github.run_number }}
+          path: release/JARVIS-AI-Assistant-latest.apk
           retention-days: 30
 
       - name: Publish & update Latest GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: Jarvis OS Android APK (Latest)
+          name: JARVIS AI Assistant Android APK (Latest)
           make_latest: true
           generate_release_notes: false
           body: |
-            ## Jarvis OS — Native Android App (Build #${{ github.run_number }})
+            ## JARVIS AI Assistant — Native Android App (Build #${{ github.run_number }})
 
-            Download **`Jarvis-OS-latest.apk`** below on your Android phone and tap it to install or upgrade directly over your previous version.
+            Download **`JARVIS-AI-Assistant-latest.apk`** below on your Android phone and tap it to install or upgrade directly over your previous version.
 
             ### Features Included
-            - Standalone native Android app (`com.jarvis.assistant`) — opens directly on your phone without Chrome
-            - Warm Cotton & Sculpted 3D Clay UI with haptic feedback
-            - Gemini AI Chat with multi-model rate-limit failover, Live Voice Call, and Live Camera Vision
-            - Native Android camera, microphone, GPS, and hardware back-button support
+            - Standalone native Android app (`com.jarvis.assistant`) with Warm Cotton & Sculpted 3D Clay UI and haptic feedback
+            - Gemini multimodal Chat with multi-model rate-limit failover, built-in Photo & Video camera capture upload, and persistent Memory Bank
+            - Real-time Hands-Free Live Voice calls, wake-word listening ("Hey Jarvis"), offline Piper WASM neural speech, and Live Camera Vision
+            - Native Android automation: Accessibility screen control & Live Screen Vision, direct phone calls, native phonebook sync, and WhatsApp / Instagram / YouTube automation
+            - Local PC Companion Bridge (v4) with MCP support for desktop automation from PC or mobile
 
             *Commit:* `${{ github.sha }}`
           files: |
-            release/Jarvis-OS-latest.apk
-            release/Jarvis-OS-v${{ github.run_number }}.apk
+            release/JARVIS-AI-Assistant-latest.apk
+            release/JARVIS-AI-Assistant-v${{ github.run_number }}.apk

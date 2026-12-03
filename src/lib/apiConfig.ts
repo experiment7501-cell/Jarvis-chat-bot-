@@ -1,12 +1,20 @@
 import { Capacitor } from '@capacitor/core';
 
-const STORAGE_BACKEND_URL_KEY = 'jarvis_backend_url_v1';
+const LEGACY_BACKEND_URL_KEY = 'jarvis_backend_url_v1';
 const STORAGE_GEMINI_API_KEY = 'jarvis_gemini_api_key_v1';
 
+// Purge any legacy custom backend URL saved from older builds
+if (typeof window !== 'undefined') {
+  try {
+    localStorage.removeItem(LEGACY_BACKEND_URL_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
 /**
- * Default cloud backend used when running inside the standalone native Android APK.
- * Can be overridden at build time via VITE_API_BASE_URL (e.g. GitHub Actions variable)
- * or at runtime inside Settings -> Backend Server.
+ * Default cloud API origin used when running inside the standalone native Android APK.
+ * Can be configured at build time via VITE_API_BASE_URL.
  */
 export const DEFAULT_NATIVE_BACKEND_URL =
   (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim().replace(/\/+$/, '') ||
@@ -91,80 +99,15 @@ export function getApiRequestHeaders(extra: Record<string, string> = {}): Record
 }
 
 /* -------------------------------------------------------------------------- */
-/* Backend Server URL Storage & Resolution                                    */
+/* API Endpoint Resolution                                                    */
 /* -------------------------------------------------------------------------- */
 
 /**
- * Validates and normalizes a backend server URL.
- * Only permits http: and https: origins and strips trailing slashes/paths.
- */
-export function normalizeBackendUrl(raw: string): string | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return '';
-
-  const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
-
-  try {
-    const parsed = new URL(withScheme);
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-      return null;
-    }
-    if (!parsed.hostname) {
-      return null;
-    }
-    return parsed.origin.replace(/\/+$/, '');
-  } catch {
-    return null;
-  }
-}
-
-export function getCustomBackendUrl(): string {
-  if (typeof window === 'undefined') return '';
-  try {
-    const stored = localStorage.getItem(STORAGE_BACKEND_URL_KEY) || '';
-    const normalized = normalizeBackendUrl(stored);
-    return normalized || '';
-  } catch {
-    return '';
-  }
-}
-
-export function setCustomBackendUrl(rawUrl: string): { ok: boolean; value: string; error?: string } {
-  const trimmed = rawUrl.trim();
-  if (!trimmed) {
-    try {
-      localStorage.removeItem(STORAGE_BACKEND_URL_KEY);
-    } catch {
-      // ignore storage errors
-    }
-    return { ok: true, value: '' };
-  }
-
-  const normalized = normalizeBackendUrl(trimmed);
-  if (!normalized) {
-    return {
-      ok: false,
-      value: '',
-      error: 'Enter a valid https:// or http:// server URL.',
-    };
-  }
-
-  try {
-    localStorage.setItem(STORAGE_BACKEND_URL_KEY, normalized);
-  } catch {
-    // ignore storage errors
-  }
-  return { ok: true, value: normalized };
-}
-
-/**
  * Returns the active API origin:
- * - On web/Vercel/PWA: '' (relative same-origin requests) unless user saved a custom server URL.
- * - On native Android/iOS (Capacitor): custom saved URL or DEFAULT_NATIVE_BACKEND_URL.
+ * - On web/PWA: '' (relative same-origin requests)
+ * - On native Android/iOS (Capacitor): DEFAULT_NATIVE_BACKEND_URL
  */
 export function getApiBaseUrl(): string {
-  const custom = getCustomBackendUrl();
-  if (custom) return custom;
   if (isNativeApp()) {
     return DEFAULT_NATIVE_BACKEND_URL;
   }
@@ -188,110 +131,4 @@ export function resolveWsUrl(path: string): string {
 
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
   return `${protocol}//${window.location.host}${cleanPath}`;
-}
-
-/* -------------------------------------------------------------------------- */
-/* Backend Health Check (/api/health)                                         */
-/* -------------------------------------------------------------------------- */
-
-export interface BackendHealthResult {
-  ok: boolean;
-  apiConfigured: boolean;
-  serverKeyConfigured: boolean;
-  hasCustomKey: boolean;
-  latencyMs: number;
-  targetUrl: string;
-  error?: string;
-}
-
-export async function checkBackendHealth(overrideBaseUrl?: string): Promise<BackendHealthResult> {
-  const customKeyPresent = hasCustomApiKey();
-  const normalizedOverride =
-    overrideBaseUrl !== undefined ? normalizeBackendUrl(overrideBaseUrl) : undefined;
-
-  if (overrideBaseUrl !== undefined && overrideBaseUrl.trim() && normalizedOverride === null) {
-    return {
-      ok: false,
-      apiConfigured: false,
-      serverKeyConfigured: false,
-      hasCustomKey: customKeyPresent,
-      latencyMs: 0,
-      targetUrl: overrideBaseUrl.trim(),
-      error: 'Invalid server URL format.',
-    };
-  }
-
-  const base =
-    normalizedOverride && normalizedOverride.length > 0
-      ? normalizedOverride
-      : overrideBaseUrl !== undefined && !overrideBaseUrl.trim()
-        ? isNativeApp()
-          ? DEFAULT_NATIVE_BACKEND_URL
-          : ''
-        : getApiBaseUrl();
-
-  const targetUrl = base ? `${base}/api/health` : '/api/health';
-  const startedAt = performance.now();
-  const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), 8000);
-
-  try {
-    const res = await fetch(targetUrl, {
-      method: 'GET',
-      cache: 'no-store',
-      headers: getApiRequestHeaders(),
-      signal: controller.signal,
-    });
-    const latencyMs = Math.round(performance.now() - startedAt);
-
-    if (!res.ok) {
-      return {
-        ok: false,
-        apiConfigured: false,
-        serverKeyConfigured: false,
-        hasCustomKey: customKeyPresent,
-        latencyMs,
-        targetUrl: base || window.location.origin,
-        error: `Server responded with status ${res.status}.`,
-      };
-    }
-
-    const data = (await res.json()) as {
-      status?: string;
-      ok?: boolean;
-      apiConfigured?: boolean;
-      serverKeyConfigured?: boolean;
-    };
-    const healthy = data?.status === 'ok' || Boolean(data?.ok);
-    const serverKeyConfigured = Boolean(
-      data?.serverKeyConfigured !== undefined ? data.serverKeyConfigured : data?.apiConfigured
-    );
-    const apiConfigured = Boolean(data?.apiConfigured || serverKeyConfigured || customKeyPresent);
-
-    return {
-      ok: healthy,
-      apiConfigured,
-      serverKeyConfigured,
-      hasCustomKey: customKeyPresent,
-      latencyMs,
-      targetUrl: base || window.location.origin,
-      error: healthy ? undefined : 'Unexpected health response from server.',
-    };
-  } catch (err) {
-    const latencyMs = Math.round(performance.now() - startedAt);
-    const isTimeout = err instanceof Error && err.name === 'AbortError';
-    return {
-      ok: false,
-      apiConfigured: false,
-      serverKeyConfigured: false,
-      hasCustomKey: customKeyPresent,
-      latencyMs,
-      targetUrl: base || window.location.origin,
-      error: isTimeout
-        ? 'Connection timed out after 8 seconds.'
-        : 'Could not reach the JARVIS backend server.',
-    };
-  } finally {
-    window.clearTimeout(timer);
-  }
 }

@@ -385,7 +385,7 @@ export function useWakeWord({
               : enabled
                 ? 'Hands-Free Active · Say "Hey Jarvis"'
                 : 'Keep-Awake Active · Ready',
-            album: 'JARVIS OS',
+            album: 'JARVIS AI Assistant',
           });
           navigator.mediaSession.playbackState = 'playing';
           try {

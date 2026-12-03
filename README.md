@@ -1,25 +1,31 @@
-# Install Now For Android app From the Website and your Paste Your Gemini api key and start 
+# JARVIS AI Assistant
 
-# (https://jarvis-chat-bot-seven.vercel.app/)
+Personal AI assistant with a Warm Cotton & Sculpted 3D Clay interface, Gemini multimodal chat with built-in photo & video camera capture, hands-free Live Voice calls, Live Camera Vision, persistent Memory Bank, native Android system automation, and a Local PC Companion Bridge (`v4`).
 
+- **Live Web App (PWA):** [https://jarvis-chat-bot-seven.vercel.app/](https://jarvis-chat-bot-seven.vercel.app/)
+- **Android Package:** `com.jarvis.assistant`
 
+---
 
-# Jarvis Premium Chat Bot 
+## Core Capabilities
 
-Personal AI assistant with a Warm Cotton & Sculpted 3D Clay interface, Gemini streaming chat with multi-model failover, Live Voice calls, Live Camera vision, PWA support, and a standalone native Android app (`com.jarvis.assistant`).
+- **Multimodal Gemini Chat:** Streaming replies with multi-model rate-limit failover, Google Search grounding, Markdown + syntax-highlighted code blocks, and direct **Photo & Video camera capture** or gallery uploads right from the chat bar.
+- **Hands-Free Voice & Wake Word:** Live bidirectional voice conversations, `"Hey Jarvis"` wake-word activation, offline neural TTS (`Piper WASM`), browser speech, and Gemini voice options.
+- **Live Camera Vision:** Dedicated fullscreen real-time camera session accessible from the Home hub and bottom dock.
+- **Native Android Automation & Screen Vision:** Deep Capacitor/Android integration (`JarvisAndroidAutomationPlugin` + Accessibility Service) for live screen reading, accurate tap/scroll/type execution, direct phone calling, native phonebook sync, and WhatsApp, YouTube, Instagram, and system controls — with zero MacroDroid or webhook dependencies.
+- **Contacts & Calling Directory:** Sync directly from the Android phonebook (on APK), import `.vcf` / `.csv` contact files anywhere, add contacts manually, or connect Google Contacts.
+- **Persistent Memory Bank:** Structured user profile, preferences, habits, facts, and corrections with custom theme-synced controls and automatic learning.
+- **Local PC Companion Bridge (v4):** Cross-platform Python desktop bridge with MCP JSON-RPC support for reliable desktop automation (apps, shortcuts, clipboard, screenshots, volume/brightness, and system telemetry).
+
+---
 
 ## Automatic Android APK Builds on GitHub
 
-Every push to `main` (or `master`) automatically triggers the **Build & Release Jarvis Premium Chat Bot Android APK** GitHub Actions workflow, which compiles a fresh native Android APK and updates the **Latest** GitHub Release with `Jarvis-premium--chat-bot-latest.apk`.
+Every push to `main` (or `master`) automatically runs the **Build & Release JARVIS AI Assistant Android APK** GitHub Actions workflow, compiling a fresh native Android APK and updating the **Latest** GitHub Release with `JARVIS-AI-Assistant-latest.apk`.
 
-### How to Publish & Download on Your Phone
+### Install or Upgrade on Android
 
-1. **Push from AI Studio**: Click the **Push to GitHub** button in the AI Studio toolbar to push this repository to your GitHub account.
-2. **Wait ~2–3 minutes**: GitHub Actions automatically builds `Jarvis-OS-latest.apk` and publishes it under your repository's **Releases** tab (and updates it on every future push).
-3. **Install on Android**: Open your repository's **Releases** page on your phone, download **`Jarvis-Premium-Chat-Bot-latest.apk`**, and tap it to install (enable *Install unknown apps* if prompted). Future updates install right over the existing app without losing your saved history.
-
-### Optional Backend URL Override
-
-By default, the Android APK connects to your hosted JARVIS cloud backend. You can also:
-- Set a GitHub repository variable named `JARVIS_BACKEND_URL` (**Settings -> Secrets and variables -> Actions -> Variables**) to bake a custom server URL into future APK builds, or
-- Change the server URL anytime inside the app under **Settings -> Backend Server** and tap **Test Connection**.
+1. Open this repository's **Releases** page on your Android phone.
+2. Download **`JARVIS-AI-Assistant-latest.apk`** and tap it to install (allow *Install unknown apps* if prompted).
+3. Open **Settings -> Gemini API Key** inside the app to save your own Google AI Studio Gemini API key for direct multimodal uploads, Live Voice, and Live Vision.
+4. Future APK releases install cleanly over your existing app without clearing saved chats or memories.

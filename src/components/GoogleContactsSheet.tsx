@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Search,
   Phone,
@@ -18,6 +18,8 @@ import {
   Smartphone,
   Copy,
   Check,
+  ExternalLink,
+  Upload,
 } from 'lucide-react';
 import {
   GoogleAuthDomainError,
@@ -28,11 +30,15 @@ import {
 } from '../lib/firebaseAuth';
 import {
   ContactsAuthError,
+  ContactsTopFrameError,
   createGoogleContact,
   deleteGoogleContact,
   deleteLocalContact,
   getLocalContacts,
+  getPhoneContactImportMode,
+  importContactsFromFile,
   importFromPhoneContactPicker,
+  isEmbeddedIframe,
   isPhoneContactPickerSupported,
   listAllAvailableContacts,
   saveLocalContact,
@@ -110,10 +116,14 @@ export const GoogleContactsSheet: React.FC<GoogleContactsSheetProps> = ({
   const [form, setForm] = useState<ContactWriteInput>(EMPTY_FORM);
   const [pendingMutation, setPendingMutation] = useState<PendingMutation | null>(null);
   const [mutating, setMutating] = useState(false);
+  const [previewImportHint, setPreviewImportHint] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const isConnected = Boolean(authState.user && authState.hasAccessToken);
   const onAndroid = isAndroidDevice();
   const pickerSupported = useMemo(() => isPhoneContactPickerSupported(), []);
+  const importMode = useMemo(() => getPhoneContactImportMode(), []);
+  const inIframe = useMemo(() => isEmbeddedIframe(), []);
 
   useEffect(() => {
     return subscribeGoogleAuth(setAuthState);
@@ -186,23 +196,73 @@ export const GoogleContactsSheet: React.FC<GoogleContactsSheetProps> = ({
     window.setTimeout(() => setStatusMsg(null), 3200);
   };
 
-  const handleImportFromPhone = async () => {
-    haptics.medium();
+  const triggerFileContactPicker = () => {
+    setErrorMsg(null);
+    if (inIframe) {
+      setPreviewImportHint(true);
+    }
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+      fileInputRef.current.click();
+    }
+  };
+
+  const handleContactFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
     setImportingPhone(true);
     setErrorMsg(null);
+    try {
+      const result = await importContactsFromFile(file);
+      await loadContacts();
+      haptics.success();
+      setPreviewImportHint(false);
+      setStatusMsg(
+        result.imported > 0
+          ? `Imported ${result.imported} contact${result.imported === 1 ? '' : 's'} from ${file.name}.`
+          : `All ${result.totalParsed} contact${result.totalParsed === 1 ? '' : 's'} from ${file.name} are already saved.`
+      );
+      window.setTimeout(() => setStatusMsg(null), 3600);
+    } catch (err) {
+      haptics.error();
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Could not read contacts from that file.'
+      );
+    } finally {
+      setImportingPhone(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleImportFromPhone = async () => {
+    haptics.medium();
+    setErrorMsg(null);
+
+    // Inside AI Studio Preview iframe or browsers without top-frame Contact Picker API,
+    // seamlessly open the .vcf / .csv contact file picker instead of triggering a top-frame error.
+    if (importMode === 'vcf_file') {
+      triggerFileContactPicker();
+      return;
+    }
+
+    setImportingPhone(true);
     try {
       const result = await importFromPhoneContactPicker();
       await loadContacts();
       haptics.success();
       setStatusMsg(
         result.imported > 0
-          ? `Imported ${result.imported} phone contact${result.imported === 1 ? '' : 's'} to JARVIS.`
-          : 'Selected contacts are already saved in JARVIS.'
+          ? result.source === 'native_android'
+            ? `Synced ${result.imported} contact${result.imported === 1 ? '' : 's'} from your phonebook.`
+            : `Imported ${result.imported} phone contact${result.imported === 1 ? '' : 's'} to JARVIS.`
+          : 'Your phone contacts are already up to date.'
       );
       window.setTimeout(() => setStatusMsg(null), 3200);
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') {
         // User dismissed the Android Contact Picker sheet — no error needed
+      } else if (err instanceof ContactsTopFrameError) {
+        triggerFileContactPicker();
       } else {
         haptics.error();
         setErrorMsg(
@@ -358,12 +418,20 @@ export const GoogleContactsSheet: React.FC<GoogleContactsSheetProps> = ({
       title="Contacts"
       subtitle={
         isConnected && authState.user?.email
-          ? `Google synced (${authState.user.email}) · ${contacts.length} contacts`
+          ? `Google synced · ${contacts.length} contacts`
           : contacts.length > 0
-            ? `${contacts.length} on-device contact${contacts.length === 1 ? '' : 's'} ready for voice calls & WhatsApp`
-            : 'Import from your phone or connect Google Contacts for voice calls & WhatsApp'
+            ? `${contacts.length} contact${contacts.length === 1 ? '' : 's'} ready for calls & WhatsApp`
+            : 'Phone & Google directory for voice calls'
       }
     >
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".vcf,.vcard,.csv,text/vcard,text/x-vcard,text/csv"
+        onChange={(e) => void handleContactFileSelected(e)}
+        className="hidden"
+        aria-hidden="true"
+      />
       <div className="space-y-3.5">
         {/* Connection & Import Toolbar */}
         {!isConnected ? (
@@ -416,6 +484,35 @@ export const GoogleContactsSheet: React.FC<GoogleContactsSheetProps> = ({
               </div>
             )}
 
+            {previewImportHint && (
+              <div className="rounded-2xl bg-[#F2EFE8] dark:bg-[#28221D] border border-[#1F1B18]/10 dark:border-[#F4EEE6]/12 px-3.5 py-2.5 text-xs text-[#4A4139] dark:text-[#D5C9BC] space-y-2">
+                <p className="leading-relaxed">
+                  Embedded preview cannot access Chrome’s direct Contact Picker. Select a{' '}
+                  <span className="font-mono font-semibold">.vcf</span> or{' '}
+                  <span className="font-mono font-semibold">.csv</span> file exported from your phone Contacts app, or open JARVIS in a full browser tab.
+                </p>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={triggerFileContactPicker}
+                    className="min-h-[34px] px-3 rounded-xl clay-btn-soft text-[11px] font-semibold text-[#1F1B18] dark:text-[#F4EEE6] inline-flex items-center gap-1.5"
+                  >
+                    <Upload size={12} />
+                    <span>Choose .vcf / .csv</span>
+                  </button>
+                  <a
+                    href={typeof window !== 'undefined' ? window.location.href : '/'}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="min-h-[34px] px-3 rounded-xl clay-btn-teal text-[11px] font-semibold inline-flex items-center gap-1.5"
+                  >
+                    <ExternalLink size={12} />
+                    <span>Open Full Tab</span>
+                  </a>
+                </div>
+              </div>
+            )}
+
             {/* Quick Local / Phone Picker Actions (Work with zero login!) */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {pickerSupported && (
@@ -427,10 +524,20 @@ export const GoogleContactsSheet: React.FC<GoogleContactsSheetProps> = ({
                 >
                   {importingPhone ? (
                     <Loader2 size={14} className="animate-spin" />
+                  ) : importMode === 'vcf_file' ? (
+                    <Upload size={14} />
                   ) : (
                     <Smartphone size={14} />
                   )}
-                  <span>{importingPhone ? 'Importing...' : 'Import from Phone'}</span>
+                  <span>
+                    {importingPhone
+                      ? 'Importing...'
+                      : importMode === 'native_android'
+                        ? 'Sync Phonebook'
+                        : importMode === 'vcf_file'
+                          ? 'Import Contacts File'
+                          : 'Import from Phone'}
+                  </span>
                 </button>
               )}
               <button
@@ -756,9 +863,9 @@ export const GoogleContactsSheet: React.FC<GoogleContactsSheetProps> = ({
                             <p className="text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate">
                               {contact.displayName}
                             </p>
-                            {contact.source === 'local' && (
+                            {(contact.source === 'local' || contact.source === 'device') && (
                               <span className="text-[9px] font-medium px-1.5 py-0.5 rounded-md bg-[#EDE7DC] dark:bg-[#2E2620] text-[#6B6259] dark:text-[#B5A99B] shrink-0">
-                                Phone
+                                {contact.source === 'device' ? 'Device' : 'Phone'}
                               </span>
                             )}
                           </div>

@@ -7,7 +7,9 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.WindowManager;
+import android.webkit.GeolocationPermissions;
 import android.webkit.PermissionRequest;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -98,6 +100,30 @@ public class MainActivity extends BridgeActivity {
                         existingClient.onPermissionRequestCanceled(request);
                     } else {
                         super.onPermissionRequestCanceled(request);
+                    }
+                }
+
+                @Override
+                public boolean onShowFileChooser(
+                        WebView webViewArg,
+                        ValueCallback<Uri[]> filePathCallback,
+                        FileChooserParams fileChooserParams
+                ) {
+                    if (existingClient != null) {
+                        return existingClient.onShowFileChooser(webViewArg, filePathCallback, fileChooserParams);
+                    }
+                    return super.onShowFileChooser(webViewArg, filePathCallback, fileChooserParams);
+                }
+
+                @Override
+                public void onGeolocationPermissionsShowPrompt(
+                        String origin,
+                        GeolocationPermissions.Callback callback
+                ) {
+                    if (existingClient != null) {
+                        existingClient.onGeolocationPermissionsShowPrompt(origin, callback);
+                    } else {
+                        callback.invoke(origin, true, false);
                     }
                 }
             });

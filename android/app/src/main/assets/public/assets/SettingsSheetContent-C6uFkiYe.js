@@ -1,6 +1,6 @@
 import { r as reactExports, j as jsxRuntimeExports, m as motion, A as AnimatePresence, R as React } from "./vendor-motion-CMWHd819.js";
-import { t as getPiperEngineSnapshot, u as subscribePiperEngine, v as checkPiperModelCached, w as downloadPiperVoiceModel, S as SPRING_SNAPPY, h as haptics, E as EASE_OUT_EXPO, x as removeCachedPiperVoiceModel, y as EASE_FLUID, M as MEMORY_CATEGORY_LABELS, g as getCustomApiKey, i as isNativeApp, z as getCustomBackendUrl, D as DEFAULT_NATIVE_BACKEND_URL, A as setCustomApiKey, B as clearCustomApiKey, C as setCustomBackendUrl, F as checkBackendHealth, l as getAutoScreenVisionEnabled, G as getNativePermissionsStatus, k as subscribeNativeScreenShareState, H as openNativeAccessibilitySettings, I as requestNativeCallPermission, K as requestNativeContactsPermission, L as openNativeOverlaySettings, N as openNativeWriteSettingsPermission, O as openNativeDndPolicySettings, P as requestNativeUnrestrictedBattery, a as startNativeScreenShare, s as stopNativeScreenShare, Q as setAutoScreenVisionEnabled, R as getBridgeUrl, T as getBridgeToken, U as isAndroidDevice, V as testLocalBridgeHealth, W as DEFAULT_LOCAL_BRIDGE_URL, _ as __vitePreload, X as setBridgeUrl, Y as setBridgeToken, Z as PWAInstallButton } from "./index-CNq6p21w.js";
-import { u as RefreshCw, V as Volume2, O as Cpu, Q as Cloud, l as Check, D as Download, T as Trash2, B as Brain, Y as Plus, X, g as Pencil, _ as KeyRound, $ as EyeOff, a0 as Eye, a1 as Server, e as RotateCcw, L as LoaderCircle, h as CircleCheck, f as CircleAlert, a2 as ShieldCheck, z as Monitor, I as MonitorOff, a3 as Hand, a4 as PhoneCall, a5 as Contact, a6 as Layers, v as Sun, a7 as BellOff, a8 as BatteryCharging, a9 as Terminal, aa as ChevronUp, ab as ChevronDown, m as Copy, U as Users, C as ChevronRight, ac as SlidersHorizontal } from "./vendor-icons-BqRIaYj2.js";
+import { t as getPiperEngineSnapshot, u as subscribePiperEngine, v as checkPiperModelCached, w as downloadPiperVoiceModel, S as SPRING_SNAPPY, h as haptics, E as EASE_OUT_EXPO, x as removeCachedPiperVoiceModel, y as reactDomExports, z as EASE_FLUID, M as MEMORY_CATEGORY_LABELS, g as getCustomApiKey, A as setCustomApiKey, B as clearCustomApiKey, i as isNativeApp, l as getAutoScreenVisionEnabled, C as getNativePermissionsStatus, k as subscribeNativeScreenShareState, D as openNativeAccessibilitySettings, F as requestNativeCallPermission, G as requestNativeContactsPermission, H as openNativeOverlaySettings, I as openNativeWriteSettingsPermission, K as openNativeDndPolicySettings, L as requestNativeUnrestrictedBattery, a as startNativeScreenShare, s as stopNativeScreenShare, N as setAutoScreenVisionEnabled, O as getBridgeUrl, P as getBridgeToken, Q as isAndroidDevice, R as testLocalBridgeHealth, T as DEFAULT_LOCAL_BRIDGE_URL, _ as __vitePreload, U as setBridgeUrl, V as setBridgeToken, W as PWAInstallButton } from "./index-sS4yFVqa.js";
+import { x as RefreshCw, V as Volume2, _ as Cpu, $ as Cloud, h as Check, D as Download, T as Trash2, a0 as ChevronDown, J as Brain, a1 as Plus, X, j as Pencil, a2 as KeyRound, a3 as EyeOff, a4 as Eye, a5 as ShieldCheck, N as Monitor, O as MonitorOff, a6 as Hand, a7 as PhoneCall, a8 as Contact, a9 as Layers, y as Sun, aa as BellOff, ab as BatteryCharging, ac as Terminal, L as LoaderCircle, k as CircleCheck, f as CircleAlert, ad as ChevronUp, p as Copy, U as Users, C as ChevronRight } from "./vendor-icons-D1tOvnKw.js";
 import "./vendor-genai-DDA1pPv0.js";
 import "./vendor-markdown-ByIrXuz_.js";
 const ENGINE_OPTIONS = [
@@ -205,6 +205,182 @@ const VoiceEngineCard = ({
     ] })
   ] });
 };
+function ClaySelect({
+  value,
+  options,
+  onChange,
+  ariaLabel,
+  compact = false,
+  className = ""
+}) {
+  const [open, setOpen] = reactExports.useState(false);
+  const [coords, setCoords] = reactExports.useState(null);
+  const triggerRef = reactExports.useRef(null);
+  const listboxId = reactExports.useId();
+  const selectedOption = options.find((opt) => opt.value === value) ?? options[0];
+  const computePosition = reactExports.useCallback(() => {
+    const el = triggerRef.current;
+    if (!el || typeof window === "undefined") return;
+    const rect = el.getBoundingClientRect();
+    const estimatedHeight = Math.min(280, options.length * 44 + 16);
+    const spaceBelow = window.innerHeight - rect.bottom - 16;
+    const spaceAbove = rect.top - 16;
+    const openUpward = spaceBelow < estimatedHeight && spaceAbove > spaceBelow;
+    const menuWidth = Math.min(window.innerWidth - 24, Math.max(rect.width, 196));
+    const maxLeft = window.innerWidth - menuWidth - 12;
+    const clampedLeft = Math.max(12, Math.min(rect.left, maxLeft));
+    const top = openUpward ? Math.max(12, rect.top - estimatedHeight - 6) : Math.min(window.innerHeight - estimatedHeight - 12, rect.bottom + 6);
+    setCoords({
+      top,
+      left: clampedLeft,
+      width: menuWidth,
+      openUpward
+    });
+  }, [options.length]);
+  reactExports.useLayoutEffect(() => {
+    if (!open) return;
+    computePosition();
+  }, [open, computePosition]);
+  reactExports.useEffect(() => {
+    if (!open) return;
+    const onResizeOrScroll = () => computePosition();
+    const onKeyDown = (e) => {
+      var _a;
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setOpen(false);
+        (_a = triggerRef.current) == null ? void 0 : _a.focus();
+      }
+    };
+    window.addEventListener("resize", onResizeOrScroll);
+    window.addEventListener("scroll", onResizeOrScroll, true);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("resize", onResizeOrScroll);
+      window.removeEventListener("scroll", onResizeOrScroll, true);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open, computePosition]);
+  const handleToggle = () => {
+    haptics.light();
+    setOpen((prev) => !prev);
+  };
+  const handleSelect = (nextValue) => {
+    var _a;
+    haptics.light();
+    onChange(nextValue);
+    setOpen(false);
+    (_a = triggerRef.current) == null ? void 0 : _a.focus();
+  };
+  const menuPortal = typeof document !== "undefined" ? reactDomExports.createPortal(
+    /* @__PURE__ */ jsxRuntimeExports.jsx(AnimatePresence, { children: open && coords && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "fixed inset-0 z-[220]", "aria-hidden": false, children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx(
+        motion.div,
+        {
+          initial: { opacity: 0 },
+          animate: { opacity: 1 },
+          exit: { opacity: 0 },
+          transition: { duration: 0.14 },
+          onClick: () => setOpen(false),
+          className: "fixed inset-0 bg-[#1F1B18]/18 dark:bg-black/40"
+        }
+      ),
+      /* @__PURE__ */ jsxRuntimeExports.jsx(
+        motion.div,
+        {
+          id: listboxId,
+          role: "listbox",
+          "aria-label": ariaLabel,
+          initial: {
+            opacity: 0,
+            scale: 0.96,
+            y: coords.openUpward ? 6 : -6
+          },
+          animate: { opacity: 1, scale: 1, y: 0 },
+          exit: {
+            opacity: 0,
+            scale: 0.96,
+            y: coords.openUpward ? 4 : -4
+          },
+          transition: { duration: 0.16, ease: EASE_OUT_EXPO },
+          style: {
+            position: "fixed",
+            top: coords.top,
+            left: coords.left,
+            width: coords.width
+          },
+          className: "rounded-2xl bg-[#FBF8F3] dark:bg-[#231E1A] border border-[#1F1B18]/10 dark:border-[#F4EEE6]/14 p-1.5 shadow-[0_14px_34px_rgba(31,27,24,0.16),0_2px_8px_rgba(31,27,24,0.08)] dark:shadow-[0_16px_38px_rgba(0,0,0,0.55),0_2px_10px_rgba(0,0,0,0.35)] transform-gpu will-change-transform",
+          children: /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "space-y-0.5 max-h-[260px] overflow-y-auto custom-scrollbar", children: options.map((opt) => {
+            const isSelected = opt.value === value;
+            return /* @__PURE__ */ jsxRuntimeExports.jsxs(
+              "button",
+              {
+                type: "button",
+                role: "option",
+                "aria-selected": isSelected,
+                onClick: () => handleSelect(opt.value),
+                className: `w-full min-h-[40px] px-3 py-2 rounded-xl text-left flex items-center justify-between gap-2 transition-colors ${isSelected ? "bg-[#DC5537]/12 dark:bg-[#F07A5B]/16 text-[#B63E23] dark:text-[#F5A087] font-semibold" : "text-[#1F1B18] dark:text-[#F4EEE6] hover:bg-[#1F1B18]/[0.045] dark:hover:bg-[#F4EEE6]/[0.06] font-medium"}`,
+                children: [
+                  /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-2 min-w-0", children: [
+                    /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-xs truncate", children: opt.label }),
+                    opt.badge && /* @__PURE__ */ jsxRuntimeExports.jsx(
+                      "span",
+                      {
+                        className: `text-[10px] px-1.5 py-0.5 rounded-md shrink-0 ${isSelected ? "bg-[#DC5537]/15 dark:bg-[#F07A5B]/20 text-[#B63E23] dark:text-[#F5A087]" : "bg-[#EDE7DC] dark:bg-[#2F2722] text-[#6B6259] dark:text-[#A89C8E]"}`,
+                        children: opt.badge
+                      }
+                    )
+                  ] }),
+                  isSelected && /* @__PURE__ */ jsxRuntimeExports.jsx(
+                    Check,
+                    {
+                      size: 14,
+                      className: "shrink-0 text-[#C94B30] dark:text-[#F07A5B]"
+                    }
+                  )
+                ]
+              },
+              String(opt.value)
+            );
+          }) })
+        }
+      )
+    ] }) }),
+    document.body
+  ) : null;
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsxs(
+      "button",
+      {
+        ref: triggerRef,
+        type: "button",
+        role: "combobox",
+        "aria-label": ariaLabel,
+        "aria-expanded": open,
+        "aria-haspopup": "listbox",
+        "aria-controls": open ? listboxId : void 0,
+        onClick: handleToggle,
+        className: `w-full ${compact ? "min-h-[38px]" : "min-h-[40px]"} rounded-xl bg-[#FCFBF8] dark:bg-[#1B1714] border transition-colors px-2.5 flex items-center justify-between gap-1.5 text-left outline-none ${open ? "border-[#C94B30]/55 dark:border-[#F07A5B]/60" : "border-[#1F1B18]/10 dark:border-[#F4EEE6]/14 hover:border-[#1F1B18]/20 dark:hover:border-[#F4EEE6]/24"} ${className}`,
+        children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "text-xs font-medium text-[#1F1B18] dark:text-[#F4EEE6] truncate", children: [
+            selectedOption == null ? void 0 : selectedOption.label,
+            (selectedOption == null ? void 0 : selectedOption.badge) ? ` · ${selectedOption.badge}` : ""
+          ] }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx(
+            motion.span,
+            {
+              animate: { rotate: open ? 180 : 0 },
+              transition: SPRING_SNAPPY,
+              className: "text-[#7A7066] dark:text-[#9A8E80] shrink-0 flex items-center",
+              children: /* @__PURE__ */ jsxRuntimeExports.jsx(ChevronDown, { size: 14 })
+            }
+          )
+        ]
+      }
+    ),
+    menuPortal
+  ] });
+}
 const CATEGORIES = [
   { id: "all", label: "All" },
   { id: "user_profile", label: "Profile" },
@@ -220,6 +396,20 @@ const MEMORY_PLACEHOLDERS = {
   facts: "Record a key fact, project detail, or important reference",
   corrections: "Add a permanent correction JARVIS should always follow"
 };
+const CATEGORY_SELECT_OPTIONS = [
+  { value: "user_profile", label: "User Profile" },
+  { value: "preferences", label: "Preferences" },
+  { value: "habits_routines", label: "Habits & Routines" },
+  { value: "facts", label: "Facts" },
+  { value: "corrections", label: "Corrections" }
+];
+const PRIORITY_SELECT_OPTIONS = [
+  { value: 5, label: "Priority 5", badge: "Core" },
+  { value: 4, label: "Priority 4", badge: "High" },
+  { value: 3, label: "Priority 3", badge: "Normal" },
+  { value: 2, label: "Priority 2", badge: "Low" },
+  { value: 1, label: "Priority 1", badge: "Note" }
+];
 const MemoryBankCard = ({
   memories,
   onAddMemory,
@@ -325,36 +515,22 @@ const MemoryBankCard = ({
         className: "overflow-hidden",
         children: /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "rounded-2xl clay-inset p-3 space-y-2.5", children: [
           /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "grid grid-cols-2 gap-2", children: [
-            /* @__PURE__ */ jsxRuntimeExports.jsxs(
-              "select",
+            /* @__PURE__ */ jsxRuntimeExports.jsx(
+              ClaySelect,
               {
                 value: newCategory,
-                onChange: (e) => setNewCategory(e.target.value),
-                "aria-label": "Memory category",
-                className: "min-h-[40px] rounded-xl bg-[#FCFBF8] dark:bg-[#1B1714] border border-[#1F1B18]/10 dark:border-[#F4EEE6]/14 px-2.5 text-xs font-medium text-[#1F1B18] dark:text-[#F4EEE6] outline-none",
-                children: [
-                  /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "user_profile", children: "User Profile" }),
-                  /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "preferences", children: "Preferences" }),
-                  /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "habits_routines", children: "Habits & Routines" }),
-                  /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "facts", children: "Facts" }),
-                  /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "corrections", children: "Corrections" })
-                ]
+                options: CATEGORY_SELECT_OPTIONS,
+                onChange: setNewCategory,
+                ariaLabel: "Memory category"
               }
             ),
-            /* @__PURE__ */ jsxRuntimeExports.jsxs(
-              "select",
+            /* @__PURE__ */ jsxRuntimeExports.jsx(
+              ClaySelect,
               {
                 value: newImportance,
-                onChange: (e) => setNewImportance(Number(e.target.value)),
-                "aria-label": "Memory importance",
-                className: "min-h-[40px] rounded-xl bg-[#FCFBF8] dark:bg-[#1B1714] border border-[#1F1B18]/10 dark:border-[#F4EEE6]/14 px-2.5 text-xs font-medium text-[#1F1B18] dark:text-[#F4EEE6] outline-none",
-                children: [
-                  /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: 5, children: "Priority 5 · Core" }),
-                  /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: 4, children: "Priority 4 · High" }),
-                  /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: 3, children: "Priority 3 · Normal" }),
-                  /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: 2, children: "Priority 2 · Low" }),
-                  /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: 1, children: "Priority 1 · Note" })
-                ]
+                options: PRIORITY_SELECT_OPTIONS,
+                onChange: setNewImportance,
+                ariaLabel: "Memory importance"
               }
             )
           ] }),
@@ -394,7 +570,7 @@ const MemoryBankCard = ({
       },
       "add-memory-form"
     ) }),
-    /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "flex items-center gap-1.5 overflow-x-auto pb-0.5 custom-scrollbar", children: CATEGORIES.map((cat) => {
+    /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar", children: CATEGORIES.map((cat) => {
       const active = filter === cat.id;
       return /* @__PURE__ */ jsxRuntimeExports.jsxs(
         "button",
@@ -450,36 +626,24 @@ const MemoryBankCard = ({
               className: "space-y-2.5",
               children: [
                 /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "grid grid-cols-2 gap-2", children: [
-                  /* @__PURE__ */ jsxRuntimeExports.jsxs(
-                    "select",
+                  /* @__PURE__ */ jsxRuntimeExports.jsx(
+                    ClaySelect,
                     {
                       value: editCategory,
-                      onChange: (e) => setEditCategory(e.target.value),
-                      "aria-label": "Edit memory category",
-                      className: "min-h-[38px] rounded-xl bg-[#FCFBF8] dark:bg-[#1B1714] border border-[#1F1B18]/10 dark:border-[#F4EEE6]/14 px-2.5 text-xs font-medium text-[#1F1B18] dark:text-[#F4EEE6] outline-none",
-                      children: [
-                        /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "user_profile", children: "User Profile" }),
-                        /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "preferences", children: "Preferences" }),
-                        /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "habits_routines", children: "Habits & Routines" }),
-                        /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "facts", children: "Facts" }),
-                        /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: "corrections", children: "Corrections" })
-                      ]
+                      options: CATEGORY_SELECT_OPTIONS,
+                      onChange: setEditCategory,
+                      ariaLabel: "Edit memory category",
+                      compact: true
                     }
                   ),
-                  /* @__PURE__ */ jsxRuntimeExports.jsxs(
-                    "select",
+                  /* @__PURE__ */ jsxRuntimeExports.jsx(
+                    ClaySelect,
                     {
                       value: editImportance,
-                      onChange: (e) => setEditImportance(Number(e.target.value)),
-                      "aria-label": "Edit memory priority",
-                      className: "min-h-[38px] rounded-xl bg-[#FCFBF8] dark:bg-[#1B1714] border border-[#1F1B18]/10 dark:border-[#F4EEE6]/14 px-2.5 text-xs font-medium text-[#1F1B18] dark:text-[#F4EEE6] outline-none",
-                      children: [
-                        /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: 5, children: "Priority 5 · Core" }),
-                        /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: 4, children: "Priority 4 · High" }),
-                        /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: 3, children: "Priority 3 · Normal" }),
-                        /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: 2, children: "Priority 2 · Low" }),
-                        /* @__PURE__ */ jsxRuntimeExports.jsx("option", { value: 1, children: "Priority 1 · Note" })
-                      ]
+                      options: PRIORITY_SELECT_OPTIONS,
+                      onChange: setEditImportance,
+                      ariaLabel: "Edit memory priority",
+                      compact: true
                     }
                   )
                 ] }),
@@ -643,7 +807,7 @@ const GeminiApiKeyCard = () => {
     setSavedApiKey("");
     setShowApiKey(false);
     setApiKeyError(null);
-    setApiKeyNotice("Using server default.");
+    setApiKeyNotice("Using built-in default.");
     window.setTimeout(() => setApiKeyNotice(null), 2400);
   };
   const hasSavedKey = savedApiKey.length > 0;
@@ -725,133 +889,6 @@ const GeminiApiKeyCard = () => {
           }
         )
       ] })
-    ] })
-  ] });
-};
-const BackendServerCard = () => {
-  const native = isNativeApp();
-  const [urlInput, setUrlInput] = reactExports.useState(() => getCustomBackendUrl());
-  const [savedUrl, setSavedUrl] = reactExports.useState(() => getCustomBackendUrl());
-  const [validationError, setValidationError] = reactExports.useState(null);
-  const [isTesting, setIsTesting] = reactExports.useState(false);
-  const [testResult, setTestResult] = reactExports.useState(null);
-  const effectiveDefault = native ? DEFAULT_NATIVE_BACKEND_URL : "Using current server host";
-  const handleSaveUrl = () => {
-    haptics.light();
-    setValidationError(null);
-    const result = setCustomBackendUrl(urlInput);
-    if (!result.ok) {
-      haptics.error();
-      setValidationError(result.error || "Invalid URL.");
-      return;
-    }
-    setUrlInput(result.value);
-    setSavedUrl(result.value);
-    setTestResult(null);
-    haptics.success();
-  };
-  const handleResetUrl = () => {
-    haptics.light();
-    setCustomBackendUrl("");
-    setUrlInput("");
-    setSavedUrl("");
-    setValidationError(null);
-    setTestResult(null);
-  };
-  const handleTestConnection = async () => {
-    haptics.light();
-    setValidationError(null);
-    setIsTesting(true);
-    try {
-      const result = await checkBackendHealth(urlInput);
-      setTestResult(result);
-      if (result.ok) {
-        haptics.success();
-      } else {
-        haptics.error();
-      }
-    } finally {
-      setIsTesting(false);
-    }
-  };
-  const hasUnsavedUrlChanges = urlInput.trim() !== savedUrl;
-  return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "rounded-3xl clay-card p-4 space-y-3", children: [
-    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center justify-between gap-2", children: [
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-2.5 min-w-0", children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "w-9 h-9 rounded-2xl clay-inset flex items-center justify-center text-[#2C6769] dark:text-[#63BEB9] shrink-0", children: /* @__PURE__ */ jsxRuntimeExports.jsx(Server, { size: 16 }) }),
-        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "min-w-0", children: [
-          /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-sm font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate", children: "Backend Server" }),
-          /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-xs text-[#6B6259] dark:text-[#A89C8E] truncate", children: "Custom API endpoint override" })
-        ] })
-      ] }),
-      savedUrl && /* @__PURE__ */ jsxRuntimeExports.jsxs(
-        "button",
-        {
-          type: "button",
-          onClick: handleResetUrl,
-          "aria-label": "Reset server URL to default",
-          className: "min-h-[34px] px-2.5 rounded-xl clay-btn-soft text-[11px] font-medium text-[#5E544B] dark:text-[#C9BEB0] flex items-center gap-1 shrink-0",
-          children: [
-            /* @__PURE__ */ jsxRuntimeExports.jsx(RotateCcw, { size: 12 }),
-            /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Reset" })
-          ]
-        }
-      )
-    ] }),
-    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "space-y-2", children: [
-      /* @__PURE__ */ jsxRuntimeExports.jsx(
-        "input",
-        {
-          type: "url",
-          inputMode: "url",
-          value: urlInput,
-          onChange: (e) => {
-            setUrlInput(e.target.value);
-            setValidationError(null);
-          },
-          placeholder: effectiveDefault,
-          "aria-label": "Backend server URL",
-          className: "w-full min-h-[44px] px-3.5 rounded-2xl clay-inset text-xs text-[#1F1B18] dark:text-[#F4EEE6] placeholder:text-[#8E8479] dark:placeholder:text-[#8E8275] focus:outline-none font-mono"
-        }
-      ),
-      validationError && /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-[11px] text-[#B93829] dark:text-[#F27D76] font-medium px-0.5", children: validationError }),
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-2", children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsxs(
-          "button",
-          {
-            type: "button",
-            onClick: handleTestConnection,
-            disabled: isTesting,
-            className: "flex-1 min-h-[42px] px-3.5 rounded-2xl clay-btn-soft text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6] flex items-center justify-center gap-1.5 disabled:opacity-60",
-            children: [
-              isTesting ? /* @__PURE__ */ jsxRuntimeExports.jsx(LoaderCircle, { size: 14, className: "animate-spin" }) : null,
-              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: isTesting ? "Checking..." : "Test Connection" })
-            ]
-          }
-        ),
-        hasUnsavedUrlChanges && /* @__PURE__ */ jsxRuntimeExports.jsx(
-          "button",
-          {
-            type: "button",
-            onClick: handleSaveUrl,
-            className: "min-h-[42px] px-4 rounded-2xl clay-btn-primary text-xs font-semibold shrink-0",
-            children: "Save"
-          }
-        )
-      ] }),
-      testResult && /* @__PURE__ */ jsxRuntimeExports.jsxs(
-        "div",
-        {
-          className: `rounded-2xl px-3.5 py-2.5 text-xs flex items-start gap-2 border ${testResult.ok ? "bg-[#EAF5F2] dark:bg-[#192F2B] text-[#1E5950] dark:text-[#84D8CE] border-[#A6D3C9] dark:border-[#2F5E56]" : "bg-[#FDF1EE] dark:bg-[#2F1B18] text-[#8E2A1C] dark:text-[#F5B4A8] border-[#E5B0A4] dark:border-[#6B332C]"}`,
-          children: [
-            testResult.ok ? /* @__PURE__ */ jsxRuntimeExports.jsx(CircleCheck, { size: 15, className: "shrink-0 mt-0.5 text-[#2C6E63] dark:text-[#63BEB9]" }) : /* @__PURE__ */ jsxRuntimeExports.jsx(CircleAlert, { size: 15, className: "shrink-0 mt-0.5 text-[#C94B30] dark:text-[#F07A5B]" }),
-            /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "min-w-0", children: [
-              /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "font-semibold tabular-nums", children: testResult.ok ? `Connected (${testResult.latencyMs}ms)` : "Connection failed" }),
-              /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-[11px] opacity-85 break-all mt-0.5", children: testResult.ok ? testResult.apiConfigured ? `${testResult.targetUrl}` : `${testResult.targetUrl} · API key missing` : testResult.error || testResult.targetUrl })
-            ] })
-          ]
-        }
-      )
     ] })
   ] });
 };
@@ -1484,10 +1521,9 @@ const SettingsSheetContent = ({
   onOpenContacts
 }) => {
   const isDesktopPc = !isAndroidDevice();
-  const [showAdvanced, setShowAdvanced] = reactExports.useState(() => {
-    const customBackend = getCustomBackendUrl().trim();
+  const [showRemoteBridge, setShowRemoteBridge] = reactExports.useState(() => {
     const customBridge = getBridgeUrl().trim();
-    return Boolean(customBackend) || Boolean(customBridge) && customBridge !== DEFAULT_LOCAL_BRIDGE_URL;
+    return Boolean(customBridge) && customBridge !== DEFAULT_LOCAL_BRIDGE_URL;
   });
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "space-y-5 pb-2", children: [
     /* @__PURE__ */ jsxRuntimeExports.jsx(PWAInstallButton, { variant: "card" }),
@@ -1615,34 +1651,31 @@ const SettingsSheetContent = ({
         /* @__PURE__ */ jsxRuntimeExports.jsx(GeminiApiKeyCard, {})
       ] })
     ] }),
-    /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "space-y-2", children: [
-      /* @__PURE__ */ jsxRuntimeExports.jsx(SectionLabel, { children: "Advanced" }),
+    !isDesktopPc && /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "space-y-2", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx(SectionLabel, { children: "Desktop Companion" }),
       /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "rounded-3xl clay-card overflow-hidden", children: /* @__PURE__ */ jsxRuntimeExports.jsxs(
         "button",
         {
           type: "button",
           onClick: () => {
             haptics.light();
-            setShowAdvanced((v) => !v);
+            setShowRemoteBridge((v) => !v);
           },
-          "aria-expanded": showAdvanced,
+          "aria-expanded": showRemoteBridge,
           className: "w-full min-h-[56px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#1F1B18]/[0.025] dark:hover:bg-[#F4EEE6]/[0.045] transition-colors",
           children: [
             /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-3 min-w-0", children: [
-              /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "w-9 h-9 rounded-2xl clay-inset flex items-center justify-center text-[#5A5148] dark:text-[#C9BEB0] shrink-0", children: /* @__PURE__ */ jsxRuntimeExports.jsx(SlidersHorizontal, { size: 16 }) }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "w-9 h-9 rounded-2xl clay-inset flex items-center justify-center text-[#2C6769] dark:text-[#63BEB9] shrink-0", children: /* @__PURE__ */ jsxRuntimeExports.jsx(Monitor, { size: 16 }) }),
               /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "min-w-0", children: [
-                /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-sm font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate", children: isDesktopPc ? "Backend Server" : "Server & Desktop Bridge" }),
-                /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-xs text-[#6B6259] dark:text-[#A89C8E] truncate", children: isDesktopPc ? "Custom API server endpoint" : "Custom backend host and remote PC bridge" })
+                /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-sm font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate", children: "Remote PC Bridge" }),
+                /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-xs text-[#6B6259] dark:text-[#A89C8E] truncate", children: "Control a Windows, macOS, or Linux PC on your network" })
               ] })
             ] }),
-            showAdvanced ? /* @__PURE__ */ jsxRuntimeExports.jsx(ChevronUp, { size: 16, className: "text-[#8A8075] dark:text-[#8E8275] shrink-0" }) : /* @__PURE__ */ jsxRuntimeExports.jsx(ChevronDown, { size: 16, className: "text-[#8A8075] dark:text-[#8E8275] shrink-0" })
+            showRemoteBridge ? /* @__PURE__ */ jsxRuntimeExports.jsx(ChevronUp, { size: 16, className: "text-[#8A8075] dark:text-[#8E8275] shrink-0" }) : /* @__PURE__ */ jsxRuntimeExports.jsx(ChevronDown, { size: 16, className: "text-[#8A8075] dark:text-[#8E8275] shrink-0" })
           ]
         }
       ) }),
-      showAdvanced && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "space-y-3 pt-1", children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsx(BackendServerCard, {}),
-        !isDesktopPc && /* @__PURE__ */ jsxRuntimeExports.jsx(LocalBridgeCard, {})
-      ] })
+      showRemoteBridge && /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "pt-1", children: /* @__PURE__ */ jsxRuntimeExports.jsx(LocalBridgeCard, {}) })
     ] })
   ] });
 };
