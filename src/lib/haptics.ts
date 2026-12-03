@@ -86,34 +86,39 @@ export function getHapticsIntensityLabel(percent: number): string {
   return 'Strong';
 }
 
-type HapticKind = 'light' | 'medium' | 'success' | 'error' | 'preview';
+type HapticKind = 'tap' | 'light' | 'medium' | 'success' | 'error' | 'preview';
+
+const UNIFIED_NATIVE_TAP_MS = 32;
+let lastHapticTriggeredAt = 0;
+
+function nowMs(): number {
+  return typeof performance !== 'undefined' && typeof performance.now === 'function'
+    ? performance.now()
+    : Date.now();
+}
 
 /**
- * Wide perceptual duration curve for Web Vibration API (which lacks a native amplitude parameter).
- * Produces an unmistakable tactile progression from whisper-light tick (10%) to heavy buzz (100%).
+ * Unified perceptual duration curve for Web Vibration API (which lacks a native amplitude parameter).
+ * Slider preview and every button tap share the exact same pulse so tapping any button feels
+ * identical to the intensity configured on the slider.
  */
 function buildWebPattern(kind: HapticKind, intensityPct: number): number | number[] {
   const norm = Math.max(0, Math.min(1, (intensityPct - 10) / 90));
   const exp = Math.pow(norm, 1.55);
+  // 8ms (10%) -> 38ms (55%) -> 106ms (100%)
+  const unifiedTapMs = Math.round(8 + 98 * exp);
 
   switch (kind) {
+    case 'tap':
     case 'light':
-      // 6ms (10%) -> 16ms (55%) -> 42ms (100%)
-      return Math.round(6 + 36 * exp);
     case 'medium':
-      // 10ms (10%) -> 30ms (55%) -> 78ms (100%)
-      return Math.round(10 + 68 * exp);
     case 'preview':
-      // 8ms (10%) -> 38ms (55%) -> 130ms (100%) so slider drag feels immediately distinct
-      return Math.round(8 + 122 * exp);
-    case 'success': {
-      const p1 = Math.round(8 + 38 * exp);
-      const p2 = Math.round(10 + 48 * exp);
-      return [p1, 38, p2];
-    }
+      return unifiedTapMs;
+    case 'success':
+      return [unifiedTapMs, 42, unifiedTapMs];
     case 'error': {
-      const p = Math.round(18 + 64 * exp);
-      return [p, 45, p];
+      const alertMs = Math.min(140, Math.round(unifiedTapMs * 1.15));
+      return [alertMs, 48, alertMs];
     }
   }
 }
@@ -123,23 +128,26 @@ function buildNativePayload(
   intensityPct: number
 ): { durationMs?: number; pattern?: number[]; intensity: number } {
   switch (kind) {
+    case 'tap':
     case 'light':
-      return { durationMs: 14, intensity: intensityPct };
     case 'medium':
-      return { durationMs: 24, intensity: intensityPct };
     case 'preview':
-      return { durationMs: 36, intensity: intensityPct };
+      // Slider preview and every button tap send the exact same duration & intensity to Android Vibrator
+      return { durationMs: UNIFIED_NATIVE_TAP_MS, intensity: intensityPct };
     case 'success':
-      return { pattern: [18, 38, 22], intensity: intensityPct };
+      return {
+        pattern: [UNIFIED_NATIVE_TAP_MS, 42, UNIFIED_NATIVE_TAP_MS],
+        intensity: intensityPct,
+      };
     case 'error':
-      return { pattern: [32, 48, 36], intensity: intensityPct };
+      return { pattern: [36, 48, 36], intensity: intensityPct };
   }
 }
 
 function vibrateWebFallback(kind: HapticKind, intensityPct: number): void {
   if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') return;
   try {
-    // Cancel in-flight vibration first so rapid slider ticks respond crisply
+    // Cancel in-flight vibration first so rapid taps and slider drags respond crisply
     navigator.vibrate(0);
     navigator.vibrate(buildWebPattern(kind, intensityPct));
   } catch {
@@ -153,6 +161,7 @@ function triggerHaptic(kind: HapticKind, intensityOverride?: number): void {
     10,
     Math.min(100, Math.round(intensityOverride ?? getHapticsIntensity()))
   );
+  lastHapticTriggeredAt = nowMs();
 
   if (isNativeApp()) {
     const payload = buildNativePayload(kind, intensity);
@@ -192,14 +201,164 @@ function triggerHaptic(kind: HapticKind, intensityOverride?: number): void {
   vibrateWebFallback(kind, intensity);
 }
 
+const INTERACTIVE_BUTTON_SELECTOR =
+  'button, [role="button"], [role="switch"], [role="tab"], [role="option"], a[href], summary';
+
+function findInteractiveButtonTarget(event: Event): HTMLElement | null {
+  if (typeof event.composedPath === 'function') {
+    for (const node of event.composedPath()) {
+      if (node instanceof HTMLElement && node.matches(INTERACTIVE_BUTTON_SELECTOR)) {
+        return node;
+      }
+    }
+  }
+  const raw = event.target;
+  const el = raw instanceof Element ? raw : raw instanceof Node ? raw.parentElement : null;
+  return el ? (el.closest(INTERACTIVE_BUTTON_SELECTOR) as HTMLElement | null) : null;
+}
+
+function isInteractiveDisabled(el: HTMLElement): boolean {
+  return Boolean(
+    (el as HTMLButtonElement).disabled || el.getAttribute('aria-disabled') === 'true'
+  );
+}
+
+/**
+ * Installs app-wide tactile button feedback so EVERY button tap across the entire app:
+ * 1) Visibly depresses immediately on touch/press with a minimum tactile dwell (.btn-pressed),
+ *    canceling cleanly if the gesture turns into a scroll; and
+ * 2) Fires the exact same haptic vibration configured on the Haptics intensity slider,
+ *    deduplicated against buttons that explicitly call haptics.* inside React onClick.
+ */
+export function installGlobalButtonHaptics(): () => void {
+  if (typeof document === 'undefined') return () => {};
+
+  const MIN_PRESS_DWELL_MS = 115;
+  const releaseTimers = new WeakMap<HTMLElement, number>();
+  let activePressedEl: HTMLElement | null = null;
+  let activePressedAt = 0;
+  let downX = 0;
+  let downY = 0;
+
+  const clearScheduledRelease = (el: HTMLElement) => {
+    const existing = releaseTimers.get(el);
+    if (existing !== undefined) {
+      window.clearTimeout(existing);
+      releaseTimers.delete(el);
+    }
+  };
+
+  const releasePressedElement = (el: HTMLElement, immediate = false) => {
+    clearScheduledRelease(el);
+    if (immediate) {
+      el.classList.remove('btn-pressed');
+      return;
+    }
+    const elapsed = nowMs() - activePressedAt;
+    const remaining = Math.max(0, MIN_PRESS_DWELL_MS - elapsed);
+    if (remaining <= 0) {
+      el.classList.remove('btn-pressed');
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      releaseTimers.delete(el);
+      el.classList.remove('btn-pressed');
+    }, remaining);
+    releaseTimers.set(el, timer);
+  };
+
+  const handlePointerDown = (event: PointerEvent) => {
+    if (event.button > 0) return;
+    const interactive = findInteractiveButtonTarget(event);
+    if (!interactive || isInteractiveDisabled(interactive)) return;
+
+    if (activePressedEl && activePressedEl !== interactive) {
+      releasePressedElement(activePressedEl, true);
+    }
+    clearScheduledRelease(interactive);
+    interactive.classList.add('btn-pressed');
+    activePressedEl = interactive;
+    activePressedAt = nowMs();
+    downX = event.clientX;
+    downY = event.clientY;
+  };
+
+  const handlePointerMove = (event: PointerEvent) => {
+    if (!activePressedEl) return;
+    const dx = event.clientX - downX;
+    const dy = event.clientY - downY;
+    // User is scrolling/dragging rather than tapping -> cancel visual press cleanly
+    if (dx * dx + dy * dy > 100) {
+      releasePressedElement(activePressedEl, true);
+      activePressedEl = null;
+    }
+  };
+
+  const handlePointerRelease = () => {
+    if (!activePressedEl) return;
+    const el = activePressedEl;
+    activePressedEl = null;
+    releasePressedElement(el, false);
+  };
+
+  const handleGlobalClick = (event: MouseEvent) => {
+    const interactive = findInteractiveButtonTarget(event);
+    if (!interactive || isInteractiveDisabled(interactive)) return;
+
+    // Ensure keyboard activations or ultra-fast taps also display the 3D press-down animation
+    if (!interactive.classList.contains('btn-pressed')) {
+      clearScheduledRelease(interactive);
+      interactive.classList.add('btn-pressed');
+      const timer = window.setTimeout(() => {
+        releaseTimers.delete(interactive);
+        interactive.classList.remove('btn-pressed');
+      }, MIN_PRESS_DWELL_MS);
+      releaseTimers.set(interactive, timer);
+    }
+
+    if (!isHapticsEnabled()) return;
+    if (
+      interactive.hasAttribute('data-no-global-haptic') ||
+      interactive.closest('[data-no-global-haptic="true"]')
+    ) {
+      return;
+    }
+    // Skip if the button's own onClick handler already fired a haptic during this tap
+    if (nowMs() - lastHapticTriggeredAt < 75) {
+      return;
+    }
+    triggerHaptic('tap');
+  };
+
+  document.addEventListener('pointerdown', handlePointerDown, { passive: true });
+  document.addEventListener('pointermove', handlePointerMove, { passive: true });
+  document.addEventListener('pointerup', handlePointerRelease, { passive: true });
+  document.addEventListener('pointercancel', handlePointerRelease, { passive: true });
+  document.addEventListener('click', handleGlobalClick, false);
+
+  return () => {
+    if (activePressedEl) {
+      releasePressedElement(activePressedEl, true);
+      activePressedEl = null;
+    }
+    document.removeEventListener('pointerdown', handlePointerDown);
+    document.removeEventListener('pointermove', handlePointerMove);
+    document.removeEventListener('pointerup', handlePointerRelease);
+    document.removeEventListener('pointercancel', handlePointerRelease);
+    document.removeEventListener('click', handleGlobalClick, false);
+  };
+}
+
 export const haptics = {
-  /** Subtle tick for tab switches, toggles, and sheet interactions */
+  /** Unified button tap vibration matching the slider's exact intensity */
+  tap: () => triggerHaptic('tap'),
+  /** Unified tap pulse for tab switches, toggles, and sheet interactions */
   light: () => triggerHaptic('light'),
-  /** Firm pulse for voice capture start/stop and primary action taps */
+  /** Unified tap pulse for primary action taps */
   medium: () => triggerHaptic('medium'),
-  /** Crisp double-tap confirmation for sending messages or verified actions */
+  /** Double-tap confirmation using the slider's exact intensity */
   success: () => triggerHaptic('success'),
-  /** Distinct alert buzz for errors, offline blocks, or denied actions */
+  /** Alert double-pulse scaled to the slider's intensity */
   error: () => triggerHaptic('error'),
   /** Immediate tactile preview when adjusting the vibration intensity slider */
   preview: (intensityPct?: number) =>

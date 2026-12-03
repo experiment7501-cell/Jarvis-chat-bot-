@@ -36,7 +36,12 @@ import type {
   ToolCallItem,
   VoiceEngineType,
 } from './types';
-import { haptics, isHapticsEnabled, setHapticsEnabled } from './lib/haptics';
+import {
+  haptics,
+  installGlobalButtonHaptics,
+  isHapticsEnabled,
+  setHapticsEnabled,
+} from './lib/haptics';
 import { getCustomApiKey } from './lib/apiConfig';
 import { uploadVideoToGeminiFiles } from './lib/directGemini';
 import {
@@ -304,6 +309,8 @@ function JarvisShell() {
   const persistTimerRef = useRef<number | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+
+  useEffect(() => installGlobalButtonHaptics(), []);
 
   // Debounced + idle-scheduled persistence prevents 60fps synchronous localStorage stalls during streaming
   useEffect(() => {

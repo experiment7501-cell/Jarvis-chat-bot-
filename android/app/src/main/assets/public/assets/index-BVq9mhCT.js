@@ -1,4 +1,4 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/googleContacts-CIs6Z9zc.js","assets/vendor-firebase-C2PYyePI.js","assets/web-CqNZnEwn.js","assets/vendor-motion-CMWHd819.js","assets/vendor-genai-DDA1pPv0.js","assets/vendor-icons-DOt9pVQc.js","assets/vendor-markdown-ByIrXuz_.js","assets/web-g352E6vY.js","assets/LiveVoiceMode-BecsQHPP.js","assets/liveAudioEngine-Bd65IGwT.js","assets/LiveVisionMode-CbTwfx1c.js","assets/SettingsSheetContent-CwopE9yL.js","assets/GoogleContactsSheet-JU2__myA.js"])))=>i.map(i=>d[i]);
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/googleContacts-CPveMpq_.js","assets/vendor-firebase-C2PYyePI.js","assets/web-B95PLXtS.js","assets/vendor-motion-CMWHd819.js","assets/vendor-genai-DDA1pPv0.js","assets/vendor-icons-DOt9pVQc.js","assets/vendor-markdown-ByIrXuz_.js","assets/web-Cu5zWy1K.js","assets/LiveVoiceMode-UhjJxk3H.js","assets/liveAudioEngine-Bd65IGwT.js","assets/LiveVisionMode-u2eso5Ro.js","assets/SettingsSheetContent-kpr8HKEJ.js","assets/GoogleContactsSheet-BsLK6zZi.js"])))=>i.map(i=>d[i]);
 import { a as requireReact, r as reactExports, j as jsxRuntimeExports, R as React, m as motion, A as AnimatePresence, u as useDragControls, b as useReducedMotion, c as useMotionValue, d as useSpring, e as useTransform, M as MotionConfig } from "./vendor-motion-CMWHd819.js";
 import { T as Type, G as GoogleGenAI, M as Modality, a as ThinkingLevel } from "./vendor-genai-DDA1pPv0.js";
 import { R as Radio, M as MicOff, D as Download, a as Mic, V as Volume2, C as ChevronRight, P as Phone, b as Camera, c as MessageSquare, X, d as Video, Z as Zap, e as ZapOff, S as SwitchCamera, f as CircleAlert, L as LoaderCircle, g as RotateCcw, h as Check, I as Image$1, i as Clock, F as Film, j as Pencil, G as Globe, k as CircleCheck, l as ShieldAlert, m as CircleX, n as Settings, U as Users, E as ExternalLink, o as Square, p as Copy, q as Paperclip, r as Send, T as Trash2, A as ArrowDown, s as Timer, t as Smartphone, u as Share, v as SquarePlus, W as WifiOff, H as House, w as TriangleAlert, x as RefreshCw, y as Sun, z as Moon, B as History, J as Brain } from "./vendor-icons-DOt9pVQc.js";
@@ -12799,39 +12799,43 @@ function getHapticsIntensityLabel(percent) {
   if (percent <= 85) return "Medium";
   return "Strong";
 }
+const UNIFIED_NATIVE_TAP_MS = 32;
+let lastHapticTriggeredAt = 0;
+function nowMs() {
+  return typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now();
+}
 function buildWebPattern(kind, intensityPct) {
   const norm = Math.max(0, Math.min(1, (intensityPct - 10) / 90));
   const exp = Math.pow(norm, 1.55);
+  const unifiedTapMs = Math.round(8 + 98 * exp);
   switch (kind) {
+    case "tap":
     case "light":
-      return Math.round(6 + 36 * exp);
     case "medium":
-      return Math.round(10 + 68 * exp);
     case "preview":
-      return Math.round(8 + 122 * exp);
-    case "success": {
-      const p1 = Math.round(8 + 38 * exp);
-      const p2 = Math.round(10 + 48 * exp);
-      return [p1, 38, p2];
-    }
+      return unifiedTapMs;
+    case "success":
+      return [unifiedTapMs, 42, unifiedTapMs];
     case "error": {
-      const p = Math.round(18 + 64 * exp);
-      return [p, 45, p];
+      const alertMs = Math.min(140, Math.round(unifiedTapMs * 1.15));
+      return [alertMs, 48, alertMs];
     }
   }
 }
 function buildNativePayload(kind, intensityPct) {
   switch (kind) {
+    case "tap":
     case "light":
-      return { durationMs: 14, intensity: intensityPct };
     case "medium":
-      return { durationMs: 24, intensity: intensityPct };
     case "preview":
-      return { durationMs: 36, intensity: intensityPct };
+      return { durationMs: UNIFIED_NATIVE_TAP_MS, intensity: intensityPct };
     case "success":
-      return { pattern: [18, 38, 22], intensity: intensityPct };
+      return {
+        pattern: [UNIFIED_NATIVE_TAP_MS, 42, UNIFIED_NATIVE_TAP_MS],
+        intensity: intensityPct
+      };
     case "error":
-      return { pattern: [32, 48, 36], intensity: intensityPct };
+      return { pattern: [36, 48, 36], intensity: intensityPct };
   }
 }
 function vibrateWebFallback(kind, intensityPct) {
@@ -12849,6 +12853,7 @@ function triggerHaptic(kind, intensityOverride) {
     10,
     Math.min(100, Math.round(intensityOverride ?? getHapticsIntensity()))
   );
+  lastHapticTriggeredAt = nowMs();
   if (isNativeApp()) {
     const payload = buildNativePayload(kind, intensity);
     if (nativeHapticDriver) {
@@ -12867,14 +12872,135 @@ function triggerHaptic(kind, intensityOverride) {
   }
   vibrateWebFallback(kind, intensity);
 }
+const INTERACTIVE_BUTTON_SELECTOR = 'button, [role="button"], [role="switch"], [role="tab"], [role="option"], a[href], summary';
+function findInteractiveButtonTarget(event) {
+  if (typeof event.composedPath === "function") {
+    for (const node of event.composedPath()) {
+      if (node instanceof HTMLElement && node.matches(INTERACTIVE_BUTTON_SELECTOR)) {
+        return node;
+      }
+    }
+  }
+  const raw = event.target;
+  const el = raw instanceof Element ? raw : raw instanceof Node ? raw.parentElement : null;
+  return el ? el.closest(INTERACTIVE_BUTTON_SELECTOR) : null;
+}
+function isInteractiveDisabled(el) {
+  return Boolean(
+    el.disabled || el.getAttribute("aria-disabled") === "true"
+  );
+}
+function installGlobalButtonHaptics() {
+  if (typeof document === "undefined") return () => {
+  };
+  const MIN_PRESS_DWELL_MS = 115;
+  const releaseTimers = /* @__PURE__ */ new WeakMap();
+  let activePressedEl = null;
+  let activePressedAt = 0;
+  let downX = 0;
+  let downY = 0;
+  const clearScheduledRelease = (el) => {
+    const existing = releaseTimers.get(el);
+    if (existing !== void 0) {
+      window.clearTimeout(existing);
+      releaseTimers.delete(el);
+    }
+  };
+  const releasePressedElement = (el, immediate = false) => {
+    clearScheduledRelease(el);
+    if (immediate) {
+      el.classList.remove("btn-pressed");
+      return;
+    }
+    const elapsed = nowMs() - activePressedAt;
+    const remaining = Math.max(0, MIN_PRESS_DWELL_MS - elapsed);
+    if (remaining <= 0) {
+      el.classList.remove("btn-pressed");
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      releaseTimers.delete(el);
+      el.classList.remove("btn-pressed");
+    }, remaining);
+    releaseTimers.set(el, timer);
+  };
+  const handlePointerDown = (event) => {
+    if (event.button > 0) return;
+    const interactive = findInteractiveButtonTarget(event);
+    if (!interactive || isInteractiveDisabled(interactive)) return;
+    if (activePressedEl && activePressedEl !== interactive) {
+      releasePressedElement(activePressedEl, true);
+    }
+    clearScheduledRelease(interactive);
+    interactive.classList.add("btn-pressed");
+    activePressedEl = interactive;
+    activePressedAt = nowMs();
+    downX = event.clientX;
+    downY = event.clientY;
+  };
+  const handlePointerMove = (event) => {
+    if (!activePressedEl) return;
+    const dx = event.clientX - downX;
+    const dy = event.clientY - downY;
+    if (dx * dx + dy * dy > 100) {
+      releasePressedElement(activePressedEl, true);
+      activePressedEl = null;
+    }
+  };
+  const handlePointerRelease = () => {
+    if (!activePressedEl) return;
+    const el = activePressedEl;
+    activePressedEl = null;
+    releasePressedElement(el, false);
+  };
+  const handleGlobalClick = (event) => {
+    const interactive = findInteractiveButtonTarget(event);
+    if (!interactive || isInteractiveDisabled(interactive)) return;
+    if (!interactive.classList.contains("btn-pressed")) {
+      clearScheduledRelease(interactive);
+      interactive.classList.add("btn-pressed");
+      const timer = window.setTimeout(() => {
+        releaseTimers.delete(interactive);
+        interactive.classList.remove("btn-pressed");
+      }, MIN_PRESS_DWELL_MS);
+      releaseTimers.set(interactive, timer);
+    }
+    if (!isHapticsEnabled()) return;
+    if (interactive.hasAttribute("data-no-global-haptic") || interactive.closest('[data-no-global-haptic="true"]')) {
+      return;
+    }
+    if (nowMs() - lastHapticTriggeredAt < 75) {
+      return;
+    }
+    triggerHaptic("tap");
+  };
+  document.addEventListener("pointerdown", handlePointerDown, { passive: true });
+  document.addEventListener("pointermove", handlePointerMove, { passive: true });
+  document.addEventListener("pointerup", handlePointerRelease, { passive: true });
+  document.addEventListener("pointercancel", handlePointerRelease, { passive: true });
+  document.addEventListener("click", handleGlobalClick, false);
+  return () => {
+    if (activePressedEl) {
+      releasePressedElement(activePressedEl, true);
+      activePressedEl = null;
+    }
+    document.removeEventListener("pointerdown", handlePointerDown);
+    document.removeEventListener("pointermove", handlePointerMove);
+    document.removeEventListener("pointerup", handlePointerRelease);
+    document.removeEventListener("pointercancel", handlePointerRelease);
+    document.removeEventListener("click", handleGlobalClick, false);
+  };
+}
 const haptics = {
-  /** Subtle tick for tab switches, toggles, and sheet interactions */
+  /** Unified button tap vibration matching the slider's exact intensity */
+  tap: () => triggerHaptic("tap"),
+  /** Unified tap pulse for tab switches, toggles, and sheet interactions */
   light: () => triggerHaptic("light"),
-  /** Firm pulse for voice capture start/stop and primary action taps */
+  /** Unified tap pulse for primary action taps */
   medium: () => triggerHaptic("medium"),
-  /** Crisp double-tap confirmation for sending messages or verified actions */
+  /** Double-tap confirmation using the slider's exact intensity */
   success: () => triggerHaptic("success"),
-  /** Distinct alert buzz for errors, offline blocks, or denied actions */
+  /** Alert double-pulse scaled to the slider's intensity */
   error: () => triggerHaptic("error"),
   /** Immediate tactile preview when adjusting the vibration intensity slider */
   preview: (intensityPct) => triggerHaptic("preview", intensityPct ?? getHapticsIntensity())
@@ -16735,7 +16861,7 @@ async function executeAutomationAction(actionName, args = {}, callbacks) {
     case "search_contacts": {
       const query = String(args.query || args.name || "").trim();
       const { ContactsAuthError, searchAllAvailableContacts } = await __vitePreload(async () => {
-        const { ContactsAuthError: ContactsAuthError2, searchAllAvailableContacts: searchAllAvailableContacts2 } = await import("./googleContacts-CIs6Z9zc.js").then((n) => n.o);
+        const { ContactsAuthError: ContactsAuthError2, searchAllAvailableContacts: searchAllAvailableContacts2 } = await import("./googleContacts-CPveMpq_.js").then((n) => n.o);
         return { ContactsAuthError: ContactsAuthError2, searchAllAvailableContacts: searchAllAvailableContacts2 };
       }, true ? __vite__mapDeps([0,1]) : void 0);
       try {
@@ -16789,7 +16915,7 @@ async function executeAutomationAction(actionName, args = {}, callbacks) {
     case "list_contacts": {
       const limit = Math.min(50, Math.max(5, Number(args.limit ?? 20)));
       const { ContactsAuthError, listAllAvailableContacts } = await __vitePreload(async () => {
-        const { ContactsAuthError: ContactsAuthError2, listAllAvailableContacts: listAllAvailableContacts2 } = await import("./googleContacts-CIs6Z9zc.js").then((n) => n.o);
+        const { ContactsAuthError: ContactsAuthError2, listAllAvailableContacts: listAllAvailableContacts2 } = await import("./googleContacts-CPveMpq_.js").then((n) => n.o);
         return { ContactsAuthError: ContactsAuthError2, listAllAvailableContacts: listAllAvailableContacts2 };
       }, true ? __vite__mapDeps([0,1]) : void 0);
       try {
@@ -16854,7 +16980,7 @@ async function executeAutomationAction(actionName, args = {}, callbacks) {
         };
       }
       const { ContactsAuthError, createGoogleContact, saveLocalContact } = await __vitePreload(async () => {
-        const { ContactsAuthError: ContactsAuthError2, createGoogleContact: createGoogleContact2, saveLocalContact: saveLocalContact2 } = await import("./googleContacts-CIs6Z9zc.js").then((n) => n.o);
+        const { ContactsAuthError: ContactsAuthError2, createGoogleContact: createGoogleContact2, saveLocalContact: saveLocalContact2 } = await import("./googleContacts-CPveMpq_.js").then((n) => n.o);
         return { ContactsAuthError: ContactsAuthError2, createGoogleContact: createGoogleContact2, saveLocalContact: saveLocalContact2 };
       }, true ? __vite__mapDeps([0,1]) : void 0);
       try {
@@ -16920,7 +17046,7 @@ async function executeAutomationAction(actionName, args = {}, callbacks) {
         };
       }
       const { deleteGoogleContact, deleteLocalContact } = await __vitePreload(async () => {
-        const { deleteGoogleContact: deleteGoogleContact2, deleteLocalContact: deleteLocalContact2 } = await import("./googleContacts-CIs6Z9zc.js").then((n) => n.o);
+        const { deleteGoogleContact: deleteGoogleContact2, deleteLocalContact: deleteLocalContact2 } = await import("./googleContacts-CPveMpq_.js").then((n) => n.o);
         return { deleteGoogleContact: deleteGoogleContact2, deleteLocalContact: deleteLocalContact2 };
       }, true ? __vite__mapDeps([0,1]) : void 0);
       try {
@@ -20468,7 +20594,7 @@ function useSpeechDictation({ onInterim, onFinal, onError }) {
   return { isListening, isSupported, start, stop, toggle };
 }
 const App$1 = registerPlugin("App", {
-  web: () => __vitePreload(() => import("./web-CqNZnEwn.js"), true ? __vite__mapDeps([2,3,4,5,6]) : void 0).then((m) => new m.AppWeb())
+  web: () => __vitePreload(() => import("./web-B95PLXtS.js"), true ? __vite__mapDeps([2,3,4,5,6]) : void 0).then((m) => new m.AppWeb())
 });
 var Style;
 (function(Style2) {
@@ -20484,7 +20610,7 @@ var Animation;
 })(Animation || (Animation = {}));
 const StatusBar = registerPlugin("StatusBar");
 const SplashScreen = registerPlugin("SplashScreen", {
-  web: () => __vitePreload(() => import("./web-g352E6vY.js"), true ? __vite__mapDeps([7,3,4,5,6]) : void 0).then((m) => new m.SplashScreenWeb())
+  web: () => __vitePreload(() => import("./web-Cu5zWy1K.js"), true ? __vite__mapDeps([7,3,4,5,6]) : void 0).then((m) => new m.SplashScreenWeb())
 });
 function useNativeAndroid({
   overlay,
@@ -23986,14 +24112,14 @@ const GlassCottonDock = React.memo(
 );
 GlassCottonDock.displayName = "GlassCottonDock";
 const LazyLiveVoiceMode = reactExports.lazy(
-  () => __vitePreload(() => import("./LiveVoiceMode-BecsQHPP.js"), true ? __vite__mapDeps([8,3,9,5,4,6]) : void 0).then((m) => ({ default: m.LiveVoiceMode }))
+  () => __vitePreload(() => import("./LiveVoiceMode-UhjJxk3H.js"), true ? __vite__mapDeps([8,3,9,5,4,6]) : void 0).then((m) => ({ default: m.LiveVoiceMode }))
 );
 const LazyLiveVisionMode = reactExports.lazy(
-  () => __vitePreload(() => import("./LiveVisionMode-CbTwfx1c.js"), true ? __vite__mapDeps([10,3,9,5,4,6]) : void 0).then((m) => ({ default: m.LiveVisionMode }))
+  () => __vitePreload(() => import("./LiveVisionMode-u2eso5Ro.js"), true ? __vite__mapDeps([10,3,9,5,4,6]) : void 0).then((m) => ({ default: m.LiveVisionMode }))
 );
-const LazySettingsSheetContent = reactExports.lazy(() => __vitePreload(() => import("./SettingsSheetContent-CwopE9yL.js"), true ? __vite__mapDeps([11,3,5,4,6]) : void 0));
+const LazySettingsSheetContent = reactExports.lazy(() => __vitePreload(() => import("./SettingsSheetContent-kpr8HKEJ.js"), true ? __vite__mapDeps([11,3,5,4,6]) : void 0));
 const LazyGoogleContactsSheet = reactExports.lazy(
-  () => __vitePreload(() => import("./GoogleContactsSheet-JU2__myA.js"), true ? __vite__mapDeps([12,3,0,1,5,4,6]) : void 0).then((m) => ({ default: m.GoogleContactsSheet }))
+  () => __vitePreload(() => import("./GoogleContactsSheet-BsLK6zZi.js"), true ? __vite__mapDeps([12,3,0,1,5,4,6]) : void 0).then((m) => ({ default: m.GoogleContactsSheet }))
 );
 const STORAGE_MESSAGES_KEY = "jarvis_messages_v2";
 const STORAGE_SETTINGS_KEY = "jarvis_settings_v5";
@@ -24163,6 +24289,7 @@ function JarvisShell() {
   const persistTimerRef = reactExports.useRef(null);
   const abortControllerRef = reactExports.useRef(null);
   const touchStartRef = reactExports.useRef(null);
+  reactExports.useEffect(() => installGlobalButtonHaptics(), []);
   reactExports.useEffect(() => {
     messagesRef.current = messages;
     if (persistTimerRef.current !== null) {

@@ -277,6 +277,7 @@ const SettingsSheetContent: React.FC<SettingsSheetContentProps> = ({
               <button
                 type="button"
                 role="switch"
+                data-no-global-haptic="true"
                 aria-label="Toggle haptic feedback"
                 aria-checked={settings.haptics}
                 onClick={(e) => {
