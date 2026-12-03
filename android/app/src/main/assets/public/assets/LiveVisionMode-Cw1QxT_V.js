@@ -1,7 +1,7 @@
 import { r as reactExports, j as jsxRuntimeExports, m as motion, A as AnimatePresence } from "./vendor-motion-CMWHd819.js";
 import { L as LiveAudioEngine } from "./liveAudioEngine-Bd65IGwT.js";
-import { g as getCustomApiKey, d as connectDirectLiveSession, h as haptics, r as resolveWsUrl, E as EASE_OUT_EXPO, S as SPRING_SNAPPY } from "./index-Cq-T_Ecs.js";
-import { X, S as SwitchCamera, g as RotateCcw, M as MicOff, a as Mic, Y as Aperture, Q as PhoneOff } from "./vendor-icons-DOt9pVQc.js";
+import { i as isNativeApp, e as executeAutomationAction, g as getCustomApiKey, d as getLockedAssistantLanguage, f as connectDirectLiveSession, h as haptics, r as resolveWsUrl, E as EASE_OUT_EXPO, S as SPRING_SNAPPY, j as detectLanguageSwitchCommand, k as setLockedAssistantLanguage } from "./index-CIMWrwoQ.js";
+import { X, _ as Flashlight, $ as FlashlightOff, S as SwitchCamera, g as RotateCcw, M as MicOff, a as Mic, a0 as Aperture, Y as PhoneOff } from "./vendor-icons-DZpmBbv_.js";
 import "./vendor-genai-DDA1pPv0.js";
 import "./vendor-markdown-ByIrXuz_.js";
 const MAX_RECONNECT_ATTEMPTS = 3;
@@ -18,6 +18,9 @@ const LiveVisionMode = ({
   const [errorMsg, setErrorMsg] = reactExports.useState(null);
   const [isMuted, setIsMuted] = reactExports.useState(false);
   const [facingMode, setFacingMode] = reactExports.useState("environment");
+  const [torchEnabled, setTorchEnabled] = reactExports.useState(false);
+  const [torchSupported, setTorchSupported] = reactExports.useState(true);
+  const [torchBusy, setTorchBusy] = reactExports.useState(false);
   const [caption, setCaption] = reactExports.useState("");
   const videoRef = reactExports.useRef(null);
   const canvasRef = reactExports.useRef(null);
@@ -31,10 +34,13 @@ const LiveVisionMode = ({
   const sessionReadyRef = reactExports.useRef(false);
   const isMutedRef = reactExports.useRef(false);
   const facingModeRef = reactExports.useRef("environment");
+  const torchEnabledRef = reactExports.useRef(false);
+  const torchUsedNativeFallbackRef = reactExports.useRef(false);
   const reconnectAttemptsRef = reactExports.useRef(0);
   const reconnectTimerRef = reactExports.useRef(null);
   const connectTimeoutRef = reactExports.useRef(null);
   const memoryContextRef = reactExports.useRef(memoryContext);
+  const recentInputTranscriptRef = reactExports.useRef("");
   reactExports.useEffect(() => {
     memoryContextRef.current = memoryContext;
   }, [memoryContext]);
@@ -72,15 +78,41 @@ const LiveVisionMode = ({
       wsRef.current = null;
     }
   }, [clearConnectTimeout]);
+  const turnOffTorchSilently = reactExports.useCallback(() => {
+    var _a;
+    const wasOn = torchEnabledRef.current;
+    torchEnabledRef.current = false;
+    if (mountedRef.current) {
+      setTorchEnabled(false);
+    }
+    const videoTrack = (_a = cameraStreamRef.current) == null ? void 0 : _a.getVideoTracks()[0];
+    if (wasOn && videoTrack && videoTrack.readyState === "live") {
+      try {
+        void videoTrack.applyConstraints({
+          advanced: [{ torch: false }]
+        }).catch(() => {
+        });
+      } catch {
+      }
+    }
+    if (wasOn && torchUsedNativeFallbackRef.current && isNativeApp()) {
+      torchUsedNativeFallbackRef.current = false;
+      void executeAutomationAction("android_system_control", {
+        command: "flashlight_off"
+      }).catch(() => {
+      });
+    }
+  }, []);
   const stopCameraTracks = reactExports.useCallback(() => {
     var _a;
+    turnOffTorchSilently();
     if (frameIntervalRef.current !== null) {
       window.clearInterval(frameIntervalRef.current);
       frameIntervalRef.current = null;
     }
     (_a = cameraStreamRef.current) == null ? void 0 : _a.getTracks().forEach((t) => t.stop());
     cameraStreamRef.current = null;
-  }, []);
+  }, [turnOffTorchSilently]);
   const cleanupAll = reactExports.useCallback(() => {
     intentionalCloseRef.current = true;
     clearReconnectTimer();
@@ -93,6 +125,7 @@ const LiveVisionMode = ({
   }, [clearReconnectTimer, stopCameraTracks, closeTransportOnly]);
   const startCameraFeed = reactExports.useCallback(
     async (mode) => {
+      var _a;
       stopCameraTracks();
       let stream;
       try {
@@ -108,6 +141,17 @@ const LiveVisionMode = ({
         return;
       }
       cameraStreamRef.current = stream;
+      const videoTrack = stream.getVideoTracks()[0];
+      let trackHasTorch = false;
+      try {
+        const caps = (_a = videoTrack == null ? void 0 : videoTrack.getCapabilities) == null ? void 0 : _a.call(videoTrack);
+        trackHasTorch = Boolean(caps == null ? void 0 : caps.torch);
+      } catch {
+        trackHasTorch = false;
+      }
+      setTorchSupported(mode === "environment" && (trackHasTorch || isNativeApp()));
+      torchEnabledRef.current = false;
+      setTorchEnabled(false);
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
         await videoRef.current.play().catch(() => {
@@ -166,6 +210,29 @@ const LiveVisionMode = ({
       };
       const savedApiKey = getCustomApiKey();
       const latestMemoryContext = memoryContextRef.current;
+      const lockedLanguage = getLockedAssistantLanguage();
+      const handleCameraInputTranscript = (text) => {
+        const merged = `${recentInputTranscriptRef.current}${text}`.slice(-200);
+        recentInputTranscriptRef.current = merged;
+        const detected = detectLanguageSwitchCommand(merged);
+        if ((detected == null ? void 0 : detected.kind) === "switch") {
+          setLockedAssistantLanguage(detected.language);
+          recentInputTranscriptRef.current = "";
+        }
+      };
+      const executeCameraTools = async (calls) => {
+        const responses = [];
+        for (const call of calls) {
+          const name = call.name || "set_assistant_language";
+          const result = await executeAutomationAction(name, call.args || {});
+          responses.push({
+            ...call.id ? { id: call.id } : {},
+            name,
+            response: result.response
+          });
+        }
+        return responses;
+      };
       if (savedApiKey) {
         connectTimeoutRef.current = window.setTimeout(() => {
           connectTimeoutRef.current = null;
@@ -178,6 +245,7 @@ const LiveVisionMode = ({
           apiKey: savedApiKey,
           mode: "camera",
           memoryContext: latestMemoryContext,
+          language: lockedLanguage,
           callbacks: {
             onConnected: () => {
               if (!mountedRef.current || intentionalCloseRef.current) return;
@@ -200,10 +268,23 @@ const LiveVisionMode = ({
                 (_a = audioEngineRef.current) == null ? void 0 : _a.interrupt();
               }
             },
+            onInputTranscript: (text) => {
+              if (mountedRef.current) {
+                handleCameraInputTranscript(text);
+              }
+            },
             onOutputTranscript: (text) => {
               if (mountedRef.current) {
                 setCaption((prev) => `${prev}${text}`.slice(-220));
               }
+            },
+            onToolCall: (calls) => {
+              if (!mountedRef.current || intentionalCloseRef.current) return;
+              void executeCameraTools(calls).then((functionResponses) => {
+                var _a;
+                if (!mountedRef.current || intentionalCloseRef.current) return;
+                (_a = directSessionRef.current) == null ? void 0 : _a.sendToolResponse(functionResponses);
+              });
             },
             onError: (msg) => {
               if (!mountedRef.current) return;
@@ -246,7 +327,8 @@ const LiveVisionMode = ({
         return;
       }
       const memParam = (latestMemoryContext == null ? void 0 : latestMemoryContext.trim()) ? `&memory=${encodeURIComponent(latestMemoryContext.trim().slice(0, 1200))}` : "";
-      const ws = new WebSocket(resolveWsUrl(`/api/live?mode=camera${memParam}`));
+      const langParam = `&lang=${encodeURIComponent(lockedLanguage)}`;
+      const ws = new WebSocket(resolveWsUrl(`/api/live?mode=camera${langParam}${memParam}`));
       wsRef.current = ws;
       connectTimeoutRef.current = window.setTimeout(() => {
         connectTimeoutRef.current = null;
@@ -276,8 +358,17 @@ const LiveVisionMode = ({
             (_a = audioEngineRef.current) == null ? void 0 : _a.enqueueOutputChunk(msg.data);
           } else if (msg.type === "interrupted") {
             (_b = audioEngineRef.current) == null ? void 0 : _b.interrupt();
+          } else if (msg.type === "input_transcript" && msg.text) {
+            handleCameraInputTranscript(msg.text);
           } else if (msg.type === "output_transcript" && msg.text) {
             setCaption((prev) => `${prev}${msg.text}`.slice(-220));
+          } else if (msg.type === "tool_call" && Array.isArray(msg.calls)) {
+            void executeCameraTools(msg.calls).then((functionResponses) => {
+              if (!mountedRef.current || intentionalCloseRef.current) return;
+              if (ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({ type: "tool_response", functionResponses }));
+              }
+            });
           } else if (msg.type === "error") {
             clearConnectTimeout();
             sessionReadyRef.current = false;
@@ -359,8 +450,52 @@ const LiveVisionMode = ({
       cleanupAll();
     };
   }, [startSession, cleanupAll]);
+  const handleToggleTorch = async () => {
+    var _a;
+    if (facingModeRef.current !== "environment" || torchBusy) return;
+    haptics.light();
+    const nextOn = !torchEnabledRef.current;
+    setTorchBusy(true);
+    let toggled = false;
+    const videoTrack = (_a = cameraStreamRef.current) == null ? void 0 : _a.getVideoTracks()[0];
+    if (videoTrack && videoTrack.readyState === "live") {
+      try {
+        await videoTrack.applyConstraints({
+          advanced: [{ torch: nextOn }]
+        });
+        torchUsedNativeFallbackRef.current = false;
+        toggled = true;
+      } catch {
+        toggled = false;
+      }
+    }
+    if (!toggled && isNativeApp()) {
+      try {
+        const res = await executeAutomationAction("android_system_control", {
+          command: nextOn ? "flashlight_on" : "flashlight_off"
+        });
+        if (res.ok) {
+          torchUsedNativeFallbackRef.current = nextOn;
+          toggled = true;
+        }
+      } catch {
+        toggled = false;
+      }
+    }
+    if (mountedRef.current) {
+      setTorchBusy(false);
+      if (toggled) {
+        torchEnabledRef.current = nextOn;
+        setTorchEnabled(nextOn);
+      } else {
+        setTorchSupported(false);
+        haptics.error();
+      }
+    }
+  };
   const handleFlipCamera = async () => {
     haptics.light();
+    turnOffTorchSilently();
     const nextMode = facingModeRef.current === "environment" ? "user" : "environment";
     facingModeRef.current = nextMode;
     setFacingMode(nextMode);
@@ -436,18 +571,34 @@ const LiveVisionMode = ({
             }
           ),
           /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-xs font-semibold tracking-wide text-[#FFFDF9] drop-shadow-sm", children: status === "connected" ? "Live Camera · Listening" : status === "reconnecting" ? "Reconnecting..." : status === "connecting" ? "Connecting camera..." : "Camera paused" }),
-          /* @__PURE__ */ jsxRuntimeExports.jsx(
-            motion.button,
-            {
-              type: "button",
-              whileTap: { scale: 0.92, rotate: 180 },
-              transition: SPRING_SNAPPY,
-              onClick: handleFlipCamera,
-              "aria-label": "Flip camera",
-              className: "min-h-[44px] min-w-[44px] rounded-full clay-btn-soft text-[#1F1B18] dark:text-[#F4EEE6] flex items-center justify-center",
-              children: /* @__PURE__ */ jsxRuntimeExports.jsx(SwitchCamera, { size: 20 })
-            }
-          )
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-2", children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx(
+              motion.button,
+              {
+                type: "button",
+                whileTap: facingMode === "environment" && torchSupported ? { scale: 0.92 } : void 0,
+                transition: SPRING_SNAPPY,
+                onClick: () => void handleToggleTorch(),
+                disabled: facingMode !== "environment" || !torchSupported || torchBusy,
+                "aria-label": torchEnabled ? "Turn flashlight off" : "Turn flashlight on",
+                "aria-pressed": torchEnabled,
+                className: `min-h-[44px] min-w-[44px] rounded-full flex items-center justify-center transition-colors ${torchEnabled ? "clay-btn-primary text-white shadow-[0_0_20px_rgba(240,122,91,0.55)]" : facingMode === "environment" && torchSupported ? "clay-btn-soft text-[#1F1B18] dark:text-[#F4EEE6]" : "clay-btn-soft opacity-45 cursor-not-allowed text-[#6B6259] dark:text-[#9A8E80]"}`,
+                children: torchEnabled ? /* @__PURE__ */ jsxRuntimeExports.jsx(Flashlight, { size: 19 }) : /* @__PURE__ */ jsxRuntimeExports.jsx(FlashlightOff, { size: 19 })
+              }
+            ),
+            /* @__PURE__ */ jsxRuntimeExports.jsx(
+              motion.button,
+              {
+                type: "button",
+                whileTap: { scale: 0.92, rotate: 180 },
+                transition: SPRING_SNAPPY,
+                onClick: handleFlipCamera,
+                "aria-label": "Flip camera",
+                className: "min-h-[44px] min-w-[44px] rounded-full clay-btn-soft text-[#1F1B18] dark:text-[#F4EEE6] flex items-center justify-center",
+                children: /* @__PURE__ */ jsxRuntimeExports.jsx(SwitchCamera, { size: 20 })
+              }
+            )
+          ] })
         ] }),
         /* @__PURE__ */ jsxRuntimeExports.jsx(AnimatePresence, { children: status === "error" && /* @__PURE__ */ jsxRuntimeExports.jsx(
           motion.div,

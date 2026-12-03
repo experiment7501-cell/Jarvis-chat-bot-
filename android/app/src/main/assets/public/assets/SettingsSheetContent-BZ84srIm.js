@@ -1,6 +1,6 @@
 import { r as reactExports, j as jsxRuntimeExports, m as motion, A as AnimatePresence, R as React } from "./vendor-motion-CMWHd819.js";
-import { t as getPiperEngineSnapshot, u as subscribePiperEngine, v as checkPiperModelCached, w as downloadPiperVoiceModel, S as SPRING_SNAPPY, h as haptics, E as EASE_OUT_EXPO, x as removeCachedPiperVoiceModel, y as reactDomExports, z as EASE_FLUID, M as MEMORY_CATEGORY_LABELS, g as getCustomApiKey, A as setCustomApiKey, B as clearCustomApiKey, i as isNativeApp, l as getAutoScreenVisionEnabled, C as getNativePermissionsStatus, D as getNativeTorchInfo, k as subscribeNativeScreenShareState, F as subscribeNativeTorchState, G as openNativeAccessibilitySettings, H as requestNativeCallPermission, I as requestNativeContactsPermission, K as openNativeOverlaySettings, L as openNativeWriteSettingsPermission, N as openNativeDndPolicySettings, O as requestNativeUnrestrictedBattery, P as setNativeTorchIntensity, a as startNativeScreenShare, s as stopNativeScreenShare, Q as setAutoScreenVisionEnabled, R as getBridgeUrl, T as getBridgeToken, U as isAndroidDevice, V as testLocalBridgeHealth, W as DEFAULT_LOCAL_BRIDGE_URL, _ as __vitePreload, X as setBridgeUrl, Y as setBridgeToken, Z as getHapticsIntensity, $ as PWAInstallButton, a0 as getHapticsIntensityLabel, a1 as setHapticsIntensity } from "./index-Cq-T_Ecs.js";
-import { x as RefreshCw, V as Volume2, _ as Cpu, $ as Cloud, h as Check, D as Download, T as Trash2, a0 as ChevronDown, J as Brain, a1 as Plus, X, j as Pencil, a2 as KeyRound, a3 as EyeOff, a4 as Eye, a5 as ShieldCheck, N as Monitor, O as MonitorOff, a6 as Flashlight, a7 as Hand, a8 as PhoneCall, a9 as Contact, aa as Layers, y as Sun, ab as BellOff, ac as BatteryCharging, ad as Terminal, L as LoaderCircle, k as CircleCheck, f as CircleAlert, ae as ChevronUp, p as Copy, U as Users, C as ChevronRight } from "./vendor-icons-DOt9pVQc.js";
+import { w as getPiperEngineSnapshot, x as subscribePiperEngine, y as checkPiperModelCached, z as downloadPiperVoiceModel, S as SPRING_SNAPPY, h as haptics, E as EASE_OUT_EXPO, A as removeCachedPiperVoiceModel, B as reactDomExports, C as EASE_FLUID, M as MEMORY_CATEGORY_LABELS, g as getCustomApiKey, D as setCustomApiKey, F as clearCustomApiKey, i as isNativeApp, o as getAutoScreenVisionEnabled, G as getNativePermissionsStatus, H as getNativeTorchInfo, n as subscribeNativeScreenShareState, I as subscribeNativeTorchState, K as openNativeAccessibilitySettings, L as requestNativeCallPermission, N as requestNativeContactsPermission, O as openNativeOverlaySettings, P as openNativeWriteSettingsPermission, Q as openNativeDndPolicySettings, R as requestNativeUnrestrictedBattery, T as setNativeTorchIntensity, a as startNativeScreenShare, s as stopNativeScreenShare, U as setAutoScreenVisionEnabled, V as getBridgeUrl, W as getBridgeToken, X as isAndroidDevice, Y as testLocalBridgeHealth, Z as DEFAULT_LOCAL_BRIDGE_URL, _ as __vitePreload, $ as setBridgeUrl, a0 as setBridgeToken, a1 as getHapticsIntensity, a2 as PWAInstallButton, a3 as ASSISTANT_LANGUAGE_META, a4 as ALLOWED_ASSISTANT_LANGUAGES, a5 as getHapticsIntensityLabel, a6 as setHapticsIntensity } from "./index-CIMWrwoQ.js";
+import { x as RefreshCw, V as Volume2, a1 as Cpu, a2 as Cloud, h as Check, D as Download, T as Trash2, N as ChevronDown, J as Brain, a3 as Plus, X, j as Pencil, a4 as KeyRound, a5 as EyeOff, a6 as Eye, a7 as ShieldCheck, O as Monitor, Q as MonitorOff, _ as Flashlight, a8 as Hand, a9 as PhoneCall, aa as Contact, ab as Layers, y as Sun, ac as BellOff, ad as BatteryCharging, ae as Terminal, L as LoaderCircle, k as CircleCheck, f as CircleAlert, af as ChevronUp, p as Copy, U as Users, C as ChevronRight, ag as Languages } from "./vendor-icons-DZpmBbv_.js";
 import "./vendor-genai-DDA1pPv0.js";
 import "./vendor-markdown-ByIrXuz_.js";
 const ENGINE_OPTIONS = [
@@ -1389,7 +1389,7 @@ const LocalBridgeCard = () => {
   const handleDownloadScript = async () => {
     haptics.medium();
     const { JARVIS_OS_BRIDGE_PYTHON_SCRIPT } = await __vitePreload(async () => {
-      const { JARVIS_OS_BRIDGE_PYTHON_SCRIPT: JARVIS_OS_BRIDGE_PYTHON_SCRIPT2 } = await import("./pcBridgeScript-BfgPJPvw.js");
+      const { JARVIS_OS_BRIDGE_PYTHON_SCRIPT: JARVIS_OS_BRIDGE_PYTHON_SCRIPT2 } = await import("./pcBridgeScript-QxZzxPLX.js");
       return { JARVIS_OS_BRIDGE_PYTHON_SCRIPT: JARVIS_OS_BRIDGE_PYTHON_SCRIPT2 };
     }, true ? [] : void 0);
     const blob = new Blob([JARVIS_OS_BRIDGE_PYTHON_SCRIPT], { type: "text/x-python;charset=utf-8" });
@@ -1725,11 +1725,41 @@ const SettingsSheetContent = ({
     /* @__PURE__ */ jsxRuntimeExports.jsxs("section", { className: "space-y-2", children: [
       /* @__PURE__ */ jsxRuntimeExports.jsx(SectionLabel, { children: "Preferences" }),
       /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "rounded-3xl clay-card divide-y divide-[#1F1B18]/[0.06] dark:divide-[#F4EEE6]/[0.08] overflow-hidden", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "px-4 py-3.5 space-y-2.5", children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "flex items-center justify-between gap-2", children: /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-2 min-w-0", children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx(Languages, { size: 15, className: "text-[#2C6769] dark:text-[#63BEB9] shrink-0" }),
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "min-w-0", children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-sm font-semibold text-[#1F1B18] dark:text-[#F4EEE6]", children: "Assistant Language" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { className: "text-xs text-[#6B6259] dark:text-[#A89C8E] mt-0.5", children: [
+                "Locked strictly to ",
+                ASSISTANT_LANGUAGE_META[settings.language].subtitle
+              ] })
+            ] })
+          ] }) }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "grid grid-cols-3 gap-2", children: ALLOWED_ASSISTANT_LANGUAGES.map((langId) => {
+            const meta = ASSISTANT_LANGUAGE_META[langId];
+            const isSelected = settings.language === langId;
+            return /* @__PURE__ */ jsxRuntimeExports.jsx(
+              "button",
+              {
+                type: "button",
+                "aria-pressed": isSelected,
+                onClick: () => {
+                  haptics.light();
+                  onUpdateSetting("language", langId);
+                },
+                className: `min-h-[42px] px-2.5 py-2 rounded-2xl text-xs font-semibold transition-colors ${isSelected ? "clay-btn-teal text-white" : "clay-btn-soft text-[#4E463F] dark:text-[#D4C9BC]"}`,
+                children: meta.label
+              },
+              langId
+            );
+          }) })
+        ] }),
         /* @__PURE__ */ jsxRuntimeExports.jsx(
           SettingToggleRow,
           {
-            title: "Wake Word",
-            description: wakeWordSupported ? wakeWordPermissionDenied ? "Microphone permission blocked" : "Listen hands-free for “Hey Jarvis”" : "Not supported in this browser",
+            title: "Background Live Voice",
+            description: wakeWordPermissionDenied ? "Microphone permission blocked" : "Auto-start live voice in background when JARVIS opens",
             checked: settings.wakeWord,
             onChange: (val) => onUpdateSetting("wakeWord", val)
           }

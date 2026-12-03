@@ -50,6 +50,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 @CapacitorPlugin(
     name = "AndroidAutomation",
@@ -61,16 +63,60 @@ import java.util.Map;
 public class JarvisAndroidAutomationPlugin extends Plugin {
 
     private static final Map<String, String> KNOWN_PACKAGES = new HashMap<>();
-    private boolean torchEnabled = false;
-    private String torchCameraId = null;
-    private int torchStrengthLevel = 0;
-    private int torchMaxStrengthLevel = 1;
-    private int torchDefaultStrengthLevel = 1;
-    private int torchLastNonZeroLevel = 0;
-    private boolean torchStrengthSupported = false;
-    private boolean torchHardwareAvailable = false;
+    private static final long LAUNCHABLES_CACHE_TTL_MS = 60_000L;
+    private static final long PHONEBOOK_CACHE_TTL_MS = 30_000L;
+
+    private final ExecutorService bgExecutor = Executors.newFixedThreadPool(2, r -> {
+        Thread t = new Thread(r, "jarvis-plugin-worker");
+        t.setDaemon(true);
+        return t;
+    });
+
+    private volatile boolean torchEnabled = false;
+    private volatile String torchCameraId = null;
+    private volatile int torchStrengthLevel = 0;
+    private volatile int torchMaxStrengthLevel = 1;
+    private volatile int torchDefaultStrengthLevel = 1;
+    private volatile int torchLastNonZeroLevel = 0;
+    private volatile boolean torchStrengthSupported = false;
+    private volatile boolean torchHardwareAvailable = false;
+    private volatile boolean torchCapabilitiesInitialized = false;
     private CameraManager.TorchCallback torchCallback = null;
     private long pendingScreenShareIntervalMs = 1200L;
+
+    private final Object launchablesLock = new Object();
+    private List<LaunchableEntry> cachedLaunchables = null;
+    private long cachedLaunchablesAtMs = 0L;
+
+    private final Object phonebookLock = new Object();
+    private List<NativePhoneContact> cachedPhonebook = null;
+    private long cachedPhonebookAtMs = 0L;
+
+    private volatile Vibrator cachedVibrator = null;
+    private volatile boolean vibratorResolved = false;
+    private volatile boolean cachedHasAmplitudeControl = false;
+    private volatile Object cachedVibrationAttributes = null;
+
+    private static final class LaunchableEntry {
+        final String packageName;
+        final String lowerPackage;
+        final String rawLabel;
+        final String lowerLabel;
+        final String compactLabel;
+        final boolean isPhoneApp;
+
+        LaunchableEntry(String packageName, String rawLabel) {
+            this.packageName = packageName;
+            this.lowerPackage = packageName.toLowerCase(Locale.ROOT);
+            this.rawLabel = rawLabel;
+            this.lowerLabel = rawLabel.toLowerCase(Locale.ROOT);
+            this.compactLabel = this.lowerLabel.replace(" ", "");
+            this.isPhoneApp = "phone".equals(this.lowerLabel)
+                    || "dialer".equals(this.lowerLabel)
+                    || this.lowerPackage.contains("dialer")
+                    || this.lowerPackage.contains(".incallui");
+        }
+    }
 
     static {
         // Messaging & Social
@@ -265,6 +311,10 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
         JarvisAccessibilityService acc = JarvisAccessibilityService.getInstance();
         if (acc != null) {
             acc.stopAccessibilityScreenStream();
+        }
+        try {
+            bgExecutor.shutdownNow();
+        } catch (Exception ignored) {
         }
         super.handleOnDestroy();
     }
@@ -680,51 +730,57 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
             return;
         }
 
-        JarvisAccessibilityService.ScreenSnapshot snap = acc.inspectCurrentScreen();
-        JSArray arr = new JSArray();
-        for (JarvisAccessibilityService.InspectedElement el : snap.elements) {
-            JSObject obj = new JSObject();
-            obj.put("index", el.index);
-            if (!el.text.isEmpty()) obj.put("text", el.text);
-            if (!el.desc.isEmpty()) obj.put("desc", el.desc);
-            if (!el.id.isEmpty()) obj.put("id", el.id);
-            obj.put("role", el.role);
-            obj.put("clickable", el.clickable);
-            obj.put("editable", el.editable);
-            if (el.scrollable) obj.put("scrollable", true);
-            if (el.checked) obj.put("checked", true);
-            if (el.focused) obj.put("focused", true);
-            obj.put("cx", el.cx);
-            obj.put("cy", el.cy);
-            JSArray b = new JSArray();
-            b.put(el.left);
-            b.put(el.top);
-            b.put(el.right);
-            b.put(el.bottom);
-            obj.put("bounds", b);
-            arr.put(obj);
-        }
+        bgExecutor.execute(() -> {
+            try {
+                JarvisAccessibilityService.ScreenSnapshot snap = acc.inspectCurrentScreen();
+                JSArray arr = new JSArray();
+                for (JarvisAccessibilityService.InspectedElement el : snap.elements) {
+                    JSObject obj = new JSObject();
+                    obj.put("index", el.index);
+                    if (!el.text.isEmpty()) obj.put("text", el.text);
+                    if (!el.desc.isEmpty()) obj.put("desc", el.desc);
+                    if (!el.id.isEmpty()) obj.put("id", el.id);
+                    obj.put("role", el.role);
+                    obj.put("clickable", el.clickable);
+                    obj.put("editable", el.editable);
+                    if (el.scrollable) obj.put("scrollable", true);
+                    if (el.checked) obj.put("checked", true);
+                    if (el.focused) obj.put("focused", true);
+                    obj.put("cx", el.cx);
+                    obj.put("cy", el.cy);
+                    JSArray b = new JSArray();
+                    b.put(el.left);
+                    b.put(el.top);
+                    b.put(el.right);
+                    b.put(el.bottom);
+                    obj.put("bounds", b);
+                    arr.put(obj);
+                }
 
-        JSObject ret = new JSObject();
-        ret.put("success", true);
-        ret.put("packageName", snap.packageName);
-        ret.put("screenWidth", snap.screenWidth);
-        ret.put("screenHeight", snap.screenHeight);
-        ret.put("elementCount", snap.elements.size());
-        ret.put("elements", arr);
-        ret.put("message", "Inspected " + snap.elements.size() + " visible UI elements on " +
-            (snap.packageName.isEmpty() ? "current screen" : snap.packageName) + ".");
+                JSObject ret = new JSObject();
+                ret.put("success", true);
+                ret.put("packageName", snap.packageName);
+                ret.put("screenWidth", snap.screenWidth);
+                ret.put("screenHeight", snap.screenHeight);
+                ret.put("elementCount", snap.elements.size());
+                ret.put("elements", arr);
+                ret.put("message", "Inspected " + snap.elements.size() + " visible UI elements on " +
+                    (snap.packageName.isEmpty() ? "current screen" : snap.packageName) + ".");
 
-        if (!includeScreenshot) {
-            call.resolve(ret);
-            return;
-        }
+                if (!includeScreenshot) {
+                    call.resolve(ret);
+                    return;
+                }
 
-        acc.captureScreenshotBase64((b64, w, h, err) -> {
-            if (b64 != null && !b64.isEmpty()) {
-                ret.put("imageBase64", b64);
+                acc.captureScreenshotBase64((b64, w, h, err) -> {
+                    if (b64 != null && !b64.isEmpty()) {
+                        ret.put("imageBase64", b64);
+                    }
+                    call.resolve(ret);
+                });
+            } catch (Exception e) {
+                resolveFailure(call, "Failed to inspect screen: " + e.getMessage());
             }
-            call.resolve(ret);
         });
     }
 
@@ -744,15 +800,15 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
         }
     }
 
-    private List<NativePhoneContact> queryAndroidPhonebook(String rawQuery, int limit) {
-        if (getPermissionState("contacts") != PermissionState.GRANTED) {
-            return Collections.emptyList();
+    private List<NativePhoneContact> loadPhonebookSnapshotCached() {
+        long now = android.os.SystemClock.elapsedRealtime();
+        synchronized (phonebookLock) {
+            if (cachedPhonebook != null && (now - cachedPhonebookAtMs) < PHONEBOOK_CACHE_TTL_MS) {
+                return cachedPhonebook;
+            }
         }
-        String needleNorm = normalizeContactText(rawQuery);
-        String digitsNeedle = rawQuery != null ? rawQuery.replaceAll("[^0-9]", "") : "";
-        String[] qTokens = needleNorm.isEmpty() ? new String[0] : needleNorm.split("\\s+");
-        Map<String, NativePhoneContact> byId = new LinkedHashMap<>();
 
+        Map<String, NativePhoneContact> byId = new LinkedHashMap<>();
         ContentResolver resolver = getContext().getContentResolver();
         String[] projection = new String[]{
             ContactsContract.CommonDataKinds.Phone.CONTACT_ID,
@@ -783,19 +839,10 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                 if (cleanNum.isEmpty()) continue;
                 String displayName = (name != null && !name.trim().isEmpty()) ? name.trim() : cleanNum;
 
-                int score = 1;
-                if (!needleNorm.isEmpty() || digitsNeedle.length() >= 3) {
-                    score = scoreNativeContactMatch(displayName, cleanNum, needleNorm, qTokens, digitsNeedle);
-                    if (score < 62) continue;
-                }
-
                 NativePhoneContact existing = byId.get(id);
                 if (existing == null) {
                     existing = new NativePhoneContact(id, displayName);
-                    existing.matchScore = score;
                     byId.put(id, existing);
-                } else if (score > existing.matchScore) {
-                    existing.matchScore = score;
                 }
 
                 String normNew = cleanNum.replaceAll("[^0-9]", "");
@@ -821,16 +868,54 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
             }
         }
 
-        List<NativePhoneContact> list = new ArrayList<>(byId.values());
-        if (!needleNorm.isEmpty() || digitsNeedle.length() >= 3) {
-            Collections.sort(list, (a, b) -> {
-                int cmp = Integer.compare(b.matchScore, a.matchScore);
-                if (cmp != 0) return cmp;
-                return a.displayName.compareToIgnoreCase(b.displayName);
-            });
+        List<NativePhoneContact> snapshot = Collections.unmodifiableList(new ArrayList<>(byId.values()));
+        synchronized (phonebookLock) {
+            cachedPhonebook = snapshot;
+            cachedPhonebookAtMs = android.os.SystemClock.elapsedRealtime();
         }
+        return snapshot;
+    }
+
+    private List<NativePhoneContact> queryAndroidPhonebook(String rawQuery, int limit) {
+        if (getPermissionState("contacts") != PermissionState.GRANTED) {
+            return Collections.emptyList();
+        }
+        List<NativePhoneContact> snapshot = loadPhonebookSnapshotCached();
+        if (snapshot.isEmpty()) {
+            return Collections.emptyList();
+        }
+
         int cap = Math.max(1, Math.min(500, limit));
-        return list.size() > cap ? list.subList(0, cap) : list;
+        String needleNorm = normalizeContactText(rawQuery);
+        String digitsNeedle = rawQuery != null ? rawQuery.replaceAll("[^0-9]", "") : "";
+        boolean hasQuery = !needleNorm.isEmpty() || digitsNeedle.length() >= 3;
+
+        if (!hasQuery) {
+            return snapshot.size() > cap ? snapshot.subList(0, cap) : snapshot;
+        }
+
+        String[] qTokens = needleNorm.isEmpty() ? new String[0] : needleNorm.split("\\s+");
+        List<NativePhoneContact> matches = new ArrayList<>();
+        for (NativePhoneContact entry : snapshot) {
+            int bestScore = 0;
+            for (String phone : entry.phones) {
+                int s = scoreNativeContactMatch(entry.displayName, phone, needleNorm, qTokens, digitsNeedle);
+                if (s > bestScore) bestScore = s;
+            }
+            if (bestScore >= 62) {
+                NativePhoneContact copy = new NativePhoneContact(entry.id, entry.displayName);
+                copy.phones.addAll(entry.phones);
+                copy.matchScore = bestScore;
+                matches.add(copy);
+            }
+        }
+
+        Collections.sort(matches, (a, b) -> {
+            int cmp = Integer.compare(b.matchScore, a.matchScore);
+            if (cmp != 0) return cmp;
+            return a.displayName.compareToIgnoreCase(b.displayName);
+        });
+        return matches.size() > cap ? matches.subList(0, cap) : matches;
     }
 
     private String normalizeContactText(String raw) {
@@ -1064,24 +1149,26 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
             return;
         }
 
-        List<NativePhoneContact> matches = queryAndroidPhonebook(query, limit);
-        JSArray arr = new JSArray();
-        for (NativePhoneContact c : matches) {
-            JSObject item = new JSObject();
-            item.put("id", c.id);
-            item.put("displayName", c.displayName);
-            JSArray phones = new JSArray();
-            for (String p : c.phones) phones.put(p);
-            item.put("phones", phones);
-            arr.put(item);
-        }
+        bgExecutor.execute(() -> {
+            List<NativePhoneContact> matches = queryAndroidPhonebook(query, limit);
+            JSArray arr = new JSArray();
+            for (NativePhoneContact c : matches) {
+                JSObject item = new JSObject();
+                item.put("id", c.id);
+                item.put("displayName", c.displayName);
+                JSArray phones = new JSArray();
+                for (String p : c.phones) phones.put(p);
+                item.put("phones", phones);
+                arr.put(item);
+            }
 
-        JSObject ret = new JSObject();
-        ret.put("success", true);
-        ret.put("count", matches.size());
-        ret.put("contacts", arr);
-        ret.put("message", "Found " + matches.size() + " phonebook contact(s).");
-        call.resolve(ret);
+            JSObject ret = new JSObject();
+            ret.put("success", true);
+            ret.put("count", matches.size());
+            ret.put("contacts", arr);
+            ret.put("message", "Found " + matches.size() + " phonebook contact(s).");
+            call.resolve(ret);
+        });
     }
 
     @PluginMethod
@@ -1097,24 +1184,26 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
             return;
         }
 
-        List<NativePhoneContact> list = queryAndroidPhonebook("", limit);
-        JSArray arr = new JSArray();
-        for (NativePhoneContact c : list) {
-            JSObject item = new JSObject();
-            item.put("id", c.id);
-            item.put("displayName", c.displayName);
-            JSArray phones = new JSArray();
-            for (String p : c.phones) phones.put(p);
-            item.put("phones", phones);
-            arr.put(item);
-        }
+        bgExecutor.execute(() -> {
+            List<NativePhoneContact> list = queryAndroidPhonebook("", limit);
+            JSArray arr = new JSArray();
+            for (NativePhoneContact c : list) {
+                JSObject item = new JSObject();
+                item.put("id", c.id);
+                item.put("displayName", c.displayName);
+                JSArray phones = new JSArray();
+                for (String p : c.phones) phones.put(p);
+                item.put("phones", phones);
+                arr.put(item);
+            }
 
-        JSObject ret = new JSObject();
-        ret.put("success", true);
-        ret.put("count", list.size());
-        ret.put("contacts", arr);
-        ret.put("message", "Loaded " + list.size() + " phonebook contact(s).");
-        call.resolve(ret);
+            JSObject ret = new JSObject();
+            ret.put("success", true);
+            ret.put("count", list.size());
+            ret.put("contacts", arr);
+            ret.put("message", "Loaded " + list.size() + " phonebook contact(s).");
+            call.resolve(ret);
+        });
     }
 
     // =========================================================================
@@ -1184,143 +1273,208 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
         Double yCoord = call.getDouble("y");
         boolean normalized = Boolean.TRUE.equals(call.getBoolean("normalized", false));
 
-        try {
-            boolean ok;
-            String msg;
-            switch (command) {
-                case "scroll_down":
-                case "swipe_up":
-                    ok = acc.performSwipe("up", count);
-                    msg = ok ? "Swiped up on screen" + (count > 1 ? " (" + count + "x)" : "") : "Swipe up failed";
-                    break;
-                case "scroll_up":
-                case "swipe_down":
-                    ok = acc.performSwipe("down", count);
-                    msg = ok ? "Swiped down on screen" + (count > 1 ? " (" + count + "x)" : "") : "Swipe down failed";
-                    break;
-                case "swipe_left":
-                    ok = acc.performSwipe("left", count);
-                    msg = ok ? "Swiped left on screen" : "Swipe left failed";
-                    break;
-                case "swipe_right":
-                    ok = acc.performSwipe("right", count);
-                    msg = ok ? "Swiped right on screen" : "Swipe right failed";
-                    break;
-                case "click_index":
-                case "tap_element": {
-                    if (elementIndex == null || elementIndex < 1) {
-                        resolveFailure(call, "Provide a valid 1-based elementIndex from inspect_screen.");
-                        return;
-                    }
-                    JarvisAccessibilityService.ActionOutcome res = acc.clickByElementIndex(elementIndex);
-                    ok = res.success;
-                    msg = res.message;
-                    break;
-                }
-                case "tap_coordinates":
-                case "tap": {
-                    if (xCoord != null && yCoord != null) {
-                        JarvisAccessibilityService.ActionOutcome res = acc.tapAtCoordinates(
-                            xCoord.floatValue(),
-                            yCoord.floatValue(),
-                            normalized
-                        );
-                        ok = res.success;
-                        msg = res.message;
-                    } else if (!target.isEmpty() || !text.isEmpty()) {
-                        String clickNeedle = !target.isEmpty() ? target : text;
-                        JarvisAccessibilityService.ActionOutcome res = acc.clickByTextDetailed(clickNeedle);
-                        ok = res.success;
-                        msg = res.message;
-                    } else {
-                        resolveFailure(call, "Provide x and y coordinates or a target label to tap.");
-                        return;
-                    }
-                    break;
-                }
-                case "long_press": {
-                    if (xCoord != null && yCoord != null) {
-                        JarvisAccessibilityService.ActionOutcome res = acc.longPressAtCoordinates(
-                            xCoord.floatValue(),
-                            yCoord.floatValue(),
-                            normalized
-                        );
-                        ok = res.success;
-                        msg = res.message;
-                    } else {
-                        resolveFailure(call, "Provide x and y coordinates from inspect_screen for long_press.");
-                        return;
-                    }
-                    break;
-                }
-                case "click": {
-                    if (elementIndex != null && elementIndex >= 1) {
+        bgExecutor.execute(() -> {
+            try {
+                boolean ok;
+                String msg;
+                switch (command) {
+                    case "scroll_down":
+                    case "swipe_up":
+                        ok = acc.performSwipe("up", count);
+                        msg = ok ? "Swiped up on screen" + (count > 1 ? " (" + count + "x)" : "") : "Swipe up failed";
+                        break;
+                    case "scroll_up":
+                    case "swipe_down":
+                        ok = acc.performSwipe("down", count);
+                        msg = ok ? "Swiped down on screen" + (count > 1 ? " (" + count + "x)" : "") : "Swipe down failed";
+                        break;
+                    case "swipe_left":
+                        ok = acc.performSwipe("left", count);
+                        msg = ok ? "Swiped left on screen" : "Swipe left failed";
+                        break;
+                    case "swipe_right":
+                        ok = acc.performSwipe("right", count);
+                        msg = ok ? "Swiped right on screen" : "Swipe right failed";
+                        break;
+                    case "click_index":
+                    case "tap_element": {
+                        if (elementIndex == null || elementIndex < 1) {
+                            resolveFailure(call, "Provide a valid 1-based elementIndex from inspect_screen.");
+                            return;
+                        }
                         JarvisAccessibilityService.ActionOutcome res = acc.clickByElementIndex(elementIndex);
                         ok = res.success;
                         msg = res.message;
-                    } else if (xCoord != null && yCoord != null) {
-                        JarvisAccessibilityService.ActionOutcome res = acc.tapAtCoordinates(
-                            xCoord.floatValue(),
-                            yCoord.floatValue(),
-                            normalized
-                        );
-                        ok = res.success;
-                        msg = res.message;
-                    } else {
-                        String clickNeedle = !target.isEmpty() ? target : text;
-                        JarvisAccessibilityService.ActionOutcome res = acc.clickByTextDetailed(clickNeedle);
-                        ok = res.success;
-                        msg = res.message;
+                        break;
                     }
-                    break;
-                }
-                case "type": {
-                    String typeStr = !text.isEmpty() ? text : target;
-                    String fieldHint = !text.isEmpty() ? target : "";
-                    ok = acc.typeText(typeStr, submit, fieldHint);
-                    msg = ok ? "Typed \"" + typeStr + "\"" : "No editable input box found on screen";
-                    break;
-                }
-                case "search": {
-                    String queryStr = !text.isEmpty() ? text : target;
-                    ok = acc.searchOnScreen(queryStr);
-                    msg = ok ? "Searched \"" + queryStr + "\" on screen" : "Could not find search bar on screen";
-                    break;
-                }
-                case "back":
-                case "home":
-                case "recents":
-                case "notifications":
-                case "quick_settings":
-                case "lock_screen":
-                case "screenshot":
-                    ok = acc.performGlobalNav(command);
-                    msg = ok ? "Executed " + command.replace("_", " ") : "System navigation action failed";
-                    break;
-                case "enter":
-                    ok = acc.pressEnterOrSubmit();
-                    msg = ok ? "Submitted active field" : "Could not trigger enter/submit";
-                    break;
-                default:
-                    if (!direction.isEmpty()) {
-                        ok = acc.performSwipe(direction, count);
-                        msg = ok ? "Swiped " + direction : "Swipe failed";
-                    } else {
-                        ok = false;
-                        msg = "Unsupported screen command: " + command;
+                    case "tap_coordinates":
+                    case "tap": {
+                        if (xCoord != null && yCoord != null) {
+                            JarvisAccessibilityService.ActionOutcome res = acc.tapAtCoordinates(
+                                xCoord.floatValue(),
+                                yCoord.floatValue(),
+                                normalized
+                            );
+                            ok = res.success;
+                            msg = res.message;
+                        } else if (!target.isEmpty() || !text.isEmpty()) {
+                            String clickNeedle = !target.isEmpty() ? target : text;
+                            JarvisAccessibilityService.ActionOutcome res = acc.clickByTextDetailed(clickNeedle);
+                            ok = res.success;
+                            msg = res.message;
+                        } else {
+                            resolveFailure(call, "Provide x and y coordinates or a target label to tap.");
+                            return;
+                        }
+                        break;
                     }
-                    break;
+                    case "long_press": {
+                        if (xCoord != null && yCoord != null) {
+                            JarvisAccessibilityService.ActionOutcome res = acc.longPressAtCoordinates(
+                                xCoord.floatValue(),
+                                yCoord.floatValue(),
+                                normalized
+                            );
+                            ok = res.success;
+                            msg = res.message;
+                        } else {
+                            resolveFailure(call, "Provide x and y coordinates from inspect_screen for long_press.");
+                            return;
+                        }
+                        break;
+                    }
+                    case "click": {
+                        if (elementIndex != null && elementIndex >= 1) {
+                            JarvisAccessibilityService.ActionOutcome res = acc.clickByElementIndex(elementIndex);
+                            ok = res.success;
+                            msg = res.message;
+                        } else if (xCoord != null && yCoord != null) {
+                            JarvisAccessibilityService.ActionOutcome res = acc.tapAtCoordinates(
+                                xCoord.floatValue(),
+                                yCoord.floatValue(),
+                                normalized
+                            );
+                            ok = res.success;
+                            msg = res.message;
+                        } else {
+                            String clickNeedle = !target.isEmpty() ? target : text;
+                            JarvisAccessibilityService.ActionOutcome res = acc.clickByTextDetailed(clickNeedle);
+                            ok = res.success;
+                            msg = res.message;
+                        }
+                        break;
+                    }
+                    case "type": {
+                        String typeStr = !text.isEmpty() ? text : target;
+                        String fieldHint = !text.isEmpty() ? target : "";
+                        ok = acc.typeText(typeStr, submit, fieldHint);
+                        msg = ok ? "Typed \"" + typeStr + "\"" : "No editable input box found on screen";
+                        break;
+                    }
+                    case "search": {
+                        String queryStr = !text.isEmpty() ? text : target;
+                        ok = acc.searchOnScreen(queryStr);
+                        msg = ok ? "Searched \"" + queryStr + "\" on screen" : "Could not find search bar on screen";
+                        break;
+                    }
+                    case "back":
+                    case "home":
+                    case "recents":
+                    case "notifications":
+                    case "quick_settings":
+                    case "lock_screen":
+                    case "screenshot":
+                        ok = acc.performGlobalNav(command);
+                        msg = ok ? "Executed " + command.replace("_", " ") : "System navigation action failed";
+                        break;
+                    case "enter":
+                        ok = acc.pressEnterOrSubmit();
+                        msg = ok ? "Submitted active field" : "Could not trigger enter/submit";
+                        break;
+                    default:
+                        if (!direction.isEmpty()) {
+                            ok = acc.performSwipe(direction, count);
+                            msg = ok ? "Swiped " + direction : "Swipe failed";
+                        } else {
+                            ok = false;
+                            msg = "Unsupported screen command: " + command;
+                        }
+                        break;
+                }
+                if (ok) resolveSuccess(call, msg);
+                else resolveFailure(call, msg);
+            } catch (Exception e) {
+                resolveFailure(call, "Screen control error: " + e.getMessage());
             }
-            if (ok) resolveSuccess(call, msg);
-            else resolveFailure(call, msg);
-        } catch (Exception e) {
-            resolveFailure(call, "Screen control error: " + e.getMessage());
-        }
+        });
     }
 
     // =========================================================================
     // Native App Launching, YouTube, Instagram, WhatsApp & Direct Calls
     // =========================================================================
+
+    private List<LaunchableEntry> getLaunchableEntriesCached(PackageManager pm, boolean forceRefresh) {
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (!forceRefresh) {
+            synchronized (launchablesLock) {
+                if (cachedLaunchables != null && (now - cachedLaunchablesAtMs) < LAUNCHABLES_CACHE_TTL_MS) {
+                    return cachedLaunchables;
+                }
+            }
+        }
+        Intent mainIntent = new Intent(Intent.ACTION_MAIN, null);
+        mainIntent.addCategory(Intent.CATEGORY_LAUNCHER);
+        List<ResolveInfo> launchables = pm.queryIntentActivities(mainIntent, 0);
+        List<LaunchableEntry> entries = new ArrayList<>(launchables.size());
+        for (ResolveInfo info : launchables) {
+            if (info == null || info.activityInfo == null || info.activityInfo.packageName == null) continue;
+            CharSequence cs = info.loadLabel(pm);
+            String rawLabel = cs != null ? cs.toString().trim() : "";
+            entries.add(new LaunchableEntry(info.activityInfo.packageName, rawLabel));
+        }
+        List<LaunchableEntry> immutable = Collections.unmodifiableList(entries);
+        synchronized (launchablesLock) {
+            cachedLaunchables = immutable;
+            cachedLaunchablesAtMs = android.os.SystemClock.elapsedRealtime();
+        }
+        return immutable;
+    }
+
+    private LaunchableEntry findBestLaunchableMatch(
+            List<LaunchableEntry> entries,
+            String appName,
+            String explicitPkg,
+            String compactQuery,
+            boolean explicitlyRequestedPhone
+    ) {
+        String explicitPkgLower = explicitPkg.toLowerCase(Locale.ROOT);
+        LaunchableEntry best = null;
+        int bestRank = Integer.MAX_VALUE;
+
+        for (LaunchableEntry entry : entries) {
+            int rank = Integer.MAX_VALUE;
+            if (!explicitPkgLower.isEmpty() && entry.lowerPackage.equals(explicitPkgLower)) {
+                rank = 0;
+            } else if (!appName.isEmpty() && !entry.lowerLabel.isEmpty()) {
+                if (entry.lowerLabel.equals(appName) || entry.compactLabel.equals(compactQuery)) {
+                    rank = 1;
+                } else if (!entry.isPhoneApp || explicitlyRequestedPhone) {
+                    if (entry.lowerLabel.length() >= 2 && entry.lowerLabel.startsWith(appName)) {
+                        rank = 2;
+                    } else if (appName.length() >= 3 && (entry.lowerLabel.contains(appName) || entry.lowerPackage.contains(compactQuery))) {
+                        rank = 3;
+                    }
+                }
+            }
+
+            if (rank < bestRank) {
+                bestRank = rank;
+                best = entry;
+                if (rank == 0) break;
+            }
+        }
+        return best;
+    }
 
     @PluginMethod
     public void openApp(PluginCall call) {
@@ -1329,120 +1483,89 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
         Context ctx = getContext();
         PackageManager pm = ctx.getPackageManager();
 
-        try {
-            if ("settings".equals(appName) || "com.android.settings".equals(explicitPkg)) {
-                Intent settingsIntent = new Intent(Settings.ACTION_SETTINGS);
-                settingsIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                ctx.startActivity(settingsIntent);
-                resolveSuccess(call, "Opened Android Settings");
-                return;
-            }
-            if ("camera".equals(appName)) {
-                Intent cameraIntent = new Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA);
-                cameraIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                if (cameraIntent.resolveActivity(pm) != null) {
-                    ctx.startActivity(cameraIntent);
-                    resolveSuccess(call, "Opened Android Camera");
+        bgExecutor.execute(() -> {
+            try {
+                if ("settings".equals(appName) || "com.android.settings".equals(explicitPkg)) {
+                    Intent settingsIntent = new Intent(Settings.ACTION_SETTINGS);
+                    settingsIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    ctx.startActivity(settingsIntent);
+                    resolveSuccess(call, "Opened Android Settings");
                     return;
                 }
-            }
-
-            String pkg = !explicitPkg.isEmpty() ? explicitPkg : KNOWN_PACKAGES.get(appName);
-            if (pkg != null && !pkg.isEmpty()) {
-                Intent launchIntent = pm.getLaunchIntentForPackage(pkg);
-                if (launchIntent != null) {
-                    launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    ctx.startActivity(launchIntent);
-                    resolveSuccess(call, "Launched " + (appName.isEmpty() ? pkg : appName));
-                    return;
+                if ("camera".equals(appName)) {
+                    Intent cameraIntent = new Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA);
+                    cameraIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    if (cameraIntent.resolveActivity(pm) != null) {
+                        ctx.startActivity(cameraIntent);
+                        resolveSuccess(call, "Opened Android Camera");
+                        return;
+                    }
                 }
-            }
 
-            boolean explicitlyRequestedPhone = "phone".equals(appName) || "dialer".equals(appName);
-            String compactQuery = appName.replace(" ", "");
-            Intent mainIntent = new Intent(Intent.ACTION_MAIN, null);
-            mainIntent.addCategory(Intent.CATEGORY_LAUNCHER);
-            List<ResolveInfo> launchables = pm.queryIntentActivities(mainIntent, 0);
+                String pkg = !explicitPkg.isEmpty() ? explicitPkg : KNOWN_PACKAGES.get(appName);
+                if (pkg != null && !pkg.isEmpty()) {
+                    Intent launchIntent = pm.getLaunchIntentForPackage(pkg);
+                    if (launchIntent != null) {
+                        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        ctx.startActivity(launchIntent);
+                        resolveSuccess(call, "Launched " + (appName.isEmpty() ? pkg : appName));
+                        return;
+                    }
+                }
 
-            String bestMatchPkg = null;
-            String bestMatchLabel = null;
-            int bestRank = Integer.MAX_VALUE;
+                boolean explicitlyRequestedPhone = "phone".equals(appName) || "dialer".equals(appName);
+                String compactQuery = appName.replace(" ", "");
 
-            for (ResolveInfo info : launchables) {
-                String rawLabel = info.loadLabel(pm).toString().trim();
-                String label = rawLabel.toLowerCase(Locale.ROOT);
-                String compactLabel = label.replace(" ", "");
-                String packageName = info.activityInfo.packageName.toLowerCase(Locale.ROOT);
+                List<LaunchableEntry> entries = getLaunchableEntriesCached(pm, false);
+                LaunchableEntry best = findBestLaunchableMatch(entries, appName, explicitPkg, compactQuery, explicitlyRequestedPhone);
+                if (best == null) {
+                    // Refresh cache once in case the user just installed the requested app
+                    entries = getLaunchableEntriesCached(pm, true);
+                    best = findBestLaunchableMatch(entries, appName, explicitPkg, compactQuery, explicitlyRequestedPhone);
+                }
 
-                boolean isPhoneApp = "phone".equals(label)
-                        || "dialer".equals(label)
-                        || packageName.contains("dialer")
-                        || packageName.contains(".incallui");
+                if (best != null) {
+                    Intent launchIntent = pm.getLaunchIntentForPackage(best.packageName);
+                    if (launchIntent != null) {
+                        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        ctx.startActivity(launchIntent);
+                        resolveSuccess(call, "Launched " + (!best.rawLabel.isEmpty() ? best.rawLabel : best.packageName));
+                        return;
+                    }
+                }
 
-                int rank = Integer.MAX_VALUE;
-                if (!explicitPkg.isEmpty() && packageName.equals(explicitPkg.toLowerCase(Locale.ROOT))) {
-                    rank = 0;
-                } else if (!appName.isEmpty() && !label.isEmpty()) {
-                    if (label.equals(appName) || compactLabel.equals(compactQuery)) {
-                        rank = 1;
-                    } else if (!isPhoneApp || explicitlyRequestedPhone) {
-                        if (label.length() >= 2 && label.startsWith(appName)) {
-                            rank = 2;
-                        } else if (appName.length() >= 3 && (label.contains(appName) || packageName.contains(compactQuery))) {
-                            rank = 3;
+                if (appName.length() >= 3) {
+                    List<ApplicationInfo> apps = pm.getInstalledApplications(PackageManager.GET_META_DATA);
+                    for (ApplicationInfo app : apps) {
+                        String rawLabel = pm.getApplicationLabel(app).toString().trim();
+                        String label = rawLabel.toLowerCase(Locale.ROOT);
+                        String pkgLower = app.packageName.toLowerCase(Locale.ROOT);
+                        boolean isPhoneApp = "phone".equals(label) || "dialer".equals(label) || pkgLower.contains("dialer");
+                        if (isPhoneApp && !explicitlyRequestedPhone) continue;
+
+                        if (label.equals(appName) || label.contains(appName) || pkgLower.contains(compactQuery)) {
+                            Intent launchIntent = pm.getLaunchIntentForPackage(app.packageName);
+                            if (launchIntent != null) {
+                                launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                                ctx.startActivity(launchIntent);
+                                resolveSuccess(call, "Launched " + rawLabel);
+                                return;
+                            }
                         }
                     }
                 }
 
-                if (rank < bestRank) {
-                    bestRank = rank;
-                    bestMatchPkg = info.activityInfo.packageName;
-                    bestMatchLabel = rawLabel;
-                    if (rank == 0) break;
-                }
+                JSObject ret = new JSObject();
+                ret.put("success", false);
+                ret.put("message", "App not installed on device: " + (appName.isEmpty() ? explicitPkg : appName));
+                call.resolve(ret);
+            } catch (Exception e) {
+                JSObject ret = new JSObject();
+                ret.put("success", false);
+                ret.put("message", "Failed to launch app: " + e.getMessage());
+                call.resolve(ret);
             }
-
-            if (bestMatchPkg != null) {
-                Intent launchIntent = pm.getLaunchIntentForPackage(bestMatchPkg);
-                if (launchIntent != null) {
-                    launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    ctx.startActivity(launchIntent);
-                    resolveSuccess(call, "Launched " + (bestMatchLabel != null ? bestMatchLabel : bestMatchPkg));
-                    return;
-                }
-            }
-
-            if (appName.length() >= 3) {
-                List<ApplicationInfo> apps = pm.getInstalledApplications(PackageManager.GET_META_DATA);
-                for (ApplicationInfo app : apps) {
-                    String rawLabel = pm.getApplicationLabel(app).toString().trim();
-                    String label = rawLabel.toLowerCase(Locale.ROOT);
-                    String pkgLower = app.packageName.toLowerCase(Locale.ROOT);
-                    boolean isPhoneApp = "phone".equals(label) || "dialer".equals(label) || pkgLower.contains("dialer");
-                    if (isPhoneApp && !explicitlyRequestedPhone) continue;
-
-                    if (label.equals(appName) || label.contains(appName) || pkgLower.contains(compactQuery)) {
-                        Intent launchIntent = pm.getLaunchIntentForPackage(app.packageName);
-                        if (launchIntent != null) {
-                            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                            ctx.startActivity(launchIntent);
-                            resolveSuccess(call, "Launched " + rawLabel);
-                            return;
-                        }
-                    }
-                }
-            }
-
-            JSObject ret = new JSObject();
-            ret.put("success", false);
-            ret.put("message", "App not installed on device: " + (appName.isEmpty() ? explicitPkg : appName));
-            call.resolve(ret);
-        } catch (Exception e) {
-            JSObject ret = new JSObject();
-            ret.put("success", false);
-            ret.put("message", "Failed to launch app: " + e.getMessage());
-            call.resolve(ret);
-        }
+        });
     }
 
     @PluginMethod
@@ -1968,24 +2091,43 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
         }
     }
 
+    private Vibrator getOrResolveVibrator(Context ctx) {
+        if (!vibratorResolved) {
+            Vibrator v = null;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                android.os.VibratorManager vm =
+                        (android.os.VibratorManager) ctx.getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
+                if (vm != null) {
+                    v = vm.getDefaultVibrator();
+                }
+            }
+            if (v == null) {
+                v = (Vibrator) ctx.getSystemService(Context.VIBRATOR_SERVICE);
+            }
+            cachedVibrator = v;
+            cachedHasAmplitudeControl = (v != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && v.hasAmplitudeControl());
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                cachedVibrationAttributes = new VibrationAttributes.Builder()
+                        .setUsage(VibrationAttributes.USAGE_MEDIA)
+                        .build();
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                cachedVibrationAttributes = new AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build();
+            }
+            vibratorResolved = true;
+        }
+        return cachedVibrator;
+    }
+
     @PluginMethod
     public void vibrateHaptic(PluginCall call) {
         int baseDurationMs = Math.max(5, Math.min(250, call.getInt("durationMs", 22)));
         int intensityPct = Math.max(1, Math.min(100, call.getInt("intensity", 70)));
         JSArray patternArr = call.getArray("pattern");
         try {
-            Context ctx = getContext();
-            Vibrator vibrator = null;
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                android.os.VibratorManager vm =
-                        (android.os.VibratorManager) ctx.getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
-                if (vm != null) {
-                    vibrator = vm.getDefaultVibrator();
-                }
-            }
-            if (vibrator == null) {
-                vibrator = (Vibrator) ctx.getSystemService(Context.VIBRATOR_SERVICE);
-            }
+            Vibrator vibrator = getOrResolveVibrator(getContext());
             if (vibrator == null || !vibrator.hasVibrator()) {
                 resolveFailure(call, "Device has no vibrator");
                 return;
@@ -2002,9 +2144,8 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
             double curved = Math.pow(norm, 1.35);
             int amplitude = Math.max(15, Math.min(255, (int) Math.round(15.0 + 240.0 * curved)));
 
-            boolean hasAmp = false;
+            boolean hasAmp = cachedHasAmplitudeControl;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                hasAmp = vibrator.hasAmplitudeControl();
                 // Scale pulse duration alongside amplitude; widen duration span on ERM motors without amplitude control
                 double durationFactor = hasAmp
                         ? (0.45 + 1.90 * Math.pow(norm, 1.25))
@@ -2036,16 +2177,9 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                 // send custom amplitude waveforms straight to the vibrator HAL instead of overriding
                 // them with fixed system touch-click presets or muting when system touch feedback is off.
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    VibrationAttributes attrs = new VibrationAttributes.Builder()
-                            .setUsage(VibrationAttributes.USAGE_MEDIA)
-                            .build();
-                    vibrator.vibrate(effect, attrs);
+                    vibrator.vibrate(effect, (VibrationAttributes) cachedVibrationAttributes);
                 } else {
-                    AudioAttributes audioAttrs = new AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_MEDIA)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                            .build();
-                    vibrator.vibrate(effect, audioAttrs);
+                    vibrator.vibrate(effect, (AudioAttributes) cachedVibrationAttributes);
                 }
             } else {
                 double legacyDurationFactor = 0.35 + 2.65 * Math.pow(norm, 1.35);
@@ -2525,11 +2659,28 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
             torchHardwareAvailable = false;
             torchStrengthSupported = false;
+            torchCapabilitiesInitialized = true;
             return;
         }
         try {
             CameraManager camManager = (CameraManager) getContext().getSystemService(Context.CAMERA_SERVICE);
             if (camManager == null) return;
+
+            if (torchCapabilitiesInitialized && torchCameraId != null) {
+                // Fast path: camera hardware does not change at runtime; only sync live strength if ON
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && torchStrengthSupported && torchEnabled) {
+                    try {
+                        int liveLevel = camManager.getTorchStrengthLevel(torchCameraId);
+                        if (liveLevel > 0) {
+                            torchStrengthLevel = liveLevel;
+                            torchLastNonZeroLevel = liveLevel;
+                        }
+                    } catch (Exception ignored) {
+                    }
+                }
+                return;
+            }
+
             String selectedId = null;
             CameraCharacteristics selectedChars = null;
 
@@ -2554,6 +2705,7 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                 torchHardwareAvailable = false;
                 torchStrengthSupported = false;
                 torchCameraId = null;
+                torchCapabilitiesInitialized = true;
                 return;
             }
 
@@ -2583,6 +2735,7 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                 torchDefaultStrengthLevel = 1;
                 torchStrengthSupported = false;
             }
+            torchCapabilitiesInitialized = true;
         } catch (Exception ignored) {
         }
     }

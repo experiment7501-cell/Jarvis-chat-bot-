@@ -13,6 +13,7 @@ import {
   Users,
   Monitor,
   MonitorOff,
+  ChevronDown,
 } from 'lucide-react';
 import type {
   AutomationLaunchAction,
@@ -45,19 +46,45 @@ import {
   streamChat,
 } from '../services/jarvisApi';
 import { JarvisMark } from './JarvisMark';
+import {
+  detectLanguageSwitchCommand,
+  getLockedAssistantLanguage,
+  setLockedAssistantLanguage,
+} from '../lib/assistantPersonality';
+
+export interface LiveVoiceBackgroundSnapshot {
+  status: 'connecting' | 'connected' | 'reconnecting' | 'paused' | 'error' | 'closed';
+  transportMode: 'live_api' | 'speech_loop';
+  isMuted: boolean;
+  isListening: boolean;
+  isSpeaking: boolean;
+  userCaption: string;
+  aiCaption: string;
+  toolStatusBanner: string | null;
+  needsAudioUnlock: boolean;
+  errorMsg: string | null;
+}
 
 interface LiveVoiceModeProps {
   memoryContext?: string;
   voiceEngine?: VoiceEngineType;
   autoStartedFromUrl?: boolean;
+  presentationMode?: 'fullscreen' | 'background';
+  paused?: boolean;
+  backgroundKeepAlive?: boolean;
+  muteToggleSignal?: number;
+  interruptSignal?: number;
+  unlockAudioSignal?: number;
+  onStatusSnapshot?: (snapshot: LiveVoiceBackgroundSnapshot) => void;
   onScheduleTimer?: (durationSeconds: number, label: string) => void;
   onOpenSettings?: () => void;
   onOpenContacts?: (query?: string) => void;
   onClose: () => void;
+  onEndCall?: () => void;
   onSwitchToCamera?: () => void;
 }
 
-type ConnectionState = 'connecting' | 'connected' | 'reconnecting' | 'error' | 'closed';
+type ConnectionState = 'connecting' | 'connected' | 'reconnecting' | 'paused' | 'error' | 'closed';
 type CallTransportMode = 'live_api' | 'speech_loop';
 
 function getSpeechRecognitionCtor(): (new () => any) | null {
@@ -73,13 +100,21 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
   memoryContext,
   voiceEngine = 'piper',
   autoStartedFromUrl = false,
+  presentationMode = 'fullscreen',
+  paused = false,
+  backgroundKeepAlive = false,
+  muteToggleSignal = 0,
+  interruptSignal = 0,
+  unlockAudioSignal = 0,
+  onStatusSnapshot,
   onScheduleTimer,
   onOpenSettings,
   onOpenContacts,
   onClose,
+  onEndCall,
   onSwitchToCamera,
 }) => {
-  const [status, setStatus] = useState<ConnectionState>('connecting');
+  const [status, setStatus] = useState<ConnectionState>(paused ? 'paused' : 'connecting');
   const [transportMode, setTransportMode] = useState<CallTransportMode>('live_api');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isMuted, setIsMuted] = useState(false);
@@ -112,12 +147,21 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
   const toolBannerTimerRef = useRef<number | null>(null);
   const launchActionTimerRef = useRef<number | null>(null);
   const lastMeterUpdateRef = useRef(0);
+  const lastInputMeterUpdateRef = useRef(0);
   const memoryContextRef = useRef(memoryContext);
   const voiceEngineRef = useRef<VoiceEngineType>(voiceEngine);
   const onScheduleTimerRef = useRef(onScheduleTimer);
   const onOpenSettingsRef = useRef(onOpenSettings);
   const onOpenContactsRef = useRef(onOpenContacts);
+  const onStatusSnapshotRef = useRef(onStatusSnapshot);
   const latestUserUtteranceRef = useRef('');
+  const pausedRef = useRef(paused);
+  const presentationModeRef = useRef(presentationMode);
+  const resumeTimerRef = useRef<number | null>(null);
+  const hasEverStartedRef = useRef(false);
+  const prevMuteSignalRef = useRef(muteToggleSignal);
+  const prevInterruptSignalRef = useRef(interruptSignal);
+  const prevUnlockSignalRef = useRef(unlockAudioSignal);
 
   // Automatic Speech-Loop Fallback refs
   const speechLoopActiveRef = useRef(false);
@@ -140,6 +184,14 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
   }, [voiceEngine]);
 
   useEffect(() => {
+    onStatusSnapshotRef.current = onStatusSnapshot;
+  }, [onStatusSnapshot]);
+
+  useEffect(() => {
+    presentationModeRef.current = presentationMode;
+  }, [presentationMode]);
+
+  useEffect(() => {
     onScheduleTimerRef.current = onScheduleTimer;
     onOpenSettingsRef.current = onOpenSettings;
     onOpenContactsRef.current = onOpenContacts;
@@ -150,6 +202,15 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
     if (lvl === 0 || now - lastMeterUpdateRef.current >= 65) {
       lastMeterUpdateRef.current = now;
       if (mountedRef.current) setOutputLevel(lvl);
+    }
+  }, []);
+
+  const setInputLevelThrottled = useCallback((lvl: number) => {
+    if (presentationModeRef.current === 'background') return;
+    const now = performance.now();
+    if (lvl === 0 || now - lastInputMeterUpdateRef.current >= 65) {
+      lastInputMeterUpdateRef.current = now;
+      if (mountedRef.current) setInputLevel(lvl);
     }
   }, []);
 
@@ -473,9 +534,43 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
     }
   }, [clearConnectTimeout]);
 
-  const cleanupAll = useCallback(() => {
+  const suspendForPause = useCallback(() => {
+    if (resumeTimerRef.current !== null) {
+      window.clearTimeout(resumeTimerRef.current);
+      resumeTimerRef.current = null;
+    }
+    const wasSpeakingInLoop = speechLoopActiveRef.current && loopTurnInProgressRef.current;
     intentionalCloseRef.current = true;
     speechLoopActiveRef.current = false;
+    loopTurnInProgressRef.current = false;
+    clearLoopTimers();
+    stopLoopRecognition();
+    loopChatAbortRef.current?.abort();
+    loopChatAbortRef.current = null;
+    if (wasSpeakingInLoop) {
+      stopSpokenReply();
+    }
+    closeTransportOnly();
+    if (audioEngineRef.current) {
+      audioEngineRef.current.dispose();
+      audioEngineRef.current = null;
+    }
+    if (mountedRef.current) {
+      setInputLevel(0);
+      setOutputLevel(0);
+      setStatus('paused');
+    }
+  }, [clearLoopTimers, stopLoopRecognition, closeTransportOnly]);
+
+  const cleanupAll = useCallback(() => {
+    if (resumeTimerRef.current !== null) {
+      window.clearTimeout(resumeTimerRef.current);
+      resumeTimerRef.current = null;
+    }
+    const wasSpeakingInLoop = speechLoopActiveRef.current && loopTurnInProgressRef.current;
+    intentionalCloseRef.current = true;
+    speechLoopActiveRef.current = false;
+    loopTurnInProgressRef.current = false;
     clearLoopTimers();
     stopLoopRecognition();
     stopWebScreenShare();
@@ -485,7 +580,9 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
     }
     loopChatAbortRef.current?.abort();
     loopChatAbortRef.current = null;
-    stopSpokenReply();
+    if (wasSpeakingInLoop) {
+      stopSpokenReply();
+    }
     closeTransportOnly();
     if (audioEngineRef.current) {
       audioEngineRef.current.dispose();
@@ -537,6 +634,12 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
       setUserCaption(cleaned);
       setAiCaption('');
 
+      // Instant one-time language switch lock before dispatching the spoken turn
+      const langCmd = detectLanguageSwitchCommand(cleaned);
+      if (langCmd?.kind === 'switch') {
+        setLockedAssistantLanguage(langCmd.language);
+      }
+
       const controller = new AbortController();
       loopChatAbortRef.current = controller;
 
@@ -578,6 +681,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
           enableSearch: false,
           enableHardwareTools: true,
           memoryContext: memoryContextRef.current,
+          language: getLockedAssistantLanguage(),
           signal: controller.signal,
           onDelta: (chunk) => {
             if (!mountedRef.current || intentionalCloseRef.current) return;
@@ -642,6 +746,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
             enableSearch: false,
             enableHardwareTools: true,
             memoryContext: memoryContextRef.current,
+            language: getLockedAssistantLanguage(),
             signal: controller.signal,
             onDelta: (chunk) => {
               if (!mountedRef.current || intentionalCloseRef.current) return;
@@ -829,6 +934,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
 
     const savedApiKey = getCustomApiKey();
     const latestMemoryContext = memoryContextRef.current;
+    const lockedLanguage = getLockedAssistantLanguage();
 
     // 1. Direct Gemini Live API when custom key is saved
     if (savedApiKey) {
@@ -843,6 +949,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
         apiKey: savedApiKey,
         mode: 'voice',
         memoryContext: latestMemoryContext,
+        language: lockedLanguage,
         callbacks: {
           onConnected: () => {
             if (!mountedRef.current || intentionalCloseRef.current) return;
@@ -851,7 +958,9 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
             setTransportMode('live_api');
             setStatus('connected');
             setErrorMsg(null);
-            haptics.success();
+            if (presentationModeRef.current === 'fullscreen') {
+              haptics.success();
+            }
           },
           onAudio: (data) => {
             if (!mountedRef.current) return;
@@ -870,6 +979,10 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
               setUserCaption((prev) => {
                 const next = `${prev}${text}`.slice(-180);
                 latestUserUtteranceRef.current = next;
+                const detected = detectLanguageSwitchCommand(next);
+                if (detected?.kind === 'switch') {
+                  setLockedAssistantLanguage(detected.language);
+                }
                 return next;
               });
             }
@@ -925,10 +1038,11 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
     const memParam = latestMemoryContext?.trim()
       ? `&memory=${encodeURIComponent(latestMemoryContext.trim().slice(0, 1200))}`
       : '';
+    const langParam = `&lang=${encodeURIComponent(lockedLanguage)}`;
 
     let ws: WebSocket;
     try {
-      ws = new WebSocket(resolveWsUrl(`/api/live?mode=voice${memParam}`));
+      ws = new WebSocket(resolveWsUrl(`/api/live?mode=voice${langParam}${memParam}`));
       wsRef.current = ws;
     } catch {
       activateSpeechLoopFallback();
@@ -952,7 +1066,9 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
           setTransportMode('live_api');
           setStatus('connected');
           setErrorMsg(null);
-          haptics.success();
+          if (presentationModeRef.current === 'fullscreen') {
+            haptics.success();
+          }
         } else if (msg.type === 'audio' && msg.data) {
           if (audioEngineRef.current?.isAudioSuspended()) {
             setNeedsGestureOverlay(true);
@@ -965,6 +1081,10 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
           setUserCaption((prev) => {
             const next = `${prev}${msg.text}`.slice(-180);
             latestUserUtteranceRef.current = next;
+            const detected = detectLanguageSwitchCommand(next);
+            if (detected?.kind === 'switch') {
+              setLockedAssistantLanguage(detected.language);
+            }
             return next;
           });
         } else if (msg.type === 'output_transcript' && msg.text) {
@@ -1049,7 +1169,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
         },
         (lvl) => {
           if (mountedRef.current && !speechLoopActiveRef.current) {
-            setInputLevel(lvl);
+            setInputLevelThrottled(lvl);
           }
         }
       );
@@ -1072,7 +1192,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
       if (err instanceof DOMException && err.name === 'NotAllowedError') {
         audioEngineRef.current?.dispose();
         audioEngineRef.current = null;
-        if (autoStartedFromUrl) {
+        if (autoStartedFromUrl || presentationModeRef.current === 'background') {
           setNeedsGestureOverlay(true);
           return;
         }
@@ -1093,11 +1213,14 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
     openLiveConnection,
     activateSpeechLoopFallback,
     autoStartedFromUrl,
+    setInputLevelThrottled,
   ]);
 
   const handleOneTapAutoplayUnlock = useCallback(async () => {
-    haptics.medium();
-    playWakeAcknowledgementTone();
+    if (presentationModeRef.current === 'fullscreen') {
+      haptics.medium();
+      playWakeAcknowledgementTone();
+    }
     setNeedsGestureOverlay(false);
 
     if (audioEngineRef.current) {
@@ -1112,16 +1235,21 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
       return;
     }
 
-    void startSession();
+    if (!pausedRef.current) {
+      void startSession();
+    }
   }, [startSession, startSpeechLoopListening, status]);
 
   useEffect(() => {
     mountedRef.current = true;
-    void setNativeHandsFreeBackgroundService(true, 'Live Voice Call active', false);
-    void startSession();
+    void setNativeHandsFreeBackgroundService(true, 'Live Voice active', false);
+    if (!pausedRef.current) {
+      hasEverStartedRef.current = true;
+      void startSession();
+    }
 
     const handleVisibilityRecovery = () => {
-      if (document.visibilityState !== 'visible' || intentionalCloseRef.current) return;
+      if (document.visibilityState !== 'visible' || intentionalCloseRef.current || pausedRef.current) return;
       if (audioEngineRef.current?.isAudioSuspended()) {
         void audioEngineRef.current.unlockAudio().catch(() => {});
       }
@@ -1138,7 +1266,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
     };
 
     const unsubFrames = subscribeNativeScreenFrames((event) => {
-      if (!mountedRef.current || intentionalCloseRef.current) return;
+      if (!mountedRef.current || intentionalCloseRef.current || pausedRef.current) return;
       pushVideoFrameToLiveSession(event.imageBase64);
     });
 
@@ -1174,36 +1302,119 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
       window.removeEventListener('pageshow', handleVisibilityRecovery);
       window.removeEventListener('focus', handleVisibilityRecovery);
       cleanupAll();
+      void setNativeHandsFreeBackgroundService(false);
     };
   }, [startSession, cleanupAll, startSpeechLoopListening, pushVideoFrameToLiveSession]);
 
+  // Deterministic auto-pause & debounced auto-resume for Live Camera and Chat mic exclusivity
   useEffect(() => {
-    if (status !== 'connected') return;
+    const wasPaused = pausedRef.current;
+    pausedRef.current = paused;
+
+    if (paused) {
+      if (!wasPaused || status !== 'paused') {
+        suspendForPause();
+      }
+      return;
+    }
+
+    if (wasPaused || !hasEverStartedRef.current) {
+      if (resumeTimerRef.current !== null) {
+        window.clearTimeout(resumeTimerRef.current);
+      }
+      const delayMs = hasEverStartedRef.current ? 320 : 0;
+      resumeTimerRef.current = window.setTimeout(() => {
+        resumeTimerRef.current = null;
+        if (!mountedRef.current || pausedRef.current) return;
+        hasEverStartedRef.current = true;
+        void startSession();
+      }, delayMs);
+    }
+
+    return () => {
+      if (resumeTimerRef.current !== null) {
+        window.clearTimeout(resumeTimerRef.current);
+        resumeTimerRef.current = null;
+      }
+    };
+  }, [paused, suspendForPause, startSession, status]);
+
+  // Silent first-gesture WebAudio unlock when running in background on cold start
+  useEffect(() => {
+    if (presentationMode !== 'background' || !needsGestureOverlay || paused) return;
+    const onFirstGesture = () => {
+      void handleOneTapAutoplayUnlock();
+    };
+    window.addEventListener('pointerdown', onFirstGesture, { capture: true, once: true, passive: true });
+    window.addEventListener('keydown', onFirstGesture, { capture: true, once: true });
+    return () => {
+      window.removeEventListener('pointerdown', onFirstGesture, { capture: true });
+      window.removeEventListener('keydown', onFirstGesture, { capture: true });
+    };
+  }, [presentationMode, needsGestureOverlay, paused, handleOneTapAutoplayUnlock]);
+
+  const isAiSpeaking = outputLevel > 0.04;
+
+  // Publish compact background voice snapshot to App shell & Home Hub only when semantic state changes
+  useEffect(() => {
+    onStatusSnapshotRef.current?.({
+      status: paused ? 'paused' : status,
+      transportMode,
+      isMuted,
+      isListening: !paused && status === 'connected' && !isMuted && !isAiSpeaking,
+      isSpeaking: !paused && status === 'connected' && isAiSpeaking,
+      userCaption,
+      aiCaption,
+      toolStatusBanner,
+      needsAudioUnlock: needsGestureOverlay,
+      errorMsg,
+    });
+  }, [
+    paused,
+    status,
+    transportMode,
+    isMuted,
+    isAiSpeaking,
+    userCaption,
+    aiCaption,
+    toolStatusBanner,
+    needsGestureOverlay,
+    errorMsg,
+  ]);
+
+  useEffect(() => {
+    if (status !== 'connected' || presentationMode !== 'fullscreen') return;
     const interval = window.setInterval(() => {
       setElapsedSeconds((s) => s + 1);
     }, 1000);
     return () => window.clearInterval(interval);
-  }, [status]);
+  }, [status, presentationMode]);
 
-  const handleInterruptOrOrbTap = () => {
-    if (!speechLoopActiveRef.current) return;
-    if (loopTurnInProgressRef.current) {
-      haptics.light();
-      loopChatAbortRef.current?.abort();
-      stopSpokenReply();
-      if (loopOutputMeterIntervalRef.current !== null) {
-        window.clearInterval(loopOutputMeterIntervalRef.current);
-        loopOutputMeterIntervalRef.current = null;
+  const handleInterruptOrOrbTap = useCallback(() => {
+    if (speechLoopActiveRef.current) {
+      if (loopTurnInProgressRef.current) {
+        haptics.light();
+        loopChatAbortRef.current?.abort();
+        stopSpokenReply();
+        if (loopOutputMeterIntervalRef.current !== null) {
+          window.clearInterval(loopOutputMeterIntervalRef.current);
+          loopOutputMeterIntervalRef.current = null;
+        }
+        setOutputLevel(0);
+        loopTurnInProgressRef.current = false;
+        startSpeechLoopListening();
       }
-      setOutputLevel(0);
-      loopTurnInProgressRef.current = false;
-      startSpeechLoopListening();
+      return;
     }
-  };
+    if (audioEngineRef.current) {
+      audioEngineRef.current.interrupt();
+      setOutputLevel(0);
+    }
+  }, [startSpeechLoopListening]);
 
-  const toggleMute = () => {
+  const toggleMute = useCallback(() => {
     haptics.light();
-    const next = !isMuted;
+    const next = !isMutedRef.current;
     isMutedRef.current = next;
     setIsMuted(next);
 
@@ -1218,17 +1429,47 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
       audioEngineRef.current?.setMuted(next);
       if (next) setInputLevel(0);
     }
-  };
+  }, [stopLoopRecognition, startSpeechLoopListening]);
+
+  // External Home-tab control signals (mute, interrupt, audio unlock)
+  useEffect(() => {
+    if (muteToggleSignal !== prevMuteSignalRef.current) {
+      prevMuteSignalRef.current = muteToggleSignal;
+      toggleMute();
+    }
+  }, [muteToggleSignal, toggleMute]);
+
+  useEffect(() => {
+    if (interruptSignal !== prevInterruptSignalRef.current) {
+      prevInterruptSignalRef.current = interruptSignal;
+      handleInterruptOrOrbTap();
+    }
+  }, [interruptSignal, handleInterruptOrOrbTap]);
+
+  useEffect(() => {
+    if (unlockAudioSignal !== prevUnlockSignalRef.current) {
+      prevUnlockSignalRef.current = unlockAudioSignal;
+      void handleOneTapAutoplayUnlock();
+    }
+  }, [unlockAudioSignal, handleOneTapAutoplayUnlock]);
 
   const handleEndCall = () => {
     haptics.medium();
     cleanupAll();
+    if (onEndCall) onEndCall();
+    else onClose();
+  };
+
+  const handleMinimizeToBackground = () => {
+    haptics.light();
     onClose();
   };
 
   const handleSwitchCamera = () => {
     haptics.medium();
-    cleanupAll();
+    if (!backgroundKeepAlive) {
+      cleanupAll();
+    }
     if (onSwitchToCamera) onSwitchToCamera();
     else onClose();
   };
@@ -1240,7 +1481,6 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
   };
 
   const activeLevel = Math.max(inputLevel, outputLevel);
-  const isAiSpeaking = outputLevel > 0.04;
   const bars = [0.42, 0.72, 1.0, 0.84, 0.56, 0.92, 0.68, 0.44];
 
   const statusText =
@@ -1257,6 +1497,11 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
             : transportMode === 'speech_loop'
               ? 'Listening · Continuous Voice Loop'
               : 'Listening';
+
+  // In headless background mode, keep the live audio session active without rendering a fullscreen curtain
+  if (presentationMode === 'background') {
+    return null;
+  }
 
   return (
     <motion.div
@@ -1277,7 +1522,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
           </span>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2">
           {isScreenSharing && (
             <span className="px-2.5 py-1 rounded-xl bg-[#EAF5F2] dark:bg-[#192F2B] border border-[#A6D3C9] dark:border-[#2F5E56] text-[11px] font-semibold text-[#1E5950] dark:text-[#63BEB9] flex items-center gap-1.5">
               <span className="w-1.5 h-1.5 rounded-full bg-[#2C6E63] dark:bg-[#63BEB9] animate-pulse" />
@@ -1308,6 +1553,18 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
           >
             <Subtitles size={18} />
           </motion.button>
+          {backgroundKeepAlive && (
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.93 }}
+              transition={SPRING_SNAPPY}
+              onClick={handleMinimizeToBackground}
+              aria-label="Keep live voice running in background"
+              className="min-h-[44px] min-w-[44px] rounded-2xl clay-btn-soft text-[#1F1B18] dark:text-[#F4EEE6] flex items-center justify-center"
+            >
+              <ChevronDown size={20} />
+            </motion.button>
+          )}
         </div>
       </header>
 
@@ -1357,19 +1614,18 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
               transition={{ duration: 0.34, ease: EASE_OUT_EXPO }}
               className="flex flex-col items-center w-full"
             >
-              {/* Sculpted Cotton Cradle + Spring-Smoothed Amplitude-Reactive 3D Clay Orb */}
+              {/* Sculpted Cotton Cradle + GPU-Composited Amplitude-Reactive 3D Clay Orb */}
               <div
                 onClick={handleInterruptOrOrbTap}
                 className="relative flex items-center justify-center cursor-pointer"
               >
-                <motion.div
+                <div
                   aria-hidden="true"
-                  animate={{
-                    scale: 1.04 + Math.min(0.24, activeLevel * 0.28),
+                  style={{
+                    transform: `translate3d(0, 0, 0) scale(${(1.04 + Math.min(0.24, activeLevel * 0.28)).toFixed(3)})`,
                     opacity: activeLevel > 0.03 ? 0.55 : 0.22,
                   }}
-                  transition={{ type: 'spring', stiffness: 220, damping: 24 }}
-                  className={`absolute w-56 h-56 rounded-full border pointer-events-none ${
+                  className={`absolute w-56 h-56 rounded-full border pointer-events-none transition-[transform,opacity] duration-100 ease-out will-change-transform ${
                     isAiSpeaking
                       ? 'border-[#317474]/45 bg-[#317474]/8'
                       : isMuted
@@ -1379,12 +1635,11 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
                 />
 
                 <div className="w-52 h-52 rounded-full clay-inset flex items-center justify-center p-5 relative z-10">
-                  <motion.div
-                    animate={{
-                      scale: 1 + Math.min(0.14, activeLevel * 0.16),
+                  <div
+                    style={{
+                      transform: `translate3d(0, 0, 0) scale(${(1 + Math.min(0.14, activeLevel * 0.16)).toFixed(3)})`,
                     }}
-                    transition={{ type: 'spring', stiffness: 320, damping: 26, mass: 0.6 }}
-                    className={`w-full h-full rounded-full flex items-center justify-center ${
+                    className={`w-full h-full rounded-full flex items-center justify-center transition-transform duration-75 ease-out will-change-transform ${
                       isAiSpeaking
                         ? 'clay-btn-teal clay-orb-teal'
                         : isMuted
@@ -1396,18 +1651,19 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
                       {bars.map((weight, i) => {
                         const barScale = Math.max(0.16, Math.min(1, 0.18 + activeLevel * 0.96 * weight));
                         return (
-                          <motion.div
+                          <div
                             key={i}
-                            animate={{ scaleY: barScale }}
-                            transition={{ type: 'spring', stiffness: 460, damping: 32, mass: 0.42 }}
-                            className={`w-1.5 h-14 rounded-full origin-center will-change-transform ${
+                            style={{
+                              transform: `translate3d(0, 0, 0) scaleY(${barScale.toFixed(3)})`,
+                            }}
+                            className={`w-1.5 h-14 rounded-full origin-center transition-transform duration-75 ease-out will-change-transform ${
                               isMuted ? 'bg-[#8A8075]' : 'bg-[#FFFDF9]'
                             }`}
                           />
                         );
                       })}
                     </div>
-                  </motion.div>
+                  </div>
                 </div>
               </div>
 

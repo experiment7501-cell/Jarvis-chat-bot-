@@ -919,74 +919,130 @@ export function isSensitiveBridgeAction(
   return false;
 }
 
+const BRIDGE_HEALTH_CACHE_TTL_MS = 4000;
+let cachedBridgeHealth: { key: string; at: number; result: BridgeHealthResult } | null = null;
+let inflightBridgeHealth: { key: string; promise: Promise<BridgeHealthResult> } | null = null;
+
+export function invalidateBridgeHealthCache(): void {
+  cachedBridgeHealth = null;
+}
+
 export async function testLocalBridgeHealth(
   overrideUrl?: string,
-  overrideToken?: string
+  overrideToken?: string,
+  options?: { forceFresh?: boolean }
 ): Promise<BridgeHealthResult> {
   const baseUrl = (overrideUrl ?? getBridgeUrl()).trim().replace(/\/+$/, '');
   const token = (overrideToken ?? getBridgeToken()).trim();
-  const started = performance.now();
+  const cacheKey = `${baseUrl}|${token}`;
+  const forceFresh = options?.forceFresh ?? overrideUrl !== undefined;
 
-  const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), 3200);
+  if (!forceFresh) {
+    if (
+      cachedBridgeHealth &&
+      cachedBridgeHealth.key === cacheKey &&
+      Date.now() - cachedBridgeHealth.at < BRIDGE_HEALTH_CACHE_TTL_MS
+    ) {
+      return cachedBridgeHealth.result;
+    }
+    if (inflightBridgeHealth && inflightBridgeHealth.key === cacheKey) {
+      return inflightBridgeHealth.promise;
+    }
+  }
 
-  try {
-    const headers: Record<string, string> = {};
-    if (token) headers['X-Bridge-Token'] = token;
+  const probePromise = (async (): Promise<BridgeHealthResult> => {
+    const started = performance.now();
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 2600);
 
-    const res = await fetch(`${baseUrl}/health`, {
-      method: 'GET',
-      headers,
-      signal: controller.signal,
-    });
-    const latencyMs = Math.max(1, Math.round(performance.now() - started));
+    try {
+      const headers: Record<string, string> = {};
+      if (token) headers['X-Bridge-Token'] = token;
 
-    if (!res.ok) {
-      return {
+      const res = await fetch(`${baseUrl}/health`, {
+        method: 'GET',
+        headers,
+        signal: controller.signal,
+      });
+      const latencyMs = Math.max(1, Math.round(performance.now() - started));
+
+      if (!res.ok) {
+        const fail: BridgeHealthResult = {
+          online: false,
+          latencyMs,
+          error: `Bridge responded with HTTP ${res.status}.`,
+        };
+        cachedBridgeHealth = { key: cacheKey, at: Date.now(), result: fail };
+        return fail;
+      }
+
+      const data = (await res.json().catch(() => ({}))) as {
+        status?: string;
+        platform?: string;
+        hostname?: string;
+        version?: string;
+        mcp?: boolean;
+        capabilities?: Record<string, boolean>;
+      };
+      const okResult: BridgeHealthResult = {
+        online: true,
+        latencyMs,
+        platform: data.platform || 'Desktop OS',
+        hostname: data.hostname,
+        version: data.version || '4.1',
+        mcpEnabled: Boolean(data.mcp),
+        capabilities: data.capabilities,
+      };
+      cachedBridgeHealth = { key: cacheKey, at: Date.now(), result: okResult };
+      return okResult;
+    } catch (err) {
+      const latencyMs = Math.max(1, Math.round(performance.now() - started));
+      const isMixedContent =
+        typeof window !== 'undefined' &&
+        window.location.protocol === 'https:' &&
+        baseUrl.startsWith('http://') &&
+        !baseUrl.includes('127.0.0.1') &&
+        !baseUrl.includes('localhost');
+
+      const offlineResult: BridgeHealthResult = {
         online: false,
         latencyMs,
-        error: `Bridge responded with HTTP ${res.status}.`,
+        error: isMixedContent
+          ? 'HTTPS page cannot reach a remote HTTP LAN address directly unless localhost or tunneled.'
+          : err instanceof Error && err.name === 'AbortError'
+            ? 'Timed out reaching Desktop Bridge (2.6s).'
+            : 'Desktop Bridge is offline. Run `python jarvis_os_bridge.py` on your PC.',
       };
+      cachedBridgeHealth = { key: cacheKey, at: Date.now(), result: offlineResult };
+      return offlineResult;
+    } finally {
+      window.clearTimeout(timer);
+      if (inflightBridgeHealth?.key === cacheKey) {
+        inflightBridgeHealth = null;
+      }
     }
+  })();
 
-    const data = (await res.json().catch(() => ({}))) as {
-      status?: string;
-      platform?: string;
-      hostname?: string;
-      version?: string;
-      mcp?: boolean;
-      capabilities?: Record<string, boolean>;
-    };
-    return {
-      online: true,
-      latencyMs,
-      platform: data.platform || 'Desktop OS',
-      hostname: data.hostname,
-      version: data.version || '4.0',
-      mcpEnabled: Boolean(data.mcp),
-      capabilities: data.capabilities,
-    };
-  } catch (err) {
-    const latencyMs = Math.max(1, Math.round(performance.now() - started));
-    const isMixedContent =
-      typeof window !== 'undefined' &&
-      window.location.protocol === 'https:' &&
-      baseUrl.startsWith('http://') &&
-      !baseUrl.includes('127.0.0.1') &&
-      !baseUrl.includes('localhost');
-
-    return {
-      online: false,
-      latencyMs,
-      error: isMixedContent
-        ? 'HTTPS page cannot reach a remote HTTP LAN address directly unless localhost or tunneled.'
-        : err instanceof Error && err.name === 'AbortError'
-          ? 'Timed out reaching Desktop Bridge (3.2s).'
-          : 'Desktop Bridge is offline. Run `python jarvis_os_bridge.py` on your PC.',
-    };
-  } finally {
-    window.clearTimeout(timer);
+  if (!forceFresh) {
+    inflightBridgeHealth = { key: cacheKey, promise: probePromise };
   }
+  return probePromise;
+}
+
+const FAST_BRIDGE_ACTIONS = new Set([
+  'mouse_control',
+  'press_hotkey',
+  'pc_clipboard',
+  'window_control',
+  'system_control',
+  'type_text',
+  'open_url',
+]);
+
+function getBridgeActionTimeoutMs(action: string): number {
+  if (action === 'run_custom_script') return 22000;
+  if (FAST_BRIDGE_ACTIONS.has(action)) return 6500;
+  return 12000;
 }
 
 function normalizeBridgeParams(action: string, params: Record<string, unknown>): Record<string, unknown> {
@@ -1026,7 +1082,7 @@ export async function executeBridgeCommand(
   const baseUrl = getBridgeUrl();
   const token = getBridgeToken();
   const normalizedParams = normalizeBridgeParams(action, params);
-  const timeoutMs = action === 'run_custom_script' ? 22000 : 14000;
+  const timeoutMs = getBridgeActionTimeoutMs(action);
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
 
@@ -1071,6 +1127,7 @@ export async function executeBridgeCommand(
       ...(data.inlineImageBase64 ? { inlineImageBase64: data.inlineImageBase64 } : {}),
     };
   } catch (err) {
+    invalidateBridgeHealthCache();
     const isAbort = err instanceof Error && err.name === 'AbortError';
     const offlineMsg = isAbort
       ? `Desktop Bridge timed out running ${action}.`

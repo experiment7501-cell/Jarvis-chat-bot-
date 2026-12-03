@@ -1,4 +1,4 @@
-import type { ChatContentTurn, GroundingSource, ToolCallItem } from '../types';
+import type { AssistantLanguage, ChatContentTurn, GroundingSource, ToolCallItem } from '../types';
 import {
   getApiRequestHeaders,
   getCustomApiKey,
@@ -6,6 +6,7 @@ import {
 } from '../lib/apiConfig';
 import { extractLearnedMemoriesDirect, streamChatDirect } from '../lib/directGemini';
 import type { LearnedMemoryCandidate } from '../lib/memoryBank';
+import { getLockedAssistantLanguage } from '../lib/assistantPersonality';
 
 export class ChatApiError extends Error {
   status?: number;
@@ -24,6 +25,7 @@ export interface StreamChatOptions {
   enableSearch: boolean;
   enableHardwareTools: boolean;
   memoryContext?: string;
+  language?: AssistantLanguage;
   forceDirect?: boolean;
   signal?: AbortSignal;
   onDelta: (textChunk: string) => void;
@@ -48,13 +50,15 @@ function wrapChatError(err: unknown): Error {
 }
 
 export async function streamChat(options: StreamChatOptions): Promise<void> {
+  const effectiveLanguage: AssistantLanguage = options.language ?? getLockedAssistantLanguage();
+
   // When using Gemini Files API URIs uploaded with the user's own key,
   // stream directly via that key to guarantee file ownership and avoid serverless limits.
   if (options.forceDirect) {
     const customKey = getCustomApiKey();
     if (customKey) {
       try {
-        await streamChatDirect(customKey, options);
+        await streamChatDirect(customKey, { ...options, language: effectiveLanguage });
         return;
       } catch (err) {
         throw wrapChatError(err);
@@ -104,6 +108,7 @@ export async function streamChat(options: StreamChatOptions): Promise<void> {
         enableSearch: options.enableSearch,
         enableHardwareTools: options.enableHardwareTools,
         memoryContext: options.memoryContext || '',
+        language: effectiveLanguage,
         localTime: new Date().toLocaleString(),
       }),
     });
@@ -231,7 +236,7 @@ export async function streamChat(options: StreamChatOptions): Promise<void> {
       );
     }
     try {
-      await streamChatDirect(customKey, options);
+      await streamChatDirect(customKey, { ...options, language: effectiveLanguage });
     } catch (err) {
       throw wrapChatError(err);
     }
@@ -588,23 +593,33 @@ function speakSingleSentenceWithBrowser(spoken: string, signal?: AbortSignal): P
   return new Promise<void>((resolve) => {
     let settled = false;
     const utterance = new SpeechSynthesisUtterance(spoken);
-    utterance.lang = 'hi-IN';
+    const lockedLang = getLockedAssistantLanguage();
+    utterance.lang = lockedLang === 'english' ? 'en-GB' : lockedLang === 'benglish' ? 'en-IN' : 'hi-IN';
     utterance.rate = 1.03;
 
     try {
       const voices = window.speechSynthesis.getVoices();
       const preferred =
-        voices.find((v) => /hi[-_]IN/i.test(v.lang)) ||
-        voices.find((v) => /en[-_]IN/i.test(v.lang)) ||
-        voices.find((v) => /en[-_](GB|US)/i.test(v.lang));
+        lockedLang === 'english'
+          ? voices.find((v) => /en[-_]GB/i.test(v.lang)) ||
+            voices.find((v) => /en[-_]IN/i.test(v.lang)) ||
+            voices.find((v) => /en[-_]US/i.test(v.lang))
+          : lockedLang === 'benglish'
+            ? voices.find((v) => /en[-_]IN/i.test(v.lang)) ||
+              voices.find((v) => /bn[-_]IN/i.test(v.lang)) ||
+              voices.find((v) => /hi[-_]IN/i.test(v.lang)) ||
+              voices.find((v) => /en[-_](GB|US)/i.test(v.lang))
+            : voices.find((v) => /hi[-_]IN/i.test(v.lang)) ||
+              voices.find((v) => /en[-_]IN/i.test(v.lang)) ||
+              voices.find((v) => /en[-_](GB|US)/i.test(v.lang));
       if (preferred) {
         utterance.voice = preferred;
         utterance.lang = preferred.lang;
       } else {
-        utterance.lang = 'en-IN';
+        utterance.lang = lockedLang === 'english' ? 'en-GB' : 'en-IN';
       }
     } catch {
-      utterance.lang = 'en-IN';
+      utterance.lang = lockedLang === 'english' ? 'en-GB' : 'en-IN';
     }
 
     const done = () => {

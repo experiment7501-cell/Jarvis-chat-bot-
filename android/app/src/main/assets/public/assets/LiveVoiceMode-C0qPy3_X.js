@@ -1,7 +1,7 @@
 import { r as reactExports, j as jsxRuntimeExports, m as motion, A as AnimatePresence } from "./vendor-motion-CMWHd819.js";
 import { L as LiveAudioEngine } from "./liveAudioEngine-Bd65IGwT.js";
-import { i as isNativeApp, s as stopNativeScreenShare, h as haptics, a as startNativeScreenShare, e as executeAutomationAction, b as isSafeNativeLaunchUri, c as stopSpokenReply, g as getCustomApiKey, d as connectDirectLiveSession, r as resolveWsUrl, p as playWakeAcknowledgementTone, f as setNativeHandsFreeBackgroundService, j as subscribeNativeScreenFrames, k as subscribeNativeScreenShareState, l as getAutoScreenVisionEnabled, m as checkNativeAccessibilityEnabled, E as EASE_OUT_EXPO, J as JarvisMark, S as SPRING_SNAPPY, n as formatActionDisplayLabel, o as createStreamingSpeechSession, q as streamChat } from "./index-Cq-T_Ecs.js";
-import { K as Captions, g as RotateCcw, Z as Zap, n as Settings, U as Users, E as ExternalLink, M as MicOff, a as Mic, N as Monitor, O as MonitorOff, Q as PhoneOff, b as Camera } from "./vendor-icons-DOt9pVQc.js";
+import { i as isNativeApp, s as stopNativeScreenShare, h as haptics, a as startNativeScreenShare, e as executeAutomationAction, b as isSafeNativeLaunchUri, c as stopSpokenReply, g as getCustomApiKey, d as getLockedAssistantLanguage, f as connectDirectLiveSession, r as resolveWsUrl, j as detectLanguageSwitchCommand, k as setLockedAssistantLanguage, p as playWakeAcknowledgementTone, l as setNativeHandsFreeBackgroundService, m as subscribeNativeScreenFrames, n as subscribeNativeScreenShareState, o as getAutoScreenVisionEnabled, q as checkNativeAccessibilityEnabled, E as EASE_OUT_EXPO, J as JarvisMark, S as SPRING_SNAPPY, t as formatActionDisplayLabel, u as createStreamingSpeechSession, v as streamChat } from "./index-CIMWrwoQ.js";
+import { K as Captions, N as ChevronDown, g as RotateCcw, Z as Zap, n as Settings, U as Users, E as ExternalLink, M as MicOff, a as Mic, O as Monitor, Q as MonitorOff, Y as PhoneOff, b as Camera } from "./vendor-icons-DZpmBbv_.js";
 import "./vendor-genai-DDA1pPv0.js";
 import "./vendor-markdown-ByIrXuz_.js";
 function getSpeechRecognitionCtor() {
@@ -13,13 +13,21 @@ const LiveVoiceMode = ({
   memoryContext,
   voiceEngine = "piper",
   autoStartedFromUrl = false,
+  presentationMode = "fullscreen",
+  paused = false,
+  backgroundKeepAlive = false,
+  muteToggleSignal = 0,
+  interruptSignal = 0,
+  unlockAudioSignal = 0,
+  onStatusSnapshot,
   onScheduleTimer,
   onOpenSettings,
   onOpenContacts,
   onClose,
+  onEndCall,
   onSwitchToCamera
 }) => {
-  const [status, setStatus] = reactExports.useState("connecting");
+  const [status, setStatus] = reactExports.useState(paused ? "paused" : "connecting");
   const [transportMode, setTransportMode] = reactExports.useState("live_api");
   const [errorMsg, setErrorMsg] = reactExports.useState(null);
   const [isMuted, setIsMuted] = reactExports.useState(false);
@@ -51,12 +59,21 @@ const LiveVoiceMode = ({
   const toolBannerTimerRef = reactExports.useRef(null);
   const launchActionTimerRef = reactExports.useRef(null);
   const lastMeterUpdateRef = reactExports.useRef(0);
+  const lastInputMeterUpdateRef = reactExports.useRef(0);
   const memoryContextRef = reactExports.useRef(memoryContext);
   const voiceEngineRef = reactExports.useRef(voiceEngine);
   const onScheduleTimerRef = reactExports.useRef(onScheduleTimer);
   const onOpenSettingsRef = reactExports.useRef(onOpenSettings);
   const onOpenContactsRef = reactExports.useRef(onOpenContacts);
+  const onStatusSnapshotRef = reactExports.useRef(onStatusSnapshot);
   const latestUserUtteranceRef = reactExports.useRef("");
+  const pausedRef = reactExports.useRef(paused);
+  const presentationModeRef = reactExports.useRef(presentationMode);
+  const resumeTimerRef = reactExports.useRef(null);
+  const hasEverStartedRef = reactExports.useRef(false);
+  const prevMuteSignalRef = reactExports.useRef(muteToggleSignal);
+  const prevInterruptSignalRef = reactExports.useRef(interruptSignal);
+  const prevUnlockSignalRef = reactExports.useRef(unlockAudioSignal);
   const speechLoopActiveRef = reactExports.useRef(false);
   const loopRecRef = reactExports.useRef(null);
   const loopRecRunningRef = reactExports.useRef(false);
@@ -74,6 +91,12 @@ const LiveVoiceMode = ({
     voiceEngineRef.current = voiceEngine;
   }, [voiceEngine]);
   reactExports.useEffect(() => {
+    onStatusSnapshotRef.current = onStatusSnapshot;
+  }, [onStatusSnapshot]);
+  reactExports.useEffect(() => {
+    presentationModeRef.current = presentationMode;
+  }, [presentationMode]);
+  reactExports.useEffect(() => {
     onScheduleTimerRef.current = onScheduleTimer;
     onOpenSettingsRef.current = onOpenSettings;
     onOpenContactsRef.current = onOpenContacts;
@@ -83,6 +106,14 @@ const LiveVoiceMode = ({
     if (lvl === 0 || now - lastMeterUpdateRef.current >= 65) {
       lastMeterUpdateRef.current = now;
       if (mountedRef.current) setOutputLevel(lvl);
+    }
+  }, []);
+  const setInputLevelThrottled = reactExports.useCallback((lvl) => {
+    if (presentationModeRef.current === "background") return;
+    const now = performance.now();
+    if (lvl === 0 || now - lastInputMeterUpdateRef.current >= 65) {
+      lastInputMeterUpdateRef.current = now;
+      if (mountedRef.current) setInputLevel(lvl);
     }
   }, []);
   const showTransientToolBanner = reactExports.useCallback((text) => {
@@ -359,10 +390,44 @@ const LiveVoiceMode = ({
       wsRef.current = null;
     }
   }, [clearConnectTimeout]);
-  const cleanupAll = reactExports.useCallback(() => {
+  const suspendForPause = reactExports.useCallback(() => {
     var _a;
+    if (resumeTimerRef.current !== null) {
+      window.clearTimeout(resumeTimerRef.current);
+      resumeTimerRef.current = null;
+    }
+    const wasSpeakingInLoop = speechLoopActiveRef.current && loopTurnInProgressRef.current;
     intentionalCloseRef.current = true;
     speechLoopActiveRef.current = false;
+    loopTurnInProgressRef.current = false;
+    clearLoopTimers();
+    stopLoopRecognition();
+    (_a = loopChatAbortRef.current) == null ? void 0 : _a.abort();
+    loopChatAbortRef.current = null;
+    if (wasSpeakingInLoop) {
+      stopSpokenReply();
+    }
+    closeTransportOnly();
+    if (audioEngineRef.current) {
+      audioEngineRef.current.dispose();
+      audioEngineRef.current = null;
+    }
+    if (mountedRef.current) {
+      setInputLevel(0);
+      setOutputLevel(0);
+      setStatus("paused");
+    }
+  }, [clearLoopTimers, stopLoopRecognition, closeTransportOnly]);
+  const cleanupAll = reactExports.useCallback(() => {
+    var _a;
+    if (resumeTimerRef.current !== null) {
+      window.clearTimeout(resumeTimerRef.current);
+      resumeTimerRef.current = null;
+    }
+    const wasSpeakingInLoop = speechLoopActiveRef.current && loopTurnInProgressRef.current;
+    intentionalCloseRef.current = true;
+    speechLoopActiveRef.current = false;
+    loopTurnInProgressRef.current = false;
     clearLoopTimers();
     stopLoopRecognition();
     stopWebScreenShare();
@@ -372,7 +437,9 @@ const LiveVoiceMode = ({
     }
     (_a = loopChatAbortRef.current) == null ? void 0 : _a.abort();
     loopChatAbortRef.current = null;
-    stopSpokenReply();
+    if (wasSpeakingInLoop) {
+      stopSpokenReply();
+    }
     closeTransportOnly();
     if (audioEngineRef.current) {
       audioEngineRef.current.dispose();
@@ -405,6 +472,10 @@ const LiveVoiceMode = ({
       latestUserUtteranceRef.current = cleaned;
       setUserCaption(cleaned);
       setAiCaption("");
+      const langCmd = detectLanguageSwitchCommand(cleaned);
+      if ((langCmd == null ? void 0 : langCmd.kind) === "switch") {
+        setLockedAssistantLanguage(langCmd.language);
+      }
       const controller = new AbortController();
       loopChatAbortRef.current = controller;
       const userTurn = {
@@ -441,6 +512,7 @@ const LiveVoiceMode = ({
           enableSearch: false,
           enableHardwareTools: true,
           memoryContext: memoryContextRef.current,
+          language: getLockedAssistantLanguage(),
           signal: controller.signal,
           onDelta: (chunk) => {
             if (!mountedRef.current || intentionalCloseRef.current) return;
@@ -499,6 +571,7 @@ const LiveVoiceMode = ({
             enableSearch: false,
             enableHardwareTools: true,
             memoryContext: memoryContextRef.current,
+            language: getLockedAssistantLanguage(),
             signal: controller.signal,
             onDelta: (chunk) => {
               if (!mountedRef.current || intentionalCloseRef.current) return;
@@ -648,6 +721,7 @@ const LiveVoiceMode = ({
     setErrorMsg(null);
     const savedApiKey = getCustomApiKey();
     const latestMemoryContext = memoryContextRef.current;
+    const lockedLanguage = getLockedAssistantLanguage();
     if (savedApiKey) {
       connectTimeoutRef.current = window.setTimeout(() => {
         connectTimeoutRef.current = null;
@@ -659,6 +733,7 @@ const LiveVoiceMode = ({
         apiKey: savedApiKey,
         mode: "voice",
         memoryContext: latestMemoryContext,
+        language: lockedLanguage,
         callbacks: {
           onConnected: () => {
             if (!mountedRef.current || intentionalCloseRef.current) return;
@@ -667,7 +742,9 @@ const LiveVoiceMode = ({
             setTransportMode("live_api");
             setStatus("connected");
             setErrorMsg(null);
-            haptics.success();
+            if (presentationModeRef.current === "fullscreen") {
+              haptics.success();
+            }
           },
           onAudio: (data) => {
             var _a, _b;
@@ -688,6 +765,10 @@ const LiveVoiceMode = ({
               setUserCaption((prev) => {
                 const next = `${prev}${text}`.slice(-180);
                 latestUserUtteranceRef.current = next;
+                const detected = detectLanguageSwitchCommand(next);
+                if ((detected == null ? void 0 : detected.kind) === "switch") {
+                  setLockedAssistantLanguage(detected.language);
+                }
                 return next;
               });
             }
@@ -737,9 +818,10 @@ const LiveVoiceMode = ({
       return;
     }
     const memParam = (latestMemoryContext == null ? void 0 : latestMemoryContext.trim()) ? `&memory=${encodeURIComponent(latestMemoryContext.trim().slice(0, 1200))}` : "";
+    const langParam = `&lang=${encodeURIComponent(lockedLanguage)}`;
     let ws;
     try {
-      ws = new WebSocket(resolveWsUrl(`/api/live?mode=voice${memParam}`));
+      ws = new WebSocket(resolveWsUrl(`/api/live?mode=voice${langParam}${memParam}`));
       wsRef.current = ws;
     } catch {
       activateSpeechLoopFallback();
@@ -762,7 +844,9 @@ const LiveVoiceMode = ({
           setTransportMode("live_api");
           setStatus("connected");
           setErrorMsg(null);
-          haptics.success();
+          if (presentationModeRef.current === "fullscreen") {
+            haptics.success();
+          }
         } else if (msg.type === "audio" && msg.data) {
           if ((_a = audioEngineRef.current) == null ? void 0 : _a.isAudioSuspended()) {
             setNeedsGestureOverlay(true);
@@ -775,6 +859,10 @@ const LiveVoiceMode = ({
           setUserCaption((prev) => {
             const next = `${prev}${msg.text}`.slice(-180);
             latestUserUtteranceRef.current = next;
+            const detected = detectLanguageSwitchCommand(next);
+            if ((detected == null ? void 0 : detected.kind) === "switch") {
+              setLockedAssistantLanguage(detected.language);
+            }
             return next;
           });
         } else if (msg.type === "output_transcript" && msg.text) {
@@ -853,7 +941,7 @@ const LiveVoiceMode = ({
         },
         (lvl) => {
           if (mountedRef.current && !speechLoopActiveRef.current) {
-            setInputLevel(lvl);
+            setInputLevelThrottled(lvl);
           }
         }
       );
@@ -873,7 +961,7 @@ const LiveVoiceMode = ({
       if (err instanceof DOMException && err.name === "NotAllowedError") {
         (_a = audioEngineRef.current) == null ? void 0 : _a.dispose();
         audioEngineRef.current = null;
-        if (autoStartedFromUrl) {
+        if (autoStartedFromUrl || presentationModeRef.current === "background") {
           setNeedsGestureOverlay(true);
           return;
         }
@@ -892,11 +980,14 @@ const LiveVoiceMode = ({
     cleanupAll,
     openLiveConnection,
     activateSpeechLoopFallback,
-    autoStartedFromUrl
+    autoStartedFromUrl,
+    setInputLevelThrottled
   ]);
   const handleOneTapAutoplayUnlock = reactExports.useCallback(async () => {
-    haptics.medium();
-    playWakeAcknowledgementTone();
+    if (presentationModeRef.current === "fullscreen") {
+      haptics.medium();
+      playWakeAcknowledgementTone();
+    }
     setNeedsGestureOverlay(false);
     if (audioEngineRef.current) {
       const unlocked = await audioEngineRef.current.unlockAudio();
@@ -908,15 +999,20 @@ const LiveVoiceMode = ({
       startSpeechLoopListening();
       return;
     }
-    void startSession();
+    if (!pausedRef.current) {
+      void startSession();
+    }
   }, [startSession, startSpeechLoopListening, status]);
   reactExports.useEffect(() => {
     mountedRef.current = true;
-    void setNativeHandsFreeBackgroundService(true, "Live Voice Call active", false);
-    void startSession();
+    void setNativeHandsFreeBackgroundService(true, "Live Voice active", false);
+    if (!pausedRef.current) {
+      hasEverStartedRef.current = true;
+      void startSession();
+    }
     const handleVisibilityRecovery = () => {
       var _a;
-      if (document.visibilityState !== "visible" || intentionalCloseRef.current) return;
+      if (document.visibilityState !== "visible" || intentionalCloseRef.current || pausedRef.current) return;
       if ((_a = audioEngineRef.current) == null ? void 0 : _a.isAudioSuspended()) {
         void audioEngineRef.current.unlockAudio().catch(() => {
         });
@@ -928,7 +1024,7 @@ const LiveVoiceMode = ({
       }
     };
     const unsubFrames = subscribeNativeScreenFrames((event) => {
-      if (!mountedRef.current || intentionalCloseRef.current) return;
+      if (!mountedRef.current || intentionalCloseRef.current || pausedRef.current) return;
       pushVideoFrameToLiveSession(event.imageBase64);
     });
     const unsubShareState = subscribeNativeScreenShareState((event) => {
@@ -959,35 +1055,109 @@ const LiveVoiceMode = ({
       window.removeEventListener("pageshow", handleVisibilityRecovery);
       window.removeEventListener("focus", handleVisibilityRecovery);
       cleanupAll();
+      void setNativeHandsFreeBackgroundService(false);
     };
   }, [startSession, cleanupAll, startSpeechLoopListening, pushVideoFrameToLiveSession]);
   reactExports.useEffect(() => {
-    if (status !== "connected") return;
+    const wasPaused = pausedRef.current;
+    pausedRef.current = paused;
+    if (paused) {
+      if (!wasPaused || status !== "paused") {
+        suspendForPause();
+      }
+      return;
+    }
+    if (wasPaused || !hasEverStartedRef.current) {
+      if (resumeTimerRef.current !== null) {
+        window.clearTimeout(resumeTimerRef.current);
+      }
+      const delayMs = hasEverStartedRef.current ? 320 : 0;
+      resumeTimerRef.current = window.setTimeout(() => {
+        resumeTimerRef.current = null;
+        if (!mountedRef.current || pausedRef.current) return;
+        hasEverStartedRef.current = true;
+        void startSession();
+      }, delayMs);
+    }
+    return () => {
+      if (resumeTimerRef.current !== null) {
+        window.clearTimeout(resumeTimerRef.current);
+        resumeTimerRef.current = null;
+      }
+    };
+  }, [paused, suspendForPause, startSession, status]);
+  reactExports.useEffect(() => {
+    if (presentationMode !== "background" || !needsGestureOverlay || paused) return;
+    const onFirstGesture = () => {
+      void handleOneTapAutoplayUnlock();
+    };
+    window.addEventListener("pointerdown", onFirstGesture, { capture: true, once: true, passive: true });
+    window.addEventListener("keydown", onFirstGesture, { capture: true, once: true });
+    return () => {
+      window.removeEventListener("pointerdown", onFirstGesture, { capture: true });
+      window.removeEventListener("keydown", onFirstGesture, { capture: true });
+    };
+  }, [presentationMode, needsGestureOverlay, paused, handleOneTapAutoplayUnlock]);
+  const isAiSpeaking = outputLevel > 0.04;
+  reactExports.useEffect(() => {
+    var _a;
+    (_a = onStatusSnapshotRef.current) == null ? void 0 : _a.call(onStatusSnapshotRef, {
+      status: paused ? "paused" : status,
+      transportMode,
+      isMuted,
+      isListening: !paused && status === "connected" && !isMuted && !isAiSpeaking,
+      isSpeaking: !paused && status === "connected" && isAiSpeaking,
+      userCaption,
+      aiCaption,
+      toolStatusBanner,
+      needsAudioUnlock: needsGestureOverlay,
+      errorMsg
+    });
+  }, [
+    paused,
+    status,
+    transportMode,
+    isMuted,
+    isAiSpeaking,
+    userCaption,
+    aiCaption,
+    toolStatusBanner,
+    needsGestureOverlay,
+    errorMsg
+  ]);
+  reactExports.useEffect(() => {
+    if (status !== "connected" || presentationMode !== "fullscreen") return;
     const interval = window.setInterval(() => {
       setElapsedSeconds((s) => s + 1);
     }, 1e3);
     return () => window.clearInterval(interval);
-  }, [status]);
-  const handleInterruptOrOrbTap = () => {
+  }, [status, presentationMode]);
+  const handleInterruptOrOrbTap = reactExports.useCallback(() => {
     var _a;
-    if (!speechLoopActiveRef.current) return;
-    if (loopTurnInProgressRef.current) {
-      haptics.light();
-      (_a = loopChatAbortRef.current) == null ? void 0 : _a.abort();
-      stopSpokenReply();
-      if (loopOutputMeterIntervalRef.current !== null) {
-        window.clearInterval(loopOutputMeterIntervalRef.current);
-        loopOutputMeterIntervalRef.current = null;
+    if (speechLoopActiveRef.current) {
+      if (loopTurnInProgressRef.current) {
+        haptics.light();
+        (_a = loopChatAbortRef.current) == null ? void 0 : _a.abort();
+        stopSpokenReply();
+        if (loopOutputMeterIntervalRef.current !== null) {
+          window.clearInterval(loopOutputMeterIntervalRef.current);
+          loopOutputMeterIntervalRef.current = null;
+        }
+        setOutputLevel(0);
+        loopTurnInProgressRef.current = false;
+        startSpeechLoopListening();
       }
-      setOutputLevel(0);
-      loopTurnInProgressRef.current = false;
-      startSpeechLoopListening();
+      return;
     }
-  };
-  const toggleMute = () => {
+    if (audioEngineRef.current) {
+      audioEngineRef.current.interrupt();
+      setOutputLevel(0);
+    }
+  }, [startSpeechLoopListening]);
+  const toggleMute = reactExports.useCallback(() => {
     var _a;
     haptics.light();
-    const next = !isMuted;
+    const next = !isMutedRef.current;
     isMutedRef.current = next;
     setIsMuted(next);
     if (speechLoopActiveRef.current) {
@@ -1001,15 +1171,40 @@ const LiveVoiceMode = ({
       (_a = audioEngineRef.current) == null ? void 0 : _a.setMuted(next);
       if (next) setInputLevel(0);
     }
-  };
+  }, [stopLoopRecognition, startSpeechLoopListening]);
+  reactExports.useEffect(() => {
+    if (muteToggleSignal !== prevMuteSignalRef.current) {
+      prevMuteSignalRef.current = muteToggleSignal;
+      toggleMute();
+    }
+  }, [muteToggleSignal, toggleMute]);
+  reactExports.useEffect(() => {
+    if (interruptSignal !== prevInterruptSignalRef.current) {
+      prevInterruptSignalRef.current = interruptSignal;
+      handleInterruptOrOrbTap();
+    }
+  }, [interruptSignal, handleInterruptOrOrbTap]);
+  reactExports.useEffect(() => {
+    if (unlockAudioSignal !== prevUnlockSignalRef.current) {
+      prevUnlockSignalRef.current = unlockAudioSignal;
+      void handleOneTapAutoplayUnlock();
+    }
+  }, [unlockAudioSignal, handleOneTapAutoplayUnlock]);
   const handleEndCall = () => {
     haptics.medium();
     cleanupAll();
+    if (onEndCall) onEndCall();
+    else onClose();
+  };
+  const handleMinimizeToBackground = () => {
+    haptics.light();
     onClose();
   };
   const handleSwitchCamera = () => {
     haptics.medium();
-    cleanupAll();
+    if (!backgroundKeepAlive) {
+      cleanupAll();
+    }
     if (onSwitchToCamera) onSwitchToCamera();
     else onClose();
   };
@@ -1019,9 +1214,11 @@ const LiveVoiceMode = ({
     return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
   };
   const activeLevel = Math.max(inputLevel, outputLevel);
-  const isAiSpeaking = outputLevel > 0.04;
   const bars = [0.42, 0.72, 1, 0.84, 0.56, 0.92, 0.68, 0.44];
   const statusText = status === "connecting" ? "Connecting live voice..." : status === "reconnecting" ? "Reconnecting automatically..." : isMuted ? "Microphone muted" : isAiSpeaking ? transportMode === "speech_loop" ? "JARVIS is speaking · Tap orb to interrupt" : "JARVIS is speaking" : transportMode === "speech_loop" ? "Listening · Continuous Voice Loop" : "Listening";
+  if (presentationMode === "background") {
+    return null;
+  }
   return /* @__PURE__ */ jsxRuntimeExports.jsxs(
     motion.div,
     {
@@ -1036,7 +1233,7 @@ const LiveVoiceMode = ({
             /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "w-9 h-9 rounded-2xl clay-card flex items-center justify-center text-[#C94B30] dark:text-[#F07A5B]", children: /* @__PURE__ */ jsxRuntimeExports.jsx(JarvisMark, { size: 18 }) }),
             /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "font-display font-semibold text-base tracking-tight text-[#1F1B18] dark:text-[#F4EEE6]", children: "JARVIS" })
           ] }),
-          /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-2.5", children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-2", children: [
             isScreenSharing && /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "px-2.5 py-1 rounded-xl bg-[#EAF5F2] dark:bg-[#192F2B] border border-[#A6D3C9] dark:border-[#2F5E56] text-[11px] font-semibold text-[#1E5950] dark:text-[#63BEB9] flex items-center gap-1.5", children: [
               /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "w-1.5 h-1.5 rounded-full bg-[#2C6E63] dark:bg-[#63BEB9] animate-pulse" }),
               /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: screenShareMode === "web" ? "PC Screen" : "Screen Vision" })
@@ -1055,6 +1252,18 @@ const LiveVoiceMode = ({
                 "aria-label": "Toggle live captions",
                 className: `min-h-[44px] min-w-[44px] rounded-2xl flex items-center justify-center ${showCaptions ? "clay-btn-teal" : "clay-btn-soft text-[#6B6259] dark:text-[#A89C8E]"}`,
                 children: /* @__PURE__ */ jsxRuntimeExports.jsx(Captions, { size: 18 })
+              }
+            ),
+            backgroundKeepAlive && /* @__PURE__ */ jsxRuntimeExports.jsx(
+              motion.button,
+              {
+                type: "button",
+                whileTap: { scale: 0.93 },
+                transition: SPRING_SNAPPY,
+                onClick: handleMinimizeToBackground,
+                "aria-label": "Keep live voice running in background",
+                className: "min-h-[44px] min-w-[44px] rounded-2xl clay-btn-soft text-[#1F1B18] dark:text-[#F4EEE6] flex items-center justify-center",
+                children: /* @__PURE__ */ jsxRuntimeExports.jsx(ChevronDown, { size: 20 })
               }
             )
           ] })
@@ -1115,33 +1324,32 @@ const LiveVoiceMode = ({
                   className: "relative flex items-center justify-center cursor-pointer",
                   children: [
                     /* @__PURE__ */ jsxRuntimeExports.jsx(
-                      motion.div,
+                      "div",
                       {
                         "aria-hidden": "true",
-                        animate: {
-                          scale: 1.04 + Math.min(0.24, activeLevel * 0.28),
+                        style: {
+                          transform: `translate3d(0, 0, 0) scale(${(1.04 + Math.min(0.24, activeLevel * 0.28)).toFixed(3)})`,
                           opacity: activeLevel > 0.03 ? 0.55 : 0.22
                         },
-                        transition: { type: "spring", stiffness: 220, damping: 24 },
-                        className: `absolute w-56 h-56 rounded-full border pointer-events-none ${isAiSpeaking ? "border-[#317474]/45 bg-[#317474]/8" : isMuted ? "border-[#8A8075]/20 bg-transparent" : "border-[#DC5537]/40 bg-[#DC5537]/8"}`
+                        className: `absolute w-56 h-56 rounded-full border pointer-events-none transition-[transform,opacity] duration-100 ease-out will-change-transform ${isAiSpeaking ? "border-[#317474]/45 bg-[#317474]/8" : isMuted ? "border-[#8A8075]/20 bg-transparent" : "border-[#DC5537]/40 bg-[#DC5537]/8"}`
                       }
                     ),
                     /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "w-52 h-52 rounded-full clay-inset flex items-center justify-center p-5 relative z-10", children: /* @__PURE__ */ jsxRuntimeExports.jsx(
-                      motion.div,
+                      "div",
                       {
-                        animate: {
-                          scale: 1 + Math.min(0.14, activeLevel * 0.16)
+                        style: {
+                          transform: `translate3d(0, 0, 0) scale(${(1 + Math.min(0.14, activeLevel * 0.16)).toFixed(3)})`
                         },
-                        transition: { type: "spring", stiffness: 320, damping: 26, mass: 0.6 },
-                        className: `w-full h-full rounded-full flex items-center justify-center ${isAiSpeaking ? "clay-btn-teal clay-orb-teal" : isMuted ? "clay-btn-soft clay-orb-soft" : "clay-btn-primary clay-orb"}`,
+                        className: `w-full h-full rounded-full flex items-center justify-center transition-transform duration-75 ease-out will-change-transform ${isAiSpeaking ? "clay-btn-teal clay-orb-teal" : isMuted ? "clay-btn-soft clay-orb-soft" : "clay-btn-primary clay-orb"}`,
                         children: /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "flex items-center gap-1.5 h-16", children: bars.map((weight, i) => {
                           const barScale = Math.max(0.16, Math.min(1, 0.18 + activeLevel * 0.96 * weight));
                           return /* @__PURE__ */ jsxRuntimeExports.jsx(
-                            motion.div,
+                            "div",
                             {
-                              animate: { scaleY: barScale },
-                              transition: { type: "spring", stiffness: 460, damping: 32, mass: 0.42 },
-                              className: `w-1.5 h-14 rounded-full origin-center will-change-transform ${isMuted ? "bg-[#8A8075]" : "bg-[#FFFDF9]"}`
+                              style: {
+                                transform: `translate3d(0, 0, 0) scaleY(${barScale.toFixed(3)})`
+                              },
+                              className: `w-1.5 h-14 rounded-full origin-center transition-transform duration-75 ease-out will-change-transform ${isMuted ? "bg-[#8A8075]" : "bg-[#FFFDF9]"}`
                             },
                             i
                           );

@@ -1,4 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 @plugin "@tailwindcss/typography";
@@ -764,6 +763,48 @@
     will-change: transform, opacity;
   }
 
+  .orb-ripple-1 {
+    animation: orbRipplePrimary 1.35s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+    will-change: transform, opacity;
+    backface-visibility: hidden;
+  }
+
+  .orb-ripple-2 {
+    animation: orbRippleSecondary 1.35s cubic-bezier(0.16, 1, 0.3, 1) 0.45s infinite;
+    will-change: transform, opacity;
+    backface-visibility: hidden;
+  }
+
+  .orb-processing-halo {
+    animation: orbProcessingHalo 1.5s ease-in-out infinite;
+    will-change: transform, opacity;
+    backface-visibility: hidden;
+  }
+
+  .orb-core-pulse-active {
+    animation: orbCorePulseActive 0.95s ease-in-out infinite;
+    will-change: transform;
+    backface-visibility: hidden;
+  }
+
+  .orb-core-pulse-thinking {
+    animation: orbCorePulseThinking 1.5s ease-in-out infinite;
+    will-change: transform;
+    backface-visibility: hidden;
+  }
+
+  .orb-eq-bar {
+    animation: orbEqBarBounce 0.52s ease-in-out infinite;
+    will-change: transform;
+    backface-visibility: hidden;
+  }
+
+  .orb-thinking-dot {
+    animation: orbThinkingDotBounce 0.64s ease-in-out infinite;
+    will-change: transform, opacity;
+    backface-visibility: hidden;
+  }
+
   /* Content visibility for long chat threads: skips off-screen layout & paint work */
   .chat-msg-contain {
     content-visibility: auto;
@@ -781,6 +822,82 @@
   50% {
     transform: translate3d(0, 0, 0) scale(1.06);
     opacity: 0.64;
+  }
+}
+
+@keyframes orbRipplePrimary {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.95);
+    opacity: 0.62;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1.24);
+    opacity: 0;
+  }
+}
+
+@keyframes orbRippleSecondary {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.95);
+    opacity: 0.42;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1.3);
+    opacity: 0;
+  }
+}
+
+@keyframes orbProcessingHalo {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(0.98);
+    opacity: 0.35;
+  }
+  50% {
+    transform: translate3d(0, 0, 0) scale(1.1);
+    opacity: 0.62;
+  }
+}
+
+@keyframes orbCorePulseActive {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(0, 0, 0) scale(1.045);
+  }
+}
+
+@keyframes orbCorePulseThinking {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(0, 0, 0) scale(1.024);
+  }
+}
+
+@keyframes orbEqBarBounce {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scaleY(0.32);
+  }
+  50% {
+    transform: translate3d(0, 0, 0) scaleY(1);
+  }
+}
+
+@keyframes orbThinkingDotBounce {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0.45;
+  }
+  50% {
+    transform: translate3d(0, -4px, 0);
+    opacity: 1;
   }
 }
 

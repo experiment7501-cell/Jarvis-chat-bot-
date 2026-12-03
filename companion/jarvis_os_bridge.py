@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-JARVIS Local OS Companion Bridge & PC Home MCP Server (jarvis_os_bridge.py v4.0)
+JARVIS Local OS Companion Bridge & PC Home MCP Server (jarvis_os_bridge.py v4.1)
 --------------------------------------------------------------------------------
 Production-grade native Windows / macOS / Linux desktop automation for JARVIS:
   - App Launch & Smart Termination (75+ OS aliases, Start Menu/Desktop .lnk, UWP)
@@ -8,14 +8,14 @@ Production-grade native Windows / macOS / Linux desktop automation for JARVIS:
   - Precision Mouse & GUI Automation (move, click, double/right/middle click, drag, scroll, normalized 0-1000 coords)
   - Keyboard & Hotkeys (clipboard-preserving Unicode/Hinglish typing + zero-dependency Win32 VK hotkeys)
   - Audio, Media & Brightness (exact 0-100% CoreAudio/Win32 volume, brightness up/down/set, media transport)
-  - Live PC Screen Vision & Inspection (screenshot + resolution + active window + visible windows + cursor)
+  - Live PC Screen Vision & Inspection (mss/PIL fast screenshot + resolution + active window + visible windows + cursor)
   - Safe File System & Clipboard (Desktop/Downloads/Documents shortcuts, list, search, exists, read, write, move, recycle)
-  - Chrome/Edge Private Network Access (PNA) + CORS headers for seamless HTTPS -> localhost connection
+  - Chrome/Edge Private Network Access (PNA) + CORS + HTTP/1.1 Keep-Alive + TCP_NODELAY for ultra-low latency
   - MCP JSON-RPC 2.0 Server (/mcp endpoint compatible with pchomemcp & MCP clients)
 
 Quick Start:
   1. Optional recommended packages (all core Windows controls work even without them):
-     pip install pyautogui psutil pyperclip pygetwindow pillow pycaw comtypes screen-brightness-control
+     pip install pyautogui psutil pyperclip pygetwindow pillow mss pycaw comtypes screen-brightness-control
   2. Run:
      python jarvis_os_bridge.py
 """
@@ -43,17 +43,27 @@ BRIDGE_TOKEN = os.environ.get("JARVIS_BRIDGE_TOKEN", "").strip()
 OS_NAME = platform.system().lower()
 IS_WINDOWS = OS_NAME.startswith("win")
 IS_MAC = OS_NAME == "darwin"
-BRIDGE_VERSION = "4.0"
+BRIDGE_VERSION = "4.1"
+STATIC_OS_LABEL = f"{platform.system()} {platform.release()}"
+STATIC_HOSTNAME = socket.gethostname()
+STATIC_ARCH = platform.machine()
 
 try:
     import pyautogui
     pyautogui.FAILSAFE = False
-    pyautogui.PAUSE = 0.03
+    pyautogui.PAUSE = 0.015
+    pyautogui.MINIMUM_DURATION = 0.0
+    pyautogui.MINIMUM_SLEEP = 0.01
 except ImportError:
     pyautogui = None
 
 try:
     import psutil
+    # Prime CPU measurement once at startup so get_system_stats is instant (0ms blocking)
+    try:
+        psutil.cpu_percent(interval=None)
+    except Exception:
+        pass
 except ImportError:
     psutil = None
 
@@ -73,9 +83,19 @@ except ImportError:
     sbc = None
 
 try:
-    from PIL import ImageGrab
+    from PIL import Image, ImageGrab
 except ImportError:
+    Image = None
     ImageGrab = None
+
+try:
+    import mss as mss_lib
+except ImportError:
+    mss_lib = None
+
+_SHORTCUT_INDEX_CACHE: list[tuple[str, str]] | None = None
+_SHORTCUT_INDEX_TS: float = 0.0
+_SHORTCUT_CACHE_TTL_SEC: float = 60.0
 
 
 # ============================================================================
@@ -132,7 +152,7 @@ def win32_press_vk(vk_code: int):
         return
     user32 = ctypes.windll.user32
     user32.keybd_event(vk_code, 0, 0, 0)
-    time.sleep(0.02)
+    time.sleep(0.008)
     user32.keybd_event(vk_code, 0, 2, 0)
 
 
@@ -167,11 +187,11 @@ def win32_hotkey(keys: list[str]) -> bool:
     user32 = ctypes.windll.user32
     for vk in codes:
         user32.keybd_event(vk, 0, 0, 0)
-        time.sleep(0.015)
-    time.sleep(0.03)
+        time.sleep(0.008)
+    time.sleep(0.016)
     for vk in reversed(codes):
         user32.keybd_event(vk, 0, 2, 0)
-        time.sleep(0.015)
+        time.sleep(0.008)
     return True
 
 
@@ -292,7 +312,16 @@ def capture_screenshot_base64(save_to_disk: bool = False) -> tuple[str, str, int
     sw, sh = get_screen_size()
 
     img = None
-    if ImageGrab is not None:
+    # Fastest capture path (~15ms on Windows/macOS/Linux): mss direct framebuffer grab
+    if mss_lib is not None and Image is not None:
+        try:
+            with mss_lib.mss() as sct:
+                mon = sct.monitors[1] if len(sct.monitors) > 1 else sct.monitors[0]
+                sct_img = sct.grab(mon)
+                img = Image.frombytes("RGB", sct_img.size, sct_img.bgra, "raw", "BGRX")
+        except Exception:
+            img = None
+    if img is None and ImageGrab is not None:
         try:
             img = ImageGrab.grab()
         except Exception:
@@ -305,17 +334,24 @@ def capture_screenshot_base64(save_to_disk: bool = False) -> tuple[str, str, int
 
     if img is not None:
         sw, sh = img.size
-        rgb = img.convert("RGB")
+        rgb = img if img.mode == "RGB" else img.convert("RGB")
         if save_to_disk and shot_path:
             try:
                 Path(shot_path).parent.mkdir(parents=True, exist_ok=True)
-                rgb.save(shot_path, format="JPEG", quality=88)
+                rgb.save(shot_path, format="JPEG", quality=86)
             except Exception:
                 shot_path = ""
-        thumb = rgb.copy()
-        thumb.thumbnail((1280, 720))
+        # Resize in-place (or directly without duplicating full 4K framebuffer) using fast BILINEAR
+        max_w, max_h = 1280, 720
+        if sw > max_w or sh > max_h:
+            scale = min(max_w / float(sw), max_h / float(sh))
+            new_size = (max(1, int(round(sw * scale))), max(1, int(round(sh * scale))))
+            resample = getattr(getattr(Image, "Resampling", Image), "BILINEAR", 2) if Image is not None else 2
+            thumb = rgb.resize(new_size, resample=resample)
+        else:
+            thumb = rgb
         buf = io.BytesIO()
-        thumb.save(buf, format="JPEG", quality=78)
+        thumb.save(buf, format="JPEG", quality=74, optimize=False)
         b64 = base64.b64encode(buf.getvalue()).decode("ascii")
         return shot_path, b64, sw, sh
 
@@ -490,35 +526,45 @@ WINDOWS_PROCESS_MAP = {
 }
 
 
-def find_windows_shortcut(app_query: str) -> str | None:
-    if not IS_WINDOWS:
-        return None
-    query = app_query.lower().strip()
+def _get_windows_shortcut_index(force_refresh: bool = False) -> list[tuple[str, str]]:
+    global _SHORTCUT_INDEX_CACHE, _SHORTCUT_INDEX_TS
+    now = time.monotonic()
+    if not force_refresh and _SHORTCUT_INDEX_CACHE is not None and (now - _SHORTCUT_INDEX_TS) < _SHORTCUT_CACHE_TTL_SEC:
+        return _SHORTCUT_INDEX_CACHE
+
     search_roots = [
         os.path.expandvars(r"%ProgramData%\Microsoft\Windows\Start Menu\Programs"),
         os.path.expandvars(r"%AppData%\Microsoft\Windows\Start Menu\Programs"),
         str(Path.home() / "Desktop"),
     ]
-    exact_match = None
-    partial_match = None
+    index: list[tuple[str, str]] = []
     for root in search_roots:
         if not os.path.exists(root):
             continue
         for dirpath, _, filenames in os.walk(root):
             for fname in filenames:
-                if not fname.lower().endswith(".lnk"):
-                    continue
-                stem = fname[:-4].lower()
-                if stem == query:
-                    exact_match = os.path.join(dirpath, fname)
-                    break
-                if partial_match is None and query in stem:
-                    partial_match = os.path.join(dirpath, fname)
-            if exact_match:
-                break
-        if exact_match:
-            break
-    return exact_match or partial_match
+                if fname.lower().endswith(".lnk"):
+                    index.append((fname[:-4].lower(), os.path.join(dirpath, fname)))
+    _SHORTCUT_INDEX_CACHE = index
+    _SHORTCUT_INDEX_TS = now
+    return index
+
+
+def find_windows_shortcut(app_query: str) -> str | None:
+    if not IS_WINDOWS:
+        return None
+    query = app_query.lower().strip()
+    for attempt in range(2):
+        entries = _get_windows_shortcut_index(force_refresh=(attempt == 1))
+        partial_match = None
+        for stem, full_path in entries:
+            if stem == query:
+                return full_path
+            if partial_match is None and query in stem:
+                partial_match = full_path
+        if partial_match:
+            return partial_match
+    return None
 
 
 def launch_pc_app(app_name: str) -> str:
@@ -816,7 +862,7 @@ def control_pc_mouse(params: dict) -> tuple[str, dict]:
 
     if pyautogui is not None:
         if x is not None and y is not None and op != "drag":
-            pyautogui.moveTo(x, y, duration=0.12)
+            pyautogui.moveTo(x, y, duration=0.06)
         if op == "move":
             return f"Moved mouse to ({x}, {y}).", {"x": x, "y": y}
         elif op == "click":
@@ -841,10 +887,10 @@ def control_pc_mouse(params: dict) -> tuple[str, dict]:
             if to_x is None or to_y is None:
                 raise ValueError("drag requires toX and toY coordinates.")
             if x is not None and y is not None:
-                pyautogui.moveTo(x, y, duration=0.08)
+                pyautogui.moveTo(x, y, duration=0.05)
             tx = int(round((float(to_x) / 1000.0) * sw)) if normalized else int(round(float(to_x)))
             ty = int(round((float(to_y) / 1000.0) * sh)) if normalized else int(round(float(to_y)))
-            pyautogui.dragTo(tx, ty, duration=0.25, button="left")
+            pyautogui.dragTo(tx, ty, duration=0.18, button="left")
             return f"Dragged mouse to ({tx}, {ty}).", {"toX": tx, "toY": ty}
         elif op == "scroll":
             delta = amount if amount != 0 else -400
@@ -1340,13 +1386,13 @@ def dispatch_bridge_action(action: str, params: dict) -> tuple[str, dict, str | 
     elif action == "get_system_stats":
         sw, sh = get_screen_size()
         info: dict = {
-            "os": f"{platform.system()} {platform.release()}",
-            "hostname": socket.gethostname(),
-            "architecture": platform.machine(),
+            "os": STATIC_OS_LABEL,
+            "hostname": STATIC_HOSTNAME,
+            "architecture": STATIC_ARCH,
             "screenResolution": f"{sw}x{sh}",
         }
         if psutil is not None:
-            info["cpuPercent"] = psutil.cpu_percent(interval=0.2)
+            info["cpuPercent"] = psutil.cpu_percent(interval=None)
             mem = psutil.virtual_memory()
             info["ramPercent"] = mem.percent
             info["ramUsedGb"] = round(mem.used / (1024 ** 3), 2)
@@ -1518,7 +1564,7 @@ MCP_TOOLS = [
 
 def get_bridge_capabilities() -> dict:
     return {
-        "screenVision": bool(ImageGrab or pyautogui or IS_WINDOWS or IS_MAC),
+        "screenVision": bool(mss_lib or ImageGrab or pyautogui or IS_WINDOWS or IS_MAC),
         "windowControl": bool(gw or IS_WINDOWS),
         "mouseKeyboard": bool(pyautogui or IS_WINDOWS),
         "audioControl": True,
@@ -1529,7 +1575,22 @@ def get_bridge_capabilities() -> dict:
     }
 
 
+class FastJarvisHTTPServer(ThreadingHTTPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+
+    def get_request(self):
+        conn, addr = super().get_request()
+        try:
+            conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        except Exception:
+            pass
+        return conn, addr
+
+
 class JarvisBridgeHandler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
     def log_message(self, format: str, *args):
         # Keep console output clean and concise
         sys.stdout.write(f"[JARVIS Bridge] {self.command} {self.path} -> {args[1] if len(args) > 1 else ''}\n")
@@ -1541,13 +1602,15 @@ class JarvisBridgeHandler(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Bridge-Token")
         self.send_header("Access-Control-Allow-Private-Network", "true")
+        self.send_header("Access-Control-Max-Age", "600")
 
     def _send_json(self, code: int, payload: dict):
-        body = json.dumps(payload).encode("utf-8")
+        body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
         self.send_response(code)
         self._send_cors()
         self.send_header("Content-Type", "application/json")
         self.send_header("Cache-Control", "no-store")
+        self.send_header("Connection", "keep-alive")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -1561,6 +1624,8 @@ class JarvisBridgeHandler(BaseHTTPRequestHandler):
     def do_OPTIONS(self):
         self.send_response(204)
         self._send_cors()
+        self.send_header("Connection", "keep-alive")
+        self.send_header("Content-Length", "0")
         self.end_headers()
 
     def do_GET(self):
@@ -1572,8 +1637,8 @@ class JarvisBridgeHandler(BaseHTTPRequestHandler):
                 "status": "ok",
                 "version": BRIDGE_VERSION,
                 "mcp": True,
-                "platform": f"{platform.system()} {platform.release()}",
-                "hostname": socket.gethostname(),
+                "platform": STATIC_OS_LABEL,
+                "hostname": STATIC_HOSTNAME,
                 "capabilities": get_bridge_capabilities(),
             })
         elif self.path.startswith("/mcp"):
@@ -1669,5 +1734,5 @@ class JarvisBridgeHandler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     print(f"JARVIS Local OS Bridge & PC Home MCP v{BRIDGE_VERSION} listening on http://{HOST}:{PORT}")
-    print(f"Platform: {platform.system()} {platform.release()} | MCP Endpoint: http://{HOST}:{PORT}/mcp")
-    ThreadingHTTPServer((HOST, PORT), JarvisBridgeHandler).serve_forever()
+    print(f"Platform: {STATIC_OS_LABEL} | MCP Endpoint: http://{HOST}:{PORT}/mcp")
+    FastJarvisHTTPServer((HOST, PORT), JarvisBridgeHandler).serve_forever()

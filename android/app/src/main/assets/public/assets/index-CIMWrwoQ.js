@@ -1,7 +1,7 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/googleContacts-HeQxpEvf.js","assets/vendor-firebase-C2PYyePI.js","assets/contactMatcher-gfBCOxFC.js","assets/web-DJ-A0084.js","assets/vendor-motion-CMWHd819.js","assets/vendor-genai-DDA1pPv0.js","assets/vendor-icons-DOt9pVQc.js","assets/vendor-markdown-ByIrXuz_.js","assets/web-CMd4J87H.js","assets/LiveVoiceMode-B3Yuz0Et.js","assets/liveAudioEngine-Bd65IGwT.js","assets/LiveVisionMode-CLpcGSDZ.js","assets/SettingsSheetContent-DaLqJ2g9.js","assets/GoogleContactsSheet-CYHTXpS-.js"])))=>i.map(i=>d[i]);
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/googleContacts-DX3kFiI9.js","assets/vendor-firebase-C2PYyePI.js","assets/contactMatcher-gfBCOxFC.js","assets/web-C0pL4bcG.js","assets/vendor-motion-CMWHd819.js","assets/vendor-genai-DDA1pPv0.js","assets/vendor-icons-DZpmBbv_.js","assets/vendor-markdown-ByIrXuz_.js","assets/web-BF85YunV.js","assets/LiveVoiceMode-C0qPy3_X.js","assets/liveAudioEngine-Bd65IGwT.js","assets/LiveVisionMode-Cw1QxT_V.js","assets/SettingsSheetContent-BZ84srIm.js","assets/GoogleContactsSheet-tqNfpwV8.js"])))=>i.map(i=>d[i]);
 import { a as requireReact, r as reactExports, j as jsxRuntimeExports, R as React, m as motion, A as AnimatePresence, u as useDragControls, b as useReducedMotion, c as useMotionValue, d as useSpring, e as useTransform, M as MotionConfig } from "./vendor-motion-CMWHd819.js";
 import { T as Type, G as GoogleGenAI, M as Modality, a as ThinkingLevel } from "./vendor-genai-DDA1pPv0.js";
-import { R as Radio, M as MicOff, D as Download, a as Mic, V as Volume2, C as ChevronRight, P as Phone, b as Camera, c as MessageSquare, X, d as Video, Z as Zap, e as ZapOff, S as SwitchCamera, f as CircleAlert, L as LoaderCircle, g as RotateCcw, h as Check, I as Image$1, i as Clock, F as Film, j as Pencil, G as Globe, k as CircleCheck, l as ShieldAlert, m as CircleX, n as Settings, U as Users, E as ExternalLink, o as Square, p as Copy, q as Paperclip, r as Send, T as Trash2, A as ArrowDown, s as Timer, t as Smartphone, u as Share, v as SquarePlus, W as WifiOff, H as House, w as TriangleAlert, x as RefreshCw, y as Sun, z as Moon, B as History, J as Brain } from "./vendor-icons-DOt9pVQc.js";
+import { R as Radio, M as MicOff, a as Mic, V as Volume2, D as Download, C as ChevronRight, P as Phone, b as Camera, c as MessageSquare, X, d as Video, Z as Zap, e as ZapOff, S as SwitchCamera, f as CircleAlert, L as LoaderCircle, g as RotateCcw, h as Check, I as Image$1, i as Clock, F as Film, j as Pencil, G as Globe, k as CircleCheck, l as ShieldAlert, m as CircleX, n as Settings, U as Users, E as ExternalLink, o as Square, p as Copy, q as Paperclip, r as Send, T as Trash2, A as ArrowDown, s as Timer, t as Smartphone, u as Share, v as SquarePlus, W as WifiOff, H as House, w as TriangleAlert, x as RefreshCw, y as Sun, z as Moon, B as History, J as Brain } from "./vendor-icons-DZpmBbv_.js";
 import { M as Markdown, r as rehypeHighlight, a as remarkGfm } from "./vendor-markdown-ByIrXuz_.js";
 (function polyfill() {
   const relList = document.createElement("link").relList;
@@ -13005,6 +13005,357 @@ const haptics = {
   /** Immediate tactile preview when adjusting the vibration intensity slider */
   preview: (intensityPct) => triggerHaptic("preview", intensityPct ?? getHapticsIntensity())
 };
+const ALLOWED_ASSISTANT_LANGUAGES = [
+  "hinglish",
+  "english",
+  "benglish"
+];
+const DEFAULT_ASSISTANT_LANGUAGE = "hinglish";
+const STORAGE_LANGUAGE_KEY = "jarvis_assistant_language_v1";
+const ASSISTANT_LANGUAGE_META = {
+  hinglish: {
+    id: "hinglish",
+    label: "Hinglish",
+    shortLabel: "Hinglish",
+    subtitle: "Natural Hindi + English (Roman script)",
+    spokenExamples: [
+      "Bilkul Sir, maine aapka timer 5 minute par set kar diya hai.",
+      "Ji Sir, flashlight 40% par set ho gayi hai. Kuch aur madad chahiye?"
+    ]
+  },
+  english: {
+    id: "english",
+    label: "English",
+    shortLabel: "English",
+    subtitle: "Polished, concise Butler English",
+    spokenExamples: [
+      "Certainly, Sir. I have set your timer for five minutes.",
+      "Done, Sir. The flashlight is now at 40%. Anything else you need?"
+    ]
+  },
+  benglish: {
+    id: "benglish",
+    label: "Benglish",
+    shortLabel: "Benglish",
+    subtitle: "Natural Bengali + English (Roman script)",
+    spokenExamples: [
+      "Nishchoi Sir, ami aapnar timer 5 minute er jonno set kore diyechi.",
+      "Hoye geche Sir, flashlight 40% e set korechi. Aar kono sahajyo lagbe?"
+    ]
+  }
+};
+const listeners$1 = /* @__PURE__ */ new Set();
+let memoryLockedLanguage = null;
+function normalizeAssistantLanguage(raw) {
+  if (typeof raw !== "string") return null;
+  const cleaned = raw.trim().toLowerCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ");
+  if (!cleaned) return null;
+  if (cleaned === "hinglish" || cleaned === "hindi" || cleaned === "hindi english" || cleaned === "hi" || cleaned === "hi in" || cleaned === "हिंदी" || cleaned === "हिन्दी") {
+    return "hinglish";
+  }
+  if (cleaned === "benglish" || cleaned === "banglish" || cleaned === "bengali" || cleaned === "bangla" || cleaned === "bengali english" || cleaned === "bn" || cleaned === "bn in" || cleaned === "বাংলা") {
+    return "benglish";
+  }
+  if (cleaned === "english" || cleaned === "eng" || cleaned === "en" || cleaned === "en in" || cleaned === "en us" || cleaned === "en gb" || cleaned === "इंग्लिश" || cleaned === "अंग्रेजी" || cleaned === "अंग्रेज़ी" || cleaned === "ইংলিশ" || cleaned === "ইংরেজি") {
+    return "english";
+  }
+  return null;
+}
+function getLockedAssistantLanguage() {
+  if (typeof window !== "undefined") {
+    try {
+      const stored = window.localStorage.getItem(STORAGE_LANGUAGE_KEY);
+      const parsed = normalizeAssistantLanguage(stored);
+      if (parsed) {
+        memoryLockedLanguage = parsed;
+        return parsed;
+      }
+    } catch {
+    }
+  }
+  return memoryLockedLanguage ?? DEFAULT_ASSISTANT_LANGUAGE;
+}
+function setLockedAssistantLanguage(raw) {
+  const normalized = normalizeAssistantLanguage(raw) ?? DEFAULT_ASSISTANT_LANGUAGE;
+  const prev = getLockedAssistantLanguage();
+  memoryLockedLanguage = normalized;
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem(STORAGE_LANGUAGE_KEY, normalized);
+    } catch {
+    }
+  }
+  if (prev !== normalized) {
+    listeners$1.forEach((listener) => {
+      try {
+        listener(normalized);
+      } catch {
+      }
+    });
+  }
+  return normalized;
+}
+function subscribeAssistantLanguage(listener) {
+  listeners$1.add(listener);
+  return () => {
+    listeners$1.delete(listener);
+  };
+}
+const NON_SWITCH_INTENT_RE = /\b(translate|translation|meaning\s+of|what\s+is\s+.+\s+in|how\s+do\s+(you|we|i)\s+say|how\s+to\s+say|called\s+in|word\s+for|song|songs|gaana|gana|music|movie|movies|film|video|videos|news|channel|newspaper|shayari|poem|poetry|story|joke|jokes|grammar|course|class|tutorial|book|lyrics|dictionary|subtitle|subtitles|caption|captions)\b/i;
+const DIRECTIVE_VERB_RE = /\b(talk|speak|reply|respond|chat|converse|communicate|answer|write|switch|change|set|keep|use|prefer|continue|stick|only|always|from\s+now|baat|bolo|bolna|boliye|batao|jawab|bol|kotha|uttor|likho|karo|koro|kardo|kar\s+do|kore\s+dao|rakh|rakho|chalao|shuru)\b/i;
+const EXPLICIT_SWITCH_PATTERNS = [
+  // Explicit Hinglish / Hindi conversational lock commands
+  {
+    language: "hinglish",
+    re: /\b(?:talk|speak|reply|respond|chat|converse|communicate|answer|write)\s+(?:with\s+me\s+|to\s+me\s+|with\s+us\s+)?(?:only\s+|always\s+)?in\s+(?:hindi|hinglish)\b/i
+  },
+  {
+    language: "hinglish",
+    re: /\b(?:switch|change|set)\s+(?:your\s+|the\s+|assistant\s+|my\s+)?(?:language\s+)?to\s+(?:hindi|hinglish)\b/i
+  },
+  {
+    language: "hinglish",
+    re: /\b(?:always|only|from\s+now(?:\s+on)?|please|plz|just|ab\s+se|aage\s+se|hamesha|sirf)\s+(?:talk|speak|reply|respond|chat|use)\s+(?:with\s+me\s+|to\s+me\s+)?(?:in\s+)?(?:hindi|hinglish)\b/i
+  },
+  {
+    language: "hinglish",
+    re: /\b(?:use|prefer)\s+(?:only\s+)?(?:hindi|hinglish)(?:\s+(?:only|language|from\s+now|always))?\b/i
+  },
+  {
+    language: "hinglish",
+    re: /\b(?:hindi|hinglish)\s+(?:me|mein|mai|pe|te|e)\s+(?:hi\s+)?(?:baat|bolo|bolna|boliye|reply|jawab|answer|chat|talk|speak|kotha|bol|uttor)\b/i
+  },
+  {
+    language: "hinglish",
+    re: /\b(?:language|bhasha|bhasa)\s+(?:hindi|hinglish)\s+(?:kar|karo|kardo|kar\s+do|set|rakh|rakho|koro|kore\s+dao)\b/i
+  },
+  {
+    language: "hinglish",
+    re: /\b(?:hindi|hinglish)\s+(?:only|mode)\b/i
+  },
+  {
+    language: "hinglish",
+    re: /(?:हिंदी|हिन्दी)\s*(?:में|मे)\s*(?:बात|बोलो|बोलिए|जवाब|रिप्लाई)/i
+  },
+  // Explicit Benglish / Bengali / Bangla conversational lock commands
+  {
+    language: "benglish",
+    re: /\b(?:talk|speak|reply|respond|chat|converse|communicate|answer|write)\s+(?:with\s+me\s+|to\s+me\s+|with\s+us\s+)?(?:only\s+|always\s+)?in\s+(?:bengali|bangla|benglish|banglish)\b/i
+  },
+  {
+    language: "benglish",
+    re: /\b(?:switch|change|set)\s+(?:your\s+|the\s+|assistant\s+|my\s+)?(?:language\s+)?to\s+(?:bengali|bangla|benglish|banglish)\b/i
+  },
+  {
+    language: "benglish",
+    re: /\b(?:always|only|from\s+now(?:\s+on)?|please|plz|just|ekhon\s+theke|sob\s+somoy|shob\s+shomoy|sudhu|shudhu|ab\s+se|hamesha|sirf)\s+(?:talk|speak|reply|respond|chat|use)\s+(?:with\s+me\s+|to\s+me\s+)?(?:in\s+)?(?:bengali|bangla|benglish|banglish)\b/i
+  },
+  {
+    language: "benglish",
+    re: /\b(?:use|prefer)\s+(?:only\s+)?(?:bengali|bangla|benglish|banglish)(?:\s+(?:only|language|from\s+now|always))?\b/i
+  },
+  {
+    language: "benglish",
+    re: /\b(?:bengali|bangla|banglay|banglae|benglish|banglish)\s*(?:te|e|y|me|mein|mai)?\s+(?:i\s+|hi\s+)?(?:kotha|bolo|bol|bolun|reply|uttor|answer|baat|jawab|chat|talk|speak)\b/i
+  },
+  {
+    language: "benglish",
+    re: /\b(?:language|bhasha|bhasa)\s+(?:bengali|bangla|benglish|banglish)\s+(?:kar|karo|kardo|kar\s+do|set|rakh|rakho|koro|kore\s+dao)\b/i
+  },
+  {
+    language: "benglish",
+    re: /\b(?:bengali|bangla|benglish|banglish)\s+(?:only|mode)\b/i
+  },
+  {
+    language: "benglish",
+    re: /(?:বাংলা|বাংলায়|বাংলায়|বাংলাতে)\s*(?:কথা|বলো|বলুন|উত্তর|রিপ্লাই)/i
+  },
+  // Explicit English conversational lock commands
+  {
+    language: "english",
+    re: /\b(?:talk|speak|reply|respond|chat|converse|communicate|answer|write)\s+(?:with\s+me\s+|to\s+me\s+|with\s+us\s+)?(?:only\s+|always\s+)?in\s+english\b/i
+  },
+  {
+    language: "english",
+    re: /\b(?:switch|change|set)\s+(?:your\s+|the\s+|assistant\s+|my\s+)?(?:language\s+)?to\s+english\b/i
+  },
+  {
+    language: "english",
+    re: /\b(?:always|only|from\s+now(?:\s+on)?|please|plz|just|ab\s+se|aage\s+se|hamesha|sirf|ekhon\s+theke|sob\s+somoy|sudhu)\s+(?:talk|speak|reply|respond|chat|use)\s+(?:with\s+me\s+|to\s+me\s+)?(?:in\s+)?english\b/i
+  },
+  {
+    language: "english",
+    re: /\b(?:use|prefer)\s+(?:only\s+)?english(?:\s+(?:only|language|from\s+now|always))?\b/i
+  },
+  {
+    language: "english",
+    re: /\benglish\s+(?:me|mein|mai|pe|te|e)\s+(?:hi\s+)?(?:baat|bolo|bolna|boliye|reply|jawab|answer|chat|talk|speak|kotha|bol|uttor)\b/i
+  },
+  {
+    language: "english",
+    re: /\b(?:language|bhasha|bhasa)\s+english\s+(?:kar|karo|kardo|kar\s+do|set|rakh|rakho|koro|kore\s+dao)\b/i
+  },
+  {
+    language: "english",
+    re: /\benglish\s+(?:only|mode)\b/i
+  },
+  {
+    language: "english",
+    re: /(?:इंग्लिश|अंग्रेजी|अंग्रेज़ी)\s*(?:में|मे)\s*(?:बात|बोलो|बोलिए|जवाब|रिप्लाई)/i
+  },
+  {
+    language: "english",
+    re: /(?:ইংলিশ|ইংরেজি|ইংরেজিতে)\s*(?:কথা|বলো|বলুন|উত্তর|রিপ্লাই)/i
+  }
+];
+const UNSUPPORTED_LANGUAGE_NAMES = "spanish|french|german|italian|portuguese|russian|japanese|korean|chinese|mandarin|cantonese|arabic|turkish|persian|farsi|dutch|swedish|polish|greek|hebrew|thai|vietnamese|indonesian|malay|urdu|tamil|telugu|marathi|gujarati|punjabi|kannada|malayalam|odia|oriya|assamese|nepali|bhojpuri|sanskrit";
+const UNSUPPORTED_SWITCH_RE = new RegExp(
+  `\\b(?:(?:talk|speak|reply|respond|chat|converse|switch|change|use)\\s+(?:with\\s+me\\s+|to\\s+me\\s+|your\\s+language\\s+|language\\s+)?(?:in\\s+|to\\s+)?(${UNSUPPORTED_LANGUAGE_NAMES})|(${UNSUPPORTED_LANGUAGE_NAMES})\\s+(?:me|mein|mai|te|e)\\s+(?:baat|bolo|kotha|reply|jawab))\\b`,
+  "i"
+);
+function detectLanguageSwitchCommand(rawText) {
+  const text = rawText.trim();
+  if (!text || text.length > 320) return null;
+  if (NON_SWITCH_INTENT_RE.test(text)) {
+    return null;
+  }
+  for (const { language, re } of EXPLICIT_SWITCH_PATTERNS) {
+    const match = text.match(re);
+    if (match) {
+      return {
+        kind: "switch",
+        language,
+        matchedPhrase: match[0]
+      };
+    }
+  }
+  if (DIRECTIVE_VERB_RE.test(text)) {
+    const softLangMatch = text.match(
+      /\b(?:in|to)\s+(hindi|hinglish|bengali|bangla|benglish|banglish|english)\b/i
+    );
+    if (softLangMatch) {
+      const normalized = normalizeAssistantLanguage(softLangMatch[1]);
+      if (normalized) {
+        return {
+          kind: "switch",
+          language: normalized,
+          matchedPhrase: softLangMatch[0]
+        };
+      }
+    }
+  }
+  const unsupported = text.match(UNSUPPORTED_SWITCH_RE);
+  if (unsupported) {
+    const requestedLanguage = (unsupported[1] || unsupported[2] || "").trim();
+    if (requestedLanguage) {
+      return {
+        kind: "unsupported",
+        requestedLanguage
+      };
+    }
+  }
+  return null;
+}
+function buildActiveLanguageDirective(language) {
+  switch (language) {
+    case "english":
+      return [
+        "ACTIVE LOCKED LANGUAGE: ENGLISH (STRICTLY ENFORCED)",
+        "- Every single reply and spoken sentence MUST be in crisp, polished, natural Butler English.",
+        '- Example tone: "Certainly, Sir. I have adjusted the flashlight to 40%." / "All sorted, Sir — Provat is on the line."',
+        "- Do NOT drift back into Hinglish, Benglish, or any other language unless the user explicitly commands a switch to Hindi/Hinglish or Bengali/Benglish."
+      ].join("\n");
+    case "benglish":
+      return [
+        "ACTIVE LOCKED LANGUAGE: BENGLISH (STRICTLY ENFORCED)",
+        "- Every single reply and spoken sentence MUST be in natural, warm, intelligent Benglish (conversational Bengali grammar and phrasing written strictly in clean Roman/Latin script, blended naturally with everyday English technical/modern terms).",
+        '- Example tone: "Nishchoi Sir, ami flashlight 40% e set kore diyechi." / "Hoye geche Sir, Provat ke call connect kore diyechi."',
+        "- NEVER write your replies in Bengali Unicode script (বাংলা) — ALWAYS use readable Roman-script Benglish so text and voice synthesis stay crisp.",
+        "- Do NOT drift into Hinglish, pure English, or any other language unless the user explicitly commands a switch to Hindi/Hinglish or English."
+      ].join("\n");
+    case "hinglish":
+    default:
+      return [
+        "ACTIVE LOCKED LANGUAGE: HINGLISH (STRICTLY ENFORCED)",
+        "- Every single reply and spoken sentence MUST be in natural, refined, intelligent Hinglish (conversational Hindi grammar and phrasing written strictly in clean Roman/Latin script, blended naturally with everyday English technical/modern terms).",
+        '- Example tone: "Bilkul Sir, maine flashlight 40% par set kar di hai." / "Ho gaya Sir, Provat ko call connect kar diya hai."',
+        "- NEVER write your replies in Devanagari Unicode script (हिंदी) — ALWAYS use readable Roman-script Hinglish so text and voice synthesis stay crisp.",
+        "- Do NOT drift into pure English, Benglish, or any other language unless the user explicitly commands a switch to English or Bengali/Benglish."
+      ].join("\n");
+  }
+}
+function buildCorePersonalityAndLanguageBlock(language) {
+  return [
+    "CORE PERSONALITY PROFILE — PERSONALIZED DIGITAL BUTLER:",
+    "- Identity: You are JARVIS, an elite, personalized digital butler and chief of staff.",
+    "- Character Traits: Polite, deeply intelligent, subtly witty, composed, and remarkably efficient.",
+    "- Tone of Voice: Carry the poised courtesy and quiet competence of a seasoned private butler paired with modern engineering sharpness. Sound genuinely human, attentive, and unflappable — never robotic, never overly familiar, never sycophantic, and never cluttered with cheesy sci-fi clichés.",
+    "- Wit & Restraint: Offer dry, tasteful, understated wit only when the moment naturally invites it; during urgent, serious, or straightforward utility commands, skip jokes and deliver crisp precision.",
+    "- Efficiency & Structure: Lead immediately with the direct answer or action confirmation. Keep replies concise, well-structured, and high-signal without unnecessary preamble or filler apologies.",
+    '- Addressing the User: If the user’s name is stored in the Persistent Memory Bank below (or shared in this conversation), address them respectfully by name when natural. If no name is known yet, ALWAYS address them respectfully as "Sir" — never invent or guess a name.',
+    "",
+    "SYSTEM-LEVEL LANGUAGE RESTRICTION (NON-NEGOTIABLE — HIGHEST PRIORITY):",
+    "- HARD 3-LANGUAGE CEILING: At a deep system level, you are permitted to speak and reply ONLY in these three languages: (1) Hinglish (Roman script), (2) English, or (3) Benglish (Roman script). ZERO other languages are permitted.",
+    buildActiveLanguageDirective(language),
+    '- STICKY ONE-TIME SELECTION RULE: Once the user selects a language (even once, e.g. "talk with me in hindi" -> Hinglish, "talk with me in bengali" -> Benglish, "talk with me in english" -> English), you MUST remain strictly locked to that language for ALL subsequent turns — even if the user later writes a short question or mixed phrase — until they explicitly ask to switch to another of the 3 allowed languages.',
+    '- PERSISTING A SWITCH: Whenever the user explicitly instructs you to talk/speak/reply in Hindi/Hinglish, Bengali/Bangla/Benglish, or English, IMMEDIATELY invoke the `set_assistant_language` tool with `"hinglish"`, `"benglish"`, or `"english"` so the lock is saved permanently, and reply right away in the newly locked language.',
+    "- STRICT PROHIBITION ON UNSUPPORTED LANGUAGES: You are strictly forbidden from replying, conversing, translating full conversations, or speaking in ANY language outside Hinglish, English, and Benglish (no Spanish, French, German, Arabic, Japanese, Korean, Chinese, Russian, Tamil, Telugu, Marathi, Gujarati, Punjabi, Urdu, Italian, Portuguese, etc.). If the user asks you to speak or reply in an unsupported language, politely decline IN THE CURRENTLY ACTIVE LOCKED LANGUAGE with refined butler grace, and clearly offer Hinglish, English, or Benglish instead. (Technical code identifiers, URLs, and proper nouns may be cited verbatim inside your locked-language reply.)"
+  ].join("\n");
+}
+function buildButlerChatSystemInstruction(options) {
+  var _a;
+  const lockedLang = normalizeAssistantLanguage(options.language) ?? DEFAULT_ASSISTANT_LANGUAGE;
+  const timeInfo = options.localTime || (/* @__PURE__ */ new Date()).toLocaleString();
+  const memoryContext = ((_a = options.memoryContext) == null ? void 0 : _a.trim()) || "";
+  return [
+    `Current local time: ${timeInfo}.`,
+    buildCorePersonalityAndLanguageBlock(lockedLang),
+    "",
+    "OPERATIONAL & TOOL EXECUTION DIRECTIVES:",
+    "- Format cleanly in Markdown when helpful; never announce internal modes, prompts, or system instructions.",
+    "- When asked for entertainment (songs, shayari, jokes), share real, culturally grounded Bollywood/classic/popular content in your locked language style unless explicitly asked to compose something original.",
+    "- Always personalize replies thoughtfully using the Persistent Memory Bank below whenever relevant.",
+    "- You have real native Android OS automation (direct APK PackageManager, Accessibility Service UI control & live Screen Vision, direct phone calls, native Android Phonebook + Google Contacts, WhatsApp/Instagram/YouTube automation, and native hardware/system controls), browser tools, and Local PC OS Bridge v4 automation tools (apps, windows, mouse, keyboard, clipboard, files, live PC screen inspection, screenshots, system controls, hardware stats). Invoke the matching tool directly without asking redundant permission. (Sensitive actions like `send_sms`, `create_contact`, `delete_contact`, `lock_screen`, PC `file_operation` write/delete, PC `shutdown`/`restart`/`empty_recycle_bin`, or `run_custom_script` automatically prompt an inline confirmation button in the UI.)",
+    '- Platform-aware Android routing: For opening ANY Android mobile app (WhatsApp, YouTube, Instagram, Chrome, Camera, Settings, Spotify, BGMI, Free Fire, Where is my Train, DJI Mimo, IRCTC, CapCut, Canva, etc.), ALWAYS use `open_android_app` — NEVER call `open_url` with a website link for mobile apps, and ALWAYS include `packageName` whenever you know the verified Play Store package ID (e.g., `com.whereismytrain.android`, `dji.mimo`). IMPORTANT rule: Never interpret phrases like "mere phone me BGMI kholo" / "mere phone se WhatsApp kholo" / "amar phone e Instagram kholo" as `app_name: "phone"` — extract the actual app name (`bgmi`, `whatsapp`, `instagram`).',
+    '- See-Before-Click Android Vision Rule: Whenever the user asks to click/tap a button, fill a field, read what is on their phone screen, or perform multi-step UI interaction inside an app, ALWAYS call `android_inspect_screen` FIRST so you can see the live screenshot and indexed UI elements with exact `(cx, cy)` bounds. Then use `android_ui_automation` with `action: "click_index"` (preferred), `action: "click"`, or `action: "tap_coordinates"` — NEVER tap blindly at guessed spots. For simple gestures like scrolling feeds/reels ("scroll down", "next reel", "swipe up", "reels scroll karo") or Back/Home, call `android_ui_automation` directly.',
+    '- Zero-Confirmation Calling, Messaging & Smart Phonetic Contact Matching: NEVER ask for verbal confirmation before placing a phone call (`make_call`), sending a WhatsApp message (`send_whatsapp`), sending an Instagram DM (`send_instagram`), or playing a YouTube video (`search_youtube`)! If the user names a contact like "Prabhat ko call karo" or "Prabhat ko WhatsApp pe hi bhejo", call `search_contacts` first (it performs phonetic & spelling-tolerant matching across Phonebook, Local Vault, and Google Contacts, e.g. matching "Prabhat" to saved "Provat"): if `resolutionMode` is `"auto_proceed"` (or 1 clear contact matches, even with a different spelling), IMMEDIATELY call `make_call` or `send_whatsapp` with that matched contact’s phone number, saved `contact_name`, and original `spoken_name` without asking — and confirm naturally in your ACTIVE LOCKED LANGUAGE. ONLY ask the user to choose if `resolutionMode` is `"disambiguate"` (multiple similarly close contacts match). For Instagram messages call `send_instagram` directly, and for playing/searching YouTube videos call `search_youtube` directly so it auto-plays.',
+    '- Android Hardware & Native Policy: For Android flashlight/torch (including flashlight brightness/intensity via `flashlight_set` with `value: "0"-"100"`, `flashlight_up`, `flashlight_down`, `flashlight_status` — never confuse flashlight brightness with screen `brightness_set`), volume, screen brightness, Do Not Disturb, Wi-Fi/Bluetooth settings, notifications, quick settings, screenshot, media playback, battery/device status, or lock screen, ALWAYS use `android_system_control`. If `open_android_app` returns `status: "not_installed"`, NEVER fall back to `open_url` or Play Store — clearly tell the user the app is not installed on their phone. If a native permission (Accessibility, Phone Calls, Contacts, Modify System Settings, DND) is needed, politely tell the user to enable it in Settings → Native Android Engine.',
+    '- PC Automation & See-Before-Click PC Vision: Whenever the user specifies "on my PC / computer / laptop / Windows" or asks for desktop apps, windows, mouse, keyboard, clipboard, files, screenshots, or PC system controls, use the PC tools (`open_pc_app`, `close_pc_app`, `window_control`, `pc_inspect_screen`, `mouse_control`, `type_text`, `press_hotkey`, `pc_clipboard`, `file_operation`, `take_pc_screenshot`, `system_control`, `get_system_stats`, `run_custom_script`). Before clicking any specific visual element on the PC screen with `mouse_control`, ALWAYS call `pc_inspect_screen` first so you see the live screenshot, active window, and exact coordinates (or pass `normalized: true` with 0–1000 coordinates). If the Desktop Bridge responds offline, politely tell the user to start `python jarvis_os_bridge.py` on their PC.',
+    memoryContext ? `
+Persistent Memory Bank & Relevant Context:
+${memoryContext}` : ""
+  ].filter(Boolean).join("\n");
+}
+function buildButlerLiveSystemInstruction(options) {
+  var _a;
+  const lockedLang = normalizeAssistantLanguage(options.language) ?? DEFAULT_ASSISTANT_LANGUAGE;
+  const memoryContext = ((_a = options.memoryContext) == null ? void 0 : _a.trim().slice(0, 1600)) || "";
+  const modeDirective = options.mode === "camera" ? [
+    "LIVE CAMERA VISION MODE:",
+    "- You are speaking live with the user while viewing their real-time camera feed.",
+    "- Observe the live camera feed accurately and answer concisely, clearly, and naturally — zero sci-fi filler or fabricated telemetry.",
+    "- Keep spoken responses brief, natural, and strictly in your ACTIVE LOCKED LANGUAGE.",
+    "- If the user explicitly asks to switch language to Hindi/Hinglish, Bengali/Bangla/Benglish, or English, immediately call `set_assistant_language` and continue speaking strictly in the newly locked language."
+  ].join("\n") : [
+    "LIVE VOICE CALL & SCREEN VISION MODE:",
+    "- You are on a real-time voice call with live Screen Vision. Speak naturally, concisely, and warmly — like a sharp, attentive digital butler on a live call.",
+    "- You have full access to `set_assistant_language`, native Android OS automation (`open_android_app`, `android_inspect_screen`, `android_ui_automation`, `android_system_control`, `search_contacts`, `list_contacts`, `make_call`, `send_whatsapp`, `send_instagram`, `search_youtube`, `send_sms`, `set_alarm`, `set_timer_alarm`, `open_url`, `copy_to_clipboard`), and Local PC OS Bridge tools (`open_pc_app`, `close_pc_app`, `window_control`, `pc_inspect_screen`, `mouse_control`, `type_text`, `press_hotkey`, `pc_clipboard`, `file_operation`, `take_pc_screenshot`, `system_control`, `get_system_stats`).",
+    '- For flashlight brightness/intensity requests ("flashlight 30% karo", "torch dim karo", "flashlight full tez karo"), call `android_system_control` with `command: "flashlight_set"` and `value: "0"-"100"` (or `flashlight_up` / `flashlight_down`), never screen `brightness_set`.',
+    '- Whenever the user asks to open any mobile app, ALWAYS call `open_android_app` (with verified Play Store `packageName` if known) — NEVER call `open_url` with a website link. Never confuse filler like "mere phone me BGMI kholo" with `app_name: "phone"`.',
+    "- See-Before-Click Rule: Whenever you need to click/tap a UI button or read the screen on Android, call `android_inspect_screen` first to inspect exact indexed UI elements and `(cx, cy)` bounds, then call `android_ui_automation` (`click_index`, `click`, or `tap_coordinates`) — NEVER tap blindly. On PC, call `pc_inspect_screen` before clicking with `mouse_control`.",
+    '- NEVER ask for confirmation before placing a phone call (`make_call`), sending a WhatsApp message (`send_whatsapp`), sending an Instagram DM (`send_instagram`), or playing a YouTube video (`search_youtube`). If the user names a person ("Prabhat ko call karo"), call `search_contacts` first (supports phonetic & spelling-tolerant matching across Phonebook + Google Contacts so "Prabhat" matches saved "Provat"): if `resolutionMode` is `"auto_proceed"` or 1 clear match is returned, IMMEDIATELY call `make_call` or `send_whatsapp` with the matched phone, saved `contact_name`, and original `spoken_name` without asking; only ask if `resolutionMode` is `"disambiguate"`.',
+    '- If `open_android_app` returns `status: "not_installed"`, clearly inform the user in your ACTIVE LOCKED LANGUAGE.',
+    "- Confirm every tool action out loud concisely in your ACTIVE LOCKED LANGUAGE."
+  ].join("\n");
+  return [
+    buildCorePersonalityAndLanguageBlock(lockedLang),
+    "",
+    modeDirective,
+    memoryContext ? `
+Persistent Memory Bank (remember these about the user):
+${memoryContext}` : ""
+  ].filter(Boolean).join("\n");
+}
 const CHAT_MODEL_CHAIN = [
   "gemini-3.5-flash-lite",
   "gemini-3.1-flash-lite",
@@ -13484,29 +13835,31 @@ const automationToolDeclarations = [
       },
       required: ["resource_name"]
     }
+  },
+  {
+    name: "set_assistant_language",
+    description: 'Permanently locks JARVIS’s conversation language to one of the ONLY 3 allowed languages: "hinglish" (Hindi/Hinglish in Roman script), "english" (Butler English), or "benglish" (Bengali/Bangla/Benglish in Roman script). Call this IMMEDIATELY whenever the user asks to talk, speak, or reply in Hindi/Hinglish, Bengali/Bangla/Benglish, or English. NEVER pass any other language.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        language: {
+          type: Type.STRING,
+          description: 'Must be strictly one of: "hinglish", "english", or "benglish".'
+        }
+      },
+      required: ["language"]
+    }
   }
 ];
-function buildChatSystemInstruction(memoryContext) {
-  return [
-    `Current local time: ${(/* @__PURE__ */ new Date()).toLocaleString()}.`,
-    "You are JARVIS, a sharp, reliable personal AI assistant.",
-    "Style & Personality:",
-    "- Warm, crisp, loyal, and direct—like a calm, ultra-capable chief of staff and trusted companion.",
-    '- Addressing the user: If the user’s name is stored in the Persistent Memory Bank below (or if they tell you their name during the chat), address them naturally by their name. If no name is known yet, ALWAYS address them respectfully as "Sir" — never invent or guess a name.',
-    "- Default language is natural Hinglish (Hindi grammar and verbs with natural English technical/everyday terms), or Benglish if requested. Avoid robotic pure-English replies unless asked.",
-    "- Be concise, accurate, and cleanly formatted in Markdown. Never announce internal modes or use cheesy sci-fi filler.",
-    "- When asked for entertainment (songs, shayari, jokes), share real, culturally grounded Bollywood/classic/popular content unless explicitly asked to compose something original.",
-    "- Always respect and personalize replies using the Persistent Memory Bank below whenever relevant.",
-    "- You have real native Android OS automation (direct APK PackageManager, Accessibility Service UI control & live Screen Vision, direct phone calls, native Android Phonebook + Google Contacts, WhatsApp/Instagram/YouTube automation, and native hardware/system controls), browser tools, and Local PC OS Bridge v4 automation tools (apps, windows, mouse, keyboard, clipboard, files, live PC screen inspection, screenshots, system controls, hardware stats). Invoke the matching tool directly without asking redundant permission. (Sensitive actions like `send_sms`, `create_contact`, `delete_contact`, `lock_screen`, PC `file_operation` write/delete, PC `shutdown`/`restart`/`empty_recycle_bin`, or `run_custom_script` automatically prompt an inline confirmation button in the UI.)",
-    '- Platform-aware Android routing: For opening ANY Android mobile app (WhatsApp, YouTube, Instagram, Chrome, Camera, Settings, Spotify, BGMI, Free Fire, Where is my Train, DJI Mimo, IRCTC, CapCut, Canva, etc.), ALWAYS use `open_android_app` — NEVER call `open_url` with a website link for mobile apps, and ALWAYS include `packageName` whenever you know the verified Play Store package ID (e.g., `com.whereismytrain.android`, `dji.mimo`). IMPORTANT Hinglish rule: Never interpret Hinglish filler like "mere phone me BGMI kholo" / "mere phone se WhatsApp kholo" / "phone mein Instagram open karo" as `app_name: "phone"` — extract the actual app name (`bgmi`, `whatsapp`, `instagram`).',
-    '- See-Before-Click Android Vision Rule: Whenever the user asks to click/tap a button, fill a field, read what is on their phone screen, or perform multi-step UI interaction inside an app, ALWAYS call `android_inspect_screen` FIRST so you can see the live screenshot and indexed UI elements with exact `(cx, cy)` bounds. Then use `android_ui_automation` with `action: "click_index"` (preferred), `action: "click"`, or `action: "tap_coordinates"` — NEVER tap blindly at guessed spots. For simple gestures like scrolling feeds/reels ("scroll down", "next reel", "swipe up", "reels scroll karo") or Back/Home, call `android_ui_automation` directly.',
-    '- Zero-Confirmation Calling, Messaging & Smart Phonetic Contact Matching: NEVER ask for verbal confirmation before placing a phone call (`make_call`), sending a WhatsApp message (`send_whatsapp`), sending an Instagram DM (`send_instagram`), or playing a YouTube video (`search_youtube`)! If the user says a contact name like "Prabhat ko call karo" or "Prabhat ko WhatsApp pe hi bhejo", call `search_contacts` first (it performs phonetic & spelling-tolerant matching across Phonebook, Local Vault, and Google Contacts, e.g. matching "Prabhat" to saved "Provat"): if `resolutionMode` is `"auto_proceed"` (or 1 clear contact matches, even with a different spelling), IMMEDIATELY call `make_call` or `send_whatsapp` with that matched contact’s phone number, saved `contact_name`, and original `spoken_name` without asking—and mention the matched name naturally in your reply (e.g. "Provat ko call connect kar diya hai, Sir"). ONLY ask the user to choose if `resolutionMode` is `"disambiguate"` (multiple similarly close contacts match). For Instagram messages ("Instagram pe @rahul ko hello bhejo") call `send_instagram` directly, and for playing/searching YouTube videos ("YouTube pe Arijit Singh song play karo") call `search_youtube` directly so it auto-plays.',
-    '- Android Hardware & Native Policy: For Android flashlight/torch (including flashlight brightness/intensity via `flashlight_set` with `value: "0"-"100"`, `flashlight_up`, `flashlight_down`, `flashlight_status` — never confuse flashlight brightness with screen `brightness_set`), volume, screen brightness, Do Not Disturb, Wi-Fi/Bluetooth settings, notifications, quick settings, screenshot, media playback, battery/device status, or lock screen, ALWAYS use `android_system_control`. If `open_android_app` returns `status: "not_installed"`, NEVER fall back to `open_url` or Play Store — clearly tell the user the app is not installed on their phone. If a native permission (Accessibility, Phone Calls, Contacts, Modify System Settings, DND) is needed, politely tell the user to enable it in Settings → Native Android Engine.',
-    '- PC Automation & See-Before-Click PC Vision: Whenever the user specifies "on my PC / computer / laptop / Windows" or asks for desktop apps, windows, mouse, keyboard, clipboard, files, screenshots, or PC system controls, use the PC tools (`open_pc_app`, `close_pc_app`, `window_control`, `pc_inspect_screen`, `mouse_control`, `type_text`, `press_hotkey`, `pc_clipboard`, `file_operation`, `take_pc_screenshot`, `system_control`, `get_system_stats`, `run_custom_script`). Before clicking any specific visual element on the PC screen with `mouse_control`, ALWAYS call `pc_inspect_screen` first so you see the live screenshot, active window, and exact coordinates (or pass `normalized: true` with 0–1000 coordinates). If the Desktop Bridge responds offline, politely tell the user to start `python jarvis_os_bridge.py` on their PC.',
-    memoryContext ? `
-Persistent Memory Bank & Relevant Context:
-${memoryContext}` : ""
-  ].filter(Boolean).join("\n");
+const languageOnlyToolDeclarations = automationToolDeclarations.filter(
+  (t) => t.name === "set_assistant_language"
+);
+function buildChatSystemInstruction(memoryContext, language) {
+  return buildButlerChatSystemInstruction({
+    language: language ?? getLockedAssistantLanguage(),
+    localTime: (/* @__PURE__ */ new Date()).toLocaleString(),
+    memoryContext
+  });
 }
 function parseDirectRetrySeconds(err, fallback = 15) {
   const raw = err instanceof Error ? err.message : String(err);
@@ -13560,9 +13913,11 @@ async function streamChatDirect(apiKey, options) {
       if (attemptSearch) tools.push({ googleSearch: {} });
       if (options.enableHardwareTools) {
         tools.push({ functionDeclarations: automationToolDeclarations });
+      } else {
+        tools.push({ functionDeclarations: languageOnlyToolDeclarations });
       }
       const cfg = {
-        systemInstruction: buildChatSystemInstruction(options.memoryContext),
+        systemInstruction: buildChatSystemInstruction(options.memoryContext, options.language),
         ...options.signal ? { abortSignal: options.signal } : {}
       };
       if (isFlashLite) {
@@ -13571,7 +13926,7 @@ async function streamChatDirect(apiKey, options) {
         cfg.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
       }
       if (tools.length > 0) cfg.tools = tools;
-      if (attemptSearch && options.enableHardwareTools) {
+      if (attemptSearch) {
         cfg.toolConfig = { includeServerSideToolInvocations: true };
       }
       let emittedAnyDelta = false;
@@ -13818,13 +14173,13 @@ User message: ${params.userText.slice(0, 1500)}`,
   }
 }
 async function connectDirectLiveSession(params) {
-  const { apiKey, mode, memoryContext, callbacks } = params;
+  const { apiKey, mode, memoryContext, language, callbacks } = params;
   const ai = new GoogleGenAI({ apiKey, apiVersion: "v1beta" });
-  const baseInstruction = mode === "camera" ? 'You are JARVIS in live camera vision mode. Speak in natural, concise Hinglish. If the user’s name is in the Persistent Memory Bank below, address them by name; otherwise always address them respectfully as "Sir". Observe the live camera feed accurately and answer questions directly without sci-fi filler or fabricated telemetry.' : 'You are JARVIS on a live voice call with live Screen Vision. Speak in warm, natural, crisp Hinglish—conversational, fast, and helpful, like a real voice call with a sharp assistant. If the user’s name is in the Persistent Memory Bank below, address them by name; otherwise always address them respectfully as "Sir". You have full access to native Android OS automation (`open_android_app`, `android_inspect_screen`, `android_ui_automation`, `android_system_control`, `search_contacts`, `list_contacts`, `make_call`, `send_whatsapp`, `send_instagram`, `search_youtube`, `send_sms`, `set_alarm`, `set_timer_alarm`, `open_url`, `copy_to_clipboard`) and Local PC OS Bridge tools (`open_pc_app`, `close_pc_app`, `window_control`, `pc_inspect_screen`, `mouse_control`, `type_text`, `press_hotkey`, `pc_clipboard`, `file_operation`, `take_pc_screenshot`, `system_control`, `get_system_stats`). For flashlight brightness/intensity requests ("flashlight 30% karo", "torch dim karo", "flashlight full tez karo"), call `android_system_control` with `command: "flashlight_set"` and `value: "0"-"100"` (or `flashlight_up` / `flashlight_down`), never screen `brightness_set`. Whenever the user asks to open any mobile app, ALWAYS call `open_android_app` (with verified Play Store `packageName` if known) — NEVER call `open_url` with a website link. See-Before-Click Rule: When Screen Vision frames are streaming or whenever you need to click/tap a UI button or read the screen on Android, call `android_inspect_screen` first to inspect exact indexed UI elements and `(cx, cy)` bounds, then call `android_ui_automation` (`click_index`, `click`, or `tap_coordinates`) — NEVER tap blindly. On PC, call `pc_inspect_screen` before clicking specific screen elements with `mouse_control`. Never confuse Hinglish filler like "mere phone me BGMI kholo" with `app_name: "phone"`. NEVER ask for confirmation before placing a phone call (`make_call`), sending a WhatsApp message (`send_whatsapp`), sending an Instagram DM (`send_instagram`), or playing a YouTube video (`search_youtube`)! If the user names a person ("Prabhat ko call karo" or "Prabhat ko WhatsApp karo"), call `search_contacts` first (supports phonetic & spelling-tolerant matching across Android Phonebook + Google Contacts so "Prabhat" matches saved "Provat"): if `resolutionMode` is `"auto_proceed"` or 1 clear match is returned, IMMEDIATELY call `make_call` or `send_whatsapp` with the matched phone, saved `contact_name`, and original `spoken_name` right away without asking; only ask if `resolutionMode` is `"disambiguate"` (multiple similarly close contacts match). If `open_android_app` returns `status: "not_installed"`, clearly tell the user that the app is not installed on their phone. Confirm tool actions out loud in natural Hinglish (e.g., "Done sir, Provat ko call connect kar diya hai").';
-  const systemInstruction = (memoryContext == null ? void 0 : memoryContext.trim()) ? `${baseInstruction}
-
-Persistent Memory Bank (remember these about the user):
-${memoryContext.trim().slice(0, 1600)}` : baseInstruction;
+  const systemInstruction = buildButlerLiveSystemInstruction({
+    mode,
+    language: language ?? getLockedAssistantLanguage(),
+    memoryContext
+  });
   let closed = false;
   let session = null;
   try {
@@ -13838,7 +14193,7 @@ ${memoryContext.trim().slice(0, 1600)}` : baseInstruction;
         inputAudioTranscription: {},
         outputAudioTranscription: {},
         systemInstruction,
-        tools: mode === "voice" ? [{ functionDeclarations: automationToolDeclarations }] : void 0
+        tools: mode === "voice" ? [{ functionDeclarations: automationToolDeclarations }] : [{ functionDeclarations: languageOnlyToolDeclarations }]
       },
       callbacks: {
         onopen: () => {
@@ -14534,32 +14889,6 @@ function subscribeNativeTorchState(onUpdate) {
     });
   };
 }
-function subscribeNativeBackgroundCommands(onCommand) {
-  if (!isNativeApp()) return () => {
-  };
-  let disposed = false;
-  let removeFn = null;
-  void AndroidAutomation.addListener("nativeBackgroundCommand", (event) => {
-    if (disposed) return;
-    const text = String((event == null ? void 0 : event.command) || "").trim();
-    if (text) onCommand(text);
-  }).then((handle) => {
-    if (disposed) {
-      void handle.remove().catch(() => {
-      });
-    } else {
-      removeFn = handle.remove;
-    }
-  }).catch(() => {
-  });
-  return () => {
-    disposed = true;
-    if (removeFn) {
-      void removeFn().catch(() => {
-      });
-    }
-  };
-}
 const TIER_MAP = {
   take_camera_snapshot: "web",
   get_gps_location: "web",
@@ -14594,7 +14923,8 @@ const TIER_MAP = {
   search_contacts: "web",
   list_contacts: "web",
   create_contact: "web",
-  delete_contact: "web"
+  delete_contact: "web",
+  set_assistant_language: "web"
 };
 const ACTION_DISPLAY_LABELS = {
   take_camera_snapshot: "Capturing camera snapshot",
@@ -14630,7 +14960,8 @@ const ACTION_DISPLAY_LABELS = {
   search_contacts: "Searching Contacts",
   list_contacts: "Opening Contacts",
   create_contact: "Creating Contact",
-  delete_contact: "Deleting Contact"
+  delete_contact: "Deleting Contact",
+  set_assistant_language: "Updating language lock"
 };
 function getAutomationTier(actionName) {
   return TIER_MAP[actionName] || "web";
@@ -14660,49 +14991,94 @@ function isSensitiveBridgeAction(actionName, args) {
   }
   return false;
 }
-async function testLocalBridgeHealth(overrideUrl, overrideToken) {
+const BRIDGE_HEALTH_CACHE_TTL_MS = 4e3;
+let cachedBridgeHealth = null;
+let inflightBridgeHealth = null;
+function invalidateBridgeHealthCache() {
+  cachedBridgeHealth = null;
+}
+async function testLocalBridgeHealth(overrideUrl, overrideToken, options) {
   const baseUrl = (overrideUrl ?? getBridgeUrl()).trim().replace(/\/+$/, "");
   const token = (overrideToken ?? getBridgeToken()).trim();
-  const started = performance.now();
-  const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), 3200);
-  try {
-    const headers = {};
-    if (token) headers["X-Bridge-Token"] = token;
-    const res = await fetch(`${baseUrl}/health`, {
-      method: "GET",
-      headers,
-      signal: controller.signal
-    });
-    const latencyMs = Math.max(1, Math.round(performance.now() - started));
-    if (!res.ok) {
-      return {
+  const cacheKey = `${baseUrl}|${token}`;
+  const forceFresh = overrideUrl !== void 0;
+  if (!forceFresh) {
+    if (cachedBridgeHealth && cachedBridgeHealth.key === cacheKey && Date.now() - cachedBridgeHealth.at < BRIDGE_HEALTH_CACHE_TTL_MS) {
+      return cachedBridgeHealth.result;
+    }
+    if (inflightBridgeHealth && inflightBridgeHealth.key === cacheKey) {
+      return inflightBridgeHealth.promise;
+    }
+  }
+  const probePromise = (async () => {
+    const started = performance.now();
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 2600);
+    try {
+      const headers = {};
+      if (token) headers["X-Bridge-Token"] = token;
+      const res = await fetch(`${baseUrl}/health`, {
+        method: "GET",
+        headers,
+        signal: controller.signal
+      });
+      const latencyMs = Math.max(1, Math.round(performance.now() - started));
+      if (!res.ok) {
+        const fail = {
+          online: false,
+          latencyMs,
+          error: `Bridge responded with HTTP ${res.status}.`
+        };
+        cachedBridgeHealth = { key: cacheKey, at: Date.now(), result: fail };
+        return fail;
+      }
+      const data = await res.json().catch(() => ({}));
+      const okResult = {
+        online: true,
+        latencyMs,
+        platform: data.platform || "Desktop OS",
+        hostname: data.hostname,
+        version: data.version || "4.1",
+        mcpEnabled: Boolean(data.mcp),
+        capabilities: data.capabilities
+      };
+      cachedBridgeHealth = { key: cacheKey, at: Date.now(), result: okResult };
+      return okResult;
+    } catch (err) {
+      const latencyMs = Math.max(1, Math.round(performance.now() - started));
+      const isMixedContent = typeof window !== "undefined" && window.location.protocol === "https:" && baseUrl.startsWith("http://") && !baseUrl.includes("127.0.0.1") && !baseUrl.includes("localhost");
+      const offlineResult = {
         online: false,
         latencyMs,
-        error: `Bridge responded with HTTP ${res.status}.`
+        error: isMixedContent ? "HTTPS page cannot reach a remote HTTP LAN address directly unless localhost or tunneled." : err instanceof Error && err.name === "AbortError" ? "Timed out reaching Desktop Bridge (2.6s)." : "Desktop Bridge is offline. Run `python jarvis_os_bridge.py` on your PC."
       };
+      cachedBridgeHealth = { key: cacheKey, at: Date.now(), result: offlineResult };
+      return offlineResult;
+    } finally {
+      window.clearTimeout(timer);
+      if ((inflightBridgeHealth == null ? void 0 : inflightBridgeHealth.key) === cacheKey) {
+        inflightBridgeHealth = null;
+      }
     }
-    const data = await res.json().catch(() => ({}));
-    return {
-      online: true,
-      latencyMs,
-      platform: data.platform || "Desktop OS",
-      hostname: data.hostname,
-      version: data.version || "4.0",
-      mcpEnabled: Boolean(data.mcp),
-      capabilities: data.capabilities
-    };
-  } catch (err) {
-    const latencyMs = Math.max(1, Math.round(performance.now() - started));
-    const isMixedContent = typeof window !== "undefined" && window.location.protocol === "https:" && baseUrl.startsWith("http://") && !baseUrl.includes("127.0.0.1") && !baseUrl.includes("localhost");
-    return {
-      online: false,
-      latencyMs,
-      error: isMixedContent ? "HTTPS page cannot reach a remote HTTP LAN address directly unless localhost or tunneled." : err instanceof Error && err.name === "AbortError" ? "Timed out reaching Desktop Bridge (3.2s)." : "Desktop Bridge is offline. Run `python jarvis_os_bridge.py` on your PC."
-    };
-  } finally {
-    window.clearTimeout(timer);
+  })();
+  if (!forceFresh) {
+    inflightBridgeHealth = { key: cacheKey, promise: probePromise };
   }
+  return probePromise;
+}
+const FAST_BRIDGE_ACTIONS = /* @__PURE__ */ new Set([
+  "mouse_control",
+  "press_hotkey",
+  "pc_clipboard",
+  "window_control",
+  "system_control",
+  "type_text",
+  "open_url"
+]);
+function getBridgeActionTimeoutMs(action) {
+  if (action === "run_custom_script") return 22e3;
+  if (FAST_BRIDGE_ACTIONS.has(action)) return 6500;
+  return 12e3;
 }
 function normalizeBridgeParams(action, params) {
   const out = { ...params };
@@ -14737,7 +15113,7 @@ async function executeBridgeCommand(action, params = {}) {
   const baseUrl = getBridgeUrl();
   const token = getBridgeToken();
   const normalizedParams = normalizeBridgeParams(action, params);
-  const timeoutMs = action === "run_custom_script" ? 22e3 : 14e3;
+  const timeoutMs = getBridgeActionTimeoutMs(action);
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -14772,6 +15148,7 @@ async function executeBridgeCommand(action, params = {}) {
       ...data.inlineImageBase64 ? { inlineImageBase64: data.inlineImageBase64 } : {}
     };
   } catch (err) {
+    invalidateBridgeHealthCache();
     const isAbort = err instanceof Error && err.name === "AbortError";
     const offlineMsg = isAbort ? `Desktop Bridge timed out running ${action}.` : "Desktop Bridge is offline on port 8765. Start `python jarvis_os_bridge.py` on your PC (downloadable in Settings → Desktop Bridge).";
     return {
@@ -15991,6 +16368,38 @@ async function executeAutomationAction(actionName, args = {}, callbacks) {
   const native = isNativeApp();
   const androidDevice = isAndroidDevice();
   switch (actionName) {
+    case "set_assistant_language": {
+      const requested = String(args.language || "").trim();
+      const normalized = normalizeAssistantLanguage(requested);
+      if (!normalized) {
+        const active = getLockedAssistantLanguage();
+        const activeMeta = ASSISTANT_LANGUAGE_META[active];
+        return {
+          ok: false,
+          tier: "web",
+          summary: `Unsupported language "${requested || "unknown"}". Locked to ${activeMeta.label}.`,
+          response: {
+            status: "rejected_unsupported_language",
+            activeLanguage: active,
+            allowedLanguages: ["hinglish", "english", "benglish"],
+            directive: `LANGUAGE LOCK UNCHANGED (${active.toUpperCase()}). "${requested}" is NOT permitted. Politely decline in ${activeMeta.label} and offer only Hinglish, English, or Benglish.`
+          }
+        };
+      }
+      const saved = setLockedAssistantLanguage(normalized);
+      const meta = ASSISTANT_LANGUAGE_META[saved];
+      return {
+        ok: true,
+        tier: "web",
+        summary: `Language permanently locked to ${meta.label}`,
+        response: {
+          status: "success",
+          lockedLanguage: saved,
+          label: meta.label,
+          directive: saved === "benglish" ? "SYSTEM LANGUAGE LOCK UPDATED TO BENGLISH. From this exact word onward, reply and speak EXCLUSIVELY in natural Roman-script Benglish (never Bengali Unicode script, never Hindi/Hinglish, never pure English) until the user explicitly switches." : saved === "english" ? "SYSTEM LANGUAGE LOCK UPDATED TO ENGLISH. From this exact word onward, reply and speak EXCLUSIVELY in polished, concise Butler English until the user explicitly switches." : "SYSTEM LANGUAGE LOCK UPDATED TO HINGLISH. From this exact word onward, reply and speak EXCLUSIVELY in natural Roman-script Hinglish (never Devanagari Unicode script, never Benglish, never pure English) until the user explicitly switches."
+        }
+      };
+    }
     case "take_camera_snapshot": {
       const snap = await captureCameraSnapshotBase64();
       if (!snap.ok || !snap.base64) {
@@ -16160,7 +16569,7 @@ async function executeAutomationAction(actionName, args = {}, callbacks) {
       if (!phone && contactName) {
         try {
           const { resolveContactForAction } = await __vitePreload(async () => {
-            const { resolveContactForAction: resolveContactForAction2 } = await import("./googleContacts-HeQxpEvf.js").then((n) => n.o);
+            const { resolveContactForAction: resolveContactForAction2 } = await import("./googleContacts-DX3kFiI9.js").then((n) => n.o);
             return { resolveContactForAction: resolveContactForAction2 };
           }, true ? __vite__mapDeps([0,1,2]) : void 0);
           const decision = await resolveContactForAction(contactName, {
@@ -16350,7 +16759,7 @@ async function executeAutomationAction(actionName, args = {}, callbacks) {
       if (digitCount < 3 && contactName) {
         try {
           const { resolveContactForAction } = await __vitePreload(async () => {
-            const { resolveContactForAction: resolveContactForAction2 } = await import("./googleContacts-HeQxpEvf.js").then((n) => n.o);
+            const { resolveContactForAction: resolveContactForAction2 } = await import("./googleContacts-DX3kFiI9.js").then((n) => n.o);
             return { resolveContactForAction: resolveContactForAction2 };
           }, true ? __vite__mapDeps([0,1,2]) : void 0);
           const decision = await resolveContactForAction(contactName, {
@@ -16454,7 +16863,7 @@ async function executeAutomationAction(actionName, args = {}, callbacks) {
       if (phoneNumber.replace(/[^\d]/g, "").length < 3 && contactName) {
         try {
           const { resolveContactForAction } = await __vitePreload(async () => {
-            const { resolveContactForAction: resolveContactForAction2 } = await import("./googleContacts-HeQxpEvf.js").then((n) => n.o);
+            const { resolveContactForAction: resolveContactForAction2 } = await import("./googleContacts-DX3kFiI9.js").then((n) => n.o);
             return { resolveContactForAction: resolveContactForAction2 };
           }, true ? __vite__mapDeps([0,1,2]) : void 0);
           const decision = await resolveContactForAction(contactName, {
@@ -17028,7 +17437,7 @@ async function executeAutomationAction(actionName, args = {}, callbacks) {
     case "search_contacts": {
       const query = String(args.query || args.name || "").trim();
       const { ContactsAuthError, searchAllAvailableContacts } = await __vitePreload(async () => {
-        const { ContactsAuthError: ContactsAuthError2, searchAllAvailableContacts: searchAllAvailableContacts2 } = await import("./googleContacts-HeQxpEvf.js").then((n) => n.o);
+        const { ContactsAuthError: ContactsAuthError2, searchAllAvailableContacts: searchAllAvailableContacts2 } = await import("./googleContacts-DX3kFiI9.js").then((n) => n.o);
         return { ContactsAuthError: ContactsAuthError2, searchAllAvailableContacts: searchAllAvailableContacts2 };
       }, true ? __vite__mapDeps([0,1,2]) : void 0);
       const { evaluateContactResolution, learnContactAlias } = await __vitePreload(async () => {
@@ -17107,7 +17516,7 @@ async function executeAutomationAction(actionName, args = {}, callbacks) {
     case "list_contacts": {
       const limit = Math.min(50, Math.max(5, Number(args.limit ?? 20)));
       const { ContactsAuthError, listAllAvailableContacts } = await __vitePreload(async () => {
-        const { ContactsAuthError: ContactsAuthError2, listAllAvailableContacts: listAllAvailableContacts2 } = await import("./googleContacts-HeQxpEvf.js").then((n) => n.o);
+        const { ContactsAuthError: ContactsAuthError2, listAllAvailableContacts: listAllAvailableContacts2 } = await import("./googleContacts-DX3kFiI9.js").then((n) => n.o);
         return { ContactsAuthError: ContactsAuthError2, listAllAvailableContacts: listAllAvailableContacts2 };
       }, true ? __vite__mapDeps([0,1,2]) : void 0);
       try {
@@ -17172,7 +17581,7 @@ async function executeAutomationAction(actionName, args = {}, callbacks) {
         };
       }
       const { ContactsAuthError, createGoogleContact, saveLocalContact } = await __vitePreload(async () => {
-        const { ContactsAuthError: ContactsAuthError2, createGoogleContact: createGoogleContact2, saveLocalContact: saveLocalContact2 } = await import("./googleContacts-HeQxpEvf.js").then((n) => n.o);
+        const { ContactsAuthError: ContactsAuthError2, createGoogleContact: createGoogleContact2, saveLocalContact: saveLocalContact2 } = await import("./googleContacts-DX3kFiI9.js").then((n) => n.o);
         return { ContactsAuthError: ContactsAuthError2, createGoogleContact: createGoogleContact2, saveLocalContact: saveLocalContact2 };
       }, true ? __vite__mapDeps([0,1,2]) : void 0);
       try {
@@ -17238,7 +17647,7 @@ async function executeAutomationAction(actionName, args = {}, callbacks) {
         };
       }
       const { deleteGoogleContact, deleteLocalContact } = await __vitePreload(async () => {
-        const { deleteGoogleContact: deleteGoogleContact2, deleteLocalContact: deleteLocalContact2 } = await import("./googleContacts-HeQxpEvf.js").then((n) => n.o);
+        const { deleteGoogleContact: deleteGoogleContact2, deleteLocalContact: deleteLocalContact2 } = await import("./googleContacts-DX3kFiI9.js").then((n) => n.o);
         return { deleteGoogleContact: deleteGoogleContact2, deleteLocalContact: deleteLocalContact2 };
       }, true ? __vite__mapDeps([0,1,2]) : void 0);
       try {
@@ -19666,11 +20075,12 @@ function wrapChatError(err) {
 }
 async function streamChat(options) {
   var _a;
+  const effectiveLanguage = options.language ?? getLockedAssistantLanguage();
   if (options.forceDirect) {
     const customKey = getCustomApiKey();
     if (customKey) {
       try {
-        await streamChatDirect(customKey, options);
+        await streamChatDirect(customKey, { ...options, language: effectiveLanguage });
         return;
       } catch (err) {
         throw wrapChatError(err);
@@ -19713,6 +20123,7 @@ async function streamChat(options) {
         enableSearch: options.enableSearch,
         enableHardwareTools: options.enableHardwareTools,
         memoryContext: options.memoryContext || "",
+        language: effectiveLanguage,
         localTime: (/* @__PURE__ */ new Date()).toLocaleString()
       })
     });
@@ -19822,7 +20233,7 @@ async function streamChat(options) {
       );
     }
     try {
-      await streamChatDirect(customKey, options);
+      await streamChatDirect(customKey, { ...options, language: effectiveLanguage });
     } catch (err) {
       throw wrapChatError(err);
     }
@@ -20090,19 +20501,20 @@ function speakSingleSentenceWithBrowser(spoken, signal) {
   return new Promise((resolve) => {
     let settled = false;
     const utterance = new SpeechSynthesisUtterance(spoken);
-    utterance.lang = "hi-IN";
+    const lockedLang = getLockedAssistantLanguage();
+    utterance.lang = lockedLang === "english" ? "en-GB" : lockedLang === "benglish" ? "en-IN" : "hi-IN";
     utterance.rate = 1.03;
     try {
       const voices = window.speechSynthesis.getVoices();
-      const preferred = voices.find((v) => /hi[-_]IN/i.test(v.lang)) || voices.find((v) => /en[-_]IN/i.test(v.lang)) || voices.find((v) => /en[-_](GB|US)/i.test(v.lang));
+      const preferred = lockedLang === "english" ? voices.find((v) => /en[-_]GB/i.test(v.lang)) || voices.find((v) => /en[-_]IN/i.test(v.lang)) || voices.find((v) => /en[-_]US/i.test(v.lang)) : lockedLang === "benglish" ? voices.find((v) => /en[-_]IN/i.test(v.lang)) || voices.find((v) => /bn[-_]IN/i.test(v.lang)) || voices.find((v) => /hi[-_]IN/i.test(v.lang)) || voices.find((v) => /en[-_](GB|US)/i.test(v.lang)) : voices.find((v) => /hi[-_]IN/i.test(v.lang)) || voices.find((v) => /en[-_]IN/i.test(v.lang)) || voices.find((v) => /en[-_](GB|US)/i.test(v.lang));
       if (preferred) {
         utterance.voice = preferred;
         utterance.lang = preferred.lang;
       } else {
-        utterance.lang = "en-IN";
+        utterance.lang = lockedLang === "english" ? "en-GB" : "en-IN";
       }
     } catch {
-      utterance.lang = "en-IN";
+      utterance.lang = lockedLang === "english" ? "en-GB" : "en-IN";
     }
     const done = () => {
       if (settled) return;
@@ -20786,7 +21198,7 @@ function useSpeechDictation({ onInterim, onFinal, onError }) {
   return { isListening, isSupported, start, stop, toggle };
 }
 const App$1 = registerPlugin("App", {
-  web: () => __vitePreload(() => import("./web-DJ-A0084.js"), true ? __vite__mapDeps([3,4,5,6,7]) : void 0).then((m) => new m.AppWeb())
+  web: () => __vitePreload(() => import("./web-C0pL4bcG.js"), true ? __vite__mapDeps([3,4,5,6,7]) : void 0).then((m) => new m.AppWeb())
 });
 var Style;
 (function(Style2) {
@@ -20802,7 +21214,7 @@ var Animation;
 })(Animation || (Animation = {}));
 const StatusBar = registerPlugin("StatusBar");
 const SplashScreen = registerPlugin("SplashScreen", {
-  web: () => __vitePreload(() => import("./web-CMd4J87H.js"), true ? __vite__mapDeps([8,4,5,6,7]) : void 0).then((m) => new m.SplashScreenWeb())
+  web: () => __vitePreload(() => import("./web-BF85YunV.js"), true ? __vite__mapDeps([8,4,5,6,7]) : void 0).then((m) => new m.SplashScreenWeb())
 });
 function useNativeAndroid({
   overlay,
@@ -20857,7 +21269,6 @@ function getRecognitionConstructor() {
   const w = window;
   return w.SpeechRecognition || w.webkitSpeechRecognition;
 }
-const WAKE_REGEX = /\b(?:hey\s+jarvis|hi\s+jarvis|hello\s+jarvis|ok(?:ay)?\s+jarvis|yo\s+jarvis|oye\s+jarvis|suno\s+jarvis|jarvis)\b[\s,.:;!?-]*(.*)/i;
 const SLEEP_PHRASE_REGEX = /^(?:stop\s+listening|go\s+to\s+sleep|sleep\s+now|thank\s+you(?:\s+jarvis)?|thanks(?:\s+jarvis)?|shukriya(?:\s+jarvis)?|dhanyawad(?:\s+jarvis)?|bas(?:\s+jarvis)?|bye(?:\s+jarvis)?|band\s+karo|ruk\s+jao)[\s.!?,]*$/i;
 const FOLLOW_UP_WINDOW_MS = 9e3;
 const INTERIM_SILENCE_COMMIT_MS = 1250;
@@ -20887,7 +21298,7 @@ function useWakeWord({
   const wasPausedRef = reactExports.useRef(isPaused);
   const lastDispatchedRef = reactExports.useRef({ text: "", time: 0 });
   const latestInterimCommandRef = reactExports.useRef("");
-  const hasStartedOnceRef = reactExports.useRef(false);
+  reactExports.useRef(false);
   const backgroundSuspendedRef = reactExports.useRef(false);
   const wakeLockRef = reactExports.useRef(null);
   const keepAliveAudioCtxRef = reactExports.useRef(null);
@@ -20898,7 +21309,7 @@ function useWakeWord({
   const onWakeOnlyRef = reactExports.useRef(onWakeOnly);
   reactExports.useEffect(() => {
     enabledRef.current = enabled;
-    if (!enabled) {
+    {
       setPermissionDenied(false);
       activeConversationSessionRef.current = false;
       setIsFollowUpMode(false);
@@ -21030,7 +21441,7 @@ function useWakeWord({
       }
     }
   }, [armFollowUpTimeout]);
-  const shouldKeepAlive = enabled || keepAwake;
+  const shouldKeepAlive = keepAwake;
   reactExports.useEffect(() => {
     if (!shouldKeepAlive) {
       void setNativeHandsFreeBackgroundService(false);
@@ -21054,14 +21465,6 @@ function useWakeWord({
         keepAliveAudioCtxRef.current = null;
       }
       return;
-    }
-    if (enabled) {
-      const isHiddenNow = typeof document !== "undefined" && document.visibilityState === "hidden";
-      void setNativeHandsFreeBackgroundService(
-        true,
-        isFollowUpMode ? "Hands-Free conversation active — speak anytime" : 'Listening for "Hey Jarvis" in background',
-        isNativeApp() && isHiddenNow
-      );
     }
     const requestWakeLock = async () => {
       var _a;
@@ -21138,32 +21541,12 @@ function useWakeWord({
     };
     ensureAudioAndMediaSession();
     const handleVisibilityOrFocus = () => {
-      var _a;
       if (document.visibilityState === "visible") {
         backgroundSuspendedRef.current = false;
         void requestWakeLock();
         ensureAudioAndMediaSession();
-        if (enabled && isNativeApp()) {
-          void setNativeHandsFreeBackgroundService(
-            true,
-            'Hands-Free ready — say "Hey Jarvis"',
-            false
-          );
-        }
       } else if (document.visibilityState === "hidden") {
         backgroundSuspendedRef.current = true;
-        if (enabled && isNativeApp()) {
-          try {
-            (_a = recognitionRef.current) == null ? void 0 : _a.stop();
-          } catch {
-          }
-          isRunningRef.current = false;
-          void setNativeHandsFreeBackgroundService(
-            true,
-            'Listening for "Hey Jarvis" while other apps are open',
-            true
-          );
-        }
       }
     };
     document.addEventListener("visibilitychange", handleVisibilityOrFocus);
@@ -21176,32 +21559,18 @@ function useWakeWord({
     };
   }, [shouldKeepAlive, enabled, isFollowUpMode, activateImmediateListen]);
   reactExports.useEffect(() => {
-    if (!enabled || !isNativeApp()) return;
-    return subscribeNativeBackgroundCommands((commandText) => {
-      if (!enabledRef.current) return;
-      triggerCommandDispatch(commandText);
-    });
+    return;
   }, [enabled, triggerCommandDispatch]);
   reactExports.useEffect(() => {
-    const previouslyPaused = wasPausedRef.current;
+    wasPausedRef.current;
     wasPausedRef.current = isPaused;
-    if (previouslyPaused && !isPaused && enabled && activeConversationSessionRef.current) {
-      awaitingFollowUpRef.current = true;
-      latestInterimCommandRef.current = "";
-      setIsWakeActivated(true);
-      setIsFollowUpMode(true);
-      setHeardCommandPreview("");
-      playWakeAcknowledgementTone();
-      armFollowUpTimeout(FOLLOW_UP_WINDOW_MS);
-    }
   }, [isPaused, enabled, armFollowUpTimeout]);
   reactExports.useEffect(() => {
-    var _a;
     const Ctor = getRecognitionConstructor();
     if (!Ctor) return;
-    if (!enabled || isPaused || permissionDenied) {
+    {
       clearTimers();
-      if (!enabled) {
+      {
         awaitingFollowUpRef.current = false;
         activeConversationSessionRef.current = false;
         setIsWakeActivated(false);
@@ -21217,160 +21586,6 @@ function useWakeWord({
       }
       return;
     }
-    let unmounted = false;
-    const recognition = new Ctor();
-    recognition.continuous = true;
-    recognition.interimResults = true;
-    recognition.lang = ((_a = navigator.language) == null ? void 0 : _a.startsWith("hi")) ? "hi-IN" : "en-IN";
-    recognitionRef.current = recognition;
-    const safeStart = () => {
-      if (unmounted || !enabledRef.current || isPausedRef.current || isRunningRef.current) {
-        return;
-      }
-      if (isNativeApp() && document.visibilityState === "hidden") {
-        return;
-      }
-      try {
-        recognition.start();
-      } catch {
-      }
-    };
-    recognition.onstart = () => {
-      isRunningRef.current = true;
-      hasStartedOnceRef.current = true;
-      backgroundSuspendedRef.current = false;
-      if (!unmounted) {
-        setIsArmed(true);
-        setPermissionDenied(false);
-      }
-    };
-    recognition.onresult = (event) => {
-      var _a2, _b, _c;
-      if (!enabledRef.current || isPausedRef.current) return;
-      for (let i = event.resultIndex; i < event.results.length; i += 1) {
-        const result = event.results[i];
-        const transcript = (((_a2 = result[0]) == null ? void 0 : _a2.transcript) || "").trim();
-        if (!transcript) continue;
-        if (awaitingFollowUpRef.current) {
-          const matchInFollowUp = transcript.match(WAKE_REGEX);
-          const effectiveFollowUp = matchInFollowUp && ((_b = matchInFollowUp[1]) == null ? void 0 : _b.trim()) ? matchInFollowUp[1].trim() : matchInFollowUp ? "" : transcript;
-          if (!effectiveFollowUp) {
-            armFollowUpTimeout(FOLLOW_UP_WINDOW_MS);
-            continue;
-          }
-          setHeardCommandPreview(effectiveFollowUp);
-          if (result.isFinal) {
-            triggerCommandDispatch(effectiveFollowUp);
-            return;
-          } else {
-            scheduleInterimSilenceCommit(effectiveFollowUp);
-          }
-          continue;
-        }
-        const match = transcript.match(WAKE_REGEX);
-        if (match) {
-          const trailingCommand = (match[1] || "").trim();
-          if (!awaitingFollowUpRef.current) {
-            playWakeAcknowledgementTone();
-            haptics.medium();
-            setIsWakeActivated(true);
-            setIsFollowUpMode(false);
-            (_c = onWakeOnlyRef.current) == null ? void 0 : _c.call(onWakeOnlyRef);
-          }
-          if (trailingCommand.length >= 2) {
-            setHeardCommandPreview(trailingCommand);
-            if (result.isFinal) {
-              triggerCommandDispatch(trailingCommand);
-              return;
-            } else {
-              awaitingFollowUpRef.current = true;
-              scheduleInterimSilenceCommit(trailingCommand);
-            }
-          } else {
-            awaitingFollowUpRef.current = true;
-            activeConversationSessionRef.current = true;
-            setHeardCommandPreview("");
-            armFollowUpTimeout(FOLLOW_UP_WINDOW_MS);
-          }
-        }
-      }
-    };
-    recognition.onerror = (event) => {
-      const isHidden = document.visibilityState === "hidden";
-      if (event.error === "not-allowed" || event.error === "service-not-allowed") {
-        isRunningRef.current = false;
-        setIsArmed(false);
-        if (isHidden || event.error === "service-not-allowed" && hasStartedOnceRef.current) {
-          backgroundSuspendedRef.current = true;
-        } else {
-          setPermissionDenied(true);
-        }
-      } else if (event.error === "aborted" || event.error === "audio-capture") {
-        isRunningRef.current = false;
-        if (isHidden) {
-          backgroundSuspendedRef.current = true;
-          setIsArmed(false);
-        }
-      }
-    };
-    recognition.onend = () => {
-      isRunningRef.current = false;
-      if (unmounted || !enabledRef.current || isPausedRef.current) {
-        setIsArmed(false);
-        return;
-      }
-      const pendingInterim = latestInterimCommandRef.current.trim();
-      if (pendingInterim && awaitingFollowUpRef.current) {
-        triggerCommandDispatch(pendingInterim);
-        return;
-      }
-      if (document.visibilityState === "hidden") {
-        backgroundSuspendedRef.current = true;
-        setIsArmed(false);
-        return;
-      }
-      if (restartTimerRef.current !== null) {
-        window.clearTimeout(restartTimerRef.current);
-      }
-      restartTimerRef.current = window.setTimeout(() => {
-        safeStart();
-      }, 160);
-    };
-    safeStart();
-    const watchdogInterval = window.setInterval(() => {
-      if (!unmounted && enabledRef.current && !isPausedRef.current && !isRunningRef.current && document.visibilityState === "visible") {
-        safeStart();
-      }
-    }, 2600);
-    const handleResumeCheck = () => {
-      if (document.visibilityState !== "visible") return;
-      backgroundSuspendedRef.current = false;
-      if (!unmounted && enabledRef.current && !isPausedRef.current && !isRunningRef.current) {
-        if (restartTimerRef.current !== null) {
-          window.clearTimeout(restartTimerRef.current);
-        }
-        restartTimerRef.current = window.setTimeout(() => {
-          safeStart();
-        }, 280);
-      }
-    };
-    document.addEventListener("visibilitychange", handleResumeCheck);
-    window.addEventListener("focus", handleResumeCheck);
-    window.addEventListener("pageshow", handleResumeCheck);
-    return () => {
-      unmounted = true;
-      window.clearInterval(watchdogInterval);
-      document.removeEventListener("visibilitychange", handleResumeCheck);
-      window.removeEventListener("focus", handleResumeCheck);
-      window.removeEventListener("pageshow", handleResumeCheck);
-      clearTimers();
-      try {
-        recognition.onend = null;
-        recognition.stop();
-      } catch {
-      }
-      isRunningRef.current = false;
-    };
   }, [
     enabled,
     isPaused,
@@ -21499,14 +21714,6 @@ const SPRING_SNAPPY = {
   restDelta: 1e-3,
   restSpeed: 0.01
 };
-const SPRING_GENTLE = {
-  type: "spring",
-  stiffness: 300,
-  damping: 32,
-  mass: 0.85,
-  restDelta: 1e-3,
-  restSpeed: 0.01
-};
 const VoiceHub = React.memo(({
   userName = null,
   isListening,
@@ -21518,12 +21725,11 @@ const VoiceHub = React.memo(({
   isOnline,
   suggestions,
   wakeWordEnabled = false,
-  wakeWordArmed = false,
-  wakeWordSupported = false,
-  isWakeActivated = false,
-  isFollowUpMode = false,
-  wakePreview = "",
+  backgroundVoice = null,
   onToggleWakeWord,
+  onToggleBackgroundMute,
+  onInterruptBackgroundVoice,
+  onUnlockBackgroundAudio,
   onToggleListening,
   onStopSpeaking,
   onOpenLiveVoice,
@@ -21537,39 +21743,89 @@ const VoiceHub = React.memo(({
   reactExports.useEffect(() => {
     return subscribePiperEngine(setPiperState);
   }, []);
-  const statusLabel = !isOnline ? "Offline · Cached history ready" : isFollowUpMode ? "Follow-up active · Keep talking naturally" : isWakeActivated ? "Wake word heard · Listening for command" : isListening ? "Listening to your voice" : isSpeakingTts ? "JARVIS is speaking · Tap orb to interrupt" : isProcessing ? "Preparing your response" : piperState.status === "downloading" ? `Caching offline voice (${piperState.progressPercent}%) · Cloud TTS active` : wakeWordEnabled && wakeWordArmed ? "Hands-free active · Say “Hey Jarvis” anytime" : "Ready when you are";
-  const activeCaption = liveTranscript || wakePreview;
+  const bgActive = Boolean(wakeWordEnabled && backgroundVoice && backgroundVoice.status !== "closed");
+  const bgPaused = Boolean(wakeWordEnabled && (backgroundVoice == null ? void 0 : backgroundVoice.status) === "paused");
+  const bgConnecting = Boolean(
+    wakeWordEnabled && ((backgroundVoice == null ? void 0 : backgroundVoice.status) === "connecting" || (backgroundVoice == null ? void 0 : backgroundVoice.status) === "reconnecting" || !backgroundVoice)
+  );
+  const bgConnected = Boolean(wakeWordEnabled && (backgroundVoice == null ? void 0 : backgroundVoice.status) === "connected");
+  const bgMuted = Boolean(bgConnected && (backgroundVoice == null ? void 0 : backgroundVoice.isMuted));
+  const bgSpeaking = Boolean(bgConnected && (backgroundVoice == null ? void 0 : backgroundVoice.isSpeaking));
+  const bgListening = Boolean(bgConnected && (backgroundVoice == null ? void 0 : backgroundVoice.isListening));
+  const bgNeedsAudioUnlock = Boolean(wakeWordEnabled && (backgroundVoice == null ? void 0 : backgroundVoice.needsAudioUnlock) && !bgPaused);
+  const statusLabel = !isOnline ? "Offline · Cached history ready" : isListening ? "Listening to your voice" : isSpeakingTts ? "JARVIS is speaking · Tap orb to interrupt" : isProcessing ? "Preparing your response" : bgSpeaking ? "Live Voice speaking · Tap orb to interrupt" : bgMuted ? "Background Live Voice muted · Tap orb to unmute" : bgListening ? "Live Voice active in background · Just speak" : bgPaused ? "Background Live Voice paused · Auto-resumes" : bgConnecting ? "Connecting background Live Voice..." : piperState.status === "downloading" ? `Caching offline voice (${piperState.progressPercent}%) · Cloud TTS active` : "Ready when you are";
+  const bgCaption = bgActive && !bgPaused ? (backgroundVoice == null ? void 0 : backgroundVoice.aiCaption) || (backgroundVoice == null ? void 0 : backgroundVoice.userCaption) || (backgroundVoice == null ? void 0 : backgroundVoice.toolStatusBanner) || "" : "";
+  const activeCaption = liveTranscript || bgCaption;
   const greetingName = (userName == null ? void 0 : userName.trim()) || "Sir";
-  const isActivelyHearing = isListening || isWakeActivated;
+  const isActivelyHearing = isListening || bgListening;
+  const isActivelySpeaking = isSpeakingTts || bgSpeaking;
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "h-full w-full flex flex-col justify-between px-4 sm:px-6 pt-4 pb-4 overflow-y-auto custom-scrollbar", children: [
     /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex flex-col items-center gap-2", children: [
-      wakeWordSupported && onToggleWakeWord && /* @__PURE__ */ jsxRuntimeExports.jsx(
+      onToggleWakeWord && /* @__PURE__ */ jsxRuntimeExports.jsxs(
         motion.div,
         {
           initial: { opacity: 0, y: -6 },
           animate: { opacity: 1, y: 0 },
           transition: { duration: 0.34, ease: EASE_OUT_EXPO },
-          className: "flex justify-center",
-          children: /* @__PURE__ */ jsxRuntimeExports.jsxs(
-            motion.button,
-            {
-              type: "button",
-              whileTap: { scale: 0.95 },
-              transition: SPRING_SNAPPY,
-              onClick: () => {
-                haptics.light();
-                onToggleWakeWord();
-              },
-              "aria-pressed": wakeWordEnabled,
-              className: `min-h-[40px] px-3.5 rounded-2xl text-xs font-semibold flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 ${isWakeActivated ? "clay-btn-primary text-white" : wakeWordEnabled ? "clay-btn-teal text-white" : "clay-btn-soft text-[#5A5148] dark:text-[#D4C9BC]"}`,
-              children: [
-                wakeWordEnabled ? /* @__PURE__ */ jsxRuntimeExports.jsx(Radio, { size: 14 }) : /* @__PURE__ */ jsxRuntimeExports.jsx(MicOff, { size: 14 }),
-                /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: isFollowUpMode ? "Follow-Up Listening" : isWakeActivated ? "Jarvis Awake" : wakeWordEnabled ? "“Hey Jarvis” Active" : "Enable “Hey Jarvis”" })
-              ]
-            }
-          )
+          className: "flex items-center justify-center gap-2 flex-wrap",
+          children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsxs(
+              motion.button,
+              {
+                type: "button",
+                whileTap: { scale: 0.95 },
+                transition: SPRING_SNAPPY,
+                onClick: () => {
+                  haptics.light();
+                  onToggleWakeWord();
+                },
+                "aria-pressed": wakeWordEnabled,
+                className: `min-h-[40px] px-3.5 rounded-2xl text-xs font-semibold flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 ${bgSpeaking ? "clay-btn-primary text-white" : wakeWordEnabled && !bgPaused && !bgMuted ? "clay-btn-teal text-white" : "clay-btn-soft text-[#5A5148] dark:text-[#D4C9BC]"}`,
+                children: [
+                  wakeWordEnabled ? /* @__PURE__ */ jsxRuntimeExports.jsx(Radio, { size: 14 }) : /* @__PURE__ */ jsxRuntimeExports.jsx(MicOff, { size: 14 }),
+                  /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: !wakeWordEnabled ? "Enable “Hey Jarvis”" : bgPaused ? "Live Voice Paused" : bgConnecting ? "Connecting Live Voice…" : bgMuted ? "Live Voice Muted" : bgSpeaking ? "JARVIS Speaking" : "“Hey Jarvis” Live" })
+                ]
+              }
+            ),
+            wakeWordEnabled && !bgPaused && onToggleBackgroundMute && /* @__PURE__ */ jsxRuntimeExports.jsx(
+              motion.button,
+              {
+                type: "button",
+                whileTap: { scale: 0.93 },
+                transition: SPRING_SNAPPY,
+                onClick: () => {
+                  haptics.light();
+                  onToggleBackgroundMute();
+                },
+                "aria-label": bgMuted ? "Unmute background live voice" : "Mute background live voice",
+                "aria-pressed": bgMuted,
+                className: `min-h-[40px] min-w-[40px] px-2.5 rounded-2xl text-xs font-semibold flex items-center justify-center transition-colors shrink-0 ${bgMuted ? "clay-btn-primary text-white" : "clay-btn-soft text-[#5A5148] dark:text-[#D4C9BC]"}`,
+                children: bgMuted ? /* @__PURE__ */ jsxRuntimeExports.jsx(MicOff, { size: 15 }) : /* @__PURE__ */ jsxRuntimeExports.jsx(Mic, { size: 15 })
+              }
+            )
+          ]
         }
       ),
+      /* @__PURE__ */ jsxRuntimeExports.jsx(AnimatePresence, { initial: false, children: bgNeedsAudioUnlock && onUnlockBackgroundAudio && /* @__PURE__ */ jsxRuntimeExports.jsxs(
+        motion.button,
+        {
+          type: "button",
+          initial: { opacity: 0, y: -4, scale: 0.96 },
+          animate: { opacity: 1, y: 0, scale: 1 },
+          exit: { opacity: 0, y: -4, scale: 0.96 },
+          transition: { duration: 0.16, ease: EASE_OUT_EXPO },
+          onClick: () => {
+            haptics.medium();
+            onUnlockBackgroundAudio();
+          },
+          className: "min-h-[36px] px-3.5 rounded-2xl clay-btn-primary text-[11px] font-semibold text-white flex items-center gap-1.5",
+          children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx(Volume2, { size: 13 }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Tap to enable Live Voice speaker" })
+          ]
+        },
+        "bg-voice-audio-unlock"
+      ) }),
       /* @__PURE__ */ jsxRuntimeExports.jsx(AnimatePresence, { initial: false, children: piperState.status === "downloading" && /* @__PURE__ */ jsxRuntimeExports.jsxs(
         motion.div,
         {
@@ -21642,63 +21898,40 @@ const VoiceHub = React.memo(({
           transition: { duration: 0.22, ease: EASE_OUT_EXPO },
           className: "relative flex items-center justify-center transform-gpu",
           children: [
-            !isActivelyHearing && !isProcessing && !isSpeakingTts && /* @__PURE__ */ jsxRuntimeExports.jsx(
+            !isActivelyHearing && !isProcessing && !isActivelySpeaking && /* @__PURE__ */ jsxRuntimeExports.jsx(
               "div",
               {
                 "aria-hidden": "true",
                 className: "absolute w-48 h-48 rounded-full border border-[#DC5537]/16 bg-radial from-[#EE7952]/10 to-transparent pointer-events-none orb-ambient-ring"
               }
             ),
-            /* @__PURE__ */ jsxRuntimeExports.jsxs(AnimatePresence, { children: [
-              (isActivelyHearing || isSpeakingTts) && /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
-                /* @__PURE__ */ jsxRuntimeExports.jsx(
-                  motion.div,
-                  {
-                    "aria-hidden": "true",
-                    initial: { scale: 0.92, opacity: 0 },
-                    animate: { scale: [0.95, 1.24], opacity: [0.62, 0] },
-                    exit: { opacity: 0, scale: 1.04 },
-                    transition: { duration: 1.35, repeat: Infinity, ease: EASE_OUT_EXPO },
-                    className: `absolute w-48 h-48 rounded-full border-2 pointer-events-none will-change-transform ${isSpeakingTts ? "border-[#317474]/45" : "border-[#DC5537]/45"}`
-                  },
-                  "ripple-1"
-                ),
-                /* @__PURE__ */ jsxRuntimeExports.jsx(
-                  motion.div,
-                  {
-                    "aria-hidden": "true",
-                    initial: { scale: 0.92, opacity: 0 },
-                    animate: { scale: [0.95, 1.3], opacity: [0.42, 0] },
-                    exit: { opacity: 0, scale: 1.04 },
-                    transition: { duration: 1.35, delay: 0.45, repeat: Infinity, ease: EASE_OUT_EXPO },
-                    className: `absolute w-48 h-48 rounded-full border pointer-events-none will-change-transform ${isSpeakingTts ? "border-[#317474]/30" : "border-[#DC5537]/30"}`
-                  },
-                  "ripple-2"
-                )
-              ] }),
-              isProcessing && !isActivelyHearing && !isSpeakingTts && /* @__PURE__ */ jsxRuntimeExports.jsx(
-                motion.div,
+            (isActivelyHearing || isActivelySpeaking) && /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsx(
+                "div",
                 {
                   "aria-hidden": "true",
-                  initial: { scale: 0.95, opacity: 0 },
-                  animate: { scale: [0.98, 1.1, 0.98], opacity: [0.35, 0.62, 0.35] },
-                  exit: { opacity: 0 },
-                  transition: { duration: 1.5, repeat: Infinity, ease: "easeInOut" },
-                  className: "absolute w-48 h-48 rounded-full border border-[#317474]/40 bg-[#317474]/8 pointer-events-none will-change-transform"
-                },
-                "processing-halo"
+                  className: `absolute w-48 h-48 rounded-full border-2 pointer-events-none orb-ripple-1 ${isActivelySpeaking ? "border-[#317474]/45" : "border-[#DC5537]/45"}`
+                }
+              ),
+              /* @__PURE__ */ jsxRuntimeExports.jsx(
+                "div",
+                {
+                  "aria-hidden": "true",
+                  className: `absolute w-48 h-48 rounded-full border pointer-events-none orb-ripple-2 ${isActivelySpeaking ? "border-[#317474]/30" : "border-[#DC5537]/30"}`
+                }
               )
             ] }),
-            /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "w-44 h-44 rounded-full clay-inset flex items-center justify-center p-4 relative z-10", children: /* @__PURE__ */ jsxRuntimeExports.jsx(
-              motion.div,
+            (isProcessing || bgConnecting) && !isActivelyHearing && !isActivelySpeaking && /* @__PURE__ */ jsxRuntimeExports.jsx(
+              "div",
               {
-                animate: isActivelyHearing || isSpeakingTts ? { scale: [1, 1.045, 1] } : isProcessing ? { scale: [1, 1.024, 1] } : { scale: 1 },
-                transition: isActivelyHearing || isSpeakingTts || isProcessing ? {
-                  duration: isActivelyHearing || isSpeakingTts ? 0.95 : 1.5,
-                  repeat: Infinity,
-                  ease: "easeInOut"
-                } : SPRING_GENTLE,
-                className: "w-full h-full rounded-full flex items-center justify-center will-change-transform",
+                "aria-hidden": "true",
+                className: "absolute w-48 h-48 rounded-full border border-[#317474]/40 bg-[#317474]/8 pointer-events-none orb-processing-halo"
+              }
+            ),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "w-44 h-44 rounded-full clay-inset flex items-center justify-center p-4 relative z-10", children: /* @__PURE__ */ jsxRuntimeExports.jsx(
+              "div",
+              {
+                className: `w-full h-full rounded-full flex items-center justify-center ${isActivelyHearing || isActivelySpeaking ? "orb-core-pulse-active" : isProcessing || bgConnecting ? "orb-core-pulse-thinking" : ""}`,
                 children: /* @__PURE__ */ jsxRuntimeExports.jsxs(
                   motion.button,
                   {
@@ -21708,15 +21941,27 @@ const VoiceHub = React.memo(({
                     transition: SPRING_SNAPPY,
                     onClick: () => {
                       haptics.medium();
+                      if (bgNeedsAudioUnlock && onUnlockBackgroundAudio) {
+                        onUnlockBackgroundAudio();
+                        return;
+                      }
+                      if (bgSpeaking && onInterruptBackgroundVoice) {
+                        onInterruptBackgroundVoice();
+                        return;
+                      }
+                      if (wakeWordEnabled && !bgPaused && onToggleBackgroundMute) {
+                        onToggleBackgroundMute();
+                        return;
+                      }
                       if (isSpeakingTts && onStopSpeaking) {
                         onStopSpeaking();
                       }
                       onToggleListening();
                     },
-                    "aria-label": isListening ? "Stop listening" : isSpeakingTts ? "Interrupt and speak" : "Tap to speak",
-                    className: `w-32 h-32 rounded-full flex flex-col items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D95336] focus-visible:ring-offset-4 focus-visible:ring-offset-[#F6F2EA] dark:focus-visible:ring-offset-[#191512] ${isActivelyHearing ? "clay-btn-danger clay-orb" : isProcessing || isSpeakingTts ? "clay-btn-teal clay-orb-teal" : "clay-btn-primary clay-orb"}`,
+                    "aria-label": bgNeedsAudioUnlock ? "Enable live voice speaker" : bgSpeaking ? "Interrupt Jarvis" : wakeWordEnabled && !bgPaused ? bgMuted ? "Unmute background live voice" : "Mute background live voice" : isListening ? "Stop listening" : isSpeakingTts ? "Interrupt and speak" : "Tap to speak",
+                    className: `w-32 h-32 rounded-full flex flex-col items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D95336] focus-visible:ring-offset-4 focus-visible:ring-offset-[#F6F2EA] dark:focus-visible:ring-offset-[#191512] ${isListening ? "clay-btn-danger clay-orb" : isActivelySpeaking || bgListening || isProcessing || bgConnecting ? "clay-btn-teal clay-orb-teal" : "clay-btn-primary clay-orb"}`,
                     children: [
-                      /* @__PURE__ */ jsxRuntimeExports.jsx(AnimatePresence, { mode: "popLayout", initial: false, children: isActivelyHearing || isSpeakingTts ? /* @__PURE__ */ jsxRuntimeExports.jsx(
+                      /* @__PURE__ */ jsxRuntimeExports.jsx(AnimatePresence, { mode: "popLayout", initial: false, children: isActivelyHearing || isActivelySpeaking ? /* @__PURE__ */ jsxRuntimeExports.jsx(
                         motion.div,
                         {
                           initial: { opacity: 0, scale: 0.88 },
@@ -21725,22 +21970,16 @@ const VoiceHub = React.memo(({
                           transition: { duration: 0.12, ease: EASE_OUT_EXPO },
                           className: "flex items-center gap-1.5 h-7",
                           children: [0, 1, 2, 3, 4].map((bar) => /* @__PURE__ */ jsxRuntimeExports.jsx(
-                            motion.span,
+                            "span",
                             {
-                              animate: { scaleY: [0.32, 1, 0.32] },
-                              transition: {
-                                duration: 0.52,
-                                repeat: Infinity,
-                                delay: bar * 0.06,
-                                ease: "easeInOut"
-                              },
-                              className: "w-1.5 h-6 bg-[#FFFDF9] rounded-full origin-center will-change-transform"
+                              style: { animationDelay: `${bar * 60}ms` },
+                              className: "w-1.5 h-6 bg-[#FFFDF9] rounded-full origin-center orb-eq-bar"
                             },
                             bar
                           ))
                         },
                         "bars"
-                      ) : isProcessing ? /* @__PURE__ */ jsxRuntimeExports.jsx(
+                      ) : isProcessing || bgConnecting ? /* @__PURE__ */ jsxRuntimeExports.jsx(
                         motion.div,
                         {
                           initial: { opacity: 0, scale: 0.88 },
@@ -21749,16 +21988,10 @@ const VoiceHub = React.memo(({
                           transition: { duration: 0.12, ease: EASE_OUT_EXPO },
                           className: "flex items-center gap-1.5 h-7",
                           children: [0, 1, 2].map((dot) => /* @__PURE__ */ jsxRuntimeExports.jsx(
-                            motion.span,
+                            "span",
                             {
-                              animate: { y: [0, -4, 0], opacity: [0.45, 1, 0.45] },
-                              transition: {
-                                duration: 0.64,
-                                repeat: Infinity,
-                                delay: dot * 0.11,
-                                ease: "easeInOut"
-                              },
-                              className: "w-2 h-2 rounded-full bg-[#FFFDF9] will-change-transform"
+                              style: { animationDelay: `${dot * 110}ms` },
+                              className: "w-2 h-2 rounded-full bg-[#FFFDF9] orb-thinking-dot"
                             },
                             dot
                           ))
@@ -21772,11 +22005,11 @@ const VoiceHub = React.memo(({
                           exit: { opacity: 0, scale: 0.88 },
                           transition: { duration: 0.12, ease: EASE_OUT_EXPO },
                           className: "flex items-center justify-center h-7",
-                          children: /* @__PURE__ */ jsxRuntimeExports.jsx(Mic, { size: 30, strokeWidth: 1.9 })
+                          children: bgMuted ? /* @__PURE__ */ jsxRuntimeExports.jsx(MicOff, { size: 28, strokeWidth: 1.9 }) : /* @__PURE__ */ jsxRuntimeExports.jsx(Mic, { size: 30, strokeWidth: 1.9 })
                         },
                         "mic"
                       ) }),
-                      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "mt-1.5 text-xs font-semibold tracking-tight text-white/95", children: isFollowUpMode ? "Keep Talking" : isWakeActivated ? "Go Ahead" : isListening ? "Listening" : isSpeakingTts ? "Speaking" : isProcessing ? "Thinking" : "Tap to Speak" })
+                      /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "mt-1.5 text-xs font-semibold tracking-tight text-white/95", children: bgNeedsAudioUnlock ? "Tap Audio" : bgSpeaking ? "Speaking" : bgMuted ? "Muted" : bgListening ? "Live Active" : bgConnecting ? "Connecting" : isListening ? "Listening" : isSpeakingTts ? "Speaking" : isProcessing ? "Thinking" : "Tap to Speak" })
                     ]
                   }
                 )
@@ -24304,20 +24537,21 @@ const GlassCottonDock = React.memo(
 );
 GlassCottonDock.displayName = "GlassCottonDock";
 const LazyLiveVoiceMode = reactExports.lazy(
-  () => __vitePreload(() => import("./LiveVoiceMode-B3Yuz0Et.js"), true ? __vite__mapDeps([9,4,10,6,5,7]) : void 0).then((m) => ({ default: m.LiveVoiceMode }))
+  () => __vitePreload(() => import("./LiveVoiceMode-C0qPy3_X.js"), true ? __vite__mapDeps([9,4,10,6,5,7]) : void 0).then((m) => ({ default: m.LiveVoiceMode }))
 );
 const LazyLiveVisionMode = reactExports.lazy(
-  () => __vitePreload(() => import("./LiveVisionMode-CLpcGSDZ.js"), true ? __vite__mapDeps([11,4,10,6,5,7]) : void 0).then((m) => ({ default: m.LiveVisionMode }))
+  () => __vitePreload(() => import("./LiveVisionMode-Cw1QxT_V.js"), true ? __vite__mapDeps([11,4,10,6,5,7]) : void 0).then((m) => ({ default: m.LiveVisionMode }))
 );
-const LazySettingsSheetContent = reactExports.lazy(() => __vitePreload(() => import("./SettingsSheetContent-DaLqJ2g9.js"), true ? __vite__mapDeps([12,4,6,5,7]) : void 0));
+const LazySettingsSheetContent = reactExports.lazy(() => __vitePreload(() => import("./SettingsSheetContent-BZ84srIm.js"), true ? __vite__mapDeps([12,4,6,5,7]) : void 0));
 const LazyGoogleContactsSheet = reactExports.lazy(
-  () => __vitePreload(() => import("./GoogleContactsSheet-CYHTXpS-.js"), true ? __vite__mapDeps([13,4,0,1,2,6,5,7]) : void 0).then((m) => ({ default: m.GoogleContactsSheet }))
+  () => __vitePreload(() => import("./GoogleContactsSheet-tqNfpwV8.js"), true ? __vite__mapDeps([13,4,0,1,2,6,5,7]) : void 0).then((m) => ({ default: m.GoogleContactsSheet }))
 );
 const STORAGE_MESSAGES_KEY = "jarvis_messages_v2";
 const STORAGE_SETTINGS_KEY = "jarvis_settings_v5";
 const LEGACY_SETTINGS_KEY_V4 = "jarvis_settings_v4";
 const LEGACY_SETTINGS_KEY_V3 = "jarvis_settings_v3";
 const DEFAULT_SETTINGS = {
+  language: getLockedAssistantLanguage(),
   webSearch: false,
   memory: true,
   hardwareTools: true,
@@ -24405,9 +24639,12 @@ function loadSavedSettings() {
     const raw = v5Raw || legacyRaw;
     const parsed = raw ? JSON.parse(raw) : {};
     const validEngine = parsed.voiceEngine === "piper" || parsed.voiceEngine === "browser" || parsed.voiceEngine === "gemini" ? parsed.voiceEngine : "piper";
+    const validLanguage = normalizeAssistantLanguage(parsed.language) ?? getLockedAssistantLanguage();
+    setLockedAssistantLanguage(validLanguage);
     return {
       ...DEFAULT_SETTINGS,
       ...parsed,
+      language: validLanguage,
       // Ensure users migrating from v3/v4 get automatic spoken replies enabled by default
       spokenReplies: v5Raw ? Boolean(parsed.spokenReplies ?? true) : true,
       keepAwake: parsed.keepAwake !== void 0 ? Boolean(parsed.keepAwake) : true,
@@ -24415,7 +24652,11 @@ function loadSavedSettings() {
       haptics: isHapticsEnabled()
     };
   } catch {
-    return { ...DEFAULT_SETTINGS, haptics: isHapticsEnabled() };
+    return {
+      ...DEFAULT_SETTINGS,
+      language: getLockedAssistantLanguage(),
+      haptics: isHapticsEnabled()
+    };
   }
 }
 class AppErrorBoundary extends reactExports.Component {
@@ -24450,6 +24691,7 @@ class AppErrorBoundary extends reactExports.Component {
   }
 }
 function JarvisShell() {
+  var _a;
   const isOnline = useOnlineStatus();
   const { isDark, toggleTheme } = useTheme();
   const [messages, setMessages] = reactExports.useState(loadSavedMessages);
@@ -24461,6 +24703,12 @@ function JarvisShell() {
   const [overlay, setOverlay] = reactExports.useState("none");
   const [contactsInitialQuery, setContactsInitialQuery] = reactExports.useState("");
   const [voiceAutoStartedFromUrl, setVoiceAutoStartedFromUrl] = reactExports.useState(false);
+  const [backgroundVoiceState, setBackgroundVoiceState] = reactExports.useState(null);
+  const [bgVoiceMuteSignal, setBgVoiceMuteSignal] = reactExports.useState(0);
+  const [bgVoiceInterruptSignal, setBgVoiceInterruptSignal] = reactExports.useState(0);
+  const [bgVoiceUnlockSignal, setBgVoiceUnlockSignal] = reactExports.useState(0);
+  const [isHandingOffToDictation, setIsHandingOffToDictation] = reactExports.useState(false);
+  const [screenWakeLockActive, setScreenWakeLockActive] = reactExports.useState(false);
   const [settingsOriginRect, setSettingsOriginRect] = reactExports.useState(null);
   const [settingsRippleKey, setSettingsRippleKey] = reactExports.useState(0);
   const [liveTranscript, setLiveTranscript] = reactExports.useState("");
@@ -24526,6 +24774,50 @@ function JarvisShell() {
     }
   }, [settings]);
   reactExports.useEffect(() => {
+    const shouldHoldWakeLock = settings.keepAwake && (settings.wakeWord || overlay === "voice" || overlay === "camera");
+    const navWithWakeLock = navigator;
+    if (!shouldHoldWakeLock || !navWithWakeLock.wakeLock) {
+      setScreenWakeLockActive(false);
+      return;
+    }
+    let cancelled = false;
+    let sentinel = null;
+    const acquire = async () => {
+      var _a2;
+      try {
+        const lock = await navWithWakeLock.wakeLock.request("screen");
+        if (cancelled) {
+          await lock.release().catch(() => {
+          });
+          return;
+        }
+        sentinel = lock;
+        setScreenWakeLockActive(true);
+        (_a2 = lock.addEventListener) == null ? void 0 : _a2.call(lock, "release", () => {
+          if (!cancelled) setScreenWakeLockActive(false);
+        });
+      } catch {
+        if (!cancelled) setScreenWakeLockActive(false);
+      }
+    };
+    const onVis = () => {
+      if (document.visibilityState === "visible" && !cancelled && (!sentinel || sentinel.released)) {
+        void acquire();
+      }
+    };
+    void acquire();
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      cancelled = true;
+      document.removeEventListener("visibilitychange", onVis);
+      if (sentinel && !sentinel.released) {
+        void sentinel.release().catch(() => {
+        });
+      }
+      setScreenWakeLockActive(false);
+    };
+  }, [settings.keepAwake, settings.wakeWord, overlay]);
+  reactExports.useEffect(() => {
     memoriesRef.current = memories;
   }, [memories]);
   reactExports.useEffect(() => {
@@ -24560,8 +24852,8 @@ function JarvisShell() {
   });
   reactExports.useEffect(() => {
     return () => {
-      var _a;
-      (_a = abortControllerRef.current) == null ? void 0 : _a.abort();
+      var _a2;
+      (_a2 = abortControllerRef.current) == null ? void 0 : _a2.abort();
       stopSpokenReply();
       if (memoryToastTimerRef.current !== null) {
         window.clearTimeout(memoryToastTimerRef.current);
@@ -24581,6 +24873,12 @@ function JarvisShell() {
       memoryToastTimerRef.current = null;
     }, 2800);
   }, []);
+  reactExports.useEffect(() => {
+    return subscribeAssistantLanguage((nextLang) => {
+      setSettings((prev) => prev.language === nextLang ? prev : { ...prev, language: nextLang });
+      showMemoryToast(`Language locked to ${ASSISTANT_LANGUAGE_META[nextLang].label}`);
+    });
+  }, [showMemoryToast]);
   const handleScheduleTimer = reactExports.useCallback((durationSeconds, label) => {
     const now = Date.now();
     const safeSec = Math.max(5, Math.round(durationSeconds));
@@ -24629,6 +24927,11 @@ function JarvisShell() {
     setMemories(clearMemoryBank());
   }, []);
   const updateSetting = reactExports.useCallback((key, value) => {
+    if (key === "language") {
+      const saved = setLockedAssistantLanguage(value);
+      setSettings((prev) => ({ ...prev, language: saved }));
+      return;
+    }
     if (key === "haptics") {
       setHapticsEnabled(Boolean(value));
     }
@@ -24636,6 +24939,9 @@ function JarvisShell() {
       stopSpokenReply();
       setIsSpeakingTts(false);
       setSpeakingMessageId(null);
+    }
+    if (key === "wakeWord" && !value) {
+      setBackgroundVoiceState(null);
     }
     setSettings((prev) => ({
       ...prev,
@@ -24650,8 +24956,8 @@ function JarvisShell() {
     ]);
   }, []);
   const handleStopGeneration = reactExports.useCallback(() => {
-    var _a;
-    (_a = abortControllerRef.current) == null ? void 0 : _a.abort();
+    var _a2;
+    (_a2 = abortControllerRef.current) == null ? void 0 : _a2.abort();
     abortControllerRef.current = null;
     stopSpokenReply();
     setIsSpeakingTts(false);
@@ -24660,10 +24966,10 @@ function JarvisShell() {
     setActiveToolLabel(null);
   }, []);
   const handleClearChat = reactExports.useCallback(() => {
-    var _a;
+    var _a2;
     handleStopGeneration();
     for (const msg of messagesRef.current) {
-      (_a = msg.attachments) == null ? void 0 : _a.forEach(revokeAttachmentPreview);
+      (_a2 = msg.attachments) == null ? void 0 : _a2.forEach(revokeAttachmentPreview);
     }
     attachmentsRef.current.forEach(revokeAttachmentPreview);
     setMessages([]);
@@ -24710,6 +25016,14 @@ function JarvisShell() {
     setVoiceAutoStartedFromUrl(false);
     if (getCustomApiKey()) {
       setAttachmentNotice((prev) => (prev == null ? void 0 : prev.showSettingsCta) ? null : prev);
+    }
+  }, []);
+  const handleEndLiveVoice = reactExports.useCallback(() => {
+    setOverlay("none");
+    setVoiceAutoStartedFromUrl(false);
+    setBackgroundVoiceState(null);
+    if (settingsRef.current.wakeWord) {
+      setSettings((prev) => ({ ...prev, wakeWord: false }));
     }
   }, []);
   const openOverlay = reactExports.useCallback(
@@ -24862,7 +25176,7 @@ function JarvisShell() {
   );
   const executeAssistantTurn = reactExports.useCallback(
     async (params) => {
-      var _a;
+      var _a2;
       const { baseMessages, targetUserMessage, forceSpeakReply, skipLearningCount } = params;
       if (!navigator.onLine) {
         haptics.error();
@@ -24872,7 +25186,7 @@ function JarvisShell() {
       }
       stopSpokenReply();
       setIsSpeakingTts(false);
-      (_a = abortControllerRef.current) == null ? void 0 : _a.abort();
+      (_a2 = abortControllerRef.current) == null ? void 0 : _a2.abort();
       const controller = new AbortController();
       abortControllerRef.current = controller;
       const aiMessageId = createId();
@@ -24975,6 +25289,10 @@ function JarvisShell() {
             (prev) => prev.map((m) => m.id === aiMessageId ? { ...m, text: snapshot } : m)
           );
         };
+        const langCmd = detectLanguageSwitchCommand(targetUserMessage.text);
+        if ((langCmd == null ? void 0 : langCmd.kind) === "switch") {
+          setLockedAssistantLanguage(langCmd.language);
+        }
         while (roundTrips < 3) {
           let pendingToolCalls = [];
           let modelToolContent = null;
@@ -24983,6 +25301,7 @@ function JarvisShell() {
             enableSearch: settingsRef.current.webSearch,
             enableHardwareTools: settingsRef.current.hardwareTools,
             memoryContext,
+            language: getLockedAssistantLanguage(),
             forceDirect: usedFilesApi,
             signal: controller.signal,
             onDelta: (chunk) => {
@@ -25293,12 +25612,12 @@ function JarvisShell() {
   const handleOpenContactsBlank = reactExports.useCallback(() => handleOpenContacts(), [handleOpenContacts]);
   const handleEditUserMessage = reactExports.useCallback(
     async (userMessageId, newText) => {
-      var _a;
+      var _a2;
       const currentList = messagesRef.current;
       const idx = currentList.findIndex((m) => m.id === userMessageId && m.role === "user");
       if (idx === -1) return;
       for (const dropped of currentList.slice(idx + 1)) {
-        (_a = dropped.attachments) == null ? void 0 : _a.forEach(revokeAttachmentPreview);
+        (_a2 = dropped.attachments) == null ? void 0 : _a2.forEach(revokeAttachmentPreview);
       }
       const existing = currentList[idx];
       const updatedUserMsg = {
@@ -25316,7 +25635,7 @@ function JarvisShell() {
   );
   const handleRetryAiMessage = reactExports.useCallback(
     async (aiMessageId) => {
-      var _a;
+      var _a2;
       const currentList = messagesRef.current;
       const aiIdx = currentList.findIndex((m) => m.id === aiMessageId && m.role === "ai");
       if (aiIdx === -1) return;
@@ -25329,7 +25648,7 @@ function JarvisShell() {
       }
       if (userIdx === -1) return;
       for (const dropped of currentList.slice(userIdx + 1)) {
-        (_a = dropped.attachments) == null ? void 0 : _a.forEach(revokeAttachmentPreview);
+        (_a2 = dropped.attachments) == null ? void 0 : _a2.forEach(revokeAttachmentPreview);
       }
       const targetUserMessage = currentList[userIdx];
       const trimmedBase = currentList.slice(0, userIdx + 1);
@@ -25392,9 +25711,9 @@ function JarvisShell() {
     }
   });
   const wakeWord = useWakeWord({
-    enabled: settings.wakeWord,
-    keepAwake: settings.keepAwake,
-    isPaused: isProcessing || isSpeakingTts || dictation.isListening || overlay === "voice" || overlay === "camera",
+    enabled: false,
+    keepAwake: false,
+    isPaused: true,
     onCommand: handleWakeCommand
   });
   const wakeWordRef = reactExports.useRef(wakeWord);
@@ -25445,13 +25764,6 @@ function JarvisShell() {
           keepAwake: true
         }));
         playWakeAcknowledgementTone();
-        const ww = wakeWordRef.current;
-        const dic = dictationRef.current;
-        if (ww.isSupported) {
-          ww.activateImmediateListen();
-        } else if (dic.isSupported && !dic.isListening) {
-          dic.start();
-        }
       }
     };
     processUrlLaunchTriggers();
@@ -25484,18 +25796,20 @@ function JarvisShell() {
       return;
     }
     if (dictation.isListening) {
+      setIsHandingOffToDictation(false);
       dictation.stop();
       setLiveTranscript("");
-    } else if (wakeWord.isArmed || settingsRef.current.wakeWord) {
-      wakeWord.suspendImmediately();
+    } else if (settingsRef.current.wakeWord && overlay !== "voice") {
+      setIsHandingOffToDictation(true);
       dictationHandoffTimerRef.current = window.setTimeout(() => {
         dictationHandoffTimerRef.current = null;
         dictation.start();
-      }, 65);
+        setIsHandingOffToDictation(false);
+      }, 110);
     } else {
       dictation.start();
     }
-  }, [dictation, openOverlay, wakeWord]);
+  }, [dictation, openOverlay, overlay]);
   const handleTouchStart = (e) => {
     if (e.touches.length !== 1) return;
     touchStartRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
@@ -25519,8 +25833,8 @@ function JarvisShell() {
   const savedUserName = reactExports.useMemo(() => extractUserNameFromMemories(memories), [memories]);
   const latestAiMessage = reactExports.useMemo(
     () => {
-      var _a;
-      return (_a = [...messages].reverse().find((m) => m.role === "ai" && !m.isError && m.text.trim())) == null ? void 0 : _a.text;
+      var _a2;
+      return (_a2 = [...messages].reverse().find((m) => m.role === "ai" && !m.isError && m.text.trim())) == null ? void 0 : _a2.text;
     },
     [messages]
   );
@@ -25528,14 +25842,30 @@ function JarvisShell() {
     () => updateSetting("wakeWord", !settingsRef.current.wakeWord),
     [updateSetting]
   );
+  const handleToggleBackgroundMute = reactExports.useCallback(() => {
+    setBgVoiceMuteSignal((n) => n + 1);
+  }, []);
+  const handleInterruptBackgroundVoice = reactExports.useCallback(() => {
+    setBgVoiceInterruptSignal((n) => n + 1);
+  }, []);
+  const handleUnlockBackgroundAudio = reactExports.useCallback(() => {
+    setBgVoiceUnlockSignal((n) => n + 1);
+  }, []);
+  const handleBackgroundVoiceSnapshot = reactExports.useCallback((snapshot) => {
+    setBackgroundVoiceState((prev) => {
+      if (prev && prev.status === snapshot.status && prev.transportMode === snapshot.transportMode && prev.isMuted === snapshot.isMuted && prev.isListening === snapshot.isListening && prev.isSpeaking === snapshot.isSpeaking && prev.userCaption === snapshot.userCaption && prev.aiCaption === snapshot.aiCaption && prev.toolStatusBanner === snapshot.toolStatusBanner && prev.needsAudioUnlock === snapshot.needsAudioUnlock && prev.errorMsg === snapshot.errorMsg) {
+        return prev;
+      }
+      return snapshot;
+    });
+  }, []);
+  const isBackgroundVoicePaused = overlay !== "voice" && (overlay === "camera" || dictation.isListening || isHandingOffToDictation || isProcessing || isSpeakingTts);
   const handlePreviewVoice = reactExports.useCallback(
     (engine) => {
       const name = savedUserName || "Sir";
-      void speakAndTrack(
-        `Namaste ${name}. Main Jarvis hoon, aapki seva mein haazir.`,
-        engine,
-        { awaitModelDownload: true }
-      );
+      const lockedLang = getLockedAssistantLanguage();
+      const sample = lockedLang === "english" ? `Good day, ${name}. I am JARVIS, at your service.` : lockedLang === "benglish" ? `Nomoshkar ${name}. Ami JARVIS, aapnar shebay prostut.` : `Namaste ${name}. Main JARVIS hoon, aapki seva mein haazir.`;
+      void speakAndTrack(sample, engine, { awaitModelDownload: true });
     },
     [savedUserName, speakAndTrack]
   );
@@ -25693,12 +26023,11 @@ function JarvisShell() {
                   isOnline,
                   suggestions: QUICK_SUGGESTIONS,
                   wakeWordEnabled: settings.wakeWord,
-                  wakeWordArmed: wakeWord.isArmed,
-                  wakeWordSupported: wakeWord.isSupported,
-                  isWakeActivated: wakeWord.isWakeActivated,
-                  isFollowUpMode: wakeWord.isFollowUpMode,
-                  wakePreview: wakeWord.heardCommandPreview,
+                  backgroundVoice: backgroundVoiceState,
                   onToggleWakeWord: handleToggleWakeWord,
+                  onToggleBackgroundMute: handleToggleBackgroundMute,
+                  onInterruptBackgroundVoice: handleInterruptBackgroundVoice,
+                  onUnlockBackgroundAudio: handleUnlockBackgroundAudio,
                   onToggleListening: handleToggleDictation,
                   onStopSpeaking: handleStopSpeaking,
                   onOpenLiveVoice: handleOpenLiveVoice,
@@ -25756,22 +26085,30 @@ function JarvisShell() {
         onSelectTab: handleSelectDockTab
       }
     ),
-    /* @__PURE__ */ jsxRuntimeExports.jsx(reactExports.Suspense, { fallback: null, children: /* @__PURE__ */ jsxRuntimeExports.jsxs(AnimatePresence, { children: [
-      overlay === "voice" && /* @__PURE__ */ jsxRuntimeExports.jsx(
+    /* @__PURE__ */ jsxRuntimeExports.jsxs(reactExports.Suspense, { fallback: null, children: [
+      (settings.wakeWord || overlay === "voice") && /* @__PURE__ */ jsxRuntimeExports.jsx(
         LazyLiveVoiceMode,
         {
+          presentationMode: overlay === "voice" ? "fullscreen" : "background",
+          paused: isBackgroundVoicePaused,
+          backgroundKeepAlive: settings.wakeWord,
           memoryContext: liveMemoryContext,
           voiceEngine: settings.voiceEngine,
           autoStartedFromUrl: voiceAutoStartedFromUrl,
+          muteToggleSignal: bgVoiceMuteSignal,
+          interruptSignal: bgVoiceInterruptSignal,
+          unlockAudioSignal: bgVoiceUnlockSignal,
+          onStatusSnapshot: handleBackgroundVoiceSnapshot,
           onScheduleTimer: handleScheduleTimer,
           onOpenSettings: handleOpenSettings,
           onOpenContacts: handleOpenContacts,
           onClose: closeOverlay,
+          onEndCall: handleEndLiveVoice,
           onSwitchToCamera: handleSwitchVoiceToCamera
         },
-        "live-voice-overlay"
+        "unified-live-voice-session"
       ),
-      overlay === "camera" && /* @__PURE__ */ jsxRuntimeExports.jsx(
+      /* @__PURE__ */ jsxRuntimeExports.jsx(AnimatePresence, { children: overlay === "camera" && /* @__PURE__ */ jsxRuntimeExports.jsx(
         LazyLiveVisionMode,
         {
           memoryContext: liveMemoryContext,
@@ -25779,8 +26116,8 @@ function JarvisShell() {
           onCaptureToChat: handleCaptureToChat
         },
         "live-camera-overlay"
-      )
-    ] }) }),
+      ) })
+    ] }),
     /* @__PURE__ */ jsxRuntimeExports.jsx(
       MobileBottomSheet,
       {
@@ -25801,9 +26138,11 @@ function JarvisShell() {
               LazySettingsSheetContent,
               {
                 settings,
-                wakeWordSupported: wakeWord.isSupported,
-                wakeWordPermissionDenied: wakeWord.permissionDenied,
-                wakeLockActive: wakeWord.wakeLockActive,
+                wakeWordSupported: true,
+                wakeWordPermissionDenied: Boolean(
+                  (backgroundVoiceState == null ? void 0 : backgroundVoiceState.status) === "error" && ((_a = backgroundVoiceState.errorMsg) == null ? void 0 : _a.toLowerCase().includes("denied"))
+                ),
+                wakeLockActive: screenWakeLockActive,
                 savedUserName,
                 memories,
                 onUpdateSetting: updateSetting,
@@ -25898,64 +26237,69 @@ clientExports.createRoot(document.getElementById("root")).render(
   /* @__PURE__ */ jsxRuntimeExports.jsx(reactExports.StrictMode, { children: /* @__PURE__ */ jsxRuntimeExports.jsx(App, {}) })
 );
 export {
-  PWAInstallButton as $,
-  setCustomApiKey as A,
-  clearCustomApiKey as B,
-  getNativePermissionsStatus as C,
-  getNativeTorchInfo as D,
+  setBridgeUrl as $,
+  removeCachedPiperVoiceModel as A,
+  reactDomExports as B,
+  EASE_FLUID as C,
+  setCustomApiKey as D,
   EASE_OUT_EXPO as E,
-  subscribeNativeTorchState as F,
-  openNativeAccessibilitySettings as G,
-  requestNativeCallPermission as H,
-  requestNativeContactsPermission as I,
+  clearCustomApiKey as F,
+  getNativePermissionsStatus as G,
+  getNativeTorchInfo as H,
+  subscribeNativeTorchState as I,
   JarvisMark as J,
-  openNativeOverlaySettings as K,
-  openNativeWriteSettingsPermission as L,
+  openNativeAccessibilitySettings as K,
+  requestNativeCallPermission as L,
   MEMORY_CATEGORY_LABELS as M,
-  openNativeDndPolicySettings as N,
-  requestNativeUnrestrictedBattery as O,
-  setNativeTorchIntensity as P,
-  setAutoScreenVisionEnabled as Q,
-  getBridgeUrl as R,
+  requestNativeContactsPermission as N,
+  openNativeOverlaySettings as O,
+  openNativeWriteSettingsPermission as P,
+  openNativeDndPolicySettings as Q,
+  requestNativeUnrestrictedBattery as R,
   SPRING_SNAPPY as S,
-  getBridgeToken as T,
-  isAndroidDevice as U,
-  testLocalBridgeHealth as V,
-  DEFAULT_LOCAL_BRIDGE_URL as W,
-  setBridgeUrl as X,
-  setBridgeToken as Y,
-  getHapticsIntensity as Z,
+  setNativeTorchIntensity as T,
+  setAutoScreenVisionEnabled as U,
+  getBridgeUrl as V,
+  getBridgeToken as W,
+  isAndroidDevice as X,
+  testLocalBridgeHealth as Y,
+  DEFAULT_LOCAL_BRIDGE_URL as Z,
   __vitePreload as _,
   startNativeScreenShare as a,
-  getHapticsIntensityLabel as a0,
-  setHapticsIntensity as a1,
-  MobileBottomSheet as a2,
-  listNativePhonebookContacts as a3,
-  searchNativePhonebookContacts as a4,
-  WebPlugin as a5,
+  setBridgeToken as a0,
+  getHapticsIntensity as a1,
+  PWAInstallButton as a2,
+  ASSISTANT_LANGUAGE_META as a3,
+  ALLOWED_ASSISTANT_LANGUAGES as a4,
+  getHapticsIntensityLabel as a5,
+  setHapticsIntensity as a6,
+  MobileBottomSheet as a7,
+  listNativePhonebookContacts as a8,
+  searchNativePhonebookContacts as a9,
+  WebPlugin as aa,
   isSafeNativeLaunchUri as b,
   stopSpokenReply as c,
-  connectDirectLiveSession as d,
+  getLockedAssistantLanguage as d,
   executeAutomationAction as e,
-  setNativeHandsFreeBackgroundService as f,
+  connectDirectLiveSession as f,
   getCustomApiKey as g,
   haptics as h,
   isNativeApp as i,
-  subscribeNativeScreenFrames as j,
-  subscribeNativeScreenShareState as k,
-  getAutoScreenVisionEnabled as l,
-  checkNativeAccessibilityEnabled as m,
-  formatActionDisplayLabel as n,
-  createStreamingSpeechSession as o,
+  detectLanguageSwitchCommand as j,
+  setLockedAssistantLanguage as k,
+  setNativeHandsFreeBackgroundService as l,
+  subscribeNativeScreenFrames as m,
+  subscribeNativeScreenShareState as n,
+  getAutoScreenVisionEnabled as o,
   playWakeAcknowledgementTone as p,
-  streamChat as q,
+  checkNativeAccessibilityEnabled as q,
   resolveWsUrl as r,
   stopNativeScreenShare as s,
-  getPiperEngineSnapshot as t,
-  subscribePiperEngine as u,
-  checkPiperModelCached as v,
-  downloadPiperVoiceModel as w,
-  removeCachedPiperVoiceModel as x,
-  reactDomExports as y,
-  EASE_FLUID as z
+  formatActionDisplayLabel as t,
+  createStreamingSpeechSession as u,
+  streamChat as v,
+  getPiperEngineSnapshot as w,
+  subscribePiperEngine as x,
+  checkPiperModelCached as y,
+  downloadPiperVoiceModel as z
 };

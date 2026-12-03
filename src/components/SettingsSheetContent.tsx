@@ -1,7 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Users, ChevronRight, ChevronDown, ChevronUp, Monitor } from 'lucide-react';
-import type { AppSettings, MemoryCategory, MemoryItem, VoiceEngineType } from '../types';
+import { Users, ChevronRight, ChevronDown, ChevronUp, Monitor, Languages } from 'lucide-react';
+import type { AppSettings, AssistantLanguage, MemoryCategory, MemoryItem, VoiceEngineType } from '../types';
+import {
+  ALLOWED_ASSISTANT_LANGUAGES,
+  ASSISTANT_LANGUAGE_META,
+} from '../lib/assistantPersonality';
 import {
   getHapticsIntensity,
   getHapticsIntensityLabel,
@@ -197,14 +201,51 @@ const SettingsSheetContent: React.FC<SettingsSheetContentProps> = ({
       <section className="space-y-2">
         <SectionLabel>Preferences</SectionLabel>
         <div className="rounded-3xl clay-card divide-y divide-[#1F1B18]/[0.06] dark:divide-[#F4EEE6]/[0.08] overflow-hidden">
+          <div className="px-4 py-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <Languages size={15} className="text-[#2C6769] dark:text-[#63BEB9] shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-[#1F1B18] dark:text-[#F4EEE6]">
+                    Assistant Language
+                  </p>
+                  <p className="text-xs text-[#6B6259] dark:text-[#A89C8E] mt-0.5">
+                    Locked strictly to {ASSISTANT_LANGUAGE_META[settings.language].subtitle}
+                  </p>
+                </div>
+              </div>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              {ALLOWED_ASSISTANT_LANGUAGES.map((langId: AssistantLanguage) => {
+                const meta = ASSISTANT_LANGUAGE_META[langId];
+                const isSelected = settings.language === langId;
+                return (
+                  <button
+                    key={langId}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => {
+                      haptics.light();
+                      onUpdateSetting('language', langId);
+                    }}
+                    className={`min-h-[42px] px-2.5 py-2 rounded-2xl text-xs font-semibold transition-colors ${
+                      isSelected
+                        ? 'clay-btn-teal text-white'
+                        : 'clay-btn-soft text-[#4E463F] dark:text-[#D4C9BC]'
+                    }`}
+                  >
+                    {meta.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
           <SettingToggleRow
-            title="Wake Word"
+            title="Background Live Voice"
             description={
-              wakeWordSupported
-                ? wakeWordPermissionDenied
-                  ? 'Microphone permission blocked'
-                  : 'Listen hands-free for “Hey Jarvis”'
-                : 'Not supported in this browser'
+              wakeWordPermissionDenied
+                ? 'Microphone permission blocked'
+                : 'Auto-start live voice in background when JARVIS opens'
             }
             checked={settings.wakeWord}
             onChange={(val) => onUpdateSetting('wakeWord', val)}

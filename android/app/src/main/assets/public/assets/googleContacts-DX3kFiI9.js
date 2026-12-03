@@ -1,5 +1,5 @@
 import { g as getApps, a as getApp, i as initializeApp, b as getAuth, o as onAuthStateChanged, G as GoogleAuthProvider, s as signInWithPopup, c as signInWithRedirect, d as signOut, e as getRedirectResult } from "./vendor-firebase-C2PYyePI.js";
-import { i as isNativeApp, a3 as listNativePhonebookContacts, a4 as searchNativePhonebookContacts, I as requestNativeContactsPermission } from "./index-Cq-T_Ecs.js";
+import { i as isNativeApp, a8 as listNativePhonebookContacts, a9 as searchNativePhonebookContacts, N as requestNativeContactsPermission } from "./index-CIMWrwoQ.js";
 import { findLearnedContactAlias, rankContactsForQuery, evaluateContactResolution, learnContactAlias } from "./contactMatcher-gfBCOxFC.js";
 const projectId = "gen-lang-client-0321327816";
 const appId = "1:495158626737:web:7f42813825d512a86dd590";

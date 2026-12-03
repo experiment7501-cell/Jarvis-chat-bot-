@@ -29,6 +29,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Native Android AccessibilityService powering:
@@ -42,6 +44,14 @@ import java.util.Locale;
 public class JarvisAccessibilityService extends AccessibilityService {
     private static volatile JarvisAccessibilityService instance;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final ExecutorService screenshotExecutor = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "JarvisAccScreenshotWorker");
+        t.setPriority(Thread.NORM_PRIORITY - 1);
+        t.setDaemon(true);
+        return t;
+    });
+    private final ByteArrayOutputStream reusableScreenshotOut = new ByteArrayOutputStream(40 * 1024);
+    private volatile long lastWhatsAppEventAttemptMs = 0L;
 
     public static class ActionOutcome {
         public final boolean success;
@@ -183,7 +193,7 @@ public class JarvisAccessibilityService extends AccessibilityService {
                 whatsAppAutoSendArmed = false;
                 return;
             }
-            mainHandler.postDelayed(this, 360L);
+            mainHandler.postDelayed(this, 260L);
         }
     };
 
@@ -202,7 +212,7 @@ public class JarvisAccessibilityService extends AccessibilityService {
                 youTubeAutoPlayArmed = false;
                 return;
             }
-            mainHandler.postDelayed(this, 450L);
+            mainHandler.postDelayed(this, 340L);
         }
     };
 
@@ -223,7 +233,7 @@ public class JarvisAccessibilityService extends AccessibilityService {
                 instagramAutoSendArmed = false;
                 return;
             }
-            mainHandler.postDelayed(this, 420L);
+            mainHandler.postDelayed(this, 320L);
         }
     };
 
@@ -302,16 +312,20 @@ public class JarvisAccessibilityService extends AccessibilityService {
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
+        if (!whatsAppAutoSendArmed && !youTubeAutoPlayArmed && !instagramAutoSendArmed) {
+            return;
+        }
         long now = System.currentTimeMillis();
         if (whatsAppAutoSendArmed) {
             if (now > whatsAppAutoSendExpiresAt) {
                 whatsAppAutoSendArmed = false;
                 mainHandler.removeCallbacks(whatsAppSendPollRunnable);
-            } else if (whatsAppSearchStage == 0) {
+            } else if (whatsAppSearchStage == 0 && (now - lastWhatsAppEventAttemptMs) >= 140L) {
                 CharSequence pkg = event != null ? event.getPackageName() : null;
                 if (pkg != null) {
                     String pkgStr = pkg.toString();
                     if ("com.whatsapp".equals(pkgStr) || "com.whatsapp.w4b".equals(pkgStr)) {
+                        lastWhatsAppEventAttemptMs = now;
                         if (tryAdvanceWhatsAppFlow()) {
                             whatsAppAutoSendArmed = false;
                             mainHandler.removeCallbacks(whatsAppSendPollRunnable);
@@ -423,7 +437,7 @@ public class JarvisAccessibilityService extends AccessibilityService {
         try {
             takeScreenshot(
                 Display.DEFAULT_DISPLAY,
-                getMainExecutor(),
+                screenshotExecutor,
                 new TakeScreenshotCallback() {
                     @Override
                     public void onSuccess(@NonNull ScreenshotResult screenshotResult) {
@@ -458,9 +472,9 @@ public class JarvisAccessibilityService extends AccessibilityService {
                                 encodeTarget = scaledBitmap;
                             }
 
-                            ByteArrayOutputStream baos = new ByteArrayOutputStream(36 * 1024);
-                            encodeTarget.compress(Bitmap.CompressFormat.JPEG, 66, baos);
-                            String b64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
+                            reusableScreenshotOut.reset();
+                            encodeTarget.compress(Bitmap.CompressFormat.JPEG, 64, reusableScreenshotOut);
+                            String b64 = Base64.encodeToString(reusableScreenshotOut.toByteArray(), Base64.NO_WRAP);
 
                             cachedScreenshotBase64 = b64;
                             lastScreenshotAtMs = System.currentTimeMillis();
@@ -513,7 +527,7 @@ public class JarvisAccessibilityService extends AccessibilityService {
             try {
                 CharSequence p = root.getPackageName();
                 pkg = p != null ? p.toString() : "";
-                collectVisibleElements(root, sw, sh, elements, 0);
+                collectVisibleElements(root, sw, sh, elements, 0, new Rect());
             } catch (Exception ignored) {
             } finally {
                 safeRecycle(root);
@@ -536,20 +550,20 @@ public class JarvisAccessibilityService extends AccessibilityService {
         int sw,
         int sh,
         List<InspectedElement> out,
-        int depth
+        int depth,
+        Rect scratchBounds
     ) {
         if (node == null || out.size() >= 65 || depth > 28) return;
 
         if (node.isVisibleToUser()) {
-            Rect bounds = new Rect();
-            node.getBoundsInScreen(bounds);
+            node.getBoundsInScreen(scratchBounds);
             boolean onScreen =
-                bounds.width() >= 8 &&
-                bounds.height() >= 8 &&
-                bounds.right > 0 &&
-                bounds.bottom > 0 &&
-                bounds.left < sw &&
-                bounds.top < sh;
+                scratchBounds.width() >= 8 &&
+                scratchBounds.height() >= 8 &&
+                scratchBounds.right > 0 &&
+                scratchBounds.bottom > 0 &&
+                scratchBounds.left < sw &&
+                scratchBounds.top < sh;
 
             if (onScreen) {
                 String txt = cleanSnippet(node.getText(), 90);
@@ -563,10 +577,12 @@ public class JarvisAccessibilityService extends AccessibilityService {
                 if (meaningful && (!txt.isEmpty() || !desc.isEmpty() || editable || (clickable && !shortId.isEmpty()))) {
                     // Avoid duplicate identical bounds + labels from wrapper containers
                     boolean duplicate = false;
+                    int cx = scratchBounds.centerX();
+                    int cy = scratchBounds.centerY();
                     for (int i = Math.max(0, out.size() - 6); i < out.size(); i++) {
                         InspectedElement prev = out.get(i);
-                        if (Math.abs(prev.cx - bounds.centerX()) <= 6 &&
-                            Math.abs(prev.cy - bounds.centerY()) <= 6 &&
+                        if (Math.abs(prev.cx - cx) <= 6 &&
+                            Math.abs(prev.cy - cy) <= 6 &&
                             prev.text.equals(txt) &&
                             prev.desc.equals(desc)) {
                             duplicate = true;
@@ -585,7 +601,7 @@ public class JarvisAccessibilityService extends AccessibilityService {
                             scrollable,
                             node.isChecked(),
                             node.isFocused(),
-                            bounds
+                            scratchBounds
                         ));
                     }
                 }
@@ -596,7 +612,11 @@ public class JarvisAccessibilityService extends AccessibilityService {
         for (int i = 0; i < childCount && out.size() < 65; i++) {
             AccessibilityNodeInfo child = node.getChild(i);
             if (child != null) {
-                collectVisibleElements(child, sw, sh, out, depth + 1);
+                try {
+                    collectVisibleElements(child, sw, sh, out, depth + 1, scratchBounds);
+                } finally {
+                    safeRecycle(child);
+                }
             }
         }
     }
@@ -672,9 +692,9 @@ public class JarvisAccessibilityService extends AccessibilityService {
         int sh = size[1];
         String needle = targetText.trim().toLowerCase(Locale.ROOT);
 
+        BestMatch best = new BestMatch();
         try {
-            BestMatch best = new BestMatch();
-            scoreClickableCandidates(root, needle, sw, sh, best, 0);
+            scoreClickableCandidates(root, needle, sw, sh, best, 0, new Rect(), true);
 
             if (best.node != null && best.score > 0) {
                 Rect r = best.bounds;
@@ -705,6 +725,9 @@ public class JarvisAccessibilityService extends AccessibilityService {
             String hint = shown > 0 ? " Visible buttons: " + visible : "";
             return new ActionOutcome(false, "Could not find \"" + targetText.trim() + "\" on screen." + hint);
         } finally {
+            if (best.node != null && best.node != root) {
+                safeRecycle(best.node);
+            }
             safeRecycle(root);
         }
     }
@@ -715,6 +738,7 @@ public class JarvisAccessibilityService extends AccessibilityService {
 
     private static class BestMatch {
         AccessibilityNodeInfo node = null;
+        boolean ownsNode = false;
         int score = 0;
         String label = "";
         Rect bounds = null;
@@ -726,19 +750,20 @@ public class JarvisAccessibilityService extends AccessibilityService {
         int sw,
         int sh,
         BestMatch best,
-        int depth
+        int depth,
+        Rect scratchBounds,
+        boolean isRoot
     ) {
         if (node == null || depth > 28) return;
         if (node.isVisibleToUser()) {
-            Rect bounds = new Rect();
-            node.getBoundsInScreen(bounds);
+            node.getBoundsInScreen(scratchBounds);
             boolean onScreen =
-                bounds.width() >= 8 &&
-                bounds.height() >= 8 &&
-                bounds.right > 0 &&
-                bounds.bottom > 0 &&
-                bounds.left < sw &&
-                bounds.top < sh;
+                scratchBounds.width() >= 8 &&
+                scratchBounds.height() >= 8 &&
+                scratchBounds.right > 0 &&
+                scratchBounds.bottom > 0 &&
+                scratchBounds.left < sw &&
+                scratchBounds.top < sh;
 
             if (onScreen) {
                 String txt = node.getText() != null ? node.getText().toString().trim() : "";
@@ -773,7 +798,7 @@ public class JarvisAccessibilityService extends AccessibilityService {
                     if (node.isEnabled()) score += 8;
 
                     // Prefer tighter interactive widgets over full-screen layout wrappers
-                    if (bounds.width() < (int) (sw * 0.96f) || bounds.height() < (int) (sh * 0.85f)) {
+                    if (scratchBounds.width() < (int) (sw * 0.96f) || scratchBounds.height() < (int) (sh * 0.85f)) {
                         score += 6;
                     }
                     // Slight preference for shorter label when both contain the needle
@@ -782,10 +807,14 @@ public class JarvisAccessibilityService extends AccessibilityService {
                     }
 
                     if (score > best.score) {
+                        if (best.node != null && best.ownsNode) {
+                            safeRecycle(best.node);
+                        }
                         best.score = score;
                         best.node = node;
+                        best.ownsNode = !isRoot;
                         best.label = cleanSnippet(matchedLabel, 50);
-                        best.bounds = new Rect(bounds);
+                        best.bounds = new Rect(scratchBounds);
                     }
                 }
             }
@@ -795,7 +824,10 @@ public class JarvisAccessibilityService extends AccessibilityService {
         for (int i = 0; i < childCount; i++) {
             AccessibilityNodeInfo child = node.getChild(i);
             if (child != null) {
-                scoreClickableCandidates(child, needle, sw, sh, best, depth + 1);
+                scoreClickableCandidates(child, needle, sw, sh, best, depth + 1, scratchBounds, false);
+                if (best.node != child) {
+                    safeRecycle(child);
+                }
             }
         }
     }
@@ -804,9 +836,18 @@ public class JarvisAccessibilityService extends AccessibilityService {
         AccessibilityNodeInfo cur = node.getParent();
         int d = 0;
         while (cur != null && d < maxDepth) {
-            if (cur.isClickable() && cur.isEnabled()) return true;
-            cur = cur.getParent();
+            boolean ok = cur.isClickable() && cur.isEnabled();
+            if (ok) {
+                safeRecycle(cur);
+                return true;
+            }
+            AccessibilityNodeInfo next = cur.getParent();
+            safeRecycle(cur);
+            cur = next;
             d++;
+        }
+        if (cur != null) {
+            safeRecycle(cur);
         }
         return false;
     }
@@ -1347,18 +1388,31 @@ public class JarvisAccessibilityService extends AccessibilityService {
     }
 
     private boolean performClickOnNodeOrParent(AccessibilityNodeInfo node) {
-        AccessibilityNodeInfo current = node;
-        int depth = 0;
-        while (current != null && depth < 6) {
-            if (current.isClickable() && current.isEnabled()) {
-                if (current.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
-                    return true;
-                }
+        if (node == null) return false;
+        if (node.isClickable() && node.isEnabled()) {
+            if (node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                return true;
             }
-            current = current.getParent();
+        }
+        AccessibilityNodeInfo current = node.getParent();
+        int depth = 1;
+        while (current != null && depth < 6) {
+            boolean clicked = current.isClickable()
+                && current.isEnabled()
+                && current.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+            if (clicked) {
+                safeRecycle(current);
+                return true;
+            }
+            AccessibilityNodeInfo parent = current.getParent();
+            safeRecycle(current);
+            current = parent;
             depth++;
         }
-        return node != null && node.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+        if (current != null) {
+            safeRecycle(current);
+        }
+        return node.performAction(AccessibilityNodeInfo.ACTION_CLICK);
     }
 
     private AccessibilityNodeInfo findNodeByExactOrDesc(AccessibilityNodeInfo node, String[] targets) {
@@ -1379,7 +1433,11 @@ public class JarvisAccessibilityService extends AccessibilityService {
             AccessibilityNodeInfo child = node.getChild(i);
             if (child != null) {
                 AccessibilityNodeInfo match = findNodeByExactOrDesc(child, targets);
-                if (match != null) return match;
+                if (match != null) {
+                    if (match != child) safeRecycle(child);
+                    return match;
+                }
+                safeRecycle(child);
             }
         }
         return null;
@@ -1396,7 +1454,11 @@ public class JarvisAccessibilityService extends AccessibilityService {
             AccessibilityNodeInfo child = node.getChild(i);
             if (child != null) {
                 AccessibilityNodeInfo match = findNodeByViewIdSuffix(child, suffix);
-                if (match != null) return match;
+                if (match != null) {
+                    if (match != child) safeRecycle(child);
+                    return match;
+                }
+                safeRecycle(child);
             }
         }
         return null;
@@ -1420,7 +1482,11 @@ public class JarvisAccessibilityService extends AccessibilityService {
             AccessibilityNodeInfo child = node.getChild(i);
             if (child != null) {
                 AccessibilityNodeInfo match = findMatchingEditableNode(child, hintLower);
-                if (match != null) return match;
+                if (match != null) {
+                    if (match != child) safeRecycle(child);
+                    return match;
+                }
+                safeRecycle(child);
             }
         }
         return null;
@@ -1436,7 +1502,11 @@ public class JarvisAccessibilityService extends AccessibilityService {
             AccessibilityNodeInfo child = node.getChild(i);
             if (child != null) {
                 AccessibilityNodeInfo match = findFirstEditableNode(child);
-                if (match != null) return match;
+                if (match != null) {
+                    if (match != child) safeRecycle(child);
+                    return match;
+                }
+                safeRecycle(child);
             }
         }
         return null;
@@ -1457,7 +1527,11 @@ public class JarvisAccessibilityService extends AccessibilityService {
             AccessibilityNodeInfo child = node.getChild(i);
             if (child != null) {
                 AccessibilityNodeInfo match = findSearchTriggerNode(child);
-                if (match != null) return match;
+                if (match != null) {
+                    if (match != child) safeRecycle(child);
+                    return match;
+                }
+                safeRecycle(child);
             }
         }
         return null;
@@ -1513,6 +1587,7 @@ public class JarvisAccessibilityService extends AccessibilityService {
             instance = null;
         }
         mainHandler.removeCallbacksAndMessages(null);
+        screenshotExecutor.shutdownNow();
         super.onDestroy();
     }
 

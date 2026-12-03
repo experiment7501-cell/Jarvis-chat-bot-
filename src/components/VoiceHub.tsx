@@ -2,13 +2,14 @@ import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Mic, MicOff, Phone, Camera, MessageSquare, ChevronRight, Volume2, Radio, Download } from 'lucide-react';
 import { haptics } from '../lib/haptics';
-import { EASE_OUT_EXPO, SPRING_GENTLE, SPRING_SNAPPY } from '../lib/motion';
+import { EASE_OUT_EXPO, SPRING_SNAPPY } from '../lib/motion';
 import {
   PIPER_VOICE_ID,
   getPiperEngineSnapshot,
   subscribePiperEngine,
   type PiperEngineSnapshot,
 } from '../lib/piperTts';
+import type { LiveVoiceBackgroundSnapshot } from './LiveVoiceMode';
 
 export interface SuggestionItem {
   label: string;
@@ -26,12 +27,11 @@ interface VoiceHubProps {
   isOnline: boolean;
   suggestions: SuggestionItem[];
   wakeWordEnabled?: boolean;
-  wakeWordArmed?: boolean;
-  wakeWordSupported?: boolean;
-  isWakeActivated?: boolean;
-  isFollowUpMode?: boolean;
-  wakePreview?: string;
+  backgroundVoice?: LiveVoiceBackgroundSnapshot | null;
   onToggleWakeWord?: () => void;
+  onToggleBackgroundMute?: () => void;
+  onInterruptBackgroundVoice?: () => void;
+  onUnlockBackgroundAudio?: () => void;
   onToggleListening: () => void;
   onStopSpeaking?: () => void;
   onOpenLiveVoice: () => void;
@@ -51,12 +51,11 @@ export const VoiceHub: React.FC<VoiceHubProps> = React.memo(({
   isOnline,
   suggestions,
   wakeWordEnabled = false,
-  wakeWordArmed = false,
-  wakeWordSupported = false,
-  isWakeActivated = false,
-  isFollowUpMode = false,
-  wakePreview = '',
+  backgroundVoice = null,
   onToggleWakeWord,
+  onToggleBackgroundMute,
+  onInterruptBackgroundVoice,
+  onUnlockBackgroundAudio,
   onToggleListening,
   onStopSpeaking,
   onOpenLiveVoice,
@@ -72,38 +71,61 @@ export const VoiceHub: React.FC<VoiceHubProps> = React.memo(({
     return subscribePiperEngine(setPiperState);
   }, []);
 
+  const bgActive = Boolean(wakeWordEnabled && backgroundVoice && backgroundVoice.status !== 'closed');
+  const bgPaused = Boolean(wakeWordEnabled && backgroundVoice?.status === 'paused');
+  const bgConnecting = Boolean(
+    wakeWordEnabled &&
+      (backgroundVoice?.status === 'connecting' ||
+        backgroundVoice?.status === 'reconnecting' ||
+        !backgroundVoice)
+  );
+  const bgConnected = Boolean(wakeWordEnabled && backgroundVoice?.status === 'connected');
+  const bgMuted = Boolean(bgConnected && backgroundVoice?.isMuted);
+  const bgSpeaking = Boolean(bgConnected && backgroundVoice?.isSpeaking);
+  const bgListening = Boolean(bgConnected && backgroundVoice?.isListening);
+  const bgNeedsAudioUnlock = Boolean(wakeWordEnabled && backgroundVoice?.needsAudioUnlock && !bgPaused);
+
   const statusLabel = !isOnline
     ? 'Offline · Cached history ready'
-    : isFollowUpMode
-      ? 'Follow-up active · Keep talking naturally'
-      : isWakeActivated
-        ? 'Wake word heard · Listening for command'
-        : isListening
-          ? 'Listening to your voice'
-          : isSpeakingTts
-            ? 'JARVIS is speaking · Tap orb to interrupt'
-            : isProcessing
-              ? 'Preparing your response'
-              : piperState.status === 'downloading'
-                ? `Caching offline voice (${piperState.progressPercent}%) · Cloud TTS active`
-                : wakeWordEnabled && wakeWordArmed
-                  ? 'Hands-free active · Say “Hey Jarvis” anytime'
-                  : 'Ready when you are';
+    : isListening
+      ? 'Listening to your voice'
+      : isSpeakingTts
+        ? 'JARVIS is speaking · Tap orb to interrupt'
+        : isProcessing
+          ? 'Preparing your response'
+          : bgSpeaking
+            ? 'Live Voice speaking · Tap orb to interrupt'
+            : bgMuted
+              ? 'Background Live Voice muted · Tap orb to unmute'
+              : bgListening
+                ? 'Live Voice active in background · Just speak'
+                : bgPaused
+                  ? 'Background Live Voice paused · Auto-resumes'
+                  : bgConnecting
+                    ? 'Connecting background Live Voice...'
+                    : piperState.status === 'downloading'
+                      ? `Caching offline voice (${piperState.progressPercent}%) · Cloud TTS active`
+                      : 'Ready when you are';
 
-  const activeCaption = liveTranscript || wakePreview;
+  const bgCaption =
+    bgActive && !bgPaused
+      ? backgroundVoice?.aiCaption || backgroundVoice?.userCaption || backgroundVoice?.toolStatusBanner || ''
+      : '';
+  const activeCaption = liveTranscript || bgCaption;
   const greetingName = userName?.trim() || 'Sir';
-  const isActivelyHearing = isListening || isWakeActivated;
+  const isActivelyHearing = isListening || bgListening;
+  const isActivelySpeaking = isSpeakingTts || bgSpeaking;
 
   return (
     <div className="h-full w-full flex flex-col justify-between px-4 sm:px-6 pt-4 pb-4 overflow-y-auto custom-scrollbar">
-      {/* Top Quick-Toggle Wake-Word Control + Offline Voice Download Progress Bar */}
+      {/* Top Quick-Toggle Background Live Voice Control + Offline Voice Download Progress Bar */}
       <div className="flex flex-col items-center gap-2">
-        {wakeWordSupported && onToggleWakeWord && (
+        {onToggleWakeWord && (
           <motion.div
             initial={{ opacity: 0, y: -6 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.34, ease: EASE_OUT_EXPO }}
-            className="flex justify-center"
+            className="flex items-center justify-center gap-2 flex-wrap"
           >
             <motion.button
               type="button"
@@ -115,26 +137,72 @@ export const VoiceHub: React.FC<VoiceHubProps> = React.memo(({
               }}
               aria-pressed={wakeWordEnabled}
               className={`min-h-[40px] px-3.5 rounded-2xl text-xs font-semibold flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 ${
-                isWakeActivated
+                bgSpeaking
                   ? 'clay-btn-primary text-white'
-                  : wakeWordEnabled
+                  : wakeWordEnabled && !bgPaused && !bgMuted
                     ? 'clay-btn-teal text-white'
                     : 'clay-btn-soft text-[#5A5148] dark:text-[#D4C9BC]'
               }`}
             >
               {wakeWordEnabled ? <Radio size={14} /> : <MicOff size={14} />}
               <span>
-                {isFollowUpMode
-                  ? 'Follow-Up Listening'
-                  : isWakeActivated
-                    ? 'Jarvis Awake'
-                    : wakeWordEnabled
-                      ? '“Hey Jarvis” Active'
-                      : 'Enable “Hey Jarvis”'}
+                {!wakeWordEnabled
+                  ? 'Enable “Hey Jarvis”'
+                  : bgPaused
+                    ? 'Live Voice Paused'
+                    : bgConnecting
+                      ? 'Connecting Live Voice…'
+                      : bgMuted
+                        ? 'Live Voice Muted'
+                        : bgSpeaking
+                          ? 'JARVIS Speaking'
+                          : '“Hey Jarvis” Live'}
               </span>
             </motion.button>
+
+            {wakeWordEnabled && !bgPaused && onToggleBackgroundMute && (
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.93 }}
+                transition={SPRING_SNAPPY}
+                onClick={() => {
+                  haptics.light();
+                  onToggleBackgroundMute();
+                }}
+                aria-label={bgMuted ? 'Unmute background live voice' : 'Mute background live voice'}
+                aria-pressed={bgMuted}
+                className={`min-h-[40px] min-w-[40px] px-2.5 rounded-2xl text-xs font-semibold flex items-center justify-center transition-colors shrink-0 ${
+                  bgMuted
+                    ? 'clay-btn-primary text-white'
+                    : 'clay-btn-soft text-[#5A5148] dark:text-[#D4C9BC]'
+                }`}
+              >
+                {bgMuted ? <MicOff size={15} /> : <Mic size={15} />}
+              </motion.button>
+            )}
           </motion.div>
         )}
+
+        <AnimatePresence initial={false}>
+          {bgNeedsAudioUnlock && onUnlockBackgroundAudio && (
+            <motion.button
+              key="bg-voice-audio-unlock"
+              type="button"
+              initial={{ opacity: 0, y: -4, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -4, scale: 0.96 }}
+              transition={{ duration: 0.16, ease: EASE_OUT_EXPO }}
+              onClick={() => {
+                haptics.medium();
+                onUnlockBackgroundAudio();
+              }}
+              className="min-h-[36px] px-3.5 rounded-2xl clay-btn-primary text-[11px] font-semibold text-white flex items-center gap-1.5"
+            >
+              <Volume2 size={13} />
+              <span>Tap to enable Live Voice speaker</span>
+            </motion.button>
+          )}
+        </AnimatePresence>
 
         <AnimatePresence initial={false}>
           {piperState.status === 'downloading' && (
@@ -203,74 +271,47 @@ export const VoiceHub: React.FC<VoiceHubProps> = React.memo(({
           className="relative flex items-center justify-center transform-gpu"
         >
           {/* Ambient Subtle Breathing Ring when Idle */}
-          {!isActivelyHearing && !isProcessing && !isSpeakingTts && (
+          {!isActivelyHearing && !isProcessing && !isActivelySpeaking && (
             <div
               aria-hidden="true"
               className="absolute w-48 h-48 rounded-full border border-[#DC5537]/16 bg-radial from-[#EE7952]/10 to-transparent pointer-events-none orb-ambient-ring"
             />
           )}
 
-          {/* Dual Acoustic Ripple Rings when Listening or Wake-Activated */}
-          <AnimatePresence>
-            {(isActivelyHearing || isSpeakingTts) && (
-              <>
-                <motion.div
-                  key="ripple-1"
-                  aria-hidden="true"
-                  initial={{ scale: 0.92, opacity: 0 }}
-                  animate={{ scale: [0.95, 1.24], opacity: [0.62, 0] }}
-                  exit={{ opacity: 0, scale: 1.04 }}
-                  transition={{ duration: 1.35, repeat: Infinity, ease: EASE_OUT_EXPO }}
-                  className={`absolute w-48 h-48 rounded-full border-2 pointer-events-none will-change-transform ${
-                    isSpeakingTts ? 'border-[#317474]/45' : 'border-[#DC5537]/45'
-                  }`}
-                />
-                <motion.div
-                  key="ripple-2"
-                  aria-hidden="true"
-                  initial={{ scale: 0.92, opacity: 0 }}
-                  animate={{ scale: [0.95, 1.3], opacity: [0.42, 0] }}
-                  exit={{ opacity: 0, scale: 1.04 }}
-                  transition={{ duration: 1.35, delay: 0.45, repeat: Infinity, ease: EASE_OUT_EXPO }}
-                  className={`absolute w-48 h-48 rounded-full border pointer-events-none will-change-transform ${
-                    isSpeakingTts ? 'border-[#317474]/30' : 'border-[#DC5537]/30'
-                  }`}
-                />
-              </>
-            )}
-            {isProcessing && !isActivelyHearing && !isSpeakingTts && (
-              <motion.div
-                key="processing-halo"
+          {/* Dual Acoustic Ripple Rings when Listening or Speaking (Pure GPU CSS Compositor) */}
+          {(isActivelyHearing || isActivelySpeaking) && (
+            <>
+              <div
                 aria-hidden="true"
-                initial={{ scale: 0.95, opacity: 0 }}
-                animate={{ scale: [0.98, 1.1, 0.98], opacity: [0.35, 0.62, 0.35] }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 1.5, repeat: Infinity, ease: 'easeInOut' }}
-                className="absolute w-48 h-48 rounded-full border border-[#317474]/40 bg-[#317474]/8 pointer-events-none will-change-transform"
+                className={`absolute w-48 h-48 rounded-full border-2 pointer-events-none orb-ripple-1 ${
+                  isActivelySpeaking ? 'border-[#317474]/45' : 'border-[#DC5537]/45'
+                }`}
               />
-            )}
-          </AnimatePresence>
+              <div
+                aria-hidden="true"
+                className={`absolute w-48 h-48 rounded-full border pointer-events-none orb-ripple-2 ${
+                  isActivelySpeaking ? 'border-[#317474]/30' : 'border-[#DC5537]/30'
+                }`}
+              />
+            </>
+          )}
+          {(isProcessing || bgConnecting) && !isActivelyHearing && !isActivelySpeaking && (
+            <div
+              aria-hidden="true"
+              className="absolute w-48 h-48 rounded-full border border-[#317474]/40 bg-[#317474]/8 pointer-events-none orb-processing-halo"
+            />
+          )}
 
           {/* Outer Sculpted Clay Halo Cradle */}
           <div className="w-44 h-44 rounded-full clay-inset flex items-center justify-center p-4 relative z-10">
-            <motion.div
-              animate={
-                isActivelyHearing || isSpeakingTts
-                  ? { scale: [1, 1.045, 1] }
-                  : isProcessing
-                    ? { scale: [1, 1.024, 1] }
-                    : { scale: 1 }
-              }
-              transition={
-                isActivelyHearing || isSpeakingTts || isProcessing
-                  ? {
-                      duration: isActivelyHearing || isSpeakingTts ? 0.95 : 1.5,
-                      repeat: Infinity,
-                      ease: 'easeInOut',
-                    }
-                  : SPRING_GENTLE
-              }
-              className="w-full h-full rounded-full flex items-center justify-center will-change-transform"
+            <div
+              className={`w-full h-full rounded-full flex items-center justify-center ${
+                isActivelyHearing || isActivelySpeaking
+                  ? 'orb-core-pulse-active'
+                  : isProcessing || bgConnecting
+                    ? 'orb-core-pulse-thinking'
+                    : ''
+              }`}
             >
               <motion.button
                 type="button"
@@ -279,28 +320,48 @@ export const VoiceHub: React.FC<VoiceHubProps> = React.memo(({
                 transition={SPRING_SNAPPY}
                 onClick={() => {
                   haptics.medium();
+                  if (bgNeedsAudioUnlock && onUnlockBackgroundAudio) {
+                    onUnlockBackgroundAudio();
+                    return;
+                  }
+                  if (bgSpeaking && onInterruptBackgroundVoice) {
+                    onInterruptBackgroundVoice();
+                    return;
+                  }
+                  if (wakeWordEnabled && !bgPaused && onToggleBackgroundMute) {
+                    onToggleBackgroundMute();
+                    return;
+                  }
                   if (isSpeakingTts && onStopSpeaking) {
                     onStopSpeaking();
                   }
                   onToggleListening();
                 }}
                 aria-label={
-                  isListening
-                    ? 'Stop listening'
-                    : isSpeakingTts
-                      ? 'Interrupt and speak'
-                      : 'Tap to speak'
+                  bgNeedsAudioUnlock
+                    ? 'Enable live voice speaker'
+                    : bgSpeaking
+                      ? 'Interrupt Jarvis'
+                      : wakeWordEnabled && !bgPaused
+                        ? bgMuted
+                          ? 'Unmute background live voice'
+                          : 'Mute background live voice'
+                        : isListening
+                          ? 'Stop listening'
+                          : isSpeakingTts
+                            ? 'Interrupt and speak'
+                            : 'Tap to speak'
                 }
                 className={`w-32 h-32 rounded-full flex flex-col items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D95336] focus-visible:ring-offset-4 focus-visible:ring-offset-[#F6F2EA] dark:focus-visible:ring-offset-[#191512] ${
-                  isActivelyHearing
+                  isListening
                     ? 'clay-btn-danger clay-orb'
-                    : isProcessing || isSpeakingTts
+                    : isActivelySpeaking || bgListening || isProcessing || bgConnecting
                       ? 'clay-btn-teal clay-orb-teal'
                       : 'clay-btn-primary clay-orb'
                 }`}
               >
                 <AnimatePresence mode="popLayout" initial={false}>
-                  {isActivelyHearing || isSpeakingTts ? (
+                  {isActivelyHearing || isActivelySpeaking ? (
                     <motion.div
                       key="bars"
                       initial={{ opacity: 0, scale: 0.88 }}
@@ -310,20 +371,14 @@ export const VoiceHub: React.FC<VoiceHubProps> = React.memo(({
                       className="flex items-center gap-1.5 h-7"
                     >
                       {[0, 1, 2, 3, 4].map((bar) => (
-                        <motion.span
+                        <span
                           key={bar}
-                          animate={{ scaleY: [0.32, 1, 0.32] }}
-                          transition={{
-                            duration: 0.52,
-                            repeat: Infinity,
-                            delay: bar * 0.06,
-                            ease: 'easeInOut',
-                          }}
-                          className="w-1.5 h-6 bg-[#FFFDF9] rounded-full origin-center will-change-transform"
+                          style={{ animationDelay: `${bar * 60}ms` }}
+                          className="w-1.5 h-6 bg-[#FFFDF9] rounded-full origin-center orb-eq-bar"
                         />
                       ))}
                     </motion.div>
-                  ) : isProcessing ? (
+                  ) : isProcessing || bgConnecting ? (
                     <motion.div
                       key="thinking"
                       initial={{ opacity: 0, scale: 0.88 }}
@@ -333,16 +388,10 @@ export const VoiceHub: React.FC<VoiceHubProps> = React.memo(({
                       className="flex items-center gap-1.5 h-7"
                     >
                       {[0, 1, 2].map((dot) => (
-                        <motion.span
+                        <span
                           key={dot}
-                          animate={{ y: [0, -4, 0], opacity: [0.45, 1, 0.45] }}
-                          transition={{
-                            duration: 0.64,
-                            repeat: Infinity,
-                            delay: dot * 0.11,
-                            ease: 'easeInOut',
-                          }}
-                          className="w-2 h-2 rounded-full bg-[#FFFDF9] will-change-transform"
+                          style={{ animationDelay: `${dot * 110}ms` }}
+                          className="w-2 h-2 rounded-full bg-[#FFFDF9] orb-thinking-dot"
                         />
                       ))}
                     </motion.div>
@@ -355,26 +404,32 @@ export const VoiceHub: React.FC<VoiceHubProps> = React.memo(({
                       transition={{ duration: 0.12, ease: EASE_OUT_EXPO }}
                       className="flex items-center justify-center h-7"
                     >
-                      <Mic size={30} strokeWidth={1.9} />
+                      {bgMuted ? <MicOff size={28} strokeWidth={1.9} /> : <Mic size={30} strokeWidth={1.9} />}
                     </motion.span>
                   )}
                 </AnimatePresence>
 
                 <span className="mt-1.5 text-xs font-semibold tracking-tight text-white/95">
-                  {isFollowUpMode
-                    ? 'Keep Talking'
-                    : isWakeActivated
-                      ? 'Go Ahead'
-                      : isListening
-                        ? 'Listening'
-                        : isSpeakingTts
-                          ? 'Speaking'
-                          : isProcessing
-                            ? 'Thinking'
-                            : 'Tap to Speak'}
+                  {bgNeedsAudioUnlock
+                    ? 'Tap Audio'
+                    : bgSpeaking
+                      ? 'Speaking'
+                      : bgMuted
+                        ? 'Muted'
+                        : bgListening
+                          ? 'Live Active'
+                          : bgConnecting
+                            ? 'Connecting'
+                            : isListening
+                              ? 'Listening'
+                              : isSpeakingTts
+                                ? 'Speaking'
+                                : isProcessing
+                                  ? 'Thinking'
+                                  : 'Tap to Speak'}
                 </span>
               </motion.button>
-            </motion.div>
+            </div>
           </div>
         </motion.div>
 

@@ -71,6 +71,10 @@ public class JarvisScreenShareService extends Service {
     private int fullScreenHeight = 1920;
     private long frameIntervalMs = 1200L;
     private long lastEmittedMs = 0L;
+    private long lastFrameHash = 0L;
+    private Bitmap reusablePaddedBitmap = null;
+    private Bitmap reusableCroppedBitmap = null;
+    private final ByteArrayOutputStream reusableJpegOut = new ByteArrayOutputStream(40 * 1024);
 
     public static boolean isRunning() {
         return running;
@@ -225,6 +229,20 @@ public class JarvisScreenShareService extends Service {
         }
     };
 
+    private static long computeSampledBufferHash(ByteBuffer buffer) {
+        int limit = buffer.limit();
+        if (limit <= 0) return 0L;
+        long hash = 0xcbf29ce484222325L;
+        int samples = 64;
+        int step = Math.max(4, (limit / samples) & ~3);
+        for (int pos = 0; pos + 3 < limit; pos += step) {
+            int pixel = buffer.getInt(pos);
+            hash ^= (pixel & 0xffffffffL);
+            hash *= 0x100000001b3L;
+        }
+        return hash;
+    }
+
     private void handleImageAvailable(ImageReader reader) {
         Image image = null;
         try {
@@ -240,44 +258,63 @@ public class JarvisScreenShareService extends Service {
             if (planes == null || planes.length == 0) return;
 
             ByteBuffer buffer = planes[0].getBuffer();
+            if (buffer == null) return;
+
+            // Fast delta check: skip full bitmap copy + JPEG encode when screen pixels haven't changed
+            long frameHash = computeSampledBufferHash(buffer);
+            if (lastEmittedMs > 0 && frameHash == lastFrameHash && (now - lastEmittedMs) < 5500L) {
+                latestFrameTimestampMs = now;
+                return;
+            }
+
             int pixelStride = planes[0].getPixelStride();
             int rowStride = planes[0].getRowStride();
             int imgWidth = image.getWidth();
             int imgHeight = image.getHeight();
             int rowPadding = rowStride - pixelStride * imgWidth;
+            int paddedWidth = imgWidth + (pixelStride > 0 ? rowPadding / pixelStride : 0);
 
-            Bitmap paddedBitmap = Bitmap.createBitmap(
-                imgWidth + (pixelStride > 0 ? rowPadding / pixelStride : 0),
-                imgHeight,
-                Bitmap.Config.ARGB_8888
-            );
-            Bitmap croppedBitmap = null;
-            try {
-                paddedBitmap.copyPixelsFromBuffer(buffer);
-                if (paddedBitmap.getWidth() != imgWidth || paddedBitmap.getHeight() != imgHeight) {
-                    croppedBitmap = Bitmap.createBitmap(paddedBitmap, 0, 0, imgWidth, imgHeight);
+            if (reusablePaddedBitmap == null
+                    || reusablePaddedBitmap.isRecycled()
+                    || reusablePaddedBitmap.getWidth() != paddedWidth
+                    || reusablePaddedBitmap.getHeight() != imgHeight) {
+                if (reusablePaddedBitmap != null && !reusablePaddedBitmap.isRecycled()) {
+                    reusablePaddedBitmap.recycle();
                 }
-                Bitmap toEncode = croppedBitmap != null ? croppedBitmap : paddedBitmap;
+                reusablePaddedBitmap = Bitmap.createBitmap(paddedWidth, imgHeight, Bitmap.Config.ARGB_8888);
+            }
 
-                ByteArrayOutputStream baos = new ByteArrayOutputStream(32 * 1024);
-                toEncode.compress(Bitmap.CompressFormat.JPEG, 66, baos);
-                String b64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
+            buffer.rewind();
+            reusablePaddedBitmap.copyPixelsFromBuffer(buffer);
 
-                latestFrameBase64 = b64;
-                latestFrameTimestampMs = now;
-                lastEmittedMs = now;
+            Bitmap toEncode = reusablePaddedBitmap;
+            if (paddedWidth != imgWidth) {
+                if (reusableCroppedBitmap == null
+                        || reusableCroppedBitmap.isRecycled()
+                        || reusableCroppedBitmap.getWidth() != imgWidth
+                        || reusableCroppedBitmap.getHeight() != imgHeight) {
+                    if (reusableCroppedBitmap != null && !reusableCroppedBitmap.isRecycled()) {
+                        reusableCroppedBitmap.recycle();
+                    }
+                    reusableCroppedBitmap = Bitmap.createBitmap(imgWidth, imgHeight, Bitmap.Config.ARGB_8888);
+                }
+                android.graphics.Canvas canvas = new android.graphics.Canvas(reusableCroppedBitmap);
+                canvas.drawBitmap(reusablePaddedBitmap, 0f, 0f, null);
+                toEncode = reusableCroppedBitmap;
+            }
 
-                FrameListener listener = frameListener;
-                if (listener != null) {
-                    listener.onScreenFrame(b64, fullScreenWidth, fullScreenHeight, now);
-                }
-            } finally {
-                if (croppedBitmap != null && !croppedBitmap.isRecycled()) {
-                    croppedBitmap.recycle();
-                }
-                if (!paddedBitmap.isRecycled()) {
-                    paddedBitmap.recycle();
-                }
+            reusableJpegOut.reset();
+            toEncode.compress(Bitmap.CompressFormat.JPEG, 64, reusableJpegOut);
+            String b64 = Base64.encodeToString(reusableJpegOut.toByteArray(), Base64.NO_WRAP);
+
+            latestFrameBase64 = b64;
+            latestFrameTimestampMs = now;
+            lastEmittedMs = now;
+            lastFrameHash = frameHash;
+
+            FrameListener listener = frameListener;
+            if (listener != null) {
+                listener.onScreenFrame(b64, fullScreenWidth, fullScreenHeight, now);
             }
         } catch (Throwable ignored) {
             // Never crash foreground service on transient surface resize frames
@@ -317,6 +354,23 @@ public class JarvisScreenShareService extends Service {
         } catch (Exception ignored) {
         }
         mediaProjection = null;
+
+        try {
+            if (reusableCroppedBitmap != null && !reusableCroppedBitmap.isRecycled()) {
+                reusableCroppedBitmap.recycle();
+            }
+        } catch (Exception ignored) {
+        }
+        reusableCroppedBitmap = null;
+
+        try {
+            if (reusablePaddedBitmap != null && !reusablePaddedBitmap.isRecycled()) {
+                reusablePaddedBitmap.recycle();
+            }
+        } catch (Exception ignored) {
+        }
+        reusablePaddedBitmap = null;
+        lastFrameHash = 0L;
 
         try {
             if (captureThread != null) {

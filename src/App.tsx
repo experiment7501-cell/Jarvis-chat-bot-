@@ -25,6 +25,7 @@ import {
 import type {
   ActiveTimerItem,
   AppSettings,
+  AssistantLanguage,
   AutomationLogEntry,
   ChatContentPart,
   ChatContentTurn,
@@ -96,6 +97,15 @@ import { MobileBottomSheet, type OriginRect } from './components/MobileBottomShe
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { GlassCottonDock, type DockTabId } from './components/GlassCottonDock';
+import type { LiveVoiceBackgroundSnapshot } from './components/LiveVoiceMode';
+import {
+  ASSISTANT_LANGUAGE_META,
+  detectLanguageSwitchCommand,
+  getLockedAssistantLanguage,
+  normalizeAssistantLanguage,
+  setLockedAssistantLanguage,
+  subscribeAssistantLanguage,
+} from './lib/assistantPersonality';
 
 // Lazy-loaded heavy overlays & settings cards so startup stays fast and low-memory
 const LazyLiveVoiceMode = lazy(() =>
@@ -115,6 +125,7 @@ const LEGACY_SETTINGS_KEY_V4 = 'jarvis_settings_v4';
 const LEGACY_SETTINGS_KEY_V3 = 'jarvis_settings_v3';
 
 const DEFAULT_SETTINGS: AppSettings = {
+  language: getLockedAssistantLanguage(),
   webSearch: false,
   memory: true,
   hardwareTools: true,
@@ -222,9 +233,13 @@ function loadSavedSettings(): AppSettings {
       parsed.voiceEngine === 'gemini'
         ? parsed.voiceEngine
         : 'piper';
+    const validLanguage: AssistantLanguage =
+      normalizeAssistantLanguage(parsed.language) ?? getLockedAssistantLanguage();
+    setLockedAssistantLanguage(validLanguage);
     return {
       ...DEFAULT_SETTINGS,
       ...parsed,
+      language: validLanguage,
       // Ensure users migrating from v3/v4 get automatic spoken replies enabled by default
       spokenReplies: v5Raw ? Boolean(parsed.spokenReplies ?? true) : true,
       keepAwake: parsed.keepAwake !== undefined ? Boolean(parsed.keepAwake) : true,
@@ -232,7 +247,11 @@ function loadSavedSettings(): AppSettings {
       haptics: isHapticsEnabled(),
     };
   } catch {
-    return { ...DEFAULT_SETTINGS, haptics: isHapticsEnabled() };
+    return {
+      ...DEFAULT_SETTINGS,
+      language: getLockedAssistantLanguage(),
+      haptics: isHapticsEnabled(),
+    };
   }
 }
 
@@ -288,6 +307,13 @@ function JarvisShell() {
   const [overlay, setOverlay] = useState<ActiveOverlay>('none');
   const [contactsInitialQuery, setContactsInitialQuery] = useState('');
   const [voiceAutoStartedFromUrl, setVoiceAutoStartedFromUrl] = useState(false);
+  const [backgroundVoiceState, setBackgroundVoiceState] =
+    useState<LiveVoiceBackgroundSnapshot | null>(null);
+  const [bgVoiceMuteSignal, setBgVoiceMuteSignal] = useState(0);
+  const [bgVoiceInterruptSignal, setBgVoiceInterruptSignal] = useState(0);
+  const [bgVoiceUnlockSignal, setBgVoiceUnlockSignal] = useState(0);
+  const [isHandingOffToDictation, setIsHandingOffToDictation] = useState(false);
+  const [screenWakeLockActive, setScreenWakeLockActive] = useState(false);
   const [settingsOriginRect, setSettingsOriginRect] = useState<OriginRect | null>(null);
   const [settingsRippleKey, setSettingsRippleKey] = useState(0);
   const [liveTranscript, setLiveTranscript] = useState('');
@@ -363,6 +389,68 @@ function JarvisShell() {
     }
   }, [settings]);
 
+  // Maintain Screen Wake Lock whenever Keep Screen Awake is enabled during background or live voice/camera
+  useEffect(() => {
+    const shouldHoldWakeLock =
+      settings.keepAwake && (settings.wakeWord || overlay === 'voice' || overlay === 'camera');
+    const navWithWakeLock = navigator as Navigator & {
+      wakeLock?: {
+        request: (type: 'screen') => Promise<{
+          released?: boolean;
+          release: () => Promise<void>;
+          addEventListener?: (type: string, listener: () => void) => void;
+        }>;
+      };
+    };
+
+    if (!shouldHoldWakeLock || !navWithWakeLock.wakeLock) {
+      setScreenWakeLockActive(false);
+      return;
+    }
+
+    let cancelled = false;
+    let sentinel: {
+      released?: boolean;
+      release: () => Promise<void>;
+      addEventListener?: (type: string, listener: () => void) => void;
+    } | null = null;
+
+    const acquire = async () => {
+      try {
+        const lock = await navWithWakeLock.wakeLock!.request('screen');
+        if (cancelled) {
+          await lock.release().catch(() => {});
+          return;
+        }
+        sentinel = lock;
+        setScreenWakeLockActive(true);
+        lock.addEventListener?.('release', () => {
+          if (!cancelled) setScreenWakeLockActive(false);
+        });
+      } catch {
+        if (!cancelled) setScreenWakeLockActive(false);
+      }
+    };
+
+    const onVis = () => {
+      if (document.visibilityState === 'visible' && !cancelled && (!sentinel || sentinel.released)) {
+        void acquire();
+      }
+    };
+
+    void acquire();
+    document.addEventListener('visibilitychange', onVis);
+
+    return () => {
+      cancelled = true;
+      document.removeEventListener('visibilitychange', onVis);
+      if (sentinel && !sentinel.released) {
+        void sentinel.release().catch(() => {});
+      }
+      setScreenWakeLockActive(false);
+    };
+  }, [settings.keepAwake, settings.wakeWord, overlay]);
+
   useEffect(() => {
     memoriesRef.current = memories;
   }, [memories]);
@@ -425,6 +513,14 @@ function JarvisShell() {
     }, 2800);
   }, []);
 
+  // Keep React settings.language synchronized whenever a voice/chat command or Gemini tool locks the language
+  useEffect(() => {
+    return subscribeAssistantLanguage((nextLang) => {
+      setSettings((prev) => (prev.language === nextLang ? prev : { ...prev, language: nextLang }));
+      showMemoryToast(`Language locked to ${ASSISTANT_LANGUAGE_META[nextLang].label}`);
+    });
+  }, [showMemoryToast]);
+
   const handleScheduleTimer = useCallback((durationSeconds: number, label: string) => {
     const now = Date.now();
     const safeSec = Math.max(5, Math.round(durationSeconds));
@@ -484,6 +580,11 @@ function JarvisShell() {
   }, []);
 
   const updateSetting = useCallback(<K extends keyof AppSettings>(key: K, value: AppSettings[K]) => {
+    if (key === 'language') {
+      const saved = setLockedAssistantLanguage(value as AssistantLanguage);
+      setSettings((prev) => ({ ...prev, language: saved }));
+      return;
+    }
     if (key === 'haptics') {
       setHapticsEnabled(Boolean(value));
     }
@@ -491,6 +592,9 @@ function JarvisShell() {
       stopSpokenReply();
       setIsSpeakingTts(false);
       setSpeakingMessageId(null);
+    }
+    if (key === 'wakeWord' && !value) {
+      setBackgroundVoiceState(null);
     }
     setSettings((prev) => ({
       ...prev,
@@ -570,6 +674,15 @@ function JarvisShell() {
     setVoiceAutoStartedFromUrl(false);
     if (getCustomApiKey()) {
       setAttachmentNotice((prev) => (prev?.showSettingsCta ? null : prev));
+    }
+  }, []);
+
+  const handleEndLiveVoice = useCallback(() => {
+    setOverlay('none');
+    setVoiceAutoStartedFromUrl(false);
+    setBackgroundVoiceState(null);
+    if (settingsRef.current.wakeWord) {
+      setSettings((prev) => ({ ...prev, wakeWord: false }));
     }
   }, []);
 
@@ -905,6 +1018,12 @@ function JarvisShell() {
           );
         };
 
+        // Instant one-time language lock detection before sending the turn to Gemini
+        const langCmd = detectLanguageSwitchCommand(targetUserMessage.text);
+        if (langCmd?.kind === 'switch') {
+          setLockedAssistantLanguage(langCmd.language);
+        }
+
         while (roundTrips < 3) {
           let pendingToolCalls: ToolCallItem[] = [];
           let modelToolContent: ChatContentTurn | null = null;
@@ -914,6 +1033,7 @@ function JarvisShell() {
             enableSearch: settingsRef.current.webSearch,
             enableHardwareTools: settingsRef.current.hardwareTools,
             memoryContext,
+            language: getLockedAssistantLanguage(),
             forceDirect: usedFilesApi,
             signal: controller.signal,
             onDelta: (chunk) => {
@@ -1425,15 +1545,12 @@ function JarvisShell() {
     },
   });
 
+  // Legacy SpeechRecognition wake loop is disabled because settings.wakeWord now drives
+  // unified always-on Background Live Voice directly (preventing double microphone locks).
   const wakeWord = useWakeWord({
-    enabled: settings.wakeWord,
-    keepAwake: settings.keepAwake,
-    isPaused:
-      isProcessing ||
-      isSpeakingTts ||
-      dictation.isListening ||
-      overlay === 'voice' ||
-      overlay === 'camera',
+    enabled: false,
+    keepAwake: false,
+    isPaused: true,
     onCommand: handleWakeCommand,
   });
 
@@ -1501,13 +1618,6 @@ function JarvisShell() {
           keepAwake: true,
         }));
         playWakeAcknowledgementTone();
-        const ww = wakeWordRef.current;
-        const dic = dictationRef.current;
-        if (ww.isSupported) {
-          ww.activateImmediateListen();
-        } else if (dic.isSupported && !dic.isListening) {
-          dic.start();
-        }
       }
     };
 
@@ -1544,19 +1654,21 @@ function JarvisShell() {
       return;
     }
     if (dictation.isListening) {
+      setIsHandingOffToDictation(false);
       dictation.stop();
       setLiveTranscript('');
-    } else if (wakeWord.isArmed || settingsRef.current.wakeWord) {
-      // Release Wake-Word SpeechRecognition immediately before acquiring mic for dictation
-      wakeWord.suspendImmediately();
+    } else if (settingsRef.current.wakeWord && overlay !== 'voice') {
+      // Pause Background Live Voice first so Android releases hardware mic before Chat dictation starts
+      setIsHandingOffToDictation(true);
       dictationHandoffTimerRef.current = window.setTimeout(() => {
         dictationHandoffTimerRef.current = null;
         dictation.start();
-      }, 65);
+        setIsHandingOffToDictation(false);
+      }, 110);
     } else {
       dictation.start();
     }
-  }, [dictation, openOverlay, wakeWord]);
+  }, [dictation, openOverlay, overlay]);
 
   const handleTouchStart = (e: React.TouchEvent) => {
     if (e.touches.length !== 1) return;
@@ -1596,14 +1708,59 @@ function JarvisShell() {
     [updateSetting]
   );
 
+  const handleToggleBackgroundMute = useCallback(() => {
+    setBgVoiceMuteSignal((n) => n + 1);
+  }, []);
+
+  const handleInterruptBackgroundVoice = useCallback(() => {
+    setBgVoiceInterruptSignal((n) => n + 1);
+  }, []);
+
+  const handleUnlockBackgroundAudio = useCallback(() => {
+    setBgVoiceUnlockSignal((n) => n + 1);
+  }, []);
+
+  const handleBackgroundVoiceSnapshot = useCallback((snapshot: LiveVoiceBackgroundSnapshot) => {
+    setBackgroundVoiceState((prev) => {
+      if (
+        prev &&
+        prev.status === snapshot.status &&
+        prev.transportMode === snapshot.transportMode &&
+        prev.isMuted === snapshot.isMuted &&
+        prev.isListening === snapshot.isListening &&
+        prev.isSpeaking === snapshot.isSpeaking &&
+        prev.userCaption === snapshot.userCaption &&
+        prev.aiCaption === snapshot.aiCaption &&
+        prev.toolStatusBanner === snapshot.toolStatusBanner &&
+        prev.needsAudioUnlock === snapshot.needsAudioUnlock &&
+        prev.errorMsg === snapshot.errorMsg
+      ) {
+        return prev;
+      }
+      return snapshot;
+    });
+  }, []);
+
+  // Auto-pause background Live Voice for Live Camera, Chat mic dictation, or Chat TTS, and auto-resume after
+  const isBackgroundVoicePaused =
+    overlay !== 'voice' &&
+    (overlay === 'camera' ||
+      dictation.isListening ||
+      isHandingOffToDictation ||
+      isProcessing ||
+      isSpeakingTts);
+
   const handlePreviewVoice = useCallback(
     (engine: VoiceEngineType) => {
       const name = savedUserName || 'Sir';
-      void speakAndTrack(
-        `Namaste ${name}. Main Jarvis hoon, aapki seva mein haazir.`,
-        engine,
-        { awaitModelDownload: true }
-      );
+      const lockedLang = getLockedAssistantLanguage();
+      const sample =
+        lockedLang === 'english'
+          ? `Good day, ${name}. I am JARVIS, at your service.`
+          : lockedLang === 'benglish'
+            ? `Nomoshkar ${name}. Ami JARVIS, aapnar shebay prostut.`
+            : `Namaste ${name}. Main JARVIS hoon, aapki seva mein haazir.`;
+      void speakAndTrack(sample, engine, { awaitModelDownload: true });
     },
     [savedUserName, speakAndTrack]
   );
@@ -1758,12 +1915,11 @@ function JarvisShell() {
             isOnline={isOnline}
             suggestions={QUICK_SUGGESTIONS}
             wakeWordEnabled={settings.wakeWord}
-            wakeWordArmed={wakeWord.isArmed}
-            wakeWordSupported={wakeWord.isSupported}
-            isWakeActivated={wakeWord.isWakeActivated}
-            isFollowUpMode={wakeWord.isFollowUpMode}
-            wakePreview={wakeWord.heardCommandPreview}
+            backgroundVoice={backgroundVoiceState}
             onToggleWakeWord={handleToggleWakeWord}
+            onToggleBackgroundMute={handleToggleBackgroundMute}
+            onInterruptBackgroundVoice={handleInterruptBackgroundVoice}
+            onUnlockBackgroundAudio={handleUnlockBackgroundAudio}
             onToggleListening={handleToggleDictation}
             onStopSpeaking={handleStopSpeaking}
             onOpenLiveVoice={handleOpenLiveVoice}
@@ -1821,23 +1977,31 @@ function JarvisShell() {
         onSelectTab={handleSelectDockTab}
       />
 
-      {/* Lazy Fullscreen Modes with Smooth Enter/Exit Transitions */}
+      {/* Unified Live Voice (Persistent Background + Fullscreen) & Live Camera */}
       <Suspense fallback={null}>
-        <AnimatePresence>
-          {overlay === 'voice' && (
-            <LazyLiveVoiceMode
-              key="live-voice-overlay"
-              memoryContext={liveMemoryContext}
-              voiceEngine={settings.voiceEngine}
-              autoStartedFromUrl={voiceAutoStartedFromUrl}
-              onScheduleTimer={handleScheduleTimer}
-              onOpenSettings={handleOpenSettings}
-              onOpenContacts={handleOpenContacts}
-              onClose={closeOverlay}
-              onSwitchToCamera={handleSwitchVoiceToCamera}
-            />
-          )}
+        {(settings.wakeWord || overlay === 'voice') && (
+          <LazyLiveVoiceMode
+            key="unified-live-voice-session"
+            presentationMode={overlay === 'voice' ? 'fullscreen' : 'background'}
+            paused={isBackgroundVoicePaused}
+            backgroundKeepAlive={settings.wakeWord}
+            memoryContext={liveMemoryContext}
+            voiceEngine={settings.voiceEngine}
+            autoStartedFromUrl={voiceAutoStartedFromUrl}
+            muteToggleSignal={bgVoiceMuteSignal}
+            interruptSignal={bgVoiceInterruptSignal}
+            unlockAudioSignal={bgVoiceUnlockSignal}
+            onStatusSnapshot={handleBackgroundVoiceSnapshot}
+            onScheduleTimer={handleScheduleTimer}
+            onOpenSettings={handleOpenSettings}
+            onOpenContacts={handleOpenContacts}
+            onClose={closeOverlay}
+            onEndCall={handleEndLiveVoice}
+            onSwitchToCamera={handleSwitchVoiceToCamera}
+          />
+        )}
 
+        <AnimatePresence>
           {overlay === 'camera' && (
             <LazyLiveVisionMode
               key="live-camera-overlay"
@@ -1868,9 +2032,12 @@ function JarvisShell() {
         >
           <LazySettingsSheetContent
             settings={settings}
-            wakeWordSupported={wakeWord.isSupported}
-            wakeWordPermissionDenied={wakeWord.permissionDenied}
-            wakeLockActive={wakeWord.wakeLockActive}
+            wakeWordSupported={true}
+            wakeWordPermissionDenied={Boolean(
+              backgroundVoiceState?.status === 'error' &&
+                backgroundVoiceState.errorMsg?.toLowerCase().includes('denied')
+            )}
+            wakeLockActive={screenWakeLockActive}
             savedUserName={savedUserName}
             memories={memories}
             onUpdateSetting={updateSetting}
