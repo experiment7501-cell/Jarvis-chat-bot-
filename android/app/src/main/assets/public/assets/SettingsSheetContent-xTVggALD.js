@@ -1,5 +1,5 @@
 import { r as reactExports, j as jsxRuntimeExports, m as motion, A as AnimatePresence, R as React } from "./vendor-motion-CMWHd819.js";
-import { j as getPiperEngineSnapshot, k as subscribePiperEngine, l as checkPiperModelCached, m as downloadPiperVoiceModel, S as SPRING_SNAPPY, h as haptics, E as EASE_OUT_EXPO, n as removeCachedPiperVoiceModel, o as EASE_FLUID, M as MEMORY_CATEGORY_LABELS, g as getCustomApiKey, q as isNativeApp, t as getCustomBackendUrl, D as DEFAULT_NATIVE_BACKEND_URL, u as setCustomApiKey, v as clearCustomApiKey, w as setCustomBackendUrl, x as checkBackendHealth, y as getMobileWebhookUrl, z as clearLegacyAppWebhooks, A as detectWebhookUrlMode, B as EXAMPLE_SINGLE_MASTER_URL, C as openNativeAccessibilitySettings, F as requestNativeUnrestrictedBattery, G as MACRODROID_UI_ACTIONS, H as MACRODROID_SUPPORTED_ACTIONS, I as checkNativeAccessibilityEnabled, K as setMobileWebhookUrl, L as testMobileWebhookBridge, N as getBridgeUrl, O as getBridgeToken, P as DEFAULT_LOCAL_BRIDGE_URL, _ as __vitePreload, Q as setBridgeUrl, R as setBridgeToken, T as testLocalBridgeHealth, U as PWAInstallButton } from "./index-7YjXqTSb.js";
+import { j as getPiperEngineSnapshot, k as subscribePiperEngine, l as checkPiperModelCached, m as downloadPiperVoiceModel, S as SPRING_SNAPPY, h as haptics, E as EASE_OUT_EXPO, n as removeCachedPiperVoiceModel, o as EASE_FLUID, M as MEMORY_CATEGORY_LABELS, g as getCustomApiKey, q as isNativeApp, t as getCustomBackendUrl, D as DEFAULT_NATIVE_BACKEND_URL, u as setCustomApiKey, v as clearCustomApiKey, w as setCustomBackendUrl, x as checkBackendHealth, y as getMobileWebhookUrl, z as clearLegacyAppWebhooks, A as detectWebhookUrlMode, B as EXAMPLE_SINGLE_MASTER_URL, C as openNativeAccessibilitySettings, F as requestNativeUnrestrictedBattery, G as MACRODROID_UI_ACTIONS, H as MACRODROID_SUPPORTED_ACTIONS, I as checkNativeAccessibilityEnabled, K as setMobileWebhookUrl, L as testMobileWebhookBridge, N as getBridgeUrl, O as getBridgeToken, P as DEFAULT_LOCAL_BRIDGE_URL, _ as __vitePreload, Q as setBridgeUrl, R as setBridgeToken, T as testLocalBridgeHealth, U as PWAInstallButton } from "./index-D805Dxto.js";
 import { u as RefreshCw, V as Volume2, K as Cpu, N as Cloud, l as Check, D as Download, T as Trash2, B as Brain, O as Plus, X, g as Pencil, Q as KeyRound, Y as EyeOff, _ as Eye, $ as Server, e as RotateCcw, L as LoaderCircle, h as CircleCheck, f as CircleAlert, q as Smartphone, a0 as Hand, a1 as BatteryCharging, a2 as ChevronUp, a3 as ChevronDown, m as Copy, a4 as Terminal, U as Users, C as ChevronRight, a5 as SlidersHorizontal } from "./vendor-icons-CrqjlTUl.js";
 import "./vendor-genai-DDA1pPv0.js";
 import "./vendor-markdown-ByIrXuz_.js";
@@ -849,12 +849,13 @@ const BackendServerCard = () => {
   ] });
 };
 const MASTER_QUERY_PARAMS = [
-  { key: "action", desc: "open_app, hardware, or ui_*" },
+  { key: "action", desc: "open_app, make_call, send_whatsapp, etc." },
+  { key: "phone", desc: "Phone digits for make_call & send_whatsapp" },
+  { key: "text", desc: "Message body, search query, or UI text" },
+  { key: "value", desc: "Instagram username or numeric level" },
   { key: "app", desc: "App slug (e.g. bgmi, dji_mimo)" },
   { key: "package", desc: 'Android package or "none"' },
-  { key: "text", desc: "Text to click, type, or search" },
-  { key: "direction", desc: "up, down, left, right" },
-  { key: "value", desc: "Display name or numeric level" }
+  { key: "direction", desc: "up, down, left, right" }
 ];
 const MobileAutomationBridgeCard = () => {
   const [savedUrl, setSavedUrl] = reactExports.useState(() => getMobileWebhookUrl());
@@ -1097,12 +1098,24 @@ const MobileAutomationBridgeCard = () => {
         /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { className: "text-[#5E544B] dark:text-[#C9BEB0]", children: [
           "Create one Webhook trigger (e.g. ",
           /* @__PURE__ */ jsxRuntimeExports.jsx("code", { className: "font-mono", children: "jarvis" }),
-          "). For app launches, check ",
-          /* @__PURE__ */ jsxRuntimeExports.jsx("code", { className: "font-mono", children: "[lv=action] = open_app" }),
-          " and",
+          "). Branch on",
           " ",
-          /* @__PURE__ */ jsxRuntimeExports.jsx("code", { className: "font-mono", children: "[lv=package] != none" }),
-          " before launching by package name."
+          /* @__PURE__ */ jsxRuntimeExports.jsx("code", { className: "font-mono", children: "[lv=action]" }),
+          " for app launches (",
+          /* @__PURE__ */ jsxRuntimeExports.jsx("code", { className: "font-mono", children: "open_app" }),
+          "), direct calls (",
+          /* @__PURE__ */ jsxRuntimeExports.jsx("code", { className: "font-mono", children: "make_call" }),
+          " with ",
+          /* @__PURE__ */ jsxRuntimeExports.jsx("code", { className: "font-mono", children: "[lv=phone]" }),
+          "), auto-messages (",
+          /* @__PURE__ */ jsxRuntimeExports.jsx("code", { className: "font-mono", children: "send_whatsapp" }),
+          " / ",
+          /* @__PURE__ */ jsxRuntimeExports.jsx("code", { className: "font-mono", children: "send_instagram" }),
+          "), and YouTube playback (",
+          /* @__PURE__ */ jsxRuntimeExports.jsx("code", { className: "font-mono", children: "play_youtube" }),
+          " with ",
+          /* @__PURE__ */ jsxRuntimeExports.jsx("code", { className: "font-mono", children: "[lv=text]" }),
+          ")."
         ] }),
         /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-1.5", children: MASTER_QUERY_PARAMS.map((param) => {
           const token = `[lv=${param.key}]`;

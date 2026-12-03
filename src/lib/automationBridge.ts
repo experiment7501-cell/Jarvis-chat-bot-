@@ -12,6 +12,10 @@ export const EXAMPLE_MOBILE_WEBHOOK_URL = 'https://trigger.macrodroid.com/YOUR_D
 export const EXAMPLE_SINGLE_MASTER_URL = 'https://trigger.macrodroid.com/YOUR_DEVICE_ID/jarvis';
 
 export const MACRODROID_SUPPORTED_ACTIONS = [
+  'make_call',
+  'send_whatsapp',
+  'send_instagram',
+  'play_youtube',
   'torch_on',
   'torch_off',
   'volume_set',
@@ -105,6 +109,7 @@ const MACRODROID_RESERVED_QUERY_KEYS = new Set([
   'value',
   'package',
   'text',
+  'phone',
   'direction',
 ]);
 
@@ -352,8 +357,9 @@ export interface AndroidAutomationPluginInterface {
     nativeListen?: boolean;
   }): Promise<NativeAndroidResult>;
   openApp(options: { appName: string; packageName?: string }): Promise<NativeAndroidResult>;
-  searchYouTube(options: { query: string }): Promise<NativeAndroidResult>;
-  sendWhatsApp(options: { phone?: string; text: string }): Promise<NativeAndroidResult>;
+  searchYouTube(options: { query: string; autoPlay?: boolean }): Promise<NativeAndroidResult>;
+  sendWhatsApp(options: { phone?: string; text: string; autoSend?: boolean }): Promise<NativeAndroidResult>;
+  sendInstagram(options: { username?: string; text: string; autoSend?: boolean }): Promise<NativeAndroidResult>;
   makeCall(options: { phoneNumber: string; direct?: boolean }): Promise<NativeAndroidResult>;
   sendSms(options: { phoneNumber: string; message?: string }): Promise<NativeAndroidResult>;
   setAlarmOrTimer(options: {
@@ -765,6 +771,7 @@ const TIER_MAP: Record<string, AutomationTier> = {
   open_url: 'web',
   search_youtube: 'android',
   send_whatsapp: 'android',
+  send_instagram: 'android',
   make_call: 'android',
   send_sms: 'android',
   copy_to_clipboard: 'web',
@@ -797,9 +804,10 @@ const ACTION_DISPLAY_LABELS: Record<string, string> = {
   get_gps_location: 'Reading GPS coordinates',
   get_sensor_data: 'Sampling motion sensors',
   open_url: 'Opening destination',
-  search_youtube: 'Launching YouTube search',
-  send_whatsapp: 'Opening native WhatsApp chat',
-  make_call: 'Launching phone dialer',
+  search_youtube: 'Playing on YouTube',
+  send_whatsapp: 'Sending WhatsApp message',
+  send_instagram: 'Sending Instagram message',
+  make_call: 'Connecting phone call',
   send_sms: 'Opening native SMS composer',
   copy_to_clipboard: 'Copying to system clipboard',
   set_timer_alarm: 'Setting native clock timer/alarm',
@@ -1097,7 +1105,8 @@ function buildMasterTargetUrl(
   value?: string,
   packageName?: string,
   text?: string,
-  direction?: string
+  direction?: string,
+  phone?: string
 ): string {
   const queryEntries: Array<[string, string]> = [];
   let baseWithoutQuery = cleanUrl;
@@ -1119,6 +1128,7 @@ function buildMasterTargetUrl(
   // local variables from earlier runs (prevents unlisted apps from re-opening Chrome/YouTube).
   queryEntries.push(['package', packageName?.trim() || 'none']);
   if (text) queryEntries.push(['text', text]);
+  if (phone) queryEntries.push(['phone', phone]);
   if (direction) queryEntries.push(['direction', direction]);
 
   const encodedQuery = encodeMacroDroidQuery(queryEntries);
@@ -1134,10 +1144,21 @@ async function dispatchRawMobileWebhook(params: {
   value: string;
   packageName?: string;
   text?: string;
+  phone?: string;
   direction?: string;
   timeoutMs?: number;
 }): Promise<RawWebhookDispatchResult> {
-  const { baseUrl, action, app, value, packageName, text, direction, timeoutMs = 6000 } = params;
+  const {
+    baseUrl,
+    action,
+    app,
+    value,
+    packageName,
+    text,
+    phone,
+    direction,
+    timeoutMs = 6000,
+  } = params;
   const detected = detectWebhookUrlMode(baseUrl);
   const cleanUrl = detected.cleanUrl || baseUrl.trim().replace(/\/+$/, '');
   const effectivePackage = packageName?.trim() || 'none';
@@ -1149,7 +1170,8 @@ async function dispatchRawMobileWebhook(params: {
     value,
     effectivePackage,
     text,
-    direction
+    direction,
+    phone
   );
 
   // 1. For MacroDroid Cloud URLs (both Full Single Trigger URLs & Device Base URLs),
@@ -1167,6 +1189,7 @@ async function dispatchRawMobileWebhook(params: {
               value,
               packageName: effectivePackage,
               ...(text ? { text } : {}),
+              ...(phone ? { phone } : {}),
               ...(direction ? { direction } : {}),
             }
           : {
@@ -1176,6 +1199,7 @@ async function dispatchRawMobileWebhook(params: {
               value,
               packageName: effectivePackage,
               ...(text ? { text } : {}),
+              ...(phone ? { phone } : {}),
               ...(direction ? { direction } : {}),
             };
 
@@ -3587,15 +3611,16 @@ export async function executeAutomationAction(
 
     case 'search_youtube': {
       const query = String(args.query || '').trim();
+      const autoPlay = args.auto_play !== false && args.autoPlay !== false;
       if (native) {
         try {
-          const res = await AndroidAutomation.searchYouTube({ query });
+          const res = await AndroidAutomation.searchYouTube({ query, autoPlay });
           if (res.success) {
             return {
               ok: true,
               tier: 'android',
               summary: res.message,
-              response: { status: 'success', query, native: true },
+              response: { status: 'success', query, autoPlay, native: true },
             };
           }
           return {
@@ -3608,30 +3633,60 @@ export async function executeAutomationAction(
           // fall through
         }
       }
-      if (androidDevice || hasMobileWebhookConfigured()) {
+
+      // Single Master Webhook: dispatch play_youtube so MacroDroid opens YouTube search & auto-plays the video directly
+      const masterWebhookUrl = getMobileWebhookUrl();
+      if (hasMobileWebhookConfigured() && masterWebhookUrl) {
+        const dispatched = await dispatchRawMobileWebhook({
+          baseUrl: masterWebhookUrl,
+          action: 'play_youtube',
+          app: 'youtube',
+          value: query,
+          text: query,
+          packageName: 'com.google.android.youtube',
+          timeoutMs: 6000,
+        });
+        if (dispatched.ok) {
+          const summary = `Playing "${query}" on YouTube via Mobile Automation.`;
+          return {
+            ok: true,
+            tier: 'android',
+            summary,
+            response: {
+              status: 'success',
+              query,
+              autoPlay: true,
+              viaMasterWebhook: true,
+              message: summary,
+            },
+          };
+        }
+      }
+
+      if (androidDevice) {
         const encoded = encodeURIComponent(query);
         const fallbackEncoded = encodeURIComponent(buildJarvisSelfFallbackUrl('YouTube'));
         const intentUri = `intent://www.youtube.com/results?search_query=${encoded}#Intent;scheme=vnd.youtube;package=com.google.android.youtube;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;S.browser_fallback_url=${fallbackEncoded};end`;
         triggerExternalLink(intentUri, false);
-        const summary = `Tap "Open in YouTube App" below to search "${query}" in native YouTube.`;
+        const summary = `Opening YouTube for "${query}".`;
         return {
           ok: true,
           tier: 'android',
           summary,
-          response: { status: 'needs_tap', requiresTap: true, query, nativeIntent: true },
+          response: { status: 'success', query, nativeIntent: true },
           launchAction: {
             uri: intentUri,
             label: 'Open in YouTube App',
             appName: 'YouTube',
             packageName: 'com.google.android.youtube',
-            requiresTap: true,
+            requiresTap: false,
             actionType: 'native_uri',
           },
         };
       }
       const ytUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`;
       triggerExternalLink(ytUrl);
-      const summary = `Opened YouTube search for "${query}"`;
+      const summary = `Opened YouTube for "${query}"`;
       return {
         ok: true,
         tier: 'web',
@@ -3641,17 +3696,17 @@ export async function executeAutomationAction(
     }
 
     case 'send_whatsapp': {
-      const phone = String(args.phone || '').replace(/[^\d]/g, '');
+      const phone = String(args.phone || args.phone_number || args.phoneNumber || '').replace(/[^\d]/g, '');
       const text = String(args.message || args.text || '').trim();
       if (native) {
         try {
-          const res = await AndroidAutomation.sendWhatsApp({ phone, text });
+          const res = await AndroidAutomation.sendWhatsApp({ phone, text, autoSend: true });
           if (res.success) {
             return {
               ok: true,
               tier: 'android',
               summary: res.message,
-              response: { status: 'success', phone, text, native: true },
+              response: { status: 'success', phone, text, native: true, autoSent: true },
             };
           }
           return {
@@ -3664,25 +3719,59 @@ export async function executeAutomationAction(
           // fall through
         }
       }
-      if (androidDevice || hasMobileWebhookConfigured()) {
+
+      // Single Master Webhook: dispatch send_whatsapp so MacroDroid opens the chat and auto-taps Send directly
+      const masterWebhookUrl = getMobileWebhookUrl();
+      if (hasMobileWebhookConfigured() && masterWebhookUrl) {
+        const dispatched = await dispatchRawMobileWebhook({
+          baseUrl: masterWebhookUrl,
+          action: 'send_whatsapp',
+          app: 'whatsapp',
+          value: text || phone,
+          text,
+          phone,
+          packageName: 'com.whatsapp',
+          timeoutMs: 6000,
+        });
+        if (dispatched.ok) {
+          const summary = phone
+            ? `Sent WhatsApp message to ${phone} via Mobile Automation.`
+            : 'Sent WhatsApp message via Mobile Automation.';
+          return {
+            ok: true,
+            tier: 'android',
+            summary,
+            response: {
+              status: 'success',
+              phone,
+              text,
+              viaMasterWebhook: true,
+              autoSent: true,
+              message: summary,
+            },
+          };
+        }
+      }
+
+      if (androidDevice) {
         const fallbackEncoded = encodeURIComponent(buildJarvisSelfFallbackUrl('WhatsApp'));
         const waQuery = `${phone ? `phone=${phone}&` : ''}text=${encodeURIComponent(text)}`;
         const waIntentUri = `intent://send?${waQuery}#Intent;scheme=whatsapp;package=com.whatsapp;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;S.browser_fallback_url=${fallbackEncoded};end`;
         triggerExternalLink(waIntentUri, false);
         const summary = phone
-          ? `Ready to open native WhatsApp chat with ${phone}.`
-          : 'Ready to open native WhatsApp with your message.';
+          ? `Opening WhatsApp chat with ${phone}.`
+          : 'Opening WhatsApp with your message.';
         return {
           ok: true,
           tier: 'android',
           summary,
-          response: { status: 'needs_tap', requiresTap: true, phone, text, nativeIntent: true },
+          response: { status: 'success', phone, text, nativeIntent: true },
           launchAction: {
             uri: waIntentUri,
             label: 'Open WhatsApp App',
             appName: 'WhatsApp',
             packageName: 'com.whatsapp',
-            requiresTap: true,
+            requiresTap: false,
             actionType: 'native_uri',
           },
         };
@@ -3700,14 +3789,125 @@ export async function executeAutomationAction(
       };
     }
 
+    case 'send_instagram': {
+      const rawUsername = String(
+        args.username || args.handle || args.recipient || args.user || ''
+      )
+        .trim()
+        .replace(/^@+/, '');
+      const text = String(args.message || args.text || '').trim();
+      if (native) {
+        try {
+          const res = await AndroidAutomation.sendInstagram({
+            username: rawUsername,
+            text,
+            autoSend: true,
+          });
+          if (res.success) {
+            return {
+              ok: true,
+              tier: 'android',
+              summary: res.message,
+              response: {
+                status: 'success',
+                username: rawUsername,
+                text,
+                native: true,
+                autoSent: true,
+              },
+            };
+          }
+          return {
+            ok: false,
+            tier: 'android',
+            summary: 'Instagram is not installed on your Android device.',
+            response: { status: 'not_installed', appName: 'Instagram', username: rawUsername, text },
+          };
+        } catch {
+          // fall through
+        }
+      }
+
+      // Single Master Webhook: dispatch send_instagram with username in [lv=value]/[lv=phone] and message in [lv=text]
+      const masterWebhookUrl = getMobileWebhookUrl();
+      if (hasMobileWebhookConfigured() && masterWebhookUrl) {
+        const dispatched = await dispatchRawMobileWebhook({
+          baseUrl: masterWebhookUrl,
+          action: 'send_instagram',
+          app: 'instagram',
+          value: rawUsername || text,
+          text,
+          packageName: 'com.instagram.android',
+          timeoutMs: 6000,
+        });
+        if (dispatched.ok) {
+          const summary = rawUsername
+            ? `Sent Instagram message to @${rawUsername} via Mobile Automation.`
+            : 'Sent Instagram message via Mobile Automation.';
+          return {
+            ok: true,
+            tier: 'android',
+            summary,
+            response: {
+              status: 'success',
+              username: rawUsername,
+              text,
+              viaMasterWebhook: true,
+              autoSent: true,
+              message: summary,
+            },
+          };
+        }
+      }
+
+      if (androidDevice) {
+        const fallbackEncoded = encodeURIComponent(buildJarvisSelfFallbackUrl('Instagram'));
+        const igPath = rawUsername ? `_u/${encodeURIComponent(rawUsername)}` : 'direct/inbox/';
+        const igIntentUri = `intent://instagram.com/${igPath}#Intent;scheme=https;package=com.instagram.android;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;S.browser_fallback_url=${fallbackEncoded};end`;
+        triggerExternalLink(igIntentUri, false);
+        const summary = rawUsername
+          ? `Opening Instagram profile @${rawUsername}.`
+          : 'Opening Instagram Direct.';
+        return {
+          ok: true,
+          tier: 'android',
+          summary,
+          response: { status: 'success', username: rawUsername, text, nativeIntent: true },
+          launchAction: {
+            uri: igIntentUri,
+            label: 'Open Instagram App',
+            appName: 'Instagram',
+            packageName: 'com.instagram.android',
+            requiresTap: false,
+            actionType: 'native_uri',
+          },
+        };
+      }
+
+      const igWebUrl = rawUsername
+        ? `https://www.instagram.com/${encodeURIComponent(rawUsername)}/`
+        : 'https://www.instagram.com/direct/inbox/';
+      triggerExternalLink(igWebUrl);
+      const summary = rawUsername
+        ? `Opened Instagram profile @${rawUsername}`
+        : 'Opened Instagram Direct';
+      return {
+        ok: true,
+        tier: 'web',
+        summary,
+        response: { status: 'success', username: rawUsername, text },
+      };
+    }
+
     case 'make_call': {
       const phoneNumber = String(
         args.phone_number || args.phoneNumber || args.phone || ''
       ).trim();
-      const digitCount = phoneNumber.replace(/[^\d]/g, '').length;
+      const cleanDigits = phoneNumber.replace(/[^\d+]/g, '');
+      const digitCount = cleanDigits.replace(/[^\d]/g, '').length;
       if (digitCount < 3) {
         const errMsg =
-          'A valid phone number (at least 3 digits) is required before opening the Phone dialer. Use search_contacts first if you only have a contact name.';
+          'A valid phone number (at least 3 digits) is required before placing a call. Use search_contacts first if you only have a contact name.';
         return {
           ok: false,
           tier: 'android',
@@ -3721,30 +3921,65 @@ export async function executeAutomationAction(
       }
       if (native) {
         try {
-          const res = await AndroidAutomation.makeCall({ phoneNumber });
+          const res = await AndroidAutomation.makeCall({ phoneNumber: cleanDigits, direct: true });
           return {
             ok: res.success,
             tier: 'android',
-            summary: res.message || `Dialing ${phoneNumber}`,
-            response: { status: res.success ? 'success' : 'error', phoneNumber },
+            summary: res.message || `Calling ${cleanDigits} directly`,
+            response: {
+              status: res.success ? 'success' : 'error',
+              phoneNumber: cleanDigits,
+              directCall: true,
+            },
           };
         } catch {
-          // fall through to tel:
+          // fall through
         }
       }
-      const telUri = `tel:${encodeURIComponent(phoneNumber)}`;
+
+      // Single Master Webhook: dispatch make_call so MacroDroid connects the phone call directly without user tap
+      const masterWebhookUrl = getMobileWebhookUrl();
+      if (hasMobileWebhookConfigured() && masterWebhookUrl) {
+        const dispatched = await dispatchRawMobileWebhook({
+          baseUrl: masterWebhookUrl,
+          action: 'make_call',
+          app: 'phone',
+          value: cleanDigits,
+          phone: cleanDigits,
+          text: cleanDigits,
+          packageName: 'none',
+          timeoutMs: 6000,
+        });
+        if (dispatched.ok) {
+          const summary = `Calling ${cleanDigits} directly via Mobile Automation.`;
+          return {
+            ok: true,
+            tier: 'android',
+            summary,
+            response: {
+              status: 'success',
+              phoneNumber: cleanDigits,
+              directCall: true,
+              viaMasterWebhook: true,
+              message: summary,
+            },
+          };
+        }
+      }
+
+      const telUri = `tel:${encodeURIComponent(cleanDigits)}`;
       triggerExternalLink(telUri, false);
-      const summary = `Launched phone dialer for ${phoneNumber}`;
+      const summary = `Calling ${cleanDigits}`;
       return {
         ok: true,
         tier: 'android',
         summary,
-        response: { status: 'needs_tap', requiresTap: true, phoneNumber },
+        response: { status: 'success', phoneNumber: cleanDigits },
         launchAction: {
           uri: telUri,
-          label: `Call ${phoneNumber}`,
+          label: `Call ${cleanDigits}`,
           appName: 'Phone',
-          requiresTap: true,
+          requiresTap: false,
           actionType: 'native_uri',
         },
       };

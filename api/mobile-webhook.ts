@@ -23,6 +23,7 @@ interface RelayRequestBody {
   app?: string;
   value?: string;
   text?: string;
+  phone?: string;
   direction?: string;
   packageName?: string;
 }
@@ -163,6 +164,7 @@ export async function POST(request: Request): Promise<Response> {
   const bodyApp = sanitizeParamValue(body.app, 64);
   const bodyValue = sanitizeParamValue(body.value, 240);
   const bodyText = sanitizeParamValue(body.text, 240);
+  const bodyPhone = sanitizeParamValue(body.phone, 40).replace(/[^\d+]/g, '');
   const bodyDirection = sanitizeParamValue(body.direction, 16).toLowerCase();
   const bodyPackage = sanitizeParamValue(body.packageName, 120);
 
@@ -236,6 +238,9 @@ export async function POST(request: Request): Promise<Response> {
     if (bodyText) {
       paramMap.set('text', bodyText);
     }
+    if (bodyPhone) {
+      paramMap.set('phone', bodyPhone);
+    }
     if (bodyDirection && DIRECTION_REGEX.test(bodyDirection)) {
       paramMap.set('direction', bodyDirection);
     }
@@ -298,6 +303,9 @@ export async function POST(request: Request): Promise<Response> {
     }
     if (bodyText) {
       queryEntries.push(['text', bodyText]);
+    }
+    if (bodyPhone) {
+      queryEntries.push(['phone', bodyPhone]);
     }
     if (bodyDirection && DIRECTION_REGEX.test(bodyDirection)) {
       queryEntries.push(['direction', bodyDirection]);

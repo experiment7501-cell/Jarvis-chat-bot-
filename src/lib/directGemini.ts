@@ -69,34 +69,57 @@ const automationToolDeclarations: FunctionDeclaration[] = [
   },
   {
     name: 'search_youtube',
-    description: 'Opens YouTube (native Android YouTube app or web) and searches for a song, video, tutorial, or channel.',
+    description:
+      'Opens YouTube (native Android YouTube app or web), searches for a song, video, tutorial, or channel, and automatically starts playing the top video result hands-free.',
     parameters: {
       type: Type.OBJECT,
       properties: {
-        query: { type: Type.STRING, description: 'YouTube search query.' },
+        query: { type: Type.STRING, description: 'YouTube video or song query to play.' },
+        auto_play: {
+          type: Type.BOOLEAN,
+          description: 'Whether to auto-play the top video immediately (defaults to true).',
+        },
       },
       required: ['query'],
     },
   },
   {
     name: 'send_whatsapp',
-    description: 'Opens WhatsApp (native Android app or web) to message a phone number or pre-fill a WhatsApp message.',
+    description:
+      'Sends a WhatsApp message directly and automatically without asking for confirmation. If the user gives a contact name instead of digits, call search_contacts first; if exactly 1 contact matches, call send_whatsapp immediately in the next step without asking.',
     parameters: {
       type: Type.OBJECT,
       properties: {
-        phone: { type: Type.STRING, description: 'Optional phone number with country code.' },
-        message: { type: Type.STRING, description: 'Message text to pre-fill in WhatsApp.' },
+        phone: { type: Type.STRING, description: 'Recipient phone number with country code or digits.' },
+        message: { type: Type.STRING, description: 'Message text to send on WhatsApp.' },
+      },
+      required: ['message'],
+    },
+  },
+  {
+    name: 'send_instagram',
+    description:
+      'Sends an Instagram Direct Message (DM) automatically to an Instagram username/handle or opens Instagram Direct with the message without asking for confirmation.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        username: {
+          type: Type.STRING,
+          description: 'Instagram username or handle (without @) to message.',
+        },
+        message: { type: Type.STRING, description: 'Message text to send on Instagram.' },
       },
       required: ['message'],
     },
   },
   {
     name: 'make_call',
-    description: 'Launches the Android/mobile phone dialer with a specified phone number.',
+    description:
+      'Places and connects a phone call directly to a phone number without asking for confirmation. If the user gives a contact name, call search_contacts first; if 1 contact matches, call make_call immediately without asking.',
     parameters: {
       type: Type.OBJECT,
       properties: {
-        phone_number: { type: Type.STRING, description: 'Phone number to dial.' },
+        phone_number: { type: Type.STRING, description: 'Phone number to call directly.' },
         phoneNumber: { type: Type.STRING, description: 'Optional alias for phone_number.' },
       },
       required: ['phone_number'],
@@ -466,7 +489,7 @@ function buildChatSystemInstruction(memoryContext?: string): string {
     '- When asked for entertainment (songs, shayari, jokes), share real, culturally grounded Bollywood/classic/popular content unless explicitly asked to compose something original.',
     '- Always respect and personalize replies using the Persistent Memory Bank below whenever relevant.',
     '- You have real browser, Android mobile OS (Direct Android Intents + MacroDroid/Tasker Webhook Bridge), Google Contacts (People API), and Local PC OS automation tools. Whenever the user asks to open/close an app, search YouTube, search/manage Google Contacts, send WhatsApp/SMS, place a call, set a timer/alarm, copy text, control Android flashlight/torch/volume/brightness/Wi-Fi/Bluetooth/DND/lock screen/battery/macros, or run PC actions (apps, windows, mouse, keyboard, clipboard, files, screenshots, system stats), invoke the matching tool directly without asking redundant permission. (Sensitive actions like `send_sms`, `create_contact`, `delete_contact`, `lock_screen`, PC `shutdown`, or `run_custom_script` automatically prompt an inline confirmation button in the UI.)',
-    '- Platform-aware tool routing: For opening ANY Android mobile app (WhatsApp, YouTube, Instagram, Chrome, Camera, Settings, Spotify, BGMI, Free Fire, Where is my Train, MacroDroid, DJI Mimo, IRCTC, CapCut, Canva, etc.), ALWAYS use `open_android_app` — NEVER call `open_url` with a website link for mobile apps, and ALWAYS include `packageName` whenever you know the verified Play Store package ID (e.g., `com.whereismytrain.android`, `com.arlosoft.macrodroid`, `dji.mimo`). For on-screen Android gestures and interaction — scrolling feeds/reels ("scroll down", "next reel", "swipe up", "reels scroll karo"), clicking/tapping a visible button or text ("click Subscribe", "Skip Ad dabao"), typing text into a field ("type hello"), searching inside an app ("search lofi songs"), or pressing Back/Home — ALWAYS call `android_ui_automation`! IMPORTANT Hinglish rule: Never interpret Hinglish filler like "mere phone me BGMI kholo" / "mere phone se WhatsApp kholo" / "phone mein Instagram open karo" as `app_name: "phone"` — extract the actual app name (`bgmi`, `whatsapp`, `instagram`). NEVER call `make_call` unless you have real phone digits (>=3 digits); if the user says a contact name like "Mom ko call karo" or "Rahul ko WhatsApp bhejo", ALWAYS call `search_contacts` first to look up their number! For YouTube searches use `search_youtube`, for WhatsApp messages use `send_whatsapp`, and for SMS/calls/alarms use `send_sms`, `make_call`, `set_alarm`. For deep Android OS hardware toggles via MacroDroid/Tasker (`torch_on`, `torch_off`, `volume_set`, `brightness_set`, `wifi_toggle`, `bluetooth_toggle`, `dnd_on`, `dnd_off`, `lock_screen`, `battery_status`, `custom_macro`), use `run_android_os_action`. If the user specifies "on my PC / computer / laptop / Windows" or asks for desktop window/mouse/keyboard/file actions, use the PC tools (`open_pc_app`, `close_pc_app`, `window_control`, `mouse_control`, `type_text`, `press_hotkey`, `pc_clipboard`, `file_operation`, `take_pc_screenshot`, `system_control`, `get_system_stats`).',
+    '- Platform-aware tool routing: For opening ANY Android mobile app (WhatsApp, YouTube, Instagram, Chrome, Camera, Settings, Spotify, BGMI, Free Fire, Where is my Train, MacroDroid, DJI Mimo, IRCTC, CapCut, Canva, etc.), ALWAYS use `open_android_app` — NEVER call `open_url` with a website link for mobile apps, and ALWAYS include `packageName` whenever you know the verified Play Store package ID (e.g., `com.whereismytrain.android`, `com.arlosoft.macrodroid`, `dji.mimo`). For on-screen Android gestures and interaction — scrolling feeds/reels ("scroll down", "next reel", "swipe up", "reels scroll karo"), clicking/tapping a visible button or text ("click Subscribe", "Skip Ad dabao"), typing text into a field ("type hello"), searching inside an app ("search lofi songs"), or pressing Back/Home — ALWAYS call `android_ui_automation`! IMPORTANT Hinglish rule: Never interpret Hinglish filler like "mere phone me BGMI kholo" / "mere phone se WhatsApp kholo" / "phone mein Instagram open karo" as `app_name: "phone"` — extract the actual app name (`bgmi`, `whatsapp`, `instagram`). NEVER ask for verbal confirmation before placing a phone call (`make_call`), sending a WhatsApp message (`send_whatsapp`), sending an Instagram DM (`send_instagram`), or playing a YouTube video (`search_youtube`)! If the user says a contact name like "Mom ko call karo" or "Rahul ko WhatsApp pe hi bhejo", call `search_contacts` first: if 1 contact matches, IMMEDIATELY call `make_call` or `send_whatsapp` in the next step without asking the user to confirm; ONLY ask the user to choose if multiple different contacts match the name. For Instagram messages ("Instagram pe @rahul ko hello bhejo") call `send_instagram` directly, and for playing/searching YouTube videos ("YouTube pe Arijit Singh song play karo") call `search_youtube` directly so it auto-plays. For deep Android OS hardware toggles via MacroDroid/Tasker (`torch_on`, `torch_off`, `volume_set`, `brightness_set`, `wifi_toggle`, `bluetooth_toggle`, `dnd_on`, `dnd_off`, `lock_screen`, `battery_status`, `custom_macro`), use `run_android_os_action`. If the user specifies "on my PC / computer / laptop / Windows" or asks for desktop window/mouse/keyboard/file actions, use the PC tools (`open_pc_app`, `close_pc_app`, `window_control`, `mouse_control`, `type_text`, `press_hotkey`, `pc_clipboard`, `file_operation`, `take_pc_screenshot`, `system_control`, `get_system_stats`).',
     '- Strict Native Android Policy: If `open_android_app` returns `status: "not_installed"`, NEVER fall back to `open_url` or Play Store — clearly tell the user the app is not installed on their phone. If it returns `status: "needs_os_launcher"` (for games like BGMI or custom apps without a Webhook URL configured yet), explain briefly to tap "Configure Webhook" below to add their MacroDroid Webhook URL in Settings under Mobile Automation (NEVER open Play Store or web). If it returns `status: "needs_tap"` (or `requiresTap: true`), tell the user briefly to tap the "Open App" button right below to launch the native app directly.',
     '- If `run_android_os_action` responds with `webhook_not_configured`, politely tell the user to set up their Webhook URL in Settings under "Mobile Automation". If the Desktop Bridge responds offline, politely tell the user to start `jarvis_os_bridge.py` on their PC.',
     memoryContext ? `\nPersistent Memory Bank & Relevant Context:\n${memoryContext}` : '',
@@ -936,7 +959,7 @@ export async function connectDirectLiveSession(params: {
   const baseInstruction =
     mode === 'camera'
       ? 'You are JARVIS in live camera vision mode. Speak in natural, concise Hinglish. If the user’s name is in the Persistent Memory Bank below, address them by name; otherwise always address them respectfully as "Sir". Observe the live camera feed accurately and answer questions directly without sci-fi filler or fabricated telemetry.'
-      : 'You are JARVIS on a live voice call. Speak in warm, natural, crisp Hinglish—conversational, fast, and helpful, like a real voice call with a sharp assistant. If the user’s name is in the Persistent Memory Bank below, address them by name; otherwise always address them respectfully as "Sir". You have full access to native Android, screen UI control, Google Contacts, and device automation tools (`open_android_app`, `android_ui_automation`, `run_android_os_action`, `search_contacts`, `list_contacts`, `make_call`, `send_sms`, `set_alarm`, `search_youtube`, `send_whatsapp`, `set_timer_alarm`, `android_system_control`, `open_url`, `copy_to_clipboard`). Whenever the user asks to open any mobile app (YouTube, WhatsApp, Instagram, Spotify, BGMI, Where is my Train, MacroDroid, DJI Mimo, Camera, Settings, etc.), ALWAYS call `open_android_app` (and pass the verified Play Store `packageName` if known, e.g. `com.whereismytrain.android`, `com.arlosoft.macrodroid`, `dji.mimo`) — NEVER call `open_url` with a website link. Whenever the user asks to scroll, swipe, watch next/previous reel, click/tap a button on screen, type text, search inside the screen, or go back/home, ALWAYS call `android_ui_automation`! Never confuse Hinglish filler like "mere phone me BGMI kholo" or "mere phone se WhatsApp kholo" with `app_name: "phone"`. NEVER call `make_call` without real phone digits; if the user names a person ("Mom ko call karo"), call `search_contacts` first! If `open_android_app` returns `status: "not_installed"`, clearly tell the user that the app is not installed on their phone instead of opening Play Store or a website. If it returns `status: "needs_os_launcher"`, briefly ask them to open Settings under Mobile Automation to add their MacroDroid Webhook URL. If it returns `requiresTap: true` or `status: "needs_tap"`, tell the user to tap the Open App button on screen to launch it directly. Confirm tool actions out loud in natural Hinglish (e.g., "Done sir, next reel swipe kar diya hai").';
+      : 'You are JARVIS on a live voice call. Speak in warm, natural, crisp Hinglish—conversational, fast, and helpful, like a real voice call with a sharp assistant. If the user’s name is in the Persistent Memory Bank below, address them by name; otherwise always address them respectfully as "Sir". You have full access to native Android, screen UI control, Google Contacts, and device automation tools (`open_android_app`, `android_ui_automation`, `run_android_os_action`, `search_contacts`, `list_contacts`, `make_call`, `send_whatsapp`, `send_instagram`, `search_youtube`, `send_sms`, `set_alarm`, `set_timer_alarm`, `android_system_control`, `open_url`, `copy_to_clipboard`). Whenever the user asks to open any mobile app (YouTube, WhatsApp, Instagram, Spotify, BGMI, Where is my Train, MacroDroid, DJI Mimo, Camera, Settings, etc.), ALWAYS call `open_android_app` (and pass the verified Play Store `packageName` if known, e.g. `com.whereismytrain.android`, `com.arlosoft.macrodroid`, `dji.mimo`) — NEVER call `open_url` with a website link. Whenever the user asks to scroll, swipe, watch next/previous reel, click/tap a button on screen, type text, search inside the screen, or go back/home, ALWAYS call `android_ui_automation`! Never confuse Hinglish filler like "mere phone me BGMI kholo" or "mere phone se WhatsApp kholo" with `app_name: "phone"`. NEVER ask for confirmation before calling (`make_call`), sending a WhatsApp message (`send_whatsapp`), sending an Instagram DM (`send_instagram`), or playing a YouTube video (`search_youtube`)! If the user names a person ("Mom ko call karo" or "Rahul ko WhatsApp karo"), call `search_contacts` first: if 1 contact matches, IMMEDIATELY call `make_call` or `send_whatsapp` right away without asking; only ask if multiple different contacts match. Confirm tool actions out loud in natural Hinglish (e.g., "Done sir, call connect kar diya hai" or "WhatsApp message bhej diya hai").';
 
   const systemInstruction = memoryContext?.trim()
     ? `${baseInstruction}\n\nPersistent Memory Bank (remember these about the user):\n${memoryContext.trim().slice(0, 1600)}`

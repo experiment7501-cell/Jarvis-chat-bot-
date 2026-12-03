@@ -21,18 +21,27 @@ import android.provider.MediaStore;
 import android.provider.Settings;
 import android.view.KeyEvent;
 
+import android.Manifest;
 import com.getcapacitor.JSObject;
+import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
 
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-@CapacitorPlugin(name = "AndroidAutomation")
+@CapacitorPlugin(
+    name = "AndroidAutomation",
+    permissions = {
+        @Permission(strings = { Manifest.permission.CALL_PHONE }, alias = "callPhone")
+    }
+)
 public class JarvisAndroidAutomationPlugin extends Plugin {
 
     private static final Map<String, String> KNOWN_PACKAGES = new HashMap<>();
@@ -478,6 +487,7 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
     @PluginMethod
     public void searchYouTube(PluginCall call) {
         String query = call.getString("query", "").trim();
+        Boolean autoPlay = call.getBoolean("autoPlay", true);
         Context ctx = getContext();
         PackageManager pm = ctx.getPackageManager();
         try {
@@ -491,6 +501,11 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                 }
             }
 
+            boolean armedPlay = false;
+            if (Boolean.TRUE.equals(autoPlay) && !query.isEmpty()) {
+                armedPlay = JarvisAccessibilityService.armYouTubeAutoPlay();
+            }
+
             // 1. Try native YouTube search action
             Intent searchIntent = new Intent(Intent.ACTION_SEARCH);
             searchIntent.setPackage("com.google.android.youtube");
@@ -498,7 +513,12 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
             searchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             if (searchIntent.resolveActivity(pm) != null) {
                 ctx.startActivity(searchIntent);
-                resolveSuccess(call, "Searching YouTube app for \"" + query + "\"");
+                resolveSuccess(
+                    call,
+                    armedPlay
+                        ? "Playing \"" + query + "\" on YouTube"
+                        : "Searching YouTube app for \"" + query + "\""
+                );
                 return;
             }
 
@@ -509,7 +529,12 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
             viewIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             if (viewIntent.resolveActivity(pm) != null) {
                 ctx.startActivity(viewIntent);
-                resolveSuccess(call, "Opened YouTube app search for \"" + query + "\"");
+                resolveSuccess(
+                    call,
+                    armedPlay
+                        ? "Playing \"" + query + "\" on YouTube"
+                        : "Opened YouTube app search for \"" + query + "\""
+                );
                 return;
             }
 
@@ -524,16 +549,88 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
     }
 
     @PluginMethod
-    public void sendWhatsApp(PluginCall call) {
-        String phone = call.getString("phone", "").replaceAll("[^0-9]", "");
-        String text = call.getString("text", "");
+    public void sendInstagram(PluginCall call) {
+        String username = call.getString("username", "").trim().replaceAll("^@+", "");
+        String text = call.getString("text", "").trim();
+        Boolean autoSend = call.getBoolean("autoSend", true);
         Context ctx = getContext();
         PackageManager pm = ctx.getPackageManager();
 
         try {
+            boolean armedAutoSend = false;
+            if (Boolean.TRUE.equals(autoSend) && !text.isEmpty()) {
+                armedAutoSend = JarvisAccessibilityService.armInstagramAutoSend(text);
+            }
+
+            // 1. If a username is provided, open http://instagram.com/_u/<username> inside com.instagram.android
+            if (!username.isEmpty()) {
+                Uri profileUri = Uri.parse("http://instagram.com/_u/" + Uri.encode(username));
+                Intent igProfileIntent = new Intent(Intent.ACTION_VIEW, profileUri);
+                igProfileIntent.setPackage("com.instagram.android");
+                igProfileIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                if (igProfileIntent.resolveActivity(pm) != null) {
+                    ctx.startActivity(igProfileIntent);
+                    resolveSuccess(
+                        call,
+                        armedAutoSend
+                            ? "Sending Instagram message to @" + username
+                            : "Opened Instagram profile @" + username
+                    );
+                    return;
+                }
+            }
+
+            // 2. If only message text is provided (or no username), share text directly into Instagram Direct
+            if (!text.isEmpty() && username.isEmpty()) {
+                Intent shareIntent = new Intent(Intent.ACTION_SEND);
+                shareIntent.setType("text/plain");
+                shareIntent.putExtra(Intent.EXTRA_TEXT, text);
+                shareIntent.setPackage("com.instagram.android");
+                shareIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                if (shareIntent.resolveActivity(pm) != null) {
+                    ctx.startActivity(shareIntent);
+                    resolveSuccess(call, "Opened Instagram Direct with your message");
+                    return;
+                }
+            }
+
+            // 3. Fallback: launch Instagram app directly
+            Intent launchIg = pm.getLaunchIntentForPackage("com.instagram.android");
+            if (launchIg != null) {
+                launchIg.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(launchIg);
+                resolveSuccess(
+                    call,
+                    armedAutoSend
+                        ? "Sending Instagram message"
+                        : "Opened Instagram"
+                );
+                return;
+            }
+
+            resolveFailure(call, "Instagram is not installed on your Android device.");
+        } catch (Exception e) {
+            resolveFailure(call, "Instagram launch failed: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void sendWhatsApp(PluginCall call) {
+        String phone = call.getString("phone", "").replaceAll("[^0-9]", "");
+        String text = call.getString("text", "");
+        Boolean autoSend = call.getBoolean("autoSend", true);
+        Context ctx = getContext();
+        PackageManager pm = ctx.getPackageManager();
+
+        try {
+            boolean armedAutoSend = false;
+            if (Boolean.TRUE.equals(autoSend) && text != null && !text.trim().isEmpty()) {
+                armedAutoSend = JarvisAccessibilityService.armWhatsAppAutoSend();
+            }
+
             String url = "whatsapp://send?"
                 + (!phone.isEmpty() ? "phone=" + phone + "&" : "")
-                + "text=" + Uri.encode(text);
+                + "text=" + Uri.encode(text != null ? text : "");
             Uri uri = Uri.parse(url);
 
             // Prefer standard WhatsApp, then WhatsApp Business
@@ -544,7 +641,10 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                 waIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 if (waIntent.resolveActivity(pm) != null) {
                     ctx.startActivity(waIntent);
-                    resolveSuccess(call, "Opened native WhatsApp chat" + (!phone.isEmpty() ? " for " + phone : ""));
+                    String msg = armedAutoSend
+                        ? "Sending WhatsApp message automatically" + (!phone.isEmpty() ? " to " + phone : "")
+                        : "Opened WhatsApp chat" + (!phone.isEmpty() ? " for " + phone : "");
+                    resolveSuccess(call, msg);
                     return;
                 }
             }
@@ -553,7 +653,7 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
             Intent genericWa = new Intent(Intent.ACTION_VIEW, uri);
             genericWa.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             ctx.startActivity(genericWa);
-            resolveSuccess(call, "Opened WhatsApp");
+            resolveSuccess(call, armedAutoSend ? "Sending WhatsApp message automatically" : "Opened WhatsApp");
         } catch (Exception e) {
             resolveFailure(call, "WhatsApp is not installed or failed to open: " + e.getMessage());
         }
@@ -562,16 +662,42 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
     @PluginMethod
     public void makeCall(PluginCall call) {
         String phone = call.getString("phoneNumber", "").trim();
-        Boolean directCall = call.getBoolean("direct", false);
+        Boolean directCall = call.getBoolean("direct", true);
+        if (phone.isEmpty()) {
+            resolveFailure(call, "Missing phone number to call.");
+            return;
+        }
+        if (Boolean.TRUE.equals(directCall)) {
+            if (getPermissionState("callPhone") != PermissionState.GRANTED) {
+                requestPermissionForAlias("callPhone", call, "callPhonePermsCallback");
+                return;
+            }
+        }
+        executePhoneCallIntent(call, phone, Boolean.TRUE.equals(directCall));
+    }
+
+    @PermissionCallback
+    private void callPhonePermsCallback(PluginCall call) {
+        String phone = call.getString("phoneNumber", "").trim();
+        boolean granted = getPermissionState("callPhone") == PermissionState.GRANTED;
+        executePhoneCallIntent(call, phone, granted);
+    }
+
+    private void executePhoneCallIntent(PluginCall call, String phone, boolean useDirectActionCall) {
         try {
-            String action = Boolean.TRUE.equals(directCall) ? Intent.ACTION_CALL : Intent.ACTION_DIAL;
+            String action = useDirectActionCall ? Intent.ACTION_CALL : Intent.ACTION_DIAL;
             Intent intent = new Intent(action);
             if (!phone.isEmpty()) {
                 intent.setData(Uri.fromParts("tel", phone, null));
             }
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             getContext().startActivity(intent);
-            resolveSuccess(call, "Opened phone dialer for " + phone);
+            resolveSuccess(
+                call,
+                useDirectActionCall
+                    ? "Calling " + phone + " directly"
+                    : "Opened phone dialer for " + phone
+            );
         } catch (Exception e) {
             // Fallback to ACTION_DIAL if CALL_PHONE permission was not granted
             try {
@@ -580,7 +706,7 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                 getContext().startActivity(dialIntent);
                 resolveSuccess(call, "Opened phone dialer for " + phone);
             } catch (Exception ex) {
-                resolveFailure(call, "Dialer failed: " + ex.getMessage());
+                resolveFailure(call, "Call failed: " + ex.getMessage());
             }
         }
     }

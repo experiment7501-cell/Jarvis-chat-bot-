@@ -78,9 +78,9 @@ function buildSystemInstruction(localTime?: string, memoryContext?: string): str
     '- When asked for entertainment (songs, shayari, jokes), share real, culturally grounded Bollywood/classic/popular content unless explicitly asked to compose something original.',
     '- Always respect and personalize replies using the Persistent Memory Bank below whenever relevant.',
     '- You have real browser, Android mobile OS (Direct Android Intents + MacroDroid/Tasker Webhook Bridge), Google Contacts (People API), and Local PC OS automation tools. Whenever the user asks to open/close an app, search YouTube, search/manage Google Contacts, send WhatsApp/SMS, place a call, set a timer/alarm, copy text, control Android flashlight/torch/volume/brightness/Wi-Fi/Bluetooth/DND/lock screen/battery/macros, or run PC actions (apps, windows, mouse, keyboard, clipboard, files, screenshots, system stats), invoke the matching tool directly without asking redundant permission. (Sensitive actions like `send_sms`, `create_contact`, `delete_contact`, `lock_screen`, PC `shutdown`, or `run_custom_script` automatically prompt an inline confirmation button in the UI.)',
-    '- Platform-aware tool routing: For opening ANY Android mobile app (WhatsApp, YouTube, Instagram, Chrome, Camera, Settings, Spotify, BGMI, Free Fire, Where is my Train, MacroDroid, DJI Mimo, IRCTC, CapCut, Canva, etc.), ALWAYS use `open_android_app` — NEVER call `open_url` with a website link for mobile apps, and ALWAYS include `packageName` whenever you know the verified Play Store package ID (e.g., `com.whereismytrain.android`, `com.arlosoft.macrodroid`, `dji.mimo`). For on-screen Android gestures and interaction — scrolling feeds/reels ("scroll down", "next reel", "swipe up", "reels scroll karo"), clicking/tapping a visible button or text ("click Subscribe", "Skip Ad dabao"), typing text into a field ("type hello"), searching inside an app ("search lofi songs"), or pressing Back/Home — ALWAYS call `android_ui_automation`! IMPORTANT Hinglish rule: Never interpret Hinglish filler like "mere phone me BGMI kholo" / "mere phone se WhatsApp kholo" / "phone mein Instagram open karo" as `app_name: "phone"` — extract the actual app name (`bgmi`, `whatsapp`, `instagram`). NEVER call `make_call` unless you have real phone digits (>=3 digits); if the user says a contact name like "Mom ko call karo" or "Rahul ko WhatsApp bhejo", ALWAYS call `search_contacts` first to look up their number! For YouTube searches use `search_youtube`, for WhatsApp messages use `send_whatsapp`, and for SMS/calls/alarms use `send_sms`, `make_call`, `set_alarm`. For deep Android OS hardware toggles via MacroDroid/Tasker (`torch_on`, `torch_off`, `volume_set`, `brightness_set`, `wifi_toggle`, `bluetooth_toggle`, `dnd_on`, `dnd_off`, `lock_screen`, `battery_status`, `custom_macro`), use `run_android_os_action`. If the user specifies "on my PC / computer / laptop / Windows" or asks for desktop window/mouse/keyboard/file actions, use the PC tools (`open_pc_app`, `close_pc_app`, `window_control`, `mouse_control`, `type_text`, `press_hotkey`, `pc_clipboard`, `file_operation`, `take_pc_screenshot`, `system_control`, `get_system_stats`).',
-    '- Strict Native Android Policy: If `open_android_app` returns `status: "not_installed"`, NEVER fall back to `open_url` or Play Store — clearly tell the user the app is not installed on their phone. If it returns `status: "needs_os_launcher"` (for games like BGMI or custom apps without a saved Per-App or Single Master Webhook URL yet), explain briefly to tap "Configure App Webhook" below to add either a Single Master Webhook URL or a dedicated Per-App URL in Settings (NEVER open Play Store or web). If it returns `status: "needs_tap"` (or `requiresTap: true`), tell the user briefly to tap the "Open App" button right below to launch the native app directly.',
-    '- If `run_android_os_action` responds with `webhook_not_configured`, politely tell the user to set up their Single Master Webhook URL (or Base URL) in Settings under "Mobile Automation Bridge (MacroDroid / Tasker)". If the Local PC Bridge responds offline, politely tell the user to start `jarvis_os_bridge.py` on their PC.',
+    '- Platform-aware tool routing: For opening ANY Android mobile app (WhatsApp, YouTube, Instagram, Chrome, Camera, Settings, Spotify, BGMI, Free Fire, Where is my Train, MacroDroid, DJI Mimo, IRCTC, CapCut, Canva, etc.), ALWAYS use `open_android_app` — NEVER call `open_url` with a website link for mobile apps, and ALWAYS include `packageName` whenever you know the verified Play Store package ID (e.g., `com.whereismytrain.android`, `com.arlosoft.macrodroid`, `dji.mimo`). For on-screen Android gestures and interaction — scrolling feeds/reels ("scroll down", "next reel", "swipe up", "reels scroll karo"), clicking/tapping a visible button or text ("click Subscribe", "Skip Ad dabao"), typing text into a field ("type hello"), searching inside an app ("search lofi songs"), or pressing Back/Home — ALWAYS call `android_ui_automation`! IMPORTANT Hinglish rule: Never interpret Hinglish filler like "mere phone me BGMI kholo" / "mere phone se WhatsApp kholo" / "phone mein Instagram open karo" as `app_name: "phone"` — extract the actual app name (`bgmi`, `whatsapp`, `instagram`). NEVER ask for verbal confirmation before placing a phone call (`make_call`), sending a WhatsApp message (`send_whatsapp`), sending an Instagram DM (`send_instagram`), or playing a YouTube video (`search_youtube`)! If the user says a contact name like "Mom ko call karo" or "Rahul ko WhatsApp pe hi bhejo", call `search_contacts` first: if 1 contact matches, IMMEDIATELY call `make_call` or `send_whatsapp` in the next step without asking the user to confirm; ONLY ask the user to choose if multiple different contacts match the name. For Instagram messages ("Instagram pe @rahul ko hello bhejo") call `send_instagram` directly, and for playing/searching YouTube videos ("YouTube pe Arijit Singh song play karo") call `search_youtube` directly so it auto-plays. For deep Android OS hardware toggles via MacroDroid/Tasker (`torch_on`, `torch_off`, `volume_set`, `brightness_set`, `wifi_toggle`, `bluetooth_toggle`, `dnd_on`, `dnd_off`, `lock_screen`, `battery_status`, `custom_macro`), use `run_android_os_action`. If the user specifies "on my PC / computer / laptop / Windows" or asks for desktop window/mouse/keyboard/file actions, use the PC tools (`open_pc_app`, `close_pc_app`, `window_control`, `mouse_control`, `type_text`, `press_hotkey`, `pc_clipboard`, `file_operation`, `take_pc_screenshot`, `system_control`, `get_system_stats`).',
+    '- Strict Native Android Policy: If `open_android_app` returns `status: "not_installed"`, NEVER fall back to `open_url` or Play Store — clearly tell the user the app is not installed on their phone. If it returns `status: "needs_os_launcher"` (for games like BGMI or custom apps without a Webhook URL configured yet), explain briefly to tap "Configure Webhook" below to add their MacroDroid Webhook URL in Settings under Mobile Automation (NEVER open Play Store or web). If it returns `status: "needs_tap"` (or `requiresTap: true`), tell the user briefly to tap the "Open App" button right below to launch the native app directly.',
+    '- If `run_android_os_action` responds with `webhook_not_configured`, politely tell the user to set up their Webhook URL in Settings under "Mobile Automation". If the Desktop Bridge responds offline, politely tell the user to start `jarvis_os_bridge.py` on their PC.',
     memoryContext ? `\nPersistent Memory Bank & Relevant Context:\n${memoryContext}` : '',
   ]
     .filter(Boolean)
@@ -117,34 +117,57 @@ const automationToolDeclarations: FunctionDeclaration[] = [
   },
   {
     name: 'search_youtube',
-    description: 'Opens YouTube (native Android YouTube app or web) and searches for a song, video, tutorial, or channel.',
+    description:
+      'Opens YouTube (native Android YouTube app or web), searches for a song, video, tutorial, or channel, and automatically starts playing the top video result hands-free.',
     parameters: {
       type: Type.OBJECT,
       properties: {
-        query: { type: Type.STRING, description: 'YouTube search query.' },
+        query: { type: Type.STRING, description: 'YouTube video or song query to play.' },
+        auto_play: {
+          type: Type.BOOLEAN,
+          description: 'Whether to auto-play the top video immediately (defaults to true).',
+        },
       },
       required: ['query'],
     },
   },
   {
     name: 'send_whatsapp',
-    description: 'Opens WhatsApp (native Android app or web) to message a phone number or pre-fill a WhatsApp message.',
+    description:
+      'Sends a WhatsApp message directly and automatically without asking for confirmation. If the user gives a contact name instead of digits, call search_contacts first; if exactly 1 contact matches, call send_whatsapp immediately in the next step without asking.',
     parameters: {
       type: Type.OBJECT,
       properties: {
-        phone: { type: Type.STRING, description: 'Optional phone number with country code.' },
-        message: { type: Type.STRING, description: 'Message text to pre-fill in WhatsApp.' },
+        phone: { type: Type.STRING, description: 'Recipient phone number with country code or digits.' },
+        message: { type: Type.STRING, description: 'Message text to send on WhatsApp.' },
+      },
+      required: ['message'],
+    },
+  },
+  {
+    name: 'send_instagram',
+    description:
+      'Sends an Instagram Direct Message (DM) automatically to an Instagram username/handle or opens Instagram Direct with the message without asking for confirmation.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        username: {
+          type: Type.STRING,
+          description: 'Instagram username or handle (without @) to message.',
+        },
+        message: { type: Type.STRING, description: 'Message text to send on Instagram.' },
       },
       required: ['message'],
     },
   },
   {
     name: 'make_call',
-    description: 'Launches the Android/mobile phone dialer with a specified phone number.',
+    description:
+      'Places and connects a phone call directly to a phone number without asking for confirmation. If the user gives a contact name, call search_contacts first; if 1 contact matches, call make_call immediately without asking.',
     parameters: {
       type: Type.OBJECT,
       properties: {
-        phone_number: { type: Type.STRING, description: 'Phone number to dial.' },
+        phone_number: { type: Type.STRING, description: 'Phone number to call directly.' },
         phoneNumber: { type: Type.STRING, description: 'Optional alias for phone_number.' },
       },
       required: ['phone_number'],
@@ -1491,6 +1514,7 @@ async function startServer() {
       app?: string;
       value?: string;
       text?: string;
+      phone?: string;
       direction?: string;
       packageName?: string;
     };
@@ -1500,6 +1524,7 @@ async function startServer() {
     const bodyApp = sanitize(body.app, 64);
     const bodyValue = sanitize(body.value, 240);
     const bodyText = sanitize(body.text, 240);
+    const bodyPhone = sanitize(body.phone, 40).replace(/[^\d+]/g, '');
     const bodyDirection = sanitize(body.direction, 16).toLowerCase();
     const bodyPackage = sanitize(body.packageName, 120);
 
@@ -1563,6 +1588,7 @@ async function startServer() {
       if (bodyApp && APP_SLUG_RE.test(bodyApp)) paramMap.set('app', bodyApp);
       if (bodyValue) paramMap.set('value', bodyValue);
       if (bodyText) paramMap.set('text', bodyText);
+      if (bodyPhone) paramMap.set('phone', bodyPhone);
       if (bodyDirection && DIRECTION_RE.test(bodyDirection)) paramMap.set('direction', bodyDirection);
       if (bodyPackage && PKG_RE.test(bodyPackage)) {
         paramMap.set('package', bodyPackage);
@@ -1612,6 +1638,7 @@ async function startServer() {
       if (bodyApp && APP_SLUG_RE.test(bodyApp)) queryEntries.push(['app', bodyApp]);
       if (bodyValue) queryEntries.push(['value', bodyValue]);
       if (bodyText) queryEntries.push(['text', bodyText]);
+      if (bodyPhone) queryEntries.push(['phone', bodyPhone]);
       if (bodyDirection && DIRECTION_RE.test(bodyDirection)) {
         queryEntries.push(['direction', bodyDirection]);
       }

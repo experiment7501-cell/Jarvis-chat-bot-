@@ -29,12 +29,13 @@ import {
 import { haptics } from '../lib/haptics';
 
 const MASTER_QUERY_PARAMS = [
-  { key: 'action', desc: 'open_app, hardware, or ui_*' },
+  { key: 'action', desc: 'open_app, make_call, send_whatsapp, etc.' },
+  { key: 'phone', desc: 'Phone digits for make_call & send_whatsapp' },
+  { key: 'text', desc: 'Message body, search query, or UI text' },
+  { key: 'value', desc: 'Instagram username or numeric level' },
   { key: 'app', desc: 'App slug (e.g. bgmi, dji_mimo)' },
   { key: 'package', desc: 'Android package or "none"' },
-  { key: 'text', desc: 'Text to click, type, or search' },
   { key: 'direction', desc: 'up, down, left, right' },
-  { key: 'value', desc: 'Display name or numeric level' },
 ] as const;
 
 export const MobileAutomationBridgeCard: React.FC = () => {
@@ -342,10 +343,11 @@ export const MobileAutomationBridgeCard: React.FC = () => {
               MacroDroid Query Parameters
             </p>
             <p className="text-[#5E544B] dark:text-[#C9BEB0]">
-              Create one Webhook trigger (e.g. <code className="font-mono">jarvis</code>). For app
-              launches, check <code className="font-mono">[lv=action] = open_app</code> and{' '}
-              <code className="font-mono">[lv=package] != none</code> before launching by package
-              name.
+              Create one Webhook trigger (e.g. <code className="font-mono">jarvis</code>). Branch on{' '}
+              <code className="font-mono">[lv=action]</code> for app launches (<code className="font-mono">open_app</code>),
+              direct calls (<code className="font-mono">make_call</code> with <code className="font-mono">[lv=phone]</code>),
+              auto-messages (<code className="font-mono">send_whatsapp</code> / <code className="font-mono">send_instagram</code>),
+              and YouTube playback (<code className="font-mono">play_youtube</code> with <code className="font-mono">[lv=text]</code>).
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
               {MASTER_QUERY_PARAMS.map((param) => {

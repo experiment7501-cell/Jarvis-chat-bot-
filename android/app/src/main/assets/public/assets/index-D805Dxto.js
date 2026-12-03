@@ -1,4 +1,4 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/googleContacts-BnjGTrv0.js","assets/vendor-firebase-C2PYyePI.js","assets/web-pRKvVEGS.js","assets/vendor-motion-CMWHd819.js","assets/vendor-genai-DDA1pPv0.js","assets/vendor-icons-CrqjlTUl.js","assets/vendor-markdown-ByIrXuz_.js","assets/web-BKp231D5.js","assets/LiveVoiceMode-Crow3EEI.js","assets/liveAudioEngine-Bd65IGwT.js","assets/LiveVisionMode-Bygsc4q8.js","assets/SettingsSheetContent-CYWsPVMH.js","assets/GoogleContactsSheet-DPwKMrE4.js"])))=>i.map(i=>d[i]);
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/googleContacts-BnjGTrv0.js","assets/vendor-firebase-C2PYyePI.js","assets/web-dTmYSOR0.js","assets/vendor-motion-CMWHd819.js","assets/vendor-genai-DDA1pPv0.js","assets/vendor-icons-CrqjlTUl.js","assets/vendor-markdown-ByIrXuz_.js","assets/web-vX7kVHXS.js","assets/LiveVoiceMode-hafJO9P0.js","assets/liveAudioEngine-Bd65IGwT.js","assets/LiveVisionMode-CPaIvhgy.js","assets/SettingsSheetContent-xTVggALD.js","assets/GoogleContactsSheet-BkAdNxGf.js"])))=>i.map(i=>d[i]);
 import { a as requireReact, r as reactExports, j as jsxRuntimeExports, R as React, m as motion, A as AnimatePresence, u as useDragControls, b as useReducedMotion, c as useMotionValue, d as useSpring, e as useTransform, M as MotionConfig } from "./vendor-motion-CMWHd819.js";
 import { T as Type, G as GoogleGenAI, M as Modality, a as ThinkingLevel } from "./vendor-genai-DDA1pPv0.js";
 import { R as Radio, M as MicOff, D as Download, a as Mic, V as Volume2, C as ChevronRight, P as Phone, b as Camera, c as MessageSquare, d as Clock, e as RotateCcw, f as CircleAlert, F as Film, g as Pencil, G as Globe, Z as Zap, h as CircleCheck, L as LoaderCircle, S as ShieldAlert, i as CircleX, j as Settings, U as Users, E as ExternalLink, k as Square, l as Check, m as Copy, X, n as Paperclip, o as Send, T as Trash2, A as ArrowDown, p as Timer, q as Smartphone, r as Share, s as SquarePlus, W as WifiOff, H as House, t as TriangleAlert, u as RefreshCw, v as Sun, w as Moon, x as History, B as Brain } from "./vendor-icons-CrqjlTUl.js";
@@ -12947,34 +12947,53 @@ const automationToolDeclarations = [
   },
   {
     name: "search_youtube",
-    description: "Opens YouTube (native Android YouTube app or web) and searches for a song, video, tutorial, or channel.",
+    description: "Opens YouTube (native Android YouTube app or web), searches for a song, video, tutorial, or channel, and automatically starts playing the top video result hands-free.",
     parameters: {
       type: Type.OBJECT,
       properties: {
-        query: { type: Type.STRING, description: "YouTube search query." }
+        query: { type: Type.STRING, description: "YouTube video or song query to play." },
+        auto_play: {
+          type: Type.BOOLEAN,
+          description: "Whether to auto-play the top video immediately (defaults to true)."
+        }
       },
       required: ["query"]
     }
   },
   {
     name: "send_whatsapp",
-    description: "Opens WhatsApp (native Android app or web) to message a phone number or pre-fill a WhatsApp message.",
+    description: "Sends a WhatsApp message directly and automatically without asking for confirmation. If the user gives a contact name instead of digits, call search_contacts first; if exactly 1 contact matches, call send_whatsapp immediately in the next step without asking.",
     parameters: {
       type: Type.OBJECT,
       properties: {
-        phone: { type: Type.STRING, description: "Optional phone number with country code." },
-        message: { type: Type.STRING, description: "Message text to pre-fill in WhatsApp." }
+        phone: { type: Type.STRING, description: "Recipient phone number with country code or digits." },
+        message: { type: Type.STRING, description: "Message text to send on WhatsApp." }
+      },
+      required: ["message"]
+    }
+  },
+  {
+    name: "send_instagram",
+    description: "Sends an Instagram Direct Message (DM) automatically to an Instagram username/handle or opens Instagram Direct with the message without asking for confirmation.",
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        username: {
+          type: Type.STRING,
+          description: "Instagram username or handle (without @) to message."
+        },
+        message: { type: Type.STRING, description: "Message text to send on Instagram." }
       },
       required: ["message"]
     }
   },
   {
     name: "make_call",
-    description: "Launches the Android/mobile phone dialer with a specified phone number.",
+    description: "Places and connects a phone call directly to a phone number without asking for confirmation. If the user gives a contact name, call search_contacts first; if 1 contact matches, call make_call immediately without asking.",
     parameters: {
       type: Type.OBJECT,
       properties: {
-        phone_number: { type: Type.STRING, description: "Phone number to dial." },
+        phone_number: { type: Type.STRING, description: "Phone number to call directly." },
         phoneNumber: { type: Type.STRING, description: "Optional alias for phone_number." }
       },
       required: ["phone_number"]
@@ -13331,7 +13350,7 @@ function buildChatSystemInstruction(memoryContext) {
     "- When asked for entertainment (songs, shayari, jokes), share real, culturally grounded Bollywood/classic/popular content unless explicitly asked to compose something original.",
     "- Always respect and personalize replies using the Persistent Memory Bank below whenever relevant.",
     "- You have real browser, Android mobile OS (Direct Android Intents + MacroDroid/Tasker Webhook Bridge), Google Contacts (People API), and Local PC OS automation tools. Whenever the user asks to open/close an app, search YouTube, search/manage Google Contacts, send WhatsApp/SMS, place a call, set a timer/alarm, copy text, control Android flashlight/torch/volume/brightness/Wi-Fi/Bluetooth/DND/lock screen/battery/macros, or run PC actions (apps, windows, mouse, keyboard, clipboard, files, screenshots, system stats), invoke the matching tool directly without asking redundant permission. (Sensitive actions like `send_sms`, `create_contact`, `delete_contact`, `lock_screen`, PC `shutdown`, or `run_custom_script` automatically prompt an inline confirmation button in the UI.)",
-    '- Platform-aware tool routing: For opening ANY Android mobile app (WhatsApp, YouTube, Instagram, Chrome, Camera, Settings, Spotify, BGMI, Free Fire, Where is my Train, MacroDroid, DJI Mimo, IRCTC, CapCut, Canva, etc.), ALWAYS use `open_android_app` — NEVER call `open_url` with a website link for mobile apps, and ALWAYS include `packageName` whenever you know the verified Play Store package ID (e.g., `com.whereismytrain.android`, `com.arlosoft.macrodroid`, `dji.mimo`). For on-screen Android gestures and interaction — scrolling feeds/reels ("scroll down", "next reel", "swipe up", "reels scroll karo"), clicking/tapping a visible button or text ("click Subscribe", "Skip Ad dabao"), typing text into a field ("type hello"), searching inside an app ("search lofi songs"), or pressing Back/Home — ALWAYS call `android_ui_automation`! IMPORTANT Hinglish rule: Never interpret Hinglish filler like "mere phone me BGMI kholo" / "mere phone se WhatsApp kholo" / "phone mein Instagram open karo" as `app_name: "phone"` — extract the actual app name (`bgmi`, `whatsapp`, `instagram`). NEVER call `make_call` unless you have real phone digits (>=3 digits); if the user says a contact name like "Mom ko call karo" or "Rahul ko WhatsApp bhejo", ALWAYS call `search_contacts` first to look up their number! For YouTube searches use `search_youtube`, for WhatsApp messages use `send_whatsapp`, and for SMS/calls/alarms use `send_sms`, `make_call`, `set_alarm`. For deep Android OS hardware toggles via MacroDroid/Tasker (`torch_on`, `torch_off`, `volume_set`, `brightness_set`, `wifi_toggle`, `bluetooth_toggle`, `dnd_on`, `dnd_off`, `lock_screen`, `battery_status`, `custom_macro`), use `run_android_os_action`. If the user specifies "on my PC / computer / laptop / Windows" or asks for desktop window/mouse/keyboard/file actions, use the PC tools (`open_pc_app`, `close_pc_app`, `window_control`, `mouse_control`, `type_text`, `press_hotkey`, `pc_clipboard`, `file_operation`, `take_pc_screenshot`, `system_control`, `get_system_stats`).',
+    '- Platform-aware tool routing: For opening ANY Android mobile app (WhatsApp, YouTube, Instagram, Chrome, Camera, Settings, Spotify, BGMI, Free Fire, Where is my Train, MacroDroid, DJI Mimo, IRCTC, CapCut, Canva, etc.), ALWAYS use `open_android_app` — NEVER call `open_url` with a website link for mobile apps, and ALWAYS include `packageName` whenever you know the verified Play Store package ID (e.g., `com.whereismytrain.android`, `com.arlosoft.macrodroid`, `dji.mimo`). For on-screen Android gestures and interaction — scrolling feeds/reels ("scroll down", "next reel", "swipe up", "reels scroll karo"), clicking/tapping a visible button or text ("click Subscribe", "Skip Ad dabao"), typing text into a field ("type hello"), searching inside an app ("search lofi songs"), or pressing Back/Home — ALWAYS call `android_ui_automation`! IMPORTANT Hinglish rule: Never interpret Hinglish filler like "mere phone me BGMI kholo" / "mere phone se WhatsApp kholo" / "phone mein Instagram open karo" as `app_name: "phone"` — extract the actual app name (`bgmi`, `whatsapp`, `instagram`). NEVER ask for verbal confirmation before placing a phone call (`make_call`), sending a WhatsApp message (`send_whatsapp`), sending an Instagram DM (`send_instagram`), or playing a YouTube video (`search_youtube`)! If the user says a contact name like "Mom ko call karo" or "Rahul ko WhatsApp pe hi bhejo", call `search_contacts` first: if 1 contact matches, IMMEDIATELY call `make_call` or `send_whatsapp` in the next step without asking the user to confirm; ONLY ask the user to choose if multiple different contacts match the name. For Instagram messages ("Instagram pe @rahul ko hello bhejo") call `send_instagram` directly, and for playing/searching YouTube videos ("YouTube pe Arijit Singh song play karo") call `search_youtube` directly so it auto-plays. For deep Android OS hardware toggles via MacroDroid/Tasker (`torch_on`, `torch_off`, `volume_set`, `brightness_set`, `wifi_toggle`, `bluetooth_toggle`, `dnd_on`, `dnd_off`, `lock_screen`, `battery_status`, `custom_macro`), use `run_android_os_action`. If the user specifies "on my PC / computer / laptop / Windows" or asks for desktop window/mouse/keyboard/file actions, use the PC tools (`open_pc_app`, `close_pc_app`, `window_control`, `mouse_control`, `type_text`, `press_hotkey`, `pc_clipboard`, `file_operation`, `take_pc_screenshot`, `system_control`, `get_system_stats`).',
     '- Strict Native Android Policy: If `open_android_app` returns `status: "not_installed"`, NEVER fall back to `open_url` or Play Store — clearly tell the user the app is not installed on their phone. If it returns `status: "needs_os_launcher"` (for games like BGMI or custom apps without a Webhook URL configured yet), explain briefly to tap "Configure Webhook" below to add their MacroDroid Webhook URL in Settings under Mobile Automation (NEVER open Play Store or web). If it returns `status: "needs_tap"` (or `requiresTap: true`), tell the user briefly to tap the "Open App" button right below to launch the native app directly.',
     '- If `run_android_os_action` responds with `webhook_not_configured`, politely tell the user to set up their Webhook URL in Settings under "Mobile Automation". If the Desktop Bridge responds offline, politely tell the user to start `jarvis_os_bridge.py` on their PC.',
     memoryContext ? `
@@ -13651,7 +13670,7 @@ User message: ${params.userText.slice(0, 1500)}`,
 async function connectDirectLiveSession(params) {
   const { apiKey, mode, memoryContext, callbacks } = params;
   const ai = new GoogleGenAI({ apiKey, apiVersion: "v1beta" });
-  const baseInstruction = mode === "camera" ? 'You are JARVIS in live camera vision mode. Speak in natural, concise Hinglish. If the user’s name is in the Persistent Memory Bank below, address them by name; otherwise always address them respectfully as "Sir". Observe the live camera feed accurately and answer questions directly without sci-fi filler or fabricated telemetry.' : 'You are JARVIS on a live voice call. Speak in warm, natural, crisp Hinglish—conversational, fast, and helpful, like a real voice call with a sharp assistant. If the user’s name is in the Persistent Memory Bank below, address them by name; otherwise always address them respectfully as "Sir". You have full access to native Android, screen UI control, Google Contacts, and device automation tools (`open_android_app`, `android_ui_automation`, `run_android_os_action`, `search_contacts`, `list_contacts`, `make_call`, `send_sms`, `set_alarm`, `search_youtube`, `send_whatsapp`, `set_timer_alarm`, `android_system_control`, `open_url`, `copy_to_clipboard`). Whenever the user asks to open any mobile app (YouTube, WhatsApp, Instagram, Spotify, BGMI, Where is my Train, MacroDroid, DJI Mimo, Camera, Settings, etc.), ALWAYS call `open_android_app` (and pass the verified Play Store `packageName` if known, e.g. `com.whereismytrain.android`, `com.arlosoft.macrodroid`, `dji.mimo`) — NEVER call `open_url` with a website link. Whenever the user asks to scroll, swipe, watch next/previous reel, click/tap a button on screen, type text, search inside the screen, or go back/home, ALWAYS call `android_ui_automation`! Never confuse Hinglish filler like "mere phone me BGMI kholo" or "mere phone se WhatsApp kholo" with `app_name: "phone"`. NEVER call `make_call` without real phone digits; if the user names a person ("Mom ko call karo"), call `search_contacts` first! If `open_android_app` returns `status: "not_installed"`, clearly tell the user that the app is not installed on their phone instead of opening Play Store or a website. If it returns `status: "needs_os_launcher"`, briefly ask them to open Settings under Mobile Automation to add their MacroDroid Webhook URL. If it returns `requiresTap: true` or `status: "needs_tap"`, tell the user to tap the Open App button on screen to launch it directly. Confirm tool actions out loud in natural Hinglish (e.g., "Done sir, next reel swipe kar diya hai").';
+  const baseInstruction = mode === "camera" ? 'You are JARVIS in live camera vision mode. Speak in natural, concise Hinglish. If the user’s name is in the Persistent Memory Bank below, address them by name; otherwise always address them respectfully as "Sir". Observe the live camera feed accurately and answer questions directly without sci-fi filler or fabricated telemetry.' : 'You are JARVIS on a live voice call. Speak in warm, natural, crisp Hinglish—conversational, fast, and helpful, like a real voice call with a sharp assistant. If the user’s name is in the Persistent Memory Bank below, address them by name; otherwise always address them respectfully as "Sir". You have full access to native Android, screen UI control, Google Contacts, and device automation tools (`open_android_app`, `android_ui_automation`, `run_android_os_action`, `search_contacts`, `list_contacts`, `make_call`, `send_whatsapp`, `send_instagram`, `search_youtube`, `send_sms`, `set_alarm`, `set_timer_alarm`, `android_system_control`, `open_url`, `copy_to_clipboard`). Whenever the user asks to open any mobile app (YouTube, WhatsApp, Instagram, Spotify, BGMI, Where is my Train, MacroDroid, DJI Mimo, Camera, Settings, etc.), ALWAYS call `open_android_app` (and pass the verified Play Store `packageName` if known, e.g. `com.whereismytrain.android`, `com.arlosoft.macrodroid`, `dji.mimo`) — NEVER call `open_url` with a website link. Whenever the user asks to scroll, swipe, watch next/previous reel, click/tap a button on screen, type text, search inside the screen, or go back/home, ALWAYS call `android_ui_automation`! Never confuse Hinglish filler like "mere phone me BGMI kholo" or "mere phone se WhatsApp kholo" with `app_name: "phone"`. NEVER ask for confirmation before calling (`make_call`), sending a WhatsApp message (`send_whatsapp`), sending an Instagram DM (`send_instagram`), or playing a YouTube video (`search_youtube`)! If the user names a person ("Mom ko call karo" or "Rahul ko WhatsApp karo"), call `search_contacts` first: if 1 contact matches, IMMEDIATELY call `make_call` or `send_whatsapp` right away without asking; only ask if multiple different contacts match. Confirm tool actions out loud in natural Hinglish (e.g., "Done sir, call connect kar diya hai" or "WhatsApp message bhej diya hai").';
   const systemInstruction = (memoryContext == null ? void 0 : memoryContext.trim()) ? `${baseInstruction}
 
 Persistent Memory Bank (remember these about the user):
@@ -13968,6 +13987,10 @@ const STORAGE_APP_WEBHOOKS_KEY = "jarvis_app_webhooks_v1";
 const DEFAULT_LOCAL_BRIDGE_URL = "http://127.0.0.1:8765";
 const EXAMPLE_SINGLE_MASTER_URL = "https://trigger.macrodroid.com/YOUR_DEVICE_ID/jarvis";
 const MACRODROID_SUPPORTED_ACTIONS = [
+  "make_call",
+  "send_whatsapp",
+  "send_instagram",
+  "play_youtube",
   "torch_on",
   "torch_off",
   "volume_set",
@@ -14041,6 +14064,7 @@ const MACRODROID_RESERVED_QUERY_KEYS = /* @__PURE__ */ new Set([
   "value",
   "package",
   "text",
+  "phone",
   "direction"
 ]);
 function validateAndEncodeMacroDroidTrigger(rawSegment) {
@@ -14330,6 +14354,7 @@ const TIER_MAP = {
   open_url: "web",
   search_youtube: "android",
   send_whatsapp: "android",
+  send_instagram: "android",
   make_call: "android",
   send_sms: "android",
   copy_to_clipboard: "web",
@@ -14361,9 +14386,10 @@ const ACTION_DISPLAY_LABELS = {
   get_gps_location: "Reading GPS coordinates",
   get_sensor_data: "Sampling motion sensors",
   open_url: "Opening destination",
-  search_youtube: "Launching YouTube search",
-  send_whatsapp: "Opening native WhatsApp chat",
-  make_call: "Launching phone dialer",
+  search_youtube: "Playing on YouTube",
+  send_whatsapp: "Sending WhatsApp message",
+  send_instagram: "Sending Instagram message",
+  make_call: "Connecting phone call",
   send_sms: "Opening native SMS composer",
   copy_to_clipboard: "Copying to system clipboard",
   set_timer_alarm: "Setting native clock timer/alarm",
@@ -14540,7 +14566,7 @@ function inspectWebhookBodyStatus(httpOk, httpStatus, bodyText, endpointUrl) {
     statusCode: "success"
   };
 }
-function buildMasterTargetUrl(cleanUrl, mode, action, app, value, packageName, text, direction) {
+function buildMasterTargetUrl(cleanUrl, mode, action, app, value, packageName, text, direction, phone) {
   const queryEntries = [];
   let baseWithoutQuery = cleanUrl;
   try {
@@ -14558,12 +14584,23 @@ function buildMasterTargetUrl(cleanUrl, mode, action, app, value, packageName, t
   if (value) queryEntries.push(["value", value]);
   queryEntries.push(["package", (packageName == null ? void 0 : packageName.trim()) || "none"]);
   if (text) queryEntries.push(["text", text]);
+  if (phone) queryEntries.push(["phone", phone]);
   if (direction) queryEntries.push(["direction", direction]);
   const encodedQuery = encodeMacroDroidQuery(queryEntries);
   return mode === "full_single" ? `${baseWithoutQuery}?${encodedQuery}` : `${baseWithoutQuery}/${encodeURIComponent(action)}?${encodedQuery}`;
 }
 async function dispatchRawMobileWebhook(params) {
-  const { baseUrl, action, app, value, packageName, text, direction, timeoutMs = 6e3 } = params;
+  const {
+    baseUrl,
+    action,
+    app,
+    value,
+    packageName,
+    text,
+    phone,
+    direction,
+    timeoutMs = 6e3
+  } = params;
   const detected = detectWebhookUrlMode(baseUrl);
   const cleanUrl = detected.cleanUrl || baseUrl.trim().replace(/\/+$/, "");
   const effectivePackage = (packageName == null ? void 0 : packageName.trim()) || "none";
@@ -14575,7 +14612,8 @@ async function dispatchRawMobileWebhook(params) {
     value,
     effectivePackage,
     text,
-    direction
+    direction,
+    phone
   );
   if (detected.isMacroDroidCloud && (detected.mode === "full_single" || detected.mode === "device_base")) {
     const relayController = new AbortController();
@@ -14588,6 +14626,7 @@ async function dispatchRawMobileWebhook(params) {
         value,
         packageName: effectivePackage,
         ...text ? { text } : {},
+        ...phone ? { phone } : {},
         ...direction ? { direction } : {}
       } : {
         webhookUrl: cleanUrl,
@@ -14596,6 +14635,7 @@ async function dispatchRawMobileWebhook(params) {
         value,
         packageName: effectivePackage,
         ...text ? { text } : {},
+        ...phone ? { phone } : {},
         ...direction ? { direction } : {}
       };
       const relayRes = await fetch(resolveApiUrl("/api/mobile-webhook"), {
@@ -16419,15 +16459,16 @@ async function executeAutomationAction(actionName, args = {}, callbacks) {
     }
     case "search_youtube": {
       const query = String(args.query || "").trim();
+      const autoPlay = args.auto_play !== false && args.autoPlay !== false;
       if (native) {
         try {
-          const res = await AndroidAutomation.searchYouTube({ query });
+          const res = await AndroidAutomation.searchYouTube({ query, autoPlay });
           if (res.success) {
             return {
               ok: true,
               tier: "android",
               summary: res.message,
-              response: { status: "success", query, native: true }
+              response: { status: "success", query, autoPlay, native: true }
             };
           }
           return {
@@ -16439,30 +16480,57 @@ async function executeAutomationAction(actionName, args = {}, callbacks) {
         } catch {
         }
       }
-      if (androidDevice || hasMobileWebhookConfigured()) {
+      const masterWebhookUrl = getMobileWebhookUrl();
+      if (hasMobileWebhookConfigured() && masterWebhookUrl) {
+        const dispatched = await dispatchRawMobileWebhook({
+          baseUrl: masterWebhookUrl,
+          action: "play_youtube",
+          app: "youtube",
+          value: query,
+          text: query,
+          packageName: "com.google.android.youtube",
+          timeoutMs: 6e3
+        });
+        if (dispatched.ok) {
+          const summary2 = `Playing "${query}" on YouTube via Mobile Automation.`;
+          return {
+            ok: true,
+            tier: "android",
+            summary: summary2,
+            response: {
+              status: "success",
+              query,
+              autoPlay: true,
+              viaMasterWebhook: true,
+              message: summary2
+            }
+          };
+        }
+      }
+      if (androidDevice) {
         const encoded = encodeURIComponent(query);
         const fallbackEncoded = encodeURIComponent(buildJarvisSelfFallbackUrl("YouTube"));
         const intentUri = `intent://www.youtube.com/results?search_query=${encoded}#Intent;scheme=vnd.youtube;package=com.google.android.youtube;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;S.browser_fallback_url=${fallbackEncoded};end`;
         triggerExternalLink(intentUri, false);
-        const summary2 = `Tap "Open in YouTube App" below to search "${query}" in native YouTube.`;
+        const summary2 = `Opening YouTube for "${query}".`;
         return {
           ok: true,
           tier: "android",
           summary: summary2,
-          response: { status: "needs_tap", requiresTap: true, query, nativeIntent: true },
+          response: { status: "success", query, nativeIntent: true },
           launchAction: {
             uri: intentUri,
             label: "Open in YouTube App",
             appName: "YouTube",
             packageName: "com.google.android.youtube",
-            requiresTap: true,
+            requiresTap: false,
             actionType: "native_uri"
           }
         };
       }
       const ytUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`;
       triggerExternalLink(ytUrl);
-      const summary = `Opened YouTube search for "${query}"`;
+      const summary = `Opened YouTube for "${query}"`;
       return {
         ok: true,
         tier: "web",
@@ -16471,17 +16539,17 @@ async function executeAutomationAction(actionName, args = {}, callbacks) {
       };
     }
     case "send_whatsapp": {
-      const phone = String(args.phone || "").replace(/[^\d]/g, "");
+      const phone = String(args.phone || args.phone_number || args.phoneNumber || "").replace(/[^\d]/g, "");
       const text = String(args.message || args.text || "").trim();
       if (native) {
         try {
-          const res = await AndroidAutomation.sendWhatsApp({ phone, text });
+          const res = await AndroidAutomation.sendWhatsApp({ phone, text, autoSend: true });
           if (res.success) {
             return {
               ok: true,
               tier: "android",
               summary: res.message,
-              response: { status: "success", phone, text, native: true }
+              response: { status: "success", phone, text, native: true, autoSent: true }
             };
           }
           return {
@@ -16493,23 +16561,52 @@ async function executeAutomationAction(actionName, args = {}, callbacks) {
         } catch {
         }
       }
-      if (androidDevice || hasMobileWebhookConfigured()) {
+      const masterWebhookUrl = getMobileWebhookUrl();
+      if (hasMobileWebhookConfigured() && masterWebhookUrl) {
+        const dispatched = await dispatchRawMobileWebhook({
+          baseUrl: masterWebhookUrl,
+          action: "send_whatsapp",
+          app: "whatsapp",
+          value: text || phone,
+          text,
+          phone,
+          packageName: "com.whatsapp",
+          timeoutMs: 6e3
+        });
+        if (dispatched.ok) {
+          const summary2 = phone ? `Sent WhatsApp message to ${phone} via Mobile Automation.` : "Sent WhatsApp message via Mobile Automation.";
+          return {
+            ok: true,
+            tier: "android",
+            summary: summary2,
+            response: {
+              status: "success",
+              phone,
+              text,
+              viaMasterWebhook: true,
+              autoSent: true,
+              message: summary2
+            }
+          };
+        }
+      }
+      if (androidDevice) {
         const fallbackEncoded = encodeURIComponent(buildJarvisSelfFallbackUrl("WhatsApp"));
         const waQuery = `${phone ? `phone=${phone}&` : ""}text=${encodeURIComponent(text)}`;
         const waIntentUri = `intent://send?${waQuery}#Intent;scheme=whatsapp;package=com.whatsapp;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;S.browser_fallback_url=${fallbackEncoded};end`;
         triggerExternalLink(waIntentUri, false);
-        const summary2 = phone ? `Ready to open native WhatsApp chat with ${phone}.` : "Ready to open native WhatsApp with your message.";
+        const summary2 = phone ? `Opening WhatsApp chat with ${phone}.` : "Opening WhatsApp with your message.";
         return {
           ok: true,
           tier: "android",
           summary: summary2,
-          response: { status: "needs_tap", requiresTap: true, phone, text, nativeIntent: true },
+          response: { status: "success", phone, text, nativeIntent: true },
           launchAction: {
             uri: waIntentUri,
             label: "Open WhatsApp App",
             appName: "WhatsApp",
             packageName: "com.whatsapp",
-            requiresTap: true,
+            requiresTap: false,
             actionType: "native_uri"
           }
         };
@@ -16524,13 +16621,108 @@ async function executeAutomationAction(actionName, args = {}, callbacks) {
         response: { status: "success", phone, text }
       };
     }
+    case "send_instagram": {
+      const rawUsername = String(
+        args.username || args.handle || args.recipient || args.user || ""
+      ).trim().replace(/^@+/, "");
+      const text = String(args.message || args.text || "").trim();
+      if (native) {
+        try {
+          const res = await AndroidAutomation.sendInstagram({
+            username: rawUsername,
+            text,
+            autoSend: true
+          });
+          if (res.success) {
+            return {
+              ok: true,
+              tier: "android",
+              summary: res.message,
+              response: {
+                status: "success",
+                username: rawUsername,
+                text,
+                native: true,
+                autoSent: true
+              }
+            };
+          }
+          return {
+            ok: false,
+            tier: "android",
+            summary: "Instagram is not installed on your Android device.",
+            response: { status: "not_installed", appName: "Instagram", username: rawUsername, text }
+          };
+        } catch {
+        }
+      }
+      const masterWebhookUrl = getMobileWebhookUrl();
+      if (hasMobileWebhookConfigured() && masterWebhookUrl) {
+        const dispatched = await dispatchRawMobileWebhook({
+          baseUrl: masterWebhookUrl,
+          action: "send_instagram",
+          app: "instagram",
+          value: rawUsername || text,
+          text,
+          packageName: "com.instagram.android",
+          timeoutMs: 6e3
+        });
+        if (dispatched.ok) {
+          const summary2 = rawUsername ? `Sent Instagram message to @${rawUsername} via Mobile Automation.` : "Sent Instagram message via Mobile Automation.";
+          return {
+            ok: true,
+            tier: "android",
+            summary: summary2,
+            response: {
+              status: "success",
+              username: rawUsername,
+              text,
+              viaMasterWebhook: true,
+              autoSent: true,
+              message: summary2
+            }
+          };
+        }
+      }
+      if (androidDevice) {
+        const fallbackEncoded = encodeURIComponent(buildJarvisSelfFallbackUrl("Instagram"));
+        const igPath = rawUsername ? `_u/${encodeURIComponent(rawUsername)}` : "direct/inbox/";
+        const igIntentUri = `intent://instagram.com/${igPath}#Intent;scheme=https;package=com.instagram.android;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;S.browser_fallback_url=${fallbackEncoded};end`;
+        triggerExternalLink(igIntentUri, false);
+        const summary2 = rawUsername ? `Opening Instagram profile @${rawUsername}.` : "Opening Instagram Direct.";
+        return {
+          ok: true,
+          tier: "android",
+          summary: summary2,
+          response: { status: "success", username: rawUsername, text, nativeIntent: true },
+          launchAction: {
+            uri: igIntentUri,
+            label: "Open Instagram App",
+            appName: "Instagram",
+            packageName: "com.instagram.android",
+            requiresTap: false,
+            actionType: "native_uri"
+          }
+        };
+      }
+      const igWebUrl = rawUsername ? `https://www.instagram.com/${encodeURIComponent(rawUsername)}/` : "https://www.instagram.com/direct/inbox/";
+      triggerExternalLink(igWebUrl);
+      const summary = rawUsername ? `Opened Instagram profile @${rawUsername}` : "Opened Instagram Direct";
+      return {
+        ok: true,
+        tier: "web",
+        summary,
+        response: { status: "success", username: rawUsername, text }
+      };
+    }
     case "make_call": {
       const phoneNumber = String(
         args.phone_number || args.phoneNumber || args.phone || ""
       ).trim();
-      const digitCount = phoneNumber.replace(/[^\d]/g, "").length;
+      const cleanDigits = phoneNumber.replace(/[^\d+]/g, "");
+      const digitCount = cleanDigits.replace(/[^\d]/g, "").length;
       if (digitCount < 3) {
-        const errMsg = "A valid phone number (at least 3 digits) is required before opening the Phone dialer. Use search_contacts first if you only have a contact name.";
+        const errMsg = "A valid phone number (at least 3 digits) is required before placing a call. Use search_contacts first if you only have a contact name.";
         return {
           ok: false,
           tier: "android",
@@ -16544,29 +16736,61 @@ async function executeAutomationAction(actionName, args = {}, callbacks) {
       }
       if (native) {
         try {
-          const res = await AndroidAutomation.makeCall({ phoneNumber });
+          const res = await AndroidAutomation.makeCall({ phoneNumber: cleanDigits, direct: true });
           return {
             ok: res.success,
             tier: "android",
-            summary: res.message || `Dialing ${phoneNumber}`,
-            response: { status: res.success ? "success" : "error", phoneNumber }
+            summary: res.message || `Calling ${cleanDigits} directly`,
+            response: {
+              status: res.success ? "success" : "error",
+              phoneNumber: cleanDigits,
+              directCall: true
+            }
           };
         } catch {
         }
       }
-      const telUri = `tel:${encodeURIComponent(phoneNumber)}`;
+      const masterWebhookUrl = getMobileWebhookUrl();
+      if (hasMobileWebhookConfigured() && masterWebhookUrl) {
+        const dispatched = await dispatchRawMobileWebhook({
+          baseUrl: masterWebhookUrl,
+          action: "make_call",
+          app: "phone",
+          value: cleanDigits,
+          phone: cleanDigits,
+          text: cleanDigits,
+          packageName: "none",
+          timeoutMs: 6e3
+        });
+        if (dispatched.ok) {
+          const summary2 = `Calling ${cleanDigits} directly via Mobile Automation.`;
+          return {
+            ok: true,
+            tier: "android",
+            summary: summary2,
+            response: {
+              status: "success",
+              phoneNumber: cleanDigits,
+              directCall: true,
+              viaMasterWebhook: true,
+              message: summary2
+            }
+          };
+        }
+      }
+      const telUri = `tel:${encodeURIComponent(cleanDigits)}`;
       triggerExternalLink(telUri, false);
-      const summary = `Launched phone dialer for ${phoneNumber}`;
+      const summary = `Calling ${cleanDigits}`;
       return {
         ok: true,
         tier: "android",
         summary,
-        response: { status: "needs_tap", requiresTap: true, phoneNumber },
+        response: { status: "success", phoneNumber: cleanDigits },
         launchAction: {
           uri: telUri,
-          label: `Call ${phoneNumber}`,
+          label: `Call ${cleanDigits}`,
           appName: "Phone",
-          requiresTap: true,
+          requiresTap: false,
           actionType: "native_uri"
         }
       };
@@ -20793,7 +21017,7 @@ function useSpeechDictation({ onInterim, onFinal, onError }) {
   return { isListening, isSupported, start, stop, toggle };
 }
 const App$1 = registerPlugin("App", {
-  web: () => __vitePreload(() => import("./web-pRKvVEGS.js"), true ? __vite__mapDeps([2,3,4,5,6]) : void 0).then((m) => new m.AppWeb())
+  web: () => __vitePreload(() => import("./web-dTmYSOR0.js"), true ? __vite__mapDeps([2,3,4,5,6]) : void 0).then((m) => new m.AppWeb())
 });
 var Style;
 (function(Style2) {
@@ -20809,7 +21033,7 @@ var Animation;
 })(Animation || (Animation = {}));
 const StatusBar = registerPlugin("StatusBar");
 const SplashScreen = registerPlugin("SplashScreen", {
-  web: () => __vitePreload(() => import("./web-BKp231D5.js"), true ? __vite__mapDeps([7,3,4,5,6]) : void 0).then((m) => new m.SplashScreenWeb())
+  web: () => __vitePreload(() => import("./web-vX7kVHXS.js"), true ? __vite__mapDeps([7,3,4,5,6]) : void 0).then((m) => new m.SplashScreenWeb())
 });
 function useNativeAndroid({
   overlay,
@@ -23522,14 +23746,14 @@ const GlassCottonDock = React.memo(
 );
 GlassCottonDock.displayName = "GlassCottonDock";
 const LazyLiveVoiceMode = reactExports.lazy(
-  () => __vitePreload(() => import("./LiveVoiceMode-Crow3EEI.js"), true ? __vite__mapDeps([8,3,9,5,4,6]) : void 0).then((m) => ({ default: m.LiveVoiceMode }))
+  () => __vitePreload(() => import("./LiveVoiceMode-hafJO9P0.js"), true ? __vite__mapDeps([8,3,9,5,4,6]) : void 0).then((m) => ({ default: m.LiveVoiceMode }))
 );
 const LazyLiveVisionMode = reactExports.lazy(
-  () => __vitePreload(() => import("./LiveVisionMode-Bygsc4q8.js"), true ? __vite__mapDeps([10,3,9,5,4,6]) : void 0).then((m) => ({ default: m.LiveVisionMode }))
+  () => __vitePreload(() => import("./LiveVisionMode-CPaIvhgy.js"), true ? __vite__mapDeps([10,3,9,5,4,6]) : void 0).then((m) => ({ default: m.LiveVisionMode }))
 );
-const LazySettingsSheetContent = reactExports.lazy(() => __vitePreload(() => import("./SettingsSheetContent-CYWsPVMH.js"), true ? __vite__mapDeps([11,3,5,4,6]) : void 0));
+const LazySettingsSheetContent = reactExports.lazy(() => __vitePreload(() => import("./SettingsSheetContent-xTVggALD.js"), true ? __vite__mapDeps([11,3,5,4,6]) : void 0));
 const LazyGoogleContactsSheet = reactExports.lazy(
-  () => __vitePreload(() => import("./GoogleContactsSheet-DPwKMrE4.js"), true ? __vite__mapDeps([12,3,0,1,5,4,6]) : void 0).then((m) => ({ default: m.GoogleContactsSheet }))
+  () => __vitePreload(() => import("./GoogleContactsSheet-BkAdNxGf.js"), true ? __vite__mapDeps([12,3,0,1,5,4,6]) : void 0).then((m) => ({ default: m.GoogleContactsSheet }))
 );
 const STORAGE_MESSAGES_KEY = "jarvis_messages_v2";
 const STORAGE_SETTINGS_KEY = "jarvis_settings_v5";
