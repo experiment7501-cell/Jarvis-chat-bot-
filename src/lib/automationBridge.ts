@@ -2,6 +2,12 @@ import { registerPlugin } from '@capacitor/core';
 import type { AutomationLaunchAction, AutomationTier } from '../types';
 import { isNativeApp } from './apiConfig';
 import { registerNativeHapticDriver } from './haptics';
+import {
+  ASSISTANT_LANGUAGE_META,
+  getLockedAssistantLanguage,
+  normalizeAssistantLanguage,
+  setLockedAssistantLanguage,
+} from './assistantPersonality';
 
 const STORAGE_BRIDGE_URL_KEY = 'jarvis_local_bridge_url_v1';
 const STORAGE_BRIDGE_TOKEN_KEY = 'jarvis_local_bridge_token_v1';
@@ -830,6 +836,7 @@ const TIER_MAP: Record<string, AutomationTier> = {
   list_contacts: 'web',
   create_contact: 'web',
   delete_contact: 'web',
+  set_assistant_language: 'web',
 };
 
 const ACTION_DISPLAY_LABELS: Record<string, string> = {
@@ -867,6 +874,7 @@ const ACTION_DISPLAY_LABELS: Record<string, string> = {
   list_contacts: 'Opening Contacts',
   create_contact: 'Creating Contact',
   delete_contact: 'Deleting Contact',
+  set_assistant_language: 'Updating language lock',
 };
 
 export function getAutomationTier(actionName: string): AutomationTier {
@@ -2406,6 +2414,44 @@ export async function executeAutomationAction(
   const androidDevice = isAndroidDevice();
 
   switch (actionName) {
+    case 'set_assistant_language': {
+      const requested = String(args.language || '').trim();
+      const normalized = normalizeAssistantLanguage(requested);
+      if (!normalized) {
+        const active = getLockedAssistantLanguage();
+        const activeMeta = ASSISTANT_LANGUAGE_META[active];
+        return {
+          ok: false,
+          tier: 'web',
+          summary: `Unsupported language "${requested || 'unknown'}". Locked to ${activeMeta.label}.`,
+          response: {
+            status: 'rejected_unsupported_language',
+            activeLanguage: active,
+            allowedLanguages: ['hinglish', 'english', 'benglish'],
+            directive: `LANGUAGE LOCK UNCHANGED (${active.toUpperCase()}). "${requested}" is NOT permitted. Politely decline in ${activeMeta.label} and offer only Hinglish, English, or Benglish.`,
+          },
+        };
+      }
+      const saved = setLockedAssistantLanguage(normalized);
+      const meta = ASSISTANT_LANGUAGE_META[saved];
+      return {
+        ok: true,
+        tier: 'web',
+        summary: `Language permanently locked to ${meta.label}`,
+        response: {
+          status: 'success',
+          lockedLanguage: saved,
+          label: meta.label,
+          directive:
+            saved === 'benglish'
+              ? 'SYSTEM LANGUAGE LOCK UPDATED TO BENGLISH. From this exact word onward, reply and speak EXCLUSIVELY in natural Roman-script Benglish (never Bengali Unicode script, never Hindi/Hinglish, never pure English) until the user explicitly switches.'
+              : saved === 'english'
+                ? 'SYSTEM LANGUAGE LOCK UPDATED TO ENGLISH. From this exact word onward, reply and speak EXCLUSIVELY in polished, concise Butler English until the user explicitly switches.'
+                : 'SYSTEM LANGUAGE LOCK UPDATED TO HINGLISH. From this exact word onward, reply and speak EXCLUSIVELY in natural Roman-script Hinglish (never Devanagari Unicode script, never Benglish, never pure English) until the user explicitly switches.',
+        },
+      };
+    }
+
     case 'take_camera_snapshot': {
       const snap = await captureCameraSnapshotBase64();
       if (!snap.ok || !snap.base64) {

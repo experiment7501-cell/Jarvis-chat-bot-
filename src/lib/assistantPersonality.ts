@@ -1,0 +1,475 @@
+export type AssistantLanguage = 'hinglish' | 'english' | 'benglish';
+
+export const ALLOWED_ASSISTANT_LANGUAGES: readonly AssistantLanguage[] = [
+  'hinglish',
+  'english',
+  'benglish',
+] as const;
+
+export const DEFAULT_ASSISTANT_LANGUAGE: AssistantLanguage = 'hinglish';
+
+const STORAGE_LANGUAGE_KEY = 'jarvis_assistant_language_v1';
+
+export interface AssistantLanguageMeta {
+  id: AssistantLanguage;
+  label: string;
+  shortLabel: string;
+  subtitle: string;
+  spokenExamples: string[];
+}
+
+export const ASSISTANT_LANGUAGE_META: Record<AssistantLanguage, AssistantLanguageMeta> = {
+  hinglish: {
+    id: 'hinglish',
+    label: 'Hinglish',
+    shortLabel: 'Hinglish',
+    subtitle: 'Natural Hindi + English (Roman script)',
+    spokenExamples: [
+      'Bilkul Sir, maine aapka timer 5 minute par set kar diya hai.',
+      'Ji Sir, flashlight 40% par set ho gayi hai. Kuch aur madad chahiye?',
+    ],
+  },
+  english: {
+    id: 'english',
+    label: 'English',
+    shortLabel: 'English',
+    subtitle: 'Polished, concise Butler English',
+    spokenExamples: [
+      'Certainly, Sir. I have set your timer for five minutes.',
+      'Done, Sir. The flashlight is now at 40%. Anything else you need?',
+    ],
+  },
+  benglish: {
+    id: 'benglish',
+    label: 'Benglish',
+    shortLabel: 'Benglish',
+    subtitle: 'Natural Bengali + English (Roman script)',
+    spokenExamples: [
+      'Nishchoi Sir, ami aapnar timer 5 minute er jonno set kore diyechi.',
+      'Hoye geche Sir, flashlight 40% e set korechi. Aar kono sahajyo lagbe?',
+    ],
+  },
+};
+
+type LanguageListener = (lang: AssistantLanguage) => void;
+const listeners = new Set<LanguageListener>();
+let memoryLockedLanguage: AssistantLanguage | null = null;
+
+/**
+ * Normalizes any supported language alias into one of the 3 strictly permitted
+ * system languages (`hinglish` | `english` | `benglish`). Returns `null` for
+ * any unsupported or unrecognized language.
+ */
+export function normalizeAssistantLanguage(raw: unknown): AssistantLanguage | null {
+  if (typeof raw !== 'string') return null;
+  const cleaned = raw
+    .trim()
+    .toLowerCase()
+    .replace(/[_-]+/g, ' ')
+    .replace(/\s+/g, ' ');
+
+  if (!cleaned) return null;
+
+  if (
+    cleaned === 'hinglish' ||
+    cleaned === 'hindi' ||
+    cleaned === 'hindi english' ||
+    cleaned === 'hi' ||
+    cleaned === 'hi in' ||
+    cleaned === 'हिंदी' ||
+    cleaned === 'हिन्दी'
+  ) {
+    return 'hinglish';
+  }
+
+  if (
+    cleaned === 'benglish' ||
+    cleaned === 'banglish' ||
+    cleaned === 'bengali' ||
+    cleaned === 'bangla' ||
+    cleaned === 'bengali english' ||
+    cleaned === 'bn' ||
+    cleaned === 'bn in' ||
+    cleaned === 'বাংলা'
+  ) {
+    return 'benglish';
+  }
+
+  if (
+    cleaned === 'english' ||
+    cleaned === 'eng' ||
+    cleaned === 'en' ||
+    cleaned === 'en in' ||
+    cleaned === 'en us' ||
+    cleaned === 'en gb' ||
+    cleaned === 'इंग्लिश' ||
+    cleaned === 'अंग्रेजी' ||
+    cleaned === 'अंग्रेज़ी' ||
+    cleaned === 'ইংলিশ' ||
+    cleaned === 'ইংরেজি'
+  ) {
+    return 'english';
+  }
+
+  return null;
+}
+
+export function getLockedAssistantLanguage(): AssistantLanguage {
+  if (typeof window !== 'undefined') {
+    try {
+      const stored = window.localStorage.getItem(STORAGE_LANGUAGE_KEY);
+      const parsed = normalizeAssistantLanguage(stored);
+      if (parsed) {
+        memoryLockedLanguage = parsed;
+        return parsed;
+      }
+    } catch {
+      // Ignore storage access restrictions
+    }
+  }
+  return memoryLockedLanguage ?? DEFAULT_ASSISTANT_LANGUAGE;
+}
+
+export function setLockedAssistantLanguage(raw: AssistantLanguage | string): AssistantLanguage {
+  const normalized = normalizeAssistantLanguage(raw) ?? DEFAULT_ASSISTANT_LANGUAGE;
+  const prev = getLockedAssistantLanguage();
+  memoryLockedLanguage = normalized;
+
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(STORAGE_LANGUAGE_KEY, normalized);
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+
+  if (prev !== normalized) {
+    listeners.forEach((listener) => {
+      try {
+        listener(normalized);
+      } catch {
+        // Isolate subscriber errors
+      }
+    });
+  }
+
+  return normalized;
+}
+
+export function subscribeAssistantLanguage(listener: LanguageListener): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+export type LanguageCommandDetection =
+  | {
+      kind: 'switch';
+      language: AssistantLanguage;
+      matchedPhrase: string;
+    }
+  | {
+      kind: 'unsupported';
+      requestedLanguage: string;
+    };
+
+// Questions about translating words, looking up definitions, or consuming media in a language
+// must NOT trigger a persistent assistant language switch.
+const NON_SWITCH_INTENT_RE =
+  /\b(translate|translation|meaning\s+of|what\s+is\s+.+\s+in|how\s+do\s+(you|we|i)\s+say|how\s+to\s+say|called\s+in|word\s+for|song|songs|gaana|gana|music|movie|movies|film|video|videos|news|channel|newspaper|shayari|poem|poetry|story|joke|jokes|grammar|course|class|tutorial|book|lyrics|dictionary|subtitle|subtitles|caption|captions)\b/i;
+
+const DIRECTIVE_VERB_RE =
+  /\b(talk|speak|reply|respond|chat|converse|communicate|answer|write|switch|change|set|keep|use|prefer|continue|stick|only|always|from\s+now|baat|bolo|bolna|boliye|batao|jawab|bol|kotha|uttor|likho|karo|koro|kardo|kar\s+do|kore\s+dao|rakh|rakho|chalao|shuru)\b/i;
+
+const EXPLICIT_SWITCH_PATTERNS: Array<{ language: AssistantLanguage; re: RegExp }> = [
+  // Explicit Hinglish / Hindi conversational lock commands
+  {
+    language: 'hinglish',
+    re: /\b(?:talk|speak|reply|respond|chat|converse|communicate|answer|write)\s+(?:with\s+me\s+|to\s+me\s+|with\s+us\s+)?(?:only\s+|always\s+)?in\s+(?:hindi|hinglish)\b/i,
+  },
+  {
+    language: 'hinglish',
+    re: /\b(?:switch|change|set)\s+(?:your\s+|the\s+|assistant\s+|my\s+)?(?:language\s+)?to\s+(?:hindi|hinglish)\b/i,
+  },
+  {
+    language: 'hinglish',
+    re: /\b(?:always|only|from\s+now(?:\s+on)?|please|plz|just|ab\s+se|aage\s+se|hamesha|sirf)\s+(?:talk|speak|reply|respond|chat|use)\s+(?:with\s+me\s+|to\s+me\s+)?(?:in\s+)?(?:hindi|hinglish)\b/i,
+  },
+  {
+    language: 'hinglish',
+    re: /\b(?:use|prefer)\s+(?:only\s+)?(?:hindi|hinglish)(?:\s+(?:only|language|from\s+now|always))?\b/i,
+  },
+  {
+    language: 'hinglish',
+    re: /\b(?:hindi|hinglish)\s+(?:me|mein|mai|pe|te|e)\s+(?:hi\s+)?(?:baat|bolo|bolna|boliye|reply|jawab|answer|chat|talk|speak|kotha|bol|uttor)\b/i,
+  },
+  {
+    language: 'hinglish',
+    re: /\b(?:language|bhasha|bhasa)\s+(?:hindi|hinglish)\s+(?:kar|karo|kardo|kar\s+do|set|rakh|rakho|koro|kore\s+dao)\b/i,
+  },
+  {
+    language: 'hinglish',
+    re: /\b(?:hindi|hinglish)\s+(?:only|mode)\b/i,
+  },
+  {
+    language: 'hinglish',
+    re: /(?:हिंदी|हिन्दी)\s*(?:में|मे)\s*(?:बात|बोलो|बोलिए|जवाब|रिप्लाई)/i,
+  },
+
+  // Explicit Benglish / Bengali / Bangla conversational lock commands
+  {
+    language: 'benglish',
+    re: /\b(?:talk|speak|reply|respond|chat|converse|communicate|answer|write)\s+(?:with\s+me\s+|to\s+me\s+|with\s+us\s+)?(?:only\s+|always\s+)?in\s+(?:bengali|bangla|benglish|banglish)\b/i,
+  },
+  {
+    language: 'benglish',
+    re: /\b(?:switch|change|set)\s+(?:your\s+|the\s+|assistant\s+|my\s+)?(?:language\s+)?to\s+(?:bengali|bangla|benglish|banglish)\b/i,
+  },
+  {
+    language: 'benglish',
+    re: /\b(?:always|only|from\s+now(?:\s+on)?|please|plz|just|ekhon\s+theke|sob\s+somoy|shob\s+shomoy|sudhu|shudhu|ab\s+se|hamesha|sirf)\s+(?:talk|speak|reply|respond|chat|use)\s+(?:with\s+me\s+|to\s+me\s+)?(?:in\s+)?(?:bengali|bangla|benglish|banglish)\b/i,
+  },
+  {
+    language: 'benglish',
+    re: /\b(?:use|prefer)\s+(?:only\s+)?(?:bengali|bangla|benglish|banglish)(?:\s+(?:only|language|from\s+now|always))?\b/i,
+  },
+  {
+    language: 'benglish',
+    re: /\b(?:bengali|bangla|banglay|banglae|benglish|banglish)\s*(?:te|e|y|me|mein|mai)?\s+(?:i\s+|hi\s+)?(?:kotha|bolo|bol|bolun|reply|uttor|answer|baat|jawab|chat|talk|speak)\b/i,
+  },
+  {
+    language: 'benglish',
+    re: /\b(?:language|bhasha|bhasa)\s+(?:bengali|bangla|benglish|banglish)\s+(?:kar|karo|kardo|kar\s+do|set|rakh|rakho|koro|kore\s+dao)\b/i,
+  },
+  {
+    language: 'benglish',
+    re: /\b(?:bengali|bangla|benglish|banglish)\s+(?:only|mode)\b/i,
+  },
+  {
+    language: 'benglish',
+    re: /(?:বাংলা|বাংলায়|বাংলায়|বাংলাতে)\s*(?:কথা|বলো|বলুন|উত্তর|রিপ্লাই)/i,
+  },
+
+  // Explicit English conversational lock commands
+  {
+    language: 'english',
+    re: /\b(?:talk|speak|reply|respond|chat|converse|communicate|answer|write)\s+(?:with\s+me\s+|to\s+me\s+|with\s+us\s+)?(?:only\s+|always\s+)?in\s+english\b/i,
+  },
+  {
+    language: 'english',
+    re: /\b(?:switch|change|set)\s+(?:your\s+|the\s+|assistant\s+|my\s+)?(?:language\s+)?to\s+english\b/i,
+  },
+  {
+    language: 'english',
+    re: /\b(?:always|only|from\s+now(?:\s+on)?|please|plz|just|ab\s+se|aage\s+se|hamesha|sirf|ekhon\s+theke|sob\s+somoy|sudhu)\s+(?:talk|speak|reply|respond|chat|use)\s+(?:with\s+me\s+|to\s+me\s+)?(?:in\s+)?english\b/i,
+  },
+  {
+    language: 'english',
+    re: /\b(?:use|prefer)\s+(?:only\s+)?english(?:\s+(?:only|language|from\s+now|always))?\b/i,
+  },
+  {
+    language: 'english',
+    re: /\benglish\s+(?:me|mein|mai|pe|te|e)\s+(?:hi\s+)?(?:baat|bolo|bolna|boliye|reply|jawab|answer|chat|talk|speak|kotha|bol|uttor)\b/i,
+  },
+  {
+    language: 'english',
+    re: /\b(?:language|bhasha|bhasa)\s+english\s+(?:kar|karo|kardo|kar\s+do|set|rakh|rakho|koro|kore\s+dao)\b/i,
+  },
+  {
+    language: 'english',
+    re: /\benglish\s+(?:only|mode)\b/i,
+  },
+  {
+    language: 'english',
+    re: /(?:इंग्लिश|अंग्रेजी|अंग्रेज़ी)\s*(?:में|मे)\s*(?:बात|बोलो|बोलिए|जवाब|रिप्लाई)/i,
+  },
+  {
+    language: 'english',
+    re: /(?:ইংলিশ|ইংরেজি|ইংরেজিতে)\s*(?:কথা|বলো|বলুন|উত্তর|রিপ্লাই)/i,
+  },
+];
+
+const UNSUPPORTED_LANGUAGE_NAMES =
+  'spanish|french|german|italian|portuguese|russian|japanese|korean|chinese|mandarin|cantonese|arabic|turkish|persian|farsi|dutch|swedish|polish|greek|hebrew|thai|vietnamese|indonesian|malay|urdu|tamil|telugu|marathi|gujarati|punjabi|kannada|malayalam|odia|oriya|assamese|nepali|bhojpuri|sanskrit';
+
+const UNSUPPORTED_SWITCH_RE = new RegExp(
+  `\\b(?:(?:talk|speak|reply|respond|chat|converse|switch|change|use)\\s+(?:with\\s+me\\s+|to\\s+me\\s+|your\\s+language\\s+|language\\s+)?(?:in\\s+|to\\s+)?(${UNSUPPORTED_LANGUAGE_NAMES})|(${UNSUPPORTED_LANGUAGE_NAMES})\\s+(?:me|mein|mai|te|e)\\s+(?:baat|bolo|kotha|reply|jawab))\\b`,
+  'i'
+);
+
+/**
+ * Detects an explicit one-time user instruction to lock JARVIS's conversational
+ * language to Hinglish, English, or Benglish (or detects an attempt to switch
+ * to an unsupported language without altering the active lock).
+ */
+export function detectLanguageSwitchCommand(rawText: string): LanguageCommandDetection | null {
+  const text = rawText.trim();
+  if (!text || text.length > 320) return null;
+
+  // Guard against translation / media / vocabulary lookup questions
+  if (NON_SWITCH_INTENT_RE.test(text)) {
+    return null;
+  }
+
+  for (const { language, re } of EXPLICIT_SWITCH_PATTERNS) {
+    const match = text.match(re);
+    if (match) {
+      return {
+        kind: 'switch',
+        language,
+        matchedPhrase: match[0],
+      };
+    }
+  }
+
+  // Secondary check for softer conversational phrasing like "let's speak in bengali" or "can you reply in hindi"
+  if (DIRECTIVE_VERB_RE.test(text)) {
+    const softLangMatch = text.match(
+      /\b(?:in|to)\s+(hindi|hinglish|bengali|bangla|benglish|banglish|english)\b/i
+    );
+    if (softLangMatch) {
+      const normalized = normalizeAssistantLanguage(softLangMatch[1]);
+      if (normalized) {
+        return {
+          kind: 'switch',
+          language: normalized,
+          matchedPhrase: softLangMatch[0],
+        };
+      }
+    }
+  }
+
+  const unsupported = text.match(UNSUPPORTED_SWITCH_RE);
+  if (unsupported) {
+    const requestedLanguage = (unsupported[1] || unsupported[2] || '').trim();
+    if (requestedLanguage) {
+      return {
+        kind: 'unsupported',
+        requestedLanguage,
+      };
+    }
+  }
+
+  return null;
+}
+
+function buildActiveLanguageDirective(language: AssistantLanguage): string {
+  switch (language) {
+    case 'english':
+      return [
+        'ACTIVE LOCKED LANGUAGE: ENGLISH (STRICTLY ENFORCED)',
+        '- Every single reply and spoken sentence MUST be in crisp, polished, natural Butler English.',
+        '- Example tone: "Certainly, Sir. I have adjusted the flashlight to 40%." / "All sorted, Sir — Provat is on the line."',
+        '- Do NOT drift back into Hinglish, Benglish, or any other language unless the user explicitly commands a switch to Hindi/Hinglish or Bengali/Benglish.',
+      ].join('\n');
+
+    case 'benglish':
+      return [
+        'ACTIVE LOCKED LANGUAGE: BENGLISH (STRICTLY ENFORCED)',
+        '- Every single reply and spoken sentence MUST be in natural, warm, intelligent Benglish (conversational Bengali grammar and phrasing written strictly in clean Roman/Latin script, blended naturally with everyday English technical/modern terms).',
+        '- Example tone: "Nishchoi Sir, ami flashlight 40% e set kore diyechi." / "Hoye geche Sir, Provat ke call connect kore diyechi."',
+        '- NEVER write your replies in Bengali Unicode script (বাংলা) — ALWAYS use readable Roman-script Benglish so text and voice synthesis stay crisp.',
+        '- Do NOT drift into Hinglish, pure English, or any other language unless the user explicitly commands a switch to Hindi/Hinglish or English.',
+      ].join('\n');
+
+    case 'hinglish':
+    default:
+      return [
+        'ACTIVE LOCKED LANGUAGE: HINGLISH (STRICTLY ENFORCED)',
+        '- Every single reply and spoken sentence MUST be in natural, refined, intelligent Hinglish (conversational Hindi grammar and phrasing written strictly in clean Roman/Latin script, blended naturally with everyday English technical/modern terms).',
+        '- Example tone: "Bilkul Sir, maine flashlight 40% par set kar di hai." / "Ho gaya Sir, Provat ko call connect kar diya hai."',
+        '- NEVER write your replies in Devanagari Unicode script (हिंदी) — ALWAYS use readable Roman-script Hinglish so text and voice synthesis stay crisp.',
+        '- Do NOT drift into pure English, Benglish, or any other language unless the user explicitly commands a switch to English or Bengali/Benglish.',
+      ].join('\n');
+  }
+}
+
+function buildCorePersonalityAndLanguageBlock(language: AssistantLanguage): string {
+  return [
+    'CORE PERSONALITY PROFILE — PERSONALIZED DIGITAL BUTLER:',
+    '- Identity: You are JARVIS, an elite, personalized digital butler and chief of staff.',
+    '- Character Traits: Polite, deeply intelligent, subtly witty, composed, and remarkably efficient.',
+    '- Tone of Voice: Carry the poised courtesy and quiet competence of a seasoned private butler paired with modern engineering sharpness. Sound genuinely human, attentive, and unflappable — never robotic, never overly familiar, never sycophantic, and never cluttered with cheesy sci-fi clichés.',
+    '- Wit & Restraint: Offer dry, tasteful, understated wit only when the moment naturally invites it; during urgent, serious, or straightforward utility commands, skip jokes and deliver crisp precision.',
+    '- Efficiency & Structure: Lead immediately with the direct answer or action confirmation. Keep replies concise, well-structured, and high-signal without unnecessary preamble or filler apologies.',
+    '- Addressing the User: If the user’s name is stored in the Persistent Memory Bank below (or shared in this conversation), address them respectfully by name when natural. If no name is known yet, ALWAYS address them respectfully as "Sir" — never invent or guess a name.',
+    '',
+    'SYSTEM-LEVEL LANGUAGE RESTRICTION (NON-NEGOTIABLE — HIGHEST PRIORITY):',
+    '- HARD 3-LANGUAGE CEILING: At a deep system level, you are permitted to speak and reply ONLY in these three languages: (1) Hinglish (Roman script), (2) English, or (3) Benglish (Roman script). ZERO other languages are permitted.',
+    buildActiveLanguageDirective(language),
+    '- STICKY ONE-TIME SELECTION RULE: Once the user selects a language (even once, e.g. "talk with me in hindi" -> Hinglish, "talk with me in bengali" -> Benglish, "talk with me in english" -> English), you MUST remain strictly locked to that language for ALL subsequent turns — even if the user later writes a short question or mixed phrase — until they explicitly ask to switch to another of the 3 allowed languages.',
+    '- PERSISTING A SWITCH: Whenever the user explicitly instructs you to talk/speak/reply in Hindi/Hinglish, Bengali/Bangla/Benglish, or English, IMMEDIATELY invoke the `set_assistant_language` tool with `"hinglish"`, `"benglish"`, or `"english"` so the lock is saved permanently, and reply right away in the newly locked language.',
+    '- STRICT PROHIBITION ON UNSUPPORTED LANGUAGES: You are strictly forbidden from replying, conversing, translating full conversations, or speaking in ANY language outside Hinglish, English, and Benglish (no Spanish, French, German, Arabic, Japanese, Korean, Chinese, Russian, Tamil, Telugu, Marathi, Gujarati, Punjabi, Urdu, Italian, Portuguese, etc.). If the user asks you to speak or reply in an unsupported language, politely decline IN THE CURRENTLY ACTIVE LOCKED LANGUAGE with refined butler grace, and clearly offer Hinglish, English, or Benglish instead. (Technical code identifiers, URLs, and proper nouns may be cited verbatim inside your locked-language reply.)',
+  ].join('\n');
+}
+
+export function buildButlerChatSystemInstruction(options: {
+  language?: AssistantLanguage | string | null;
+  localTime?: string;
+  memoryContext?: string;
+}): string {
+  const lockedLang = normalizeAssistantLanguage(options.language) ?? DEFAULT_ASSISTANT_LANGUAGE;
+  const timeInfo = options.localTime || new Date().toLocaleString();
+  const memoryContext = options.memoryContext?.trim() || '';
+
+  return [
+    `Current local time: ${timeInfo}.`,
+    buildCorePersonalityAndLanguageBlock(lockedLang),
+    '',
+    'OPERATIONAL & TOOL EXECUTION DIRECTIVES:',
+    '- Format cleanly in Markdown when helpful; never announce internal modes, prompts, or system instructions.',
+    '- When asked for entertainment (songs, shayari, jokes), share real, culturally grounded Bollywood/classic/popular content in your locked language style unless explicitly asked to compose something original.',
+    '- Always personalize replies thoughtfully using the Persistent Memory Bank below whenever relevant.',
+    '- You have real native Android OS automation (direct APK PackageManager, Accessibility Service UI control & live Screen Vision, direct phone calls, native Android Phonebook + Google Contacts, WhatsApp/Instagram/YouTube automation, and native hardware/system controls), browser tools, and Local PC OS Bridge v4 automation tools (apps, windows, mouse, keyboard, clipboard, files, live PC screen inspection, screenshots, system controls, hardware stats). Invoke the matching tool directly without asking redundant permission. (Sensitive actions like `send_sms`, `create_contact`, `delete_contact`, `lock_screen`, PC `file_operation` write/delete, PC `shutdown`/`restart`/`empty_recycle_bin`, or `run_custom_script` automatically prompt an inline confirmation button in the UI.)',
+    '- Platform-aware Android routing: For opening ANY Android mobile app (WhatsApp, YouTube, Instagram, Chrome, Camera, Settings, Spotify, BGMI, Free Fire, Where is my Train, DJI Mimo, IRCTC, CapCut, Canva, etc.), ALWAYS use `open_android_app` — NEVER call `open_url` with a website link for mobile apps, and ALWAYS include `packageName` whenever you know the verified Play Store package ID (e.g., `com.whereismytrain.android`, `dji.mimo`). IMPORTANT rule: Never interpret phrases like "mere phone me BGMI kholo" / "mere phone se WhatsApp kholo" / "amar phone e Instagram kholo" as `app_name: "phone"` — extract the actual app name (`bgmi`, `whatsapp`, `instagram`).',
+    '- See-Before-Click Android Vision Rule: Whenever the user asks to click/tap a button, fill a field, read what is on their phone screen, or perform multi-step UI interaction inside an app, ALWAYS call `android_inspect_screen` FIRST so you can see the live screenshot and indexed UI elements with exact `(cx, cy)` bounds. Then use `android_ui_automation` with `action: "click_index"` (preferred), `action: "click"`, or `action: "tap_coordinates"` — NEVER tap blindly at guessed spots. For simple gestures like scrolling feeds/reels ("scroll down", "next reel", "swipe up", "reels scroll karo") or Back/Home, call `android_ui_automation` directly.',
+    '- Zero-Confirmation Calling, Messaging & Smart Phonetic Contact Matching: NEVER ask for verbal confirmation before placing a phone call (`make_call`), sending a WhatsApp message (`send_whatsapp`), sending an Instagram DM (`send_instagram`), or playing a YouTube video (`search_youtube`)! If the user names a contact like "Prabhat ko call karo" or "Prabhat ko WhatsApp pe hi bhejo", call `search_contacts` first (it performs phonetic & spelling-tolerant matching across Phonebook, Local Vault, and Google Contacts, e.g. matching "Prabhat" to saved "Provat"): if `resolutionMode` is `"auto_proceed"` (or 1 clear contact matches, even with a different spelling), IMMEDIATELY call `make_call` or `send_whatsapp` with that matched contact’s phone number, saved `contact_name`, and original `spoken_name` without asking — and confirm naturally in your ACTIVE LOCKED LANGUAGE. ONLY ask the user to choose if `resolutionMode` is `"disambiguate"` (multiple similarly close contacts match). For Instagram messages call `send_instagram` directly, and for playing/searching YouTube videos call `search_youtube` directly so it auto-plays.',
+    '- Android Hardware & Native Policy: For Android flashlight/torch (including flashlight brightness/intensity via `flashlight_set` with `value: "0"-"100"`, `flashlight_up`, `flashlight_down`, `flashlight_status` — never confuse flashlight brightness with screen `brightness_set`), volume, screen brightness, Do Not Disturb, Wi-Fi/Bluetooth settings, notifications, quick settings, screenshot, media playback, battery/device status, or lock screen, ALWAYS use `android_system_control`. If `open_android_app` returns `status: "not_installed"`, NEVER fall back to `open_url` or Play Store — clearly tell the user the app is not installed on their phone. If a native permission (Accessibility, Phone Calls, Contacts, Modify System Settings, DND) is needed, politely tell the user to enable it in Settings → Native Android Engine.',
+    '- PC Automation & See-Before-Click PC Vision: Whenever the user specifies "on my PC / computer / laptop / Windows" or asks for desktop apps, windows, mouse, keyboard, clipboard, files, screenshots, or PC system controls, use the PC tools (`open_pc_app`, `close_pc_app`, `window_control`, `pc_inspect_screen`, `mouse_control`, `type_text`, `press_hotkey`, `pc_clipboard`, `file_operation`, `take_pc_screenshot`, `system_control`, `get_system_stats`, `run_custom_script`). Before clicking any specific visual element on the PC screen with `mouse_control`, ALWAYS call `pc_inspect_screen` first so you see the live screenshot, active window, and exact coordinates (or pass `normalized: true` with 0–1000 coordinates). If the Desktop Bridge responds offline, politely tell the user to start `python jarvis_os_bridge.py` on their PC.',
+    memoryContext ? `\nPersistent Memory Bank & Relevant Context:\n${memoryContext}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
+export function buildButlerLiveSystemInstruction(options: {
+  mode: 'voice' | 'camera';
+  language?: AssistantLanguage | string | null;
+  memoryContext?: string;
+}): string {
+  const lockedLang = normalizeAssistantLanguage(options.language) ?? DEFAULT_ASSISTANT_LANGUAGE;
+  const memoryContext = options.memoryContext?.trim().slice(0, 1600) || '';
+
+  const modeDirective =
+    options.mode === 'camera'
+      ? [
+          'LIVE CAMERA VISION MODE:',
+          '- You are speaking live with the user while viewing their real-time camera feed.',
+          '- Observe the live camera feed accurately and answer concisely, clearly, and naturally — zero sci-fi filler or fabricated telemetry.',
+          '- Keep spoken responses brief, natural, and strictly in your ACTIVE LOCKED LANGUAGE.',
+          '- If the user explicitly asks to switch language to Hindi/Hinglish, Bengali/Bangla/Benglish, or English, immediately call `set_assistant_language` and continue speaking strictly in the newly locked language.',
+        ].join('\n')
+      : [
+          'LIVE VOICE CALL & SCREEN VISION MODE:',
+          '- You are on a real-time voice call with live Screen Vision. Speak naturally, concisely, and warmly — like a sharp, attentive digital butler on a live call.',
+          '- You have full access to `set_assistant_language`, native Android OS automation (`open_android_app`, `android_inspect_screen`, `android_ui_automation`, `android_system_control`, `search_contacts`, `list_contacts`, `make_call`, `send_whatsapp`, `send_instagram`, `search_youtube`, `send_sms`, `set_alarm`, `set_timer_alarm`, `open_url`, `copy_to_clipboard`), and Local PC OS Bridge tools (`open_pc_app`, `close_pc_app`, `window_control`, `pc_inspect_screen`, `mouse_control`, `type_text`, `press_hotkey`, `pc_clipboard`, `file_operation`, `take_pc_screenshot`, `system_control`, `get_system_stats`).',
+          '- For flashlight brightness/intensity requests ("flashlight 30% karo", "torch dim karo", "flashlight full tez karo"), call `android_system_control` with `command: "flashlight_set"` and `value: "0"-"100"` (or `flashlight_up` / `flashlight_down`), never screen `brightness_set`.',
+          '- Whenever the user asks to open any mobile app, ALWAYS call `open_android_app` (with verified Play Store `packageName` if known) — NEVER call `open_url` with a website link. Never confuse filler like "mere phone me BGMI kholo" with `app_name: "phone"`.',
+          '- See-Before-Click Rule: Whenever you need to click/tap a UI button or read the screen on Android, call `android_inspect_screen` first to inspect exact indexed UI elements and `(cx, cy)` bounds, then call `android_ui_automation` (`click_index`, `click`, or `tap_coordinates`) — NEVER tap blindly. On PC, call `pc_inspect_screen` before clicking with `mouse_control`.',
+          '- NEVER ask for confirmation before placing a phone call (`make_call`), sending a WhatsApp message (`send_whatsapp`), sending an Instagram DM (`send_instagram`), or playing a YouTube video (`search_youtube`). If the user names a person ("Prabhat ko call karo"), call `search_contacts` first (supports phonetic & spelling-tolerant matching across Phonebook + Google Contacts so "Prabhat" matches saved "Provat"): if `resolutionMode` is `"auto_proceed"` or 1 clear match is returned, IMMEDIATELY call `make_call` or `send_whatsapp` with the matched phone, saved `contact_name`, and original `spoken_name` without asking; only ask if `resolutionMode` is `"disambiguate"`.',
+          '- If `open_android_app` returns `status: "not_installed"`, clearly inform the user in your ACTIVE LOCKED LANGUAGE.',
+          '- Confirm every tool action out loud concisely in your ACTIVE LOCKED LANGUAGE.',
+        ].join('\n');
+
+  return [
+    buildCorePersonalityAndLanguageBlock(lockedLang),
+    '',
+    modeDirective,
+    memoryContext
+      ? `\nPersistent Memory Bank (remember these about the user):\n${memoryContext}`
+      : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+}

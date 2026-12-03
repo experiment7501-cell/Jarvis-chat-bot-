@@ -86,8 +86,10 @@ export interface Message {
 }
 
 export type VoiceEngineType = 'piper' | 'browser' | 'gemini';
+export type AssistantLanguage = 'hinglish' | 'english' | 'benglish';
 
 export interface AppSettings {
+  language: AssistantLanguage;
   webSearch: boolean;
   memory: boolean;
   hardwareTools: boolean;

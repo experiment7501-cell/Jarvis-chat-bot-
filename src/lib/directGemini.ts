@@ -6,8 +6,13 @@ import {
   type FunctionDeclaration,
   type LiveServerMessage,
 } from '@google/genai';
-import type { ChatContentTurn, GroundingSource, ToolCallItem } from '../types';
+import type { AssistantLanguage, ChatContentTurn, GroundingSource, ToolCallItem } from '../types';
 import type { LearnedMemoryCandidate } from './memoryBank';
+import {
+  buildButlerChatSystemInstruction,
+  buildButlerLiveSystemInstruction,
+  getLockedAssistantLanguage,
+} from './assistantPersonality';
 
 const CHAT_MODEL_CHAIN = [
   'gemini-3.5-flash-lite',
@@ -520,29 +525,36 @@ const automationToolDeclarations: FunctionDeclaration[] = [
       required: ['resource_name'],
     },
   },
+  {
+    name: 'set_assistant_language',
+    description:
+      'Permanently locks JARVIS’s conversation language to one of the ONLY 3 allowed languages: "hinglish" (Hindi/Hinglish in Roman script), "english" (Butler English), or "benglish" (Bengali/Bangla/Benglish in Roman script). Call this IMMEDIATELY whenever the user asks to talk, speak, or reply in Hindi/Hinglish, Bengali/Bangla/Benglish, or English. NEVER pass any other language.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        language: {
+          type: Type.STRING,
+          description: 'Must be strictly one of: "hinglish", "english", or "benglish".',
+        },
+      },
+      required: ['language'],
+    },
+  },
 ];
 
-function buildChatSystemInstruction(memoryContext?: string): string {
-  return [
-    `Current local time: ${new Date().toLocaleString()}.`,
-    'You are JARVIS, a sharp, reliable personal AI assistant.',
-    'Style & Personality:',
-    '- Warm, crisp, loyal, and direct—like a calm, ultra-capable chief of staff and trusted companion.',
-    '- Addressing the user: If the user’s name is stored in the Persistent Memory Bank below (or if they tell you their name during the chat), address them naturally by their name. If no name is known yet, ALWAYS address them respectfully as "Sir" — never invent or guess a name.',
-    '- Default language is natural Hinglish (Hindi grammar and verbs with natural English technical/everyday terms), or Benglish if requested. Avoid robotic pure-English replies unless asked.',
-    '- Be concise, accurate, and cleanly formatted in Markdown. Never announce internal modes or use cheesy sci-fi filler.',
-    '- When asked for entertainment (songs, shayari, jokes), share real, culturally grounded Bollywood/classic/popular content unless explicitly asked to compose something original.',
-    '- Always respect and personalize replies using the Persistent Memory Bank below whenever relevant.',
-    '- You have real native Android OS automation (direct APK PackageManager, Accessibility Service UI control & live Screen Vision, direct phone calls, native Android Phonebook + Google Contacts, WhatsApp/Instagram/YouTube automation, and native hardware/system controls), browser tools, and Local PC OS Bridge v4 automation tools (apps, windows, mouse, keyboard, clipboard, files, live PC screen inspection, screenshots, system controls, hardware stats). Invoke the matching tool directly without asking redundant permission. (Sensitive actions like `send_sms`, `create_contact`, `delete_contact`, `lock_screen`, PC `file_operation` write/delete, PC `shutdown`/`restart`/`empty_recycle_bin`, or `run_custom_script` automatically prompt an inline confirmation button in the UI.)',
-    '- Platform-aware Android routing: For opening ANY Android mobile app (WhatsApp, YouTube, Instagram, Chrome, Camera, Settings, Spotify, BGMI, Free Fire, Where is my Train, DJI Mimo, IRCTC, CapCut, Canva, etc.), ALWAYS use `open_android_app` — NEVER call `open_url` with a website link for mobile apps, and ALWAYS include `packageName` whenever you know the verified Play Store package ID (e.g., `com.whereismytrain.android`, `dji.mimo`). IMPORTANT Hinglish rule: Never interpret Hinglish filler like "mere phone me BGMI kholo" / "mere phone se WhatsApp kholo" / "phone mein Instagram open karo" as `app_name: "phone"` — extract the actual app name (`bgmi`, `whatsapp`, `instagram`).',
-    '- See-Before-Click Android Vision Rule: Whenever the user asks to click/tap a button, fill a field, read what is on their phone screen, or perform multi-step UI interaction inside an app, ALWAYS call `android_inspect_screen` FIRST so you can see the live screenshot and indexed UI elements with exact `(cx, cy)` bounds. Then use `android_ui_automation` with `action: "click_index"` (preferred), `action: "click"`, or `action: "tap_coordinates"` — NEVER tap blindly at guessed spots. For simple gestures like scrolling feeds/reels ("scroll down", "next reel", "swipe up", "reels scroll karo") or Back/Home, call `android_ui_automation` directly.',
-    '- Zero-Confirmation Calling, Messaging & Smart Phonetic Contact Matching: NEVER ask for verbal confirmation before placing a phone call (`make_call`), sending a WhatsApp message (`send_whatsapp`), sending an Instagram DM (`send_instagram`), or playing a YouTube video (`search_youtube`)! If the user says a contact name like "Prabhat ko call karo" or "Prabhat ko WhatsApp pe hi bhejo", call `search_contacts` first (it performs phonetic & spelling-tolerant matching across Phonebook, Local Vault, and Google Contacts, e.g. matching "Prabhat" to saved "Provat"): if `resolutionMode` is `"auto_proceed"` (or 1 clear contact matches, even with a different spelling), IMMEDIATELY call `make_call` or `send_whatsapp` with that matched contact’s phone number, saved `contact_name`, and original `spoken_name` without asking—and mention the matched name naturally in your reply (e.g. "Provat ko call connect kar diya hai, Sir"). ONLY ask the user to choose if `resolutionMode` is `"disambiguate"` (multiple similarly close contacts match). For Instagram messages ("Instagram pe @rahul ko hello bhejo") call `send_instagram` directly, and for playing/searching YouTube videos ("YouTube pe Arijit Singh song play karo") call `search_youtube` directly so it auto-plays.',
-    '- Android Hardware & Native Policy: For Android flashlight/torch (including flashlight brightness/intensity via `flashlight_set` with `value: "0"-"100"`, `flashlight_up`, `flashlight_down`, `flashlight_status` — never confuse flashlight brightness with screen `brightness_set`), volume, screen brightness, Do Not Disturb, Wi-Fi/Bluetooth settings, notifications, quick settings, screenshot, media playback, battery/device status, or lock screen, ALWAYS use `android_system_control`. If `open_android_app` returns `status: "not_installed"`, NEVER fall back to `open_url` or Play Store — clearly tell the user the app is not installed on their phone. If a native permission (Accessibility, Phone Calls, Contacts, Modify System Settings, DND) is needed, politely tell the user to enable it in Settings → Native Android Engine.',
-    '- PC Automation & See-Before-Click PC Vision: Whenever the user specifies "on my PC / computer / laptop / Windows" or asks for desktop apps, windows, mouse, keyboard, clipboard, files, screenshots, or PC system controls, use the PC tools (`open_pc_app`, `close_pc_app`, `window_control`, `pc_inspect_screen`, `mouse_control`, `type_text`, `press_hotkey`, `pc_clipboard`, `file_operation`, `take_pc_screenshot`, `system_control`, `get_system_stats`, `run_custom_script`). Before clicking any specific visual element on the PC screen with `mouse_control`, ALWAYS call `pc_inspect_screen` first so you see the live screenshot, active window, and exact coordinates (or pass `normalized: true` with 0–1000 coordinates). If the Desktop Bridge responds offline, politely tell the user to start `python jarvis_os_bridge.py` on their PC.',
-    memoryContext ? `\nPersistent Memory Bank & Relevant Context:\n${memoryContext}` : '',
-  ]
-    .filter(Boolean)
-    .join('\n');
+const languageOnlyToolDeclarations: FunctionDeclaration[] = automationToolDeclarations.filter(
+  (t) => t.name === 'set_assistant_language'
+);
+
+function buildChatSystemInstruction(
+  memoryContext?: string,
+  language?: AssistantLanguage
+): string {
+  return buildButlerChatSystemInstruction({
+    language: language ?? getLockedAssistantLanguage(),
+    localTime: new Date().toLocaleString(),
+    memoryContext,
+  });
 }
 
 function parseDirectRetrySeconds(err: unknown, fallback = 15): number {
@@ -593,6 +605,7 @@ export interface DirectStreamChatOptions {
   enableSearch: boolean;
   enableHardwareTools: boolean;
   memoryContext?: string;
+  language?: AssistantLanguage;
   signal?: AbortSignal;
   onDelta: (textChunk: string) => void;
   onGrounding?: (urls: GroundingSource[]) => void;
@@ -627,10 +640,12 @@ export async function streamChatDirect(
       if (attemptSearch) tools.push({ googleSearch: {} });
       if (options.enableHardwareTools) {
         tools.push({ functionDeclarations: automationToolDeclarations });
+      } else {
+        tools.push({ functionDeclarations: languageOnlyToolDeclarations });
       }
 
       const cfg: Record<string, unknown> = {
-        systemInstruction: buildChatSystemInstruction(options.memoryContext),
+        systemInstruction: buildChatSystemInstruction(options.memoryContext, options.language),
         ...(options.signal ? { abortSignal: options.signal } : {}),
       };
       if (isFlashLite) {
@@ -639,7 +654,7 @@ export async function streamChatDirect(
         cfg.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
       }
       if (tools.length > 0) cfg.tools = tools;
-      if (attemptSearch && options.enableHardwareTools) {
+      if (attemptSearch) {
         cfg.toolConfig = { includeServerSideToolInvocations: true };
       }
 
@@ -998,19 +1013,17 @@ export async function connectDirectLiveSession(params: {
   apiKey: string;
   mode: 'voice' | 'camera';
   memoryContext?: string;
+  language?: AssistantLanguage;
   callbacks: DirectLiveCallbacks;
 }): Promise<DirectLiveController> {
-  const { apiKey, mode, memoryContext, callbacks } = params;
+  const { apiKey, mode, memoryContext, language, callbacks } = params;
   const ai = new GoogleGenAI({ apiKey, apiVersion: 'v1beta' });
 
-  const baseInstruction =
-    mode === 'camera'
-      ? 'You are JARVIS in live camera vision mode. Speak in natural, concise Hinglish. If the user’s name is in the Persistent Memory Bank below, address them by name; otherwise always address them respectfully as "Sir". Observe the live camera feed accurately and answer questions directly without sci-fi filler or fabricated telemetry.'
-      : 'You are JARVIS on a live voice call with live Screen Vision. Speak in warm, natural, crisp Hinglish—conversational, fast, and helpful, like a real voice call with a sharp assistant. If the user’s name is in the Persistent Memory Bank below, address them by name; otherwise always address them respectfully as "Sir". You have full access to native Android OS automation (`open_android_app`, `android_inspect_screen`, `android_ui_automation`, `android_system_control`, `search_contacts`, `list_contacts`, `make_call`, `send_whatsapp`, `send_instagram`, `search_youtube`, `send_sms`, `set_alarm`, `set_timer_alarm`, `open_url`, `copy_to_clipboard`) and Local PC OS Bridge tools (`open_pc_app`, `close_pc_app`, `window_control`, `pc_inspect_screen`, `mouse_control`, `type_text`, `press_hotkey`, `pc_clipboard`, `file_operation`, `take_pc_screenshot`, `system_control`, `get_system_stats`). For flashlight brightness/intensity requests ("flashlight 30% karo", "torch dim karo", "flashlight full tez karo"), call `android_system_control` with `command: "flashlight_set"` and `value: "0"-"100"` (or `flashlight_up` / `flashlight_down`), never screen `brightness_set`. Whenever the user asks to open any mobile app, ALWAYS call `open_android_app` (with verified Play Store `packageName` if known) — NEVER call `open_url` with a website link. See-Before-Click Rule: When Screen Vision frames are streaming or whenever you need to click/tap a UI button or read the screen on Android, call `android_inspect_screen` first to inspect exact indexed UI elements and `(cx, cy)` bounds, then call `android_ui_automation` (`click_index`, `click`, or `tap_coordinates`) — NEVER tap blindly. On PC, call `pc_inspect_screen` before clicking specific screen elements with `mouse_control`. Never confuse Hinglish filler like "mere phone me BGMI kholo" with `app_name: "phone"`. NEVER ask for confirmation before placing a phone call (`make_call`), sending a WhatsApp message (`send_whatsapp`), sending an Instagram DM (`send_instagram`), or playing a YouTube video (`search_youtube`)! If the user names a person ("Prabhat ko call karo" or "Prabhat ko WhatsApp karo"), call `search_contacts` first (supports phonetic & spelling-tolerant matching across Android Phonebook + Google Contacts so "Prabhat" matches saved "Provat"): if `resolutionMode` is `"auto_proceed"` or 1 clear match is returned, IMMEDIATELY call `make_call` or `send_whatsapp` with the matched phone, saved `contact_name`, and original `spoken_name` right away without asking; only ask if `resolutionMode` is `"disambiguate"` (multiple similarly close contacts match). If `open_android_app` returns `status: "not_installed"`, clearly tell the user that the app is not installed on their phone. Confirm tool actions out loud in natural Hinglish (e.g., "Done sir, Provat ko call connect kar diya hai").';
-
-  const systemInstruction = memoryContext?.trim()
-    ? `${baseInstruction}\n\nPersistent Memory Bank (remember these about the user):\n${memoryContext.trim().slice(0, 1600)}`
-    : baseInstruction;
+  const systemInstruction = buildButlerLiveSystemInstruction({
+    mode,
+    language: language ?? getLockedAssistantLanguage(),
+    memoryContext,
+  });
 
   let closed = false;
   let session: Awaited<ReturnType<GoogleGenAI['live']['connect']>> | null = null;
@@ -1029,7 +1042,7 @@ export async function connectDirectLiveSession(params: {
         tools:
           mode === 'voice'
             ? [{ functionDeclarations: automationToolDeclarations }]
-            : undefined,
+            : [{ functionDeclarations: languageOnlyToolDeclarations }],
       },
       callbacks: {
         onopen: () => {
