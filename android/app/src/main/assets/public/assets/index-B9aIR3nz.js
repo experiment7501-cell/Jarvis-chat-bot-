@@ -1,7 +1,7 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/googleContacts-B1h2-SZU.js","assets/vendor-firebase-C2PYyePI.js","assets/web-D2AnVC68.js","assets/vendor-motion-CMWHd819.js","assets/vendor-genai-DDA1pPv0.js","assets/vendor-icons-D1tOvnKw.js","assets/vendor-markdown-ByIrXuz_.js","assets/web-BB9eQNHs.js","assets/LiveVoiceMode-CeZlyHTQ.js","assets/liveAudioEngine-Bd65IGwT.js","assets/LiveVisionMode-BsSrDgmO.js","assets/SettingsSheetContent-C6uFkiYe.js","assets/GoogleContactsSheet-mBm02vhC.js"])))=>i.map(i=>d[i]);
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/googleContacts-B23BXF5a.js","assets/vendor-firebase-C2PYyePI.js","assets/web-BKva5nR6.js","assets/vendor-motion-CMWHd819.js","assets/vendor-genai-DDA1pPv0.js","assets/vendor-icons-DOt9pVQc.js","assets/vendor-markdown-ByIrXuz_.js","assets/web-nAw0u2-P.js","assets/LiveVoiceMode-CXFKdBT3.js","assets/liveAudioEngine-Bd65IGwT.js","assets/LiveVisionMode-Dqm8c5CJ.js","assets/SettingsSheetContent-DTSEQz0J.js","assets/GoogleContactsSheet-CFN_swKs.js"])))=>i.map(i=>d[i]);
 import { a as requireReact, r as reactExports, j as jsxRuntimeExports, R as React, m as motion, A as AnimatePresence, u as useDragControls, b as useReducedMotion, c as useMotionValue, d as useSpring, e as useTransform, M as MotionConfig } from "./vendor-motion-CMWHd819.js";
 import { T as Type, G as GoogleGenAI, M as Modality, a as ThinkingLevel } from "./vendor-genai-DDA1pPv0.js";
-import { R as Radio, M as MicOff, D as Download, a as Mic, V as Volume2, C as ChevronRight, P as Phone, b as Camera, c as MessageSquare, X, d as Video, Z as Zap, e as ZapOff, S as SwitchCamera, f as CircleAlert, L as LoaderCircle, g as RotateCcw, h as Check, I as Image$1, i as Clock, F as Film, j as Pencil, G as Globe, k as CircleCheck, l as ShieldAlert, m as CircleX, n as Settings, U as Users, E as ExternalLink, o as Square, p as Copy, q as Paperclip, r as Send, T as Trash2, A as ArrowDown, s as Timer, t as Smartphone, u as Share, v as SquarePlus, W as WifiOff, H as House, w as TriangleAlert, x as RefreshCw, y as Sun, z as Moon, B as History, J as Brain } from "./vendor-icons-D1tOvnKw.js";
+import { R as Radio, M as MicOff, D as Download, a as Mic, V as Volume2, C as ChevronRight, P as Phone, b as Camera, c as MessageSquare, X, d as Video, Z as Zap, e as ZapOff, S as SwitchCamera, f as CircleAlert, L as LoaderCircle, g as RotateCcw, h as Check, I as Image$1, i as Clock, F as Film, j as Pencil, G as Globe, k as CircleCheck, l as ShieldAlert, m as CircleX, n as Settings, U as Users, E as ExternalLink, o as Square, p as Copy, q as Paperclip, r as Send, T as Trash2, A as ArrowDown, s as Timer, t as Smartphone, u as Share, v as SquarePlus, W as WifiOff, H as House, w as TriangleAlert, x as RefreshCw, y as Sun, z as Moon, B as History, J as Brain } from "./vendor-icons-DOt9pVQc.js";
 import { M as Markdown, r as rehypeHighlight, a as remarkGfm } from "./vendor-markdown-ByIrXuz_.js";
 (function polyfill() {
   const relList = document.createElement("link").relList;
@@ -12174,47 +12174,6 @@ function registerSW(options = {}) {
   registerPromise = register();
   return updateServiceWorker;
 }
-const HAPTICS_STORAGE_KEY = "jarvis_haptics_enabled";
-let hapticsEnabledCache = null;
-function isHapticsEnabled() {
-  if (hapticsEnabledCache !== null) return hapticsEnabledCache;
-  if (typeof window === "undefined") return true;
-  try {
-    const stored = localStorage.getItem(HAPTICS_STORAGE_KEY);
-    hapticsEnabledCache = stored === null ? true : stored === "true";
-  } catch {
-    hapticsEnabledCache = true;
-  }
-  return hapticsEnabledCache;
-}
-function setHapticsEnabled(enabled) {
-  hapticsEnabledCache = enabled;
-  if (typeof window !== "undefined") {
-    try {
-      localStorage.setItem(HAPTICS_STORAGE_KEY, String(enabled));
-    } catch {
-    }
-  }
-}
-function triggerVibration(pattern) {
-  if (!isHapticsEnabled()) return;
-  if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
-    try {
-      navigator.vibrate(pattern);
-    } catch {
-    }
-  }
-}
-const haptics = {
-  /** Subtle 10ms tick for tab switches, toggles, and sheet interactions */
-  light: () => triggerVibration(10),
-  /** Firm 20ms pulse for voice capture start/stop and primary action taps */
-  medium: () => triggerVibration(20),
-  /** Crisp double-tap confirmation for sending messages or verified actions */
-  success: () => triggerVibration([15, 40, 15]),
-  /** Distinct alert buzz for errors, offline blocks, or denied actions */
-  error: () => triggerVibration([30, 50, 30])
-};
 /*! Capacitor: https://capacitorjs.com/ - MIT License */
 var ExceptionCode;
 (function(ExceptionCode2) {
@@ -12777,6 +12736,110 @@ function resolveWsUrl(path) {
   const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
   return `${protocol}//${window.location.host}${cleanPath}`;
 }
+const HAPTICS_STORAGE_KEY = "jarvis_haptics_enabled";
+const HAPTICS_INTENSITY_KEY = "jarvis_haptics_intensity_v1";
+const DEFAULT_HAPTICS_INTENSITY = 70;
+const NativeHapticsPlugin = registerPlugin("AndroidAutomation");
+let hapticsEnabledCache = null;
+let hapticsIntensityCache = null;
+function isHapticsEnabled() {
+  if (hapticsEnabledCache !== null) return hapticsEnabledCache;
+  if (typeof window === "undefined") return true;
+  try {
+    const stored = localStorage.getItem(HAPTICS_STORAGE_KEY);
+    hapticsEnabledCache = stored === null ? true : stored === "true";
+  } catch {
+    hapticsEnabledCache = true;
+  }
+  return hapticsEnabledCache;
+}
+function setHapticsEnabled(enabled) {
+  hapticsEnabledCache = enabled;
+  if (typeof window !== "undefined") {
+    try {
+      localStorage.setItem(HAPTICS_STORAGE_KEY, String(enabled));
+    } catch {
+    }
+  }
+}
+function getHapticsIntensity() {
+  if (hapticsIntensityCache !== null) return hapticsIntensityCache;
+  if (typeof window === "undefined") return DEFAULT_HAPTICS_INTENSITY;
+  try {
+    const raw = localStorage.getItem(HAPTICS_INTENSITY_KEY);
+    if (raw !== null) {
+      const parsed = Number(raw);
+      if (Number.isFinite(parsed)) {
+        hapticsIntensityCache = Math.max(10, Math.min(100, Math.round(parsed)));
+        return hapticsIntensityCache;
+      }
+    }
+  } catch {
+  }
+  hapticsIntensityCache = DEFAULT_HAPTICS_INTENSITY;
+  return hapticsIntensityCache;
+}
+function setHapticsIntensity(percent) {
+  const clamped = Math.max(10, Math.min(100, Math.round(percent)));
+  hapticsIntensityCache = clamped;
+  if (typeof window !== "undefined") {
+    try {
+      localStorage.setItem(HAPTICS_INTENSITY_KEY, String(clamped));
+    } catch {
+    }
+  }
+  return clamped;
+}
+function getHapticsIntensityLabel(percent) {
+  if (percent <= 30) return "Gentle";
+  if (percent <= 60) return "Soft";
+  if (percent <= 85) return "Medium";
+  return "Strong";
+}
+function scaleWebPattern(pattern, intensityPct) {
+  const scale = 0.42 + 0.98 * (intensityPct / 100);
+  if (typeof pattern === "number") {
+    return Math.max(5, Math.round(pattern * scale));
+  }
+  return pattern.map((ms, idx) => idx % 2 === 0 ? Math.max(5, Math.round(ms * scale)) : ms);
+}
+function triggerVibration(pattern, intensityOverride) {
+  if (intensityOverride === void 0 && !isHapticsEnabled()) return;
+  const intensity = Math.max(
+    10,
+    Math.min(100, Math.round(intensityOverride ?? getHapticsIntensity()))
+  );
+  if (isNativeApp()) {
+    const opts = typeof pattern === "number" ? { durationMs: pattern, intensity } : { pattern, intensity };
+    void NativeHapticsPlugin.vibrateHaptic(opts).catch(() => {
+      if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+        try {
+          navigator.vibrate(scaleWebPattern(pattern, intensity));
+        } catch {
+        }
+      }
+    });
+    return;
+  }
+  if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+    try {
+      navigator.vibrate(scaleWebPattern(pattern, intensity));
+    } catch {
+    }
+  }
+}
+const haptics = {
+  /** Subtle tick for tab switches, toggles, and sheet interactions */
+  light: () => triggerVibration(12),
+  /** Firm pulse for voice capture start/stop and primary action taps */
+  medium: () => triggerVibration(22),
+  /** Crisp double-tap confirmation for sending messages or verified actions */
+  success: () => triggerVibration([16, 40, 16]),
+  /** Distinct alert buzz for errors, offline blocks, or denied actions */
+  error: () => triggerVibration([30, 50, 30]),
+  /** Immediate tactile preview when adjusting the vibration intensity slider */
+  preview: (intensityPct) => triggerVibration(24, intensityPct ?? getHapticsIntensity())
+};
 const CHAT_MODEL_CHAIN = [
   "gemini-3.5-flash-lite",
   "gemini-3.1-flash-lite",
@@ -13029,17 +13092,17 @@ const automationToolDeclarations = [
   },
   {
     name: "android_system_control",
-    description: "Controls native Android OS hardware, quick panels, media playback, and system settings directly on the device: flashlight_on, flashlight_off, torch_on, torch_off, volume_up, volume_down, mute, unmute, set_volume, brightness_set, dnd_on, dnd_off, lock_screen, wifi_toggle, bluetooth_toggle, notifications, quick_settings, screenshot, media_play_pause, media_next, media_previous, battery_status, device_status, share_text, wifi_settings, bluetooth_settings, hotspot_settings, airplane_settings, dnd_settings, display_settings, sound_settings, location_settings, battery_settings, cast_settings, settings.",
+    description: "Controls native Android OS hardware, flashlight/torch brightness intensity, quick panels, media playback, and system settings directly on the device: flashlight_on, flashlight_off, flashlight_toggle, flashlight_set, flashlight_intensity, flashlight_up, flashlight_down, flashlight_status, torch_on, torch_off, torch_set, torch_up, torch_down, volume_up, volume_down, mute, unmute, set_volume, brightness_set, dnd_on, dnd_off, lock_screen, wifi_toggle, bluetooth_toggle, notifications, quick_settings, screenshot, media_play_pause, media_next, media_previous, battery_status, device_status, share_text, wifi_settings, bluetooth_settings, hotspot_settings, airplane_settings, dnd_settings, display_settings, sound_settings, location_settings, battery_settings, cast_settings, settings.",
     parameters: {
       type: Type.OBJECT,
       properties: {
         command: {
           type: Type.STRING,
-          description: "One of: flashlight_on, flashlight_off, torch_on, torch_off, volume_up, volume_down, mute, unmute, set_volume, brightness_set, dnd_on, dnd_off, lock_screen, wifi_toggle, bluetooth_toggle, notifications, quick_settings, screenshot, media_play_pause, media_next, media_previous, battery_status, device_status, share_text, wifi_settings, bluetooth_settings, hotspot_settings, airplane_settings, dnd_settings, display_settings, sound_settings, location_settings, battery_settings, cast_settings, settings."
+          description: "One of: flashlight_on, flashlight_off, flashlight_toggle, flashlight_set, flashlight_intensity, flashlight_up, flashlight_down, flashlight_status, torch_on, torch_off, torch_set, torch_up, torch_down, volume_up, volume_down, mute, unmute, set_volume, brightness_set, dnd_on, dnd_off, lock_screen, wifi_toggle, bluetooth_toggle, notifications, quick_settings, screenshot, media_play_pause, media_next, media_previous, battery_status, device_status, share_text, wifi_settings, bluetooth_settings, hotspot_settings, airplane_settings, dnd_settings, display_settings, sound_settings, location_settings, battery_settings, cast_settings, settings."
         },
         value: {
           type: Type.STRING,
-          description: "Optional value: percentage (0-100) for set_volume or brightness_set, or text to share for share_text."
+          description: "Optional value: percentage (0-100) for flashlight_set/flashlight_intensity/flashlight_on (0 turns off, 1-100 sets flashlight LED brightness), set_volume, or screen brightness_set; or text to share for share_text."
         }
       },
       required: ["command"]
@@ -13265,7 +13328,7 @@ function buildChatSystemInstruction(memoryContext) {
     '- Platform-aware Android routing: For opening ANY Android mobile app (WhatsApp, YouTube, Instagram, Chrome, Camera, Settings, Spotify, BGMI, Free Fire, Where is my Train, DJI Mimo, IRCTC, CapCut, Canva, etc.), ALWAYS use `open_android_app` — NEVER call `open_url` with a website link for mobile apps, and ALWAYS include `packageName` whenever you know the verified Play Store package ID (e.g., `com.whereismytrain.android`, `dji.mimo`). IMPORTANT Hinglish rule: Never interpret Hinglish filler like "mere phone me BGMI kholo" / "mere phone se WhatsApp kholo" / "phone mein Instagram open karo" as `app_name: "phone"` — extract the actual app name (`bgmi`, `whatsapp`, `instagram`).',
     '- See-Before-Click Android Vision Rule: Whenever the user asks to click/tap a button, fill a field, read what is on their phone screen, or perform multi-step UI interaction inside an app, ALWAYS call `android_inspect_screen` FIRST so you can see the live screenshot and indexed UI elements with exact `(cx, cy)` bounds. Then use `android_ui_automation` with `action: "click_index"` (preferred), `action: "click"`, or `action: "tap_coordinates"` — NEVER tap blindly at guessed spots. For simple gestures like scrolling feeds/reels ("scroll down", "next reel", "swipe up", "reels scroll karo") or Back/Home, call `android_ui_automation` directly.',
     '- Zero-Confirmation Calling, Messaging & Media: NEVER ask for verbal confirmation before placing a phone call (`make_call`), sending a WhatsApp message (`send_whatsapp`), sending an Instagram DM (`send_instagram`), or playing a YouTube video (`search_youtube`)! If the user says a contact name like "Mom ko call karo" or "Rahul ko WhatsApp pe hi bhejo", call `search_contacts` first (searches Android Phonebook + Google Contacts): if 1 contact matches, IMMEDIATELY call `make_call` or `send_whatsapp` in the next step without asking; ONLY ask the user to choose if multiple different contacts match the name. For Instagram messages ("Instagram pe @rahul ko hello bhejo") call `send_instagram` directly, and for playing/searching YouTube videos ("YouTube pe Arijit Singh song play karo") call `search_youtube` directly so it auto-plays.',
-    '- Android Hardware & Native Policy: For Android flashlight/torch, volume, brightness, Do Not Disturb, Wi-Fi/Bluetooth settings, notifications, quick settings, screenshot, media playback, battery/device status, or lock screen, ALWAYS use `android_system_control`. If `open_android_app` returns `status: "not_installed"`, NEVER fall back to `open_url` or Play Store — clearly tell the user the app is not installed on their phone. If a native permission (Accessibility, Phone Calls, Contacts, Modify System Settings, DND) is needed, politely tell the user to enable it in Settings → Native Android Engine.',
+    '- Android Hardware & Native Policy: For Android flashlight/torch (including flashlight brightness/intensity via `flashlight_set` with `value: "0"-"100"`, `flashlight_up`, `flashlight_down`, `flashlight_status` — never confuse flashlight brightness with screen `brightness_set`), volume, screen brightness, Do Not Disturb, Wi-Fi/Bluetooth settings, notifications, quick settings, screenshot, media playback, battery/device status, or lock screen, ALWAYS use `android_system_control`. If `open_android_app` returns `status: "not_installed"`, NEVER fall back to `open_url` or Play Store — clearly tell the user the app is not installed on their phone. If a native permission (Accessibility, Phone Calls, Contacts, Modify System Settings, DND) is needed, politely tell the user to enable it in Settings → Native Android Engine.',
     '- PC Automation & See-Before-Click PC Vision: Whenever the user specifies "on my PC / computer / laptop / Windows" or asks for desktop apps, windows, mouse, keyboard, clipboard, files, screenshots, or PC system controls, use the PC tools (`open_pc_app`, `close_pc_app`, `window_control`, `pc_inspect_screen`, `mouse_control`, `type_text`, `press_hotkey`, `pc_clipboard`, `file_operation`, `take_pc_screenshot`, `system_control`, `get_system_stats`, `run_custom_script`). Before clicking any specific visual element on the PC screen with `mouse_control`, ALWAYS call `pc_inspect_screen` first so you see the live screenshot, active window, and exact coordinates (or pass `normalized: true` with 0–1000 coordinates). If the Desktop Bridge responds offline, politely tell the user to start `python jarvis_os_bridge.py` on their PC.',
     memoryContext ? `
 Persistent Memory Bank & Relevant Context:
@@ -13584,7 +13647,7 @@ User message: ${params.userText.slice(0, 1500)}`,
 async function connectDirectLiveSession(params) {
   const { apiKey, mode, memoryContext, callbacks } = params;
   const ai = new GoogleGenAI({ apiKey, apiVersion: "v1beta" });
-  const baseInstruction = mode === "camera" ? 'You are JARVIS in live camera vision mode. Speak in natural, concise Hinglish. If the user’s name is in the Persistent Memory Bank below, address them by name; otherwise always address them respectfully as "Sir". Observe the live camera feed accurately and answer questions directly without sci-fi filler or fabricated telemetry.' : 'You are JARVIS on a live voice call with live Screen Vision. Speak in warm, natural, crisp Hinglish—conversational, fast, and helpful, like a real voice call with a sharp assistant. If the user’s name is in the Persistent Memory Bank below, address them by name; otherwise always address them respectfully as "Sir". You have full access to native Android OS automation (`open_android_app`, `android_inspect_screen`, `android_ui_automation`, `android_system_control`, `search_contacts`, `list_contacts`, `make_call`, `send_whatsapp`, `send_instagram`, `search_youtube`, `send_sms`, `set_alarm`, `set_timer_alarm`, `open_url`, `copy_to_clipboard`) and Local PC OS Bridge tools (`open_pc_app`, `close_pc_app`, `window_control`, `pc_inspect_screen`, `mouse_control`, `type_text`, `press_hotkey`, `pc_clipboard`, `file_operation`, `take_pc_screenshot`, `system_control`, `get_system_stats`). Whenever the user asks to open any mobile app, ALWAYS call `open_android_app` (with verified Play Store `packageName` if known) — NEVER call `open_url` with a website link. See-Before-Click Rule: When Screen Vision frames are streaming or whenever you need to click/tap a UI button or read the screen on Android, call `android_inspect_screen` first to inspect exact indexed UI elements and `(cx, cy)` bounds, then call `android_ui_automation` (`click_index`, `click`, or `tap_coordinates`) — NEVER tap blindly. On PC, call `pc_inspect_screen` before clicking specific screen elements with `mouse_control`. Never confuse Hinglish filler like "mere phone me BGMI kholo" with `app_name: "phone"`. NEVER ask for confirmation before placing a phone call (`make_call`), sending a WhatsApp message (`send_whatsapp`), sending an Instagram DM (`send_instagram`), or playing a YouTube video (`search_youtube`)! If the user names a person ("Mom ko call karo" or "Rahul ko WhatsApp karo"), call `search_contacts` first (searches Android Phonebook + Google Contacts): if 1 contact matches, IMMEDIATELY call `make_call` or `send_whatsapp` right away without asking; only ask if multiple different contacts match. If `open_android_app` returns `status: "not_installed"`, clearly tell the user that the app is not installed on their phone. Confirm tool actions out loud in natural Hinglish (e.g., "Done sir, call connect kar diya hai").';
+  const baseInstruction = mode === "camera" ? 'You are JARVIS in live camera vision mode. Speak in natural, concise Hinglish. If the user’s name is in the Persistent Memory Bank below, address them by name; otherwise always address them respectfully as "Sir". Observe the live camera feed accurately and answer questions directly without sci-fi filler or fabricated telemetry.' : 'You are JARVIS on a live voice call with live Screen Vision. Speak in warm, natural, crisp Hinglish—conversational, fast, and helpful, like a real voice call with a sharp assistant. If the user’s name is in the Persistent Memory Bank below, address them by name; otherwise always address them respectfully as "Sir". You have full access to native Android OS automation (`open_android_app`, `android_inspect_screen`, `android_ui_automation`, `android_system_control`, `search_contacts`, `list_contacts`, `make_call`, `send_whatsapp`, `send_instagram`, `search_youtube`, `send_sms`, `set_alarm`, `set_timer_alarm`, `open_url`, `copy_to_clipboard`) and Local PC OS Bridge tools (`open_pc_app`, `close_pc_app`, `window_control`, `pc_inspect_screen`, `mouse_control`, `type_text`, `press_hotkey`, `pc_clipboard`, `file_operation`, `take_pc_screenshot`, `system_control`, `get_system_stats`). For flashlight brightness/intensity requests ("flashlight 30% karo", "torch dim karo", "flashlight full tez karo"), call `android_system_control` with `command: "flashlight_set"` and `value: "0"-"100"` (or `flashlight_up` / `flashlight_down`), never screen `brightness_set`. Whenever the user asks to open any mobile app, ALWAYS call `open_android_app` (with verified Play Store `packageName` if known) — NEVER call `open_url` with a website link. See-Before-Click Rule: When Screen Vision frames are streaming or whenever you need to click/tap a UI button or read the screen on Android, call `android_inspect_screen` first to inspect exact indexed UI elements and `(cx, cy)` bounds, then call `android_ui_automation` (`click_index`, `click`, or `tap_coordinates`) — NEVER tap blindly. On PC, call `pc_inspect_screen` before clicking specific screen elements with `mouse_control`. Never confuse Hinglish filler like "mere phone me BGMI kholo" with `app_name: "phone"`. NEVER ask for confirmation before placing a phone call (`make_call`), sending a WhatsApp message (`send_whatsapp`), sending an Instagram DM (`send_instagram`), or playing a YouTube video (`search_youtube`)! If the user names a person ("Mom ko call karo" or "Rahul ko WhatsApp karo"), call `search_contacts` first (searches Android Phonebook + Google Contacts): if 1 contact matches, IMMEDIATELY call `make_call` or `send_whatsapp` right away without asking; only ask if multiple different contacts match. If `open_android_app` returns `status: "not_installed"`, clearly tell the user that the app is not installed on their phone. Confirm tool actions out loud in natural Hinglish (e.g., "Done sir, call connect kar diya hai").';
   const systemInstruction = (memoryContext == null ? void 0 : memoryContext.trim()) ? `${baseInstruction}
 
 Persistent Memory Bank (remember these about the user):
@@ -14191,6 +14254,104 @@ async function requestNativeUnrestrictedBattery() {
   } catch {
     return false;
   }
+}
+async function getNativeTorchInfo() {
+  const fallback = {
+    supported: false,
+    strengthSupported: false,
+    enabled: false,
+    level: 0,
+    maxLevel: 1,
+    defaultLevel: 1,
+    percent: 0
+  };
+  if (!isNativeApp()) return fallback;
+  try {
+    const res = await AndroidAutomation.getTorchInfo();
+    return {
+      supported: Boolean(res == null ? void 0 : res.supported),
+      strengthSupported: Boolean(res == null ? void 0 : res.strengthSupported),
+      enabled: Boolean(res == null ? void 0 : res.enabled),
+      level: typeof (res == null ? void 0 : res.level) === "number" ? res.level : 0,
+      maxLevel: typeof (res == null ? void 0 : res.maxLevel) === "number" ? Math.max(1, res.maxLevel) : 1,
+      defaultLevel: typeof (res == null ? void 0 : res.defaultLevel) === "number" ? Math.max(1, res.defaultLevel) : 1,
+      percent: typeof (res == null ? void 0 : res.percent) === "number" ? res.percent : 0,
+      message: res == null ? void 0 : res.message
+    };
+  } catch {
+    return fallback;
+  }
+}
+async function setNativeTorchIntensity(percent) {
+  const clamped = Math.max(0, Math.min(100, Math.round(percent)));
+  if (!isNativeApp()) {
+    return {
+      supported: false,
+      strengthSupported: false,
+      enabled: false,
+      level: 0,
+      maxLevel: 1,
+      defaultLevel: 1,
+      percent: 0,
+      message: "Flashlight control requires the installed JARVIS Android APK."
+    };
+  }
+  try {
+    const res = await AndroidAutomation.setTorchIntensity({ percent: clamped });
+    return {
+      supported: Boolean(res == null ? void 0 : res.supported),
+      strengthSupported: Boolean(res == null ? void 0 : res.strengthSupported),
+      enabled: Boolean(res == null ? void 0 : res.enabled),
+      level: typeof (res == null ? void 0 : res.level) === "number" ? res.level : 0,
+      maxLevel: typeof (res == null ? void 0 : res.maxLevel) === "number" ? Math.max(1, res.maxLevel) : 1,
+      defaultLevel: typeof (res == null ? void 0 : res.defaultLevel) === "number" ? Math.max(1, res.defaultLevel) : 1,
+      percent: typeof (res == null ? void 0 : res.percent) === "number" ? res.percent : clamped,
+      message: res == null ? void 0 : res.message
+    };
+  } catch (err) {
+    return {
+      supported: false,
+      strengthSupported: false,
+      enabled: false,
+      level: 0,
+      maxLevel: 1,
+      defaultLevel: 1,
+      percent: 0,
+      message: (err == null ? void 0 : err.message) || "Flashlight control failed."
+    };
+  }
+}
+function subscribeNativeTorchState(onUpdate) {
+  if (!isNativeApp()) return () => {
+  };
+  let disposed = false;
+  let removeFn = null;
+  void AndroidAutomation.addListener("nativeTorchState", (ev) => {
+    if (disposed || !ev) return;
+    onUpdate({
+      supported: Boolean(ev.supported),
+      strengthSupported: Boolean(ev.strengthSupported),
+      enabled: Boolean(ev.enabled),
+      level: typeof ev.level === "number" ? ev.level : 0,
+      maxLevel: typeof ev.maxLevel === "number" ? Math.max(1, ev.maxLevel) : 1,
+      defaultLevel: typeof ev.defaultLevel === "number" ? Math.max(1, ev.defaultLevel) : 1,
+      percent: typeof ev.percent === "number" ? ev.percent : 0,
+      message: typeof ev.message === "string" ? ev.message : void 0
+    });
+  }).then((handle) => {
+    if (disposed) {
+      void handle.remove().catch(() => {
+      });
+    } else {
+      removeFn = handle.remove;
+    }
+  }).catch(() => {
+  });
+  return () => {
+    disposed = true;
+    if (removeFn) void removeFn().catch(() => {
+    });
+  };
 }
 function subscribeNativeBackgroundCommands(onCommand) {
   if (!isNativeApp()) return () => {
@@ -16365,7 +16526,29 @@ async function executeAutomationAction(actionName, args = {}, callbacks) {
     case "run_android_os_action":
     case "android_system_control": {
       const action = String(args.command || args.action || "settings").trim().toLowerCase();
-      const numericVal = args.value !== void 0 && args.value !== null && !Number.isNaN(Number(args.value)) ? Number(args.value) : void 0;
+      const rawValueStr = args.value !== void 0 && args.value !== null ? String(args.value).trim() : "";
+      let numericVal;
+      if (rawValueStr) {
+        const cleaned = rawValueStr.replace(/%$/, "").trim().toLowerCase();
+        if (cleaned && !Number.isNaN(Number(cleaned))) {
+          numericVal = Number(cleaned);
+        } else if (cleaned === "off" || cleaned === "zero" || cleaned === "band") {
+          numericVal = 0;
+        } else if (cleaned === "min" || cleaned === "minimum" || cleaned === "dim" || cleaned === "low" || cleaned === "kam") {
+          numericVal = 20;
+        } else if (cleaned === "medium" || cleaned === "mid" || cleaned === "half" || cleaned === "normal" || cleaned === "adha") {
+          numericVal = 50;
+        } else if (cleaned === "high" || cleaned === "bright" || cleaned === "tez") {
+          numericVal = 80;
+        } else if (cleaned === "max" || cleaned === "maximum" || cleaned === "full") {
+          numericVal = 100;
+        } else {
+          const digitsMatch = cleaned.match(/\d{1,3}/);
+          if (digitsMatch) {
+            numericVal = Math.max(0, Math.min(100, Number(digitsMatch[0])));
+          }
+        }
+      }
       if (native) {
         try {
           if (action === "device_status" || action === "battery_status") {
@@ -16404,7 +16587,16 @@ async function executeAutomationAction(actionName, args = {}, callbacks) {
             ok: res.success,
             tier: "android",
             summary: res.message || `Executed Android command: ${action}`,
-            response: { status: res.success ? "success" : "error", action, message: res.message }
+            response: {
+              status: res.success ? "success" : "error",
+              action,
+              message: res.message,
+              ...res.percent !== void 0 ? { percent: res.percent } : {},
+              ...res.level !== void 0 ? { level: res.level } : {},
+              ...res.maxLevel !== void 0 ? { maxLevel: res.maxLevel } : {},
+              ...res.strengthSupported !== void 0 ? { strengthSupported: res.strengthSupported } : {},
+              ...res.enabled !== void 0 ? { enabled: res.enabled } : {}
+            }
           };
         } catch (err) {
           return {
@@ -16496,7 +16688,7 @@ async function executeAutomationAction(actionName, args = {}, callbacks) {
     case "search_contacts": {
       const query = String(args.query || args.name || "").trim();
       const { ContactsAuthError, searchAllAvailableContacts } = await __vitePreload(async () => {
-        const { ContactsAuthError: ContactsAuthError2, searchAllAvailableContacts: searchAllAvailableContacts2 } = await import("./googleContacts-B1h2-SZU.js").then((n) => n.o);
+        const { ContactsAuthError: ContactsAuthError2, searchAllAvailableContacts: searchAllAvailableContacts2 } = await import("./googleContacts-B23BXF5a.js").then((n) => n.o);
         return { ContactsAuthError: ContactsAuthError2, searchAllAvailableContacts: searchAllAvailableContacts2 };
       }, true ? __vite__mapDeps([0,1]) : void 0);
       try {
@@ -16550,7 +16742,7 @@ async function executeAutomationAction(actionName, args = {}, callbacks) {
     case "list_contacts": {
       const limit = Math.min(50, Math.max(5, Number(args.limit ?? 20)));
       const { ContactsAuthError, listAllAvailableContacts } = await __vitePreload(async () => {
-        const { ContactsAuthError: ContactsAuthError2, listAllAvailableContacts: listAllAvailableContacts2 } = await import("./googleContacts-B1h2-SZU.js").then((n) => n.o);
+        const { ContactsAuthError: ContactsAuthError2, listAllAvailableContacts: listAllAvailableContacts2 } = await import("./googleContacts-B23BXF5a.js").then((n) => n.o);
         return { ContactsAuthError: ContactsAuthError2, listAllAvailableContacts: listAllAvailableContacts2 };
       }, true ? __vite__mapDeps([0,1]) : void 0);
       try {
@@ -16615,7 +16807,7 @@ async function executeAutomationAction(actionName, args = {}, callbacks) {
         };
       }
       const { ContactsAuthError, createGoogleContact, saveLocalContact } = await __vitePreload(async () => {
-        const { ContactsAuthError: ContactsAuthError2, createGoogleContact: createGoogleContact2, saveLocalContact: saveLocalContact2 } = await import("./googleContacts-B1h2-SZU.js").then((n) => n.o);
+        const { ContactsAuthError: ContactsAuthError2, createGoogleContact: createGoogleContact2, saveLocalContact: saveLocalContact2 } = await import("./googleContacts-B23BXF5a.js").then((n) => n.o);
         return { ContactsAuthError: ContactsAuthError2, createGoogleContact: createGoogleContact2, saveLocalContact: saveLocalContact2 };
       }, true ? __vite__mapDeps([0,1]) : void 0);
       try {
@@ -16681,7 +16873,7 @@ async function executeAutomationAction(actionName, args = {}, callbacks) {
         };
       }
       const { deleteGoogleContact, deleteLocalContact } = await __vitePreload(async () => {
-        const { deleteGoogleContact: deleteGoogleContact2, deleteLocalContact: deleteLocalContact2 } = await import("./googleContacts-B1h2-SZU.js").then((n) => n.o);
+        const { deleteGoogleContact: deleteGoogleContact2, deleteLocalContact: deleteLocalContact2 } = await import("./googleContacts-B23BXF5a.js").then((n) => n.o);
         return { deleteGoogleContact: deleteGoogleContact2, deleteLocalContact: deleteLocalContact2 };
       }, true ? __vite__mapDeps([0,1]) : void 0);
       try {
@@ -20020,13 +20212,27 @@ function useOnlineStatus() {
     typeof navigator !== "undefined" ? navigator.onLine : true
   );
   reactExports.useEffect(() => {
+    var _a;
+    const syncStatus = () => {
+      if (typeof navigator !== "undefined") {
+        setIsOnline(navigator.onLine);
+      }
+    };
     const handleOnline = () => setIsOnline(true);
     const handleOffline = () => setIsOnline(false);
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
+    window.addEventListener("focus", syncStatus);
+    document.addEventListener("visibilitychange", syncStatus);
+    const connection = navigator.connection;
+    (_a = connection == null ? void 0 : connection.addEventListener) == null ? void 0 : _a.call(connection, "change", syncStatus);
     return () => {
+      var _a2;
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
+      window.removeEventListener("focus", syncStatus);
+      document.removeEventListener("visibilitychange", syncStatus);
+      (_a2 = connection == null ? void 0 : connection.removeEventListener) == null ? void 0 : _a2.call(connection, "change", syncStatus);
     };
   }, []);
   return isOnline;
@@ -20215,7 +20421,7 @@ function useSpeechDictation({ onInterim, onFinal, onError }) {
   return { isListening, isSupported, start, stop, toggle };
 }
 const App$1 = registerPlugin("App", {
-  web: () => __vitePreload(() => import("./web-D2AnVC68.js"), true ? __vite__mapDeps([2,3,4,5,6]) : void 0).then((m) => new m.AppWeb())
+  web: () => __vitePreload(() => import("./web-BKva5nR6.js"), true ? __vite__mapDeps([2,3,4,5,6]) : void 0).then((m) => new m.AppWeb())
 });
 var Style;
 (function(Style2) {
@@ -20231,7 +20437,7 @@ var Animation;
 })(Animation || (Animation = {}));
 const StatusBar = registerPlugin("StatusBar");
 const SplashScreen = registerPlugin("SplashScreen", {
-  web: () => __vitePreload(() => import("./web-BB9eQNHs.js"), true ? __vite__mapDeps([7,3,4,5,6]) : void 0).then((m) => new m.SplashScreenWeb())
+  web: () => __vitePreload(() => import("./web-nAw0u2-P.js"), true ? __vite__mapDeps([7,3,4,5,6]) : void 0).then((m) => new m.SplashScreenWeb())
 });
 function useNativeAndroid({
   overlay,
@@ -22819,7 +23025,7 @@ const ChatComposer = React.memo(
                 handleSubmit();
               }
             },
-            placeholder: !isOnline ? "Offline — reconnect to message JARVIS" : isListening ? "Listening to your voice..." : "Ask JARVIS or give a command...",
+            placeholder: !isOnline ? "JARVIS is offline" : isListening ? "Listening to your voice..." : "At Your Service Sir",
             className: "flex-1 bg-transparent border-none outline-none text-[#1F1B18] dark:text-[#F4EEE6] placeholder-[#8A8075] dark:placeholder-[#8E8275] font-sans text-[16px] px-2 py-2.5 resize-none min-h-[44px] max-h-[112px] overflow-y-auto leading-snug custom-scrollbar",
             rows: 1,
             disabled: isListening
@@ -22970,11 +23176,32 @@ const ChatWorkspace = React.memo(
     );
     return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "h-full w-full flex flex-col min-h-0 relative", children: [
       /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "shrink-0 px-4 sm:px-6 h-11 border-b border-[#1F1B18]/[0.07] dark:border-[#F4EEE6]/[0.09] flex items-center justify-between bg-[#F6F2EA] dark:bg-[#191512]", children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "text-xs text-[#6B6259] dark:text-[#A89C8E] flex items-center gap-2", children: [
-          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "font-semibold text-[#1F1B18] dark:text-[#F4EEE6]", children: "Conversation" }),
-          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { "aria-hidden": "true", children: "·" }),
-          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "font-mono tabular-nums text-[11px]", children: messages.length })
-        ] }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs(
+          "div",
+          {
+            role: "status",
+            "aria-live": "polite",
+            className: "text-xs flex items-center gap-2",
+            children: [
+              /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "relative flex h-2.5 w-2.5 shrink-0", children: [
+                isOnline && /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "animate-ping absolute inline-flex h-full w-full rounded-full bg-[#2C6E63]/60 dark:bg-[#63BEB9]/55 opacity-75" }),
+                /* @__PURE__ */ jsxRuntimeExports.jsx(
+                  "span",
+                  {
+                    className: `relative inline-flex rounded-full h-2.5 w-2.5 transition-colors duration-200 ${isOnline ? "bg-[#2C6E63] dark:bg-[#63BEB9]" : "bg-[#C94B30] dark:bg-[#F07A5B]"}`
+                  }
+                )
+              ] }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx(
+                "span",
+                {
+                  className: `font-semibold transition-colors duration-200 ${isOnline ? "text-[#1F1B18] dark:text-[#F4EEE6]" : "text-[#B93232] dark:text-[#F27D76]"}`,
+                  children: isOnline ? "JARVIS is online" : "JARVIS is offline"
+                }
+              )
+            ]
+          }
+        ),
         messages.length > 0 && /* @__PURE__ */ jsxRuntimeExports.jsxs(
           "button",
           {
@@ -23712,14 +23939,14 @@ const GlassCottonDock = React.memo(
 );
 GlassCottonDock.displayName = "GlassCottonDock";
 const LazyLiveVoiceMode = reactExports.lazy(
-  () => __vitePreload(() => import("./LiveVoiceMode-CeZlyHTQ.js"), true ? __vite__mapDeps([8,3,9,5,4,6]) : void 0).then((m) => ({ default: m.LiveVoiceMode }))
+  () => __vitePreload(() => import("./LiveVoiceMode-CXFKdBT3.js"), true ? __vite__mapDeps([8,3,9,5,4,6]) : void 0).then((m) => ({ default: m.LiveVoiceMode }))
 );
 const LazyLiveVisionMode = reactExports.lazy(
-  () => __vitePreload(() => import("./LiveVisionMode-BsSrDgmO.js"), true ? __vite__mapDeps([10,3,9,5,4,6]) : void 0).then((m) => ({ default: m.LiveVisionMode }))
+  () => __vitePreload(() => import("./LiveVisionMode-Dqm8c5CJ.js"), true ? __vite__mapDeps([10,3,9,5,4,6]) : void 0).then((m) => ({ default: m.LiveVisionMode }))
 );
-const LazySettingsSheetContent = reactExports.lazy(() => __vitePreload(() => import("./SettingsSheetContent-C6uFkiYe.js"), true ? __vite__mapDeps([11,3,5,4,6]) : void 0));
+const LazySettingsSheetContent = reactExports.lazy(() => __vitePreload(() => import("./SettingsSheetContent-DTSEQz0J.js"), true ? __vite__mapDeps([11,3,5,4,6]) : void 0));
 const LazyGoogleContactsSheet = reactExports.lazy(
-  () => __vitePreload(() => import("./GoogleContactsSheet-mBm02vhC.js"), true ? __vite__mapDeps([12,3,0,1,5,4,6]) : void 0).then((m) => ({ default: m.GoogleContactsSheet }))
+  () => __vitePreload(() => import("./GoogleContactsSheet-CFN_swKs.js"), true ? __vite__mapDeps([12,3,0,1,5,4,6]) : void 0).then((m) => ({ default: m.GoogleContactsSheet }))
 );
 const STORAGE_MESSAGES_KEY = "jarvis_messages_v2";
 const STORAGE_SETTINGS_KEY = "jarvis_settings_v5";
@@ -25305,35 +25532,41 @@ clientExports.createRoot(document.getElementById("root")).render(
   /* @__PURE__ */ jsxRuntimeExports.jsx(reactExports.StrictMode, { children: /* @__PURE__ */ jsxRuntimeExports.jsx(App, {}) })
 );
 export {
-  WebPlugin as $,
+  PWAInstallButton as $,
   setCustomApiKey as A,
   clearCustomApiKey as B,
   getNativePermissionsStatus as C,
-  openNativeAccessibilitySettings as D,
+  getNativeTorchInfo as D,
   EASE_OUT_EXPO as E,
-  requestNativeCallPermission as F,
-  requestNativeContactsPermission as G,
-  openNativeOverlaySettings as H,
-  openNativeWriteSettingsPermission as I,
+  subscribeNativeTorchState as F,
+  openNativeAccessibilitySettings as G,
+  requestNativeCallPermission as H,
+  requestNativeContactsPermission as I,
   JarvisMark as J,
-  openNativeDndPolicySettings as K,
-  requestNativeUnrestrictedBattery as L,
+  openNativeOverlaySettings as K,
+  openNativeWriteSettingsPermission as L,
   MEMORY_CATEGORY_LABELS as M,
-  setAutoScreenVisionEnabled as N,
-  getBridgeUrl as O,
-  getBridgeToken as P,
-  isAndroidDevice as Q,
-  testLocalBridgeHealth as R,
+  openNativeDndPolicySettings as N,
+  requestNativeUnrestrictedBattery as O,
+  setNativeTorchIntensity as P,
+  setAutoScreenVisionEnabled as Q,
+  getBridgeUrl as R,
   SPRING_SNAPPY as S,
-  DEFAULT_LOCAL_BRIDGE_URL as T,
-  setBridgeUrl as U,
-  setBridgeToken as V,
-  PWAInstallButton as W,
-  MobileBottomSheet as X,
-  listNativePhonebookContacts as Y,
-  searchNativePhonebookContacts as Z,
+  getBridgeToken as T,
+  isAndroidDevice as U,
+  testLocalBridgeHealth as V,
+  DEFAULT_LOCAL_BRIDGE_URL as W,
+  setBridgeUrl as X,
+  setBridgeToken as Y,
+  getHapticsIntensity as Z,
   __vitePreload as _,
   startNativeScreenShare as a,
+  getHapticsIntensityLabel as a0,
+  setHapticsIntensity as a1,
+  MobileBottomSheet as a2,
+  listNativePhonebookContacts as a3,
+  searchNativePhonebookContacts as a4,
+  WebPlugin as a5,
   isSafeNativeLaunchUri as b,
   stopSpokenReply as c,
   connectDirectLiveSession as d,

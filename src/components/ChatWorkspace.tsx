@@ -917,10 +917,10 @@ const ChatComposer: React.FC<ChatComposerProps> = React.memo(
             }}
             placeholder={
               !isOnline
-                ? 'Offline — reconnect to message JARVIS'
+                ? 'JARVIS is offline'
                 : isListening
                   ? 'Listening to your voice...'
-                  : 'Ask JARVIS or give a command...'
+                  : 'At Your Service Sir'
             }
             className="flex-1 bg-transparent border-none outline-none text-[#1F1B18] dark:text-[#F4EEE6] placeholder-[#8A8075] dark:placeholder-[#8E8275] font-sans text-[16px] px-2 py-2.5 resize-none min-h-[44px] max-h-[112px] overflow-y-auto leading-snug custom-scrollbar"
             rows={1}
@@ -1087,10 +1087,32 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = React.memo(
       <div className="h-full w-full flex flex-col min-h-0 relative">
         {/* Minimal Subheader — solid satin cotton (zero scroll blur jank) */}
         <div className="shrink-0 px-4 sm:px-6 h-11 border-b border-[#1F1B18]/[0.07] dark:border-[#F4EEE6]/[0.09] flex items-center justify-between bg-[#F6F2EA] dark:bg-[#191512]">
-          <div className="text-xs text-[#6B6259] dark:text-[#A89C8E] flex items-center gap-2">
-            <span className="font-semibold text-[#1F1B18] dark:text-[#F4EEE6]">Conversation</span>
-            <span aria-hidden="true">·</span>
-            <span className="font-mono tabular-nums text-[11px]">{messages.length}</span>
+          <div
+            role="status"
+            aria-live="polite"
+            className="text-xs flex items-center gap-2"
+          >
+            <span className="relative flex h-2.5 w-2.5 shrink-0">
+              {isOnline && (
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#2C6E63]/60 dark:bg-[#63BEB9]/55 opacity-75" />
+              )}
+              <span
+                className={`relative inline-flex rounded-full h-2.5 w-2.5 transition-colors duration-200 ${
+                  isOnline
+                    ? 'bg-[#2C6E63] dark:bg-[#63BEB9]'
+                    : 'bg-[#C94B30] dark:bg-[#F07A5B]'
+                }`}
+              />
+            </span>
+            <span
+              className={`font-semibold transition-colors duration-200 ${
+                isOnline
+                  ? 'text-[#1F1B18] dark:text-[#F4EEE6]'
+                  : 'text-[#B93232] dark:text-[#F27D76]'
+              }`}
+            >
+              {isOnline ? 'JARVIS is online' : 'JARVIS is offline'}
+            </span>
           </div>
           {messages.length > 0 && (
             <button

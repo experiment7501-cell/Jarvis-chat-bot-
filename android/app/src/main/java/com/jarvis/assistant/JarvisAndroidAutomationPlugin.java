@@ -60,6 +60,14 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
 
     private static final Map<String, String> KNOWN_PACKAGES = new HashMap<>();
     private boolean torchEnabled = false;
+    private String torchCameraId = null;
+    private int torchStrengthLevel = 0;
+    private int torchMaxStrengthLevel = 1;
+    private int torchDefaultStrengthLevel = 1;
+    private int torchLastNonZeroLevel = 0;
+    private boolean torchStrengthSupported = false;
+    private boolean torchHardwareAvailable = false;
+    private CameraManager.TorchCallback torchCallback = null;
     private long pendingScreenShareIntervalMs = 1200L;
 
     static {
@@ -243,10 +251,13 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                 notifyListeners("nativeScreenShareState", payload, true);
             }
         });
+
+        initTorchSupportAndCallback();
     }
 
     @Override
     protected void handleOnDestroy() {
+        unregisterTorchCallback();
         JarvisVoiceService.setCommandListener(null);
         JarvisScreenShareService.setFrameListener(null);
         JarvisAccessibilityService acc = JarvisAccessibilityService.getInstance();
@@ -1690,19 +1701,121 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                 }
             }
 
+            refreshTorchCapabilities();
             ret.put("success", true);
             ret.put("batteryPercent", batteryPct);
             ret.put("isCharging", isCharging);
             ret.put("volumePercent", musicVolPct);
             ret.put("torchEnabled", torchEnabled);
+            ret.put("torchStrengthSupported", torchStrengthSupported);
+            ret.put("torchLevel", torchEnabled ? torchStrengthLevel : 0);
+            ret.put("torchMaxLevel", torchMaxStrengthLevel);
+            ret.put("torchPercent", getCurrentTorchPercent());
             ret.put("handsFreeServiceRunning", JarvisVoiceService.isServiceRunning());
             ret.put("deviceModel", Build.MANUFACTURER + " " + Build.MODEL);
             ret.put("androidVersion", Build.VERSION.RELEASE);
             ret.put("message", "Battery: " + batteryPct + "%" + (isCharging ? " (Charging)" : "")
-                    + " | Volume: " + musicVolPct + "% | Device: " + Build.MANUFACTURER + " " + Build.MODEL);
+                    + " | Volume: " + musicVolPct + "% | Flashlight: "
+                    + (torchEnabled ? ("ON (" + getCurrentTorchPercent() + "%)") : "OFF")
+                    + " | Device: " + Build.MANUFACTURER + " " + Build.MODEL);
             call.resolve(ret);
         } catch (Exception e) {
             resolveFailure(call, "Device status read failed: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void getTorchInfo(PluginCall call) {
+        try {
+            refreshTorchCapabilities();
+            JSObject ret = buildTorchStatePayload(
+                true,
+                torchEnabled
+                    ? ("Flashlight is ON" + (torchStrengthSupported ? (" at " + getCurrentTorchPercent() + "% (Level " + torchStrengthLevel + "/" + torchMaxStrengthLevel + ")") : ""))
+                    : "Flashlight is OFF"
+            );
+            call.resolve(ret);
+        } catch (Exception e) {
+            resolveFailure(call, "Failed to read flashlight capabilities: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void setTorchIntensity(PluginCall call) {
+        Integer percent = call.getInt("percent");
+        Integer level = call.getInt("level");
+        try {
+            JSObject ret;
+            if (level != null) {
+                ret = applyTorchLevel(level);
+            } else if (percent != null) {
+                ret = applyTorchPercent(percent);
+            } else {
+                ret = applyTorchPercent(100);
+            }
+            call.resolve(ret);
+        } catch (Exception e) {
+            resolveFailure(call, "Flashlight intensity control failed: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void vibrateHaptic(PluginCall call) {
+        int durationMs = Math.max(5, Math.min(250, call.getInt("durationMs", 18)));
+        int intensityPct = Math.max(1, Math.min(100, call.getInt("intensity", 70)));
+        JSArray patternArr = call.getArray("pattern");
+        try {
+            Context ctx = getContext();
+            Vibrator vibrator = null;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                android.os.VibratorManager vm =
+                        (android.os.VibratorManager) ctx.getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
+                if (vm != null) {
+                    vibrator = vm.getDefaultVibrator();
+                }
+            }
+            if (vibrator == null) {
+                vibrator = (Vibrator) ctx.getSystemService(Context.VIBRATOR_SERVICE);
+            }
+            if (vibrator == null || !vibrator.hasVibrator()) {
+                resolveFailure(call, "Device has no vibrator");
+                return;
+            }
+
+            int amplitude = Math.max(20, Math.min(255, Math.round((intensityPct / 100.0f) * 255)));
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                boolean hasAmp = vibrator.hasAmplitudeControl();
+                if (patternArr != null && patternArr.length() > 1) {
+                    int len = patternArr.length();
+                    long[] timings = new long[len];
+                    int[] amplitudes = new int[len];
+                    for (int i = 0; i < len; i++) {
+                        long rawMs = Math.max(0, patternArr.optLong(i, 15));
+                        // On motors without amplitude control, scale pulse duration subtly so intensity still feels different
+                        boolean isPulse = (i % 2 == 0);
+                        timings[i] = (!hasAmp && isPulse)
+                                ? Math.max(6, Math.round(rawMs * (0.45 + 0.85 * (intensityPct / 100.0))))
+                                : rawMs;
+                        amplitudes[i] = isPulse
+                                ? (hasAmp ? amplitude : VibrationEffect.DEFAULT_AMPLITUDE)
+                                : 0;
+                    }
+                    vibrator.vibrate(VibrationEffect.createWaveform(timings, amplitudes, -1));
+                } else {
+                    long effDuration = hasAmp
+                            ? durationMs
+                            : Math.max(6, Math.round(durationMs * (0.45 + 0.85 * (intensityPct / 100.0))));
+                    int effAmp = hasAmp ? amplitude : VibrationEffect.DEFAULT_AMPLITUDE;
+                    vibrator.vibrate(VibrationEffect.createOneShot(effDuration, effAmp));
+                }
+            } else {
+                long effDuration = Math.max(6, Math.round(durationMs * (0.45 + 0.85 * (intensityPct / 100.0))));
+                vibrator.vibrate(effDuration);
+            }
+            resolveSuccess(call, "Haptic triggered");
+        } catch (Exception e) {
+            resolveFailure(call, "Haptic error: " + e.getMessage());
         }
     }
 
@@ -1732,19 +1845,66 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
         try {
             switch (action) {
                 case "flashlight_on":
-                case "torch_on":
-                    setTorch(true);
-                    resolveSuccess(call, "Flashlight turned ON");
+                case "torch_on": {
+                    if (value != null && value >= 0) {
+                        call.resolve(applyTorchPercent(value));
+                    } else {
+                        setTorch(true);
+                        call.resolve(buildTorchStatePayload(
+                            true,
+                            torchStrengthSupported
+                                ? ("Flashlight turned ON at " + getCurrentTorchPercent() + "% (Level " + torchStrengthLevel + "/" + torchMaxStrengthLevel + ")")
+                                : "Flashlight turned ON"
+                        ));
+                    }
                     return;
+                }
                 case "flashlight_off":
                 case "torch_off":
                     setTorch(false);
-                    resolveSuccess(call, "Flashlight turned OFF");
+                    call.resolve(buildTorchStatePayload(true, "Flashlight turned OFF"));
                     return;
                 case "flashlight_toggle":
                 case "torch_toggle":
                     setTorch(!torchEnabled);
-                    resolveSuccess(call, "Flashlight toggled " + (torchEnabled ? "ON" : "OFF"));
+                    call.resolve(buildTorchStatePayload(
+                        true,
+                        torchEnabled
+                            ? ("Flashlight turned ON" + (torchStrengthSupported ? (" at " + getCurrentTorchPercent() + "%") : ""))
+                            : "Flashlight turned OFF"
+                    ));
+                    return;
+                case "flashlight_set":
+                case "flashlight_intensity":
+                case "flashlight_brightness":
+                case "torch_set":
+                case "torch_intensity":
+                case "torch_brightness": {
+                    int pct = value != null ? value : 100;
+                    call.resolve(applyTorchPercent(pct));
+                    return;
+                }
+                case "flashlight_up":
+                case "flashlight_brighter":
+                case "torch_up":
+                case "torch_brighter":
+                    call.resolve(stepTorchIntensity(true));
+                    return;
+                case "flashlight_down":
+                case "flashlight_dimmer":
+                case "torch_down":
+                case "torch_dimmer":
+                    call.resolve(stepTorchIntensity(false));
+                    return;
+                case "flashlight_status":
+                case "torch_status":
+                    refreshTorchCapabilities();
+                    call.resolve(buildTorchStatePayload(
+                        true,
+                        torchEnabled
+                            ? ("Flashlight is ON" + (torchStrengthSupported ? (" at " + getCurrentTorchPercent() + "% (Level " + torchStrengthLevel + "/" + torchMaxStrengthLevel + ")") : ""))
+                            : "Flashlight is OFF"
+                    ));
                     return;
                 case "lock_screen":
                 case "lock": {
@@ -2043,20 +2203,300 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
         }
     }
 
-    private void setTorch(boolean enabled) throws Exception {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+    private void initTorchSupportAndCallback() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return;
+        try {
+            refreshTorchCapabilities();
             CameraManager camManager = (CameraManager) getContext().getSystemService(Context.CAMERA_SERVICE);
-            if (camManager != null) {
-                for (String cameraId : camManager.getCameraIdList()) {
-                    CameraCharacteristics chars = camManager.getCameraCharacteristics(cameraId);
-                    Boolean hasFlash = chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE);
-                    if (hasFlash != null && hasFlash) {
-                        camManager.setTorchMode(cameraId, enabled);
-                        torchEnabled = enabled;
-                        return;
-                    }
+            if (camManager == null) return;
+            if (torchCallback != null) {
+                try {
+                    camManager.unregisterTorchCallback(torchCallback);
+                } catch (Exception ignored) {
                 }
             }
+            torchCallback = new CameraManager.TorchCallback() {
+                @Override
+                public void onTorchModeChanged(String cameraId, boolean enabled) {
+                    if (torchCameraId != null && !torchCameraId.equals(cameraId)) return;
+                    torchEnabled = enabled;
+                    if (!enabled) {
+                        torchStrengthLevel = 0;
+                    } else if (torchStrengthLevel <= 0) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && torchStrengthSupported) {
+                            try {
+                                torchStrengthLevel = camManager.getTorchStrengthLevel(cameraId);
+                                if (torchStrengthLevel > 0) {
+                                    torchLastNonZeroLevel = torchStrengthLevel;
+                                }
+                            } catch (Exception ignored) {
+                                torchStrengthLevel = torchDefaultStrengthLevel;
+                            }
+                        } else {
+                            torchStrengthLevel = 1;
+                        }
+                    }
+                    emitTorchStateEvent();
+                }
+
+                @Override
+                public void onTorchStrengthLevelChanged(String cameraId, int newStrengthLevel) {
+                    if (torchCameraId != null && !torchCameraId.equals(cameraId)) return;
+                    torchStrengthLevel = Math.max(0, newStrengthLevel);
+                    torchEnabled = newStrengthLevel > 0;
+                    if (newStrengthLevel > 0) {
+                        torchLastNonZeroLevel = newStrengthLevel;
+                    }
+                    emitTorchStateEvent();
+                }
+            };
+            camManager.registerTorchCallback(torchCallback, null);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void unregisterTorchCallback() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || torchCallback == null) return;
+        try {
+            CameraManager camManager = (CameraManager) getContext().getSystemService(Context.CAMERA_SERVICE);
+            if (camManager != null) {
+                camManager.unregisterTorchCallback(torchCallback);
+            }
+        } catch (Exception ignored) {
+        }
+        torchCallback = null;
+    }
+
+    private void emitTorchStateEvent() {
+        try {
+            JSObject payload = buildTorchStatePayload(true, "");
+            notifyListeners("nativeTorchState", payload, true);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void refreshTorchCapabilities() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+            torchHardwareAvailable = false;
+            torchStrengthSupported = false;
+            return;
+        }
+        try {
+            CameraManager camManager = (CameraManager) getContext().getSystemService(Context.CAMERA_SERVICE);
+            if (camManager == null) return;
+            String selectedId = null;
+            CameraCharacteristics selectedChars = null;
+
+            for (String cameraId : camManager.getCameraIdList()) {
+                CameraCharacteristics chars = camManager.getCameraCharacteristics(cameraId);
+                Boolean hasFlash = chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE);
+                if (hasFlash == null || !hasFlash) continue;
+
+                Integer lensFacing = chars.get(CameraCharacteristics.LENS_FACING);
+                if (lensFacing != null && lensFacing == CameraCharacteristics.LENS_FACING_BACK) {
+                    selectedId = cameraId;
+                    selectedChars = chars;
+                    break;
+                }
+                if (selectedId == null) {
+                    selectedId = cameraId;
+                    selectedChars = chars;
+                }
+            }
+
+            if (selectedId == null || selectedChars == null) {
+                torchHardwareAvailable = false;
+                torchStrengthSupported = false;
+                torchCameraId = null;
+                return;
+            }
+
+            torchCameraId = selectedId;
+            torchHardwareAvailable = true;
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                Integer maxLevel = selectedChars.get(CameraCharacteristics.FLASH_INFO_STRENGTH_MAXIMUM_LEVEL);
+                Integer defLevel = selectedChars.get(CameraCharacteristics.FLASH_INFO_STRENGTH_DEFAULT_LEVEL);
+                torchMaxStrengthLevel = (maxLevel != null && maxLevel >= 1) ? maxLevel : 1;
+                torchDefaultStrengthLevel = (defLevel != null && defLevel >= 1 && defLevel <= torchMaxStrengthLevel)
+                        ? defLevel
+                        : torchMaxStrengthLevel;
+                torchStrengthSupported = torchMaxStrengthLevel > 1;
+                if (torchEnabled) {
+                    try {
+                        int liveLevel = camManager.getTorchStrengthLevel(selectedId);
+                        if (liveLevel > 0) {
+                            torchStrengthLevel = liveLevel;
+                            torchLastNonZeroLevel = liveLevel;
+                        }
+                    } catch (Exception ignored) {
+                    }
+                }
+            } else {
+                torchMaxStrengthLevel = 1;
+                torchDefaultStrengthLevel = 1;
+                torchStrengthSupported = false;
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private int getCurrentTorchPercent() {
+        if (!torchEnabled) return 0;
+        if (!torchStrengthSupported || torchMaxStrengthLevel <= 1) return 100;
+        int lvl = torchStrengthLevel > 0 ? torchStrengthLevel : torchDefaultStrengthLevel;
+        return Math.max(1, Math.min(100, Math.round((lvl * 100f) / torchMaxStrengthLevel)));
+    }
+
+    private int percentToTorchLevel(int percent) {
+        if (percent <= 0) return 0;
+        int clampedPct = Math.max(1, Math.min(100, percent));
+        if (!torchStrengthSupported || torchMaxStrengthLevel <= 1) return 1;
+        return Math.max(1, Math.min(torchMaxStrengthLevel, Math.round((clampedPct / 100.0f) * torchMaxStrengthLevel)));
+    }
+
+    private JSObject buildTorchStatePayload(boolean success, String message) {
+        JSObject ret = new JSObject();
+        ret.put("success", success);
+        ret.put("supported", torchHardwareAvailable);
+        ret.put("strengthSupported", torchStrengthSupported);
+        ret.put("enabled", torchEnabled);
+        ret.put("level", torchEnabled ? Math.max(1, torchStrengthLevel) : 0);
+        ret.put("maxLevel", torchMaxStrengthLevel);
+        ret.put("defaultLevel", torchDefaultStrengthLevel);
+        ret.put("percent", getCurrentTorchPercent());
+        ret.put("message", message);
+        return ret;
+    }
+
+    private void setTorch(boolean enabled) throws Exception {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+            throw new Exception("Flashlight control requires Android 6.0 or higher.");
+        }
+        refreshTorchCapabilities();
+        CameraManager camManager = (CameraManager) getContext().getSystemService(Context.CAMERA_SERVICE);
+        if (camManager == null || torchCameraId == null) {
+            throw new Exception("No camera flashlight hardware found on this device.");
+        }
+
+        if (!enabled) {
+            camManager.setTorchMode(torchCameraId, false);
+            torchEnabled = false;
+            torchStrengthLevel = 0;
+            emitTorchStateEvent();
+            return;
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && torchStrengthSupported) {
+            int targetLevel = torchLastNonZeroLevel > 0
+                    ? Math.max(1, Math.min(torchMaxStrengthLevel, torchLastNonZeroLevel))
+                    : torchDefaultStrengthLevel;
+            camManager.turnOnTorchWithStrengthLevel(torchCameraId, targetLevel);
+            torchEnabled = true;
+            torchStrengthLevel = targetLevel;
+            torchLastNonZeroLevel = targetLevel;
+        } else {
+            camManager.setTorchMode(torchCameraId, true);
+            torchEnabled = true;
+            torchStrengthLevel = 1;
+        }
+        emitTorchStateEvent();
+    }
+
+    private JSObject applyTorchPercent(int rawPercent) throws Exception {
+        refreshTorchCapabilities();
+        if (!torchHardwareAvailable || torchCameraId == null) {
+            return buildTorchStatePayload(false, "No camera flashlight found on this device.");
+        }
+
+        int clampedPct = Math.max(0, Math.min(100, rawPercent));
+        if (clampedPct == 0) {
+            setTorch(false);
+            return buildTorchStatePayload(true, "Flashlight turned OFF (0%)");
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && torchStrengthSupported) {
+            int targetLevel = percentToTorchLevel(clampedPct);
+            return applyTorchLevel(targetLevel);
+        }
+
+        // Graceful fallback for Android < 13 or single-level LED hardware
+        setTorch(true);
+        return buildTorchStatePayload(
+            true,
+            "Flashlight turned ON (variable brightness levels require Android 13+ with multi-level flash hardware)"
+        );
+    }
+
+    private JSObject applyTorchLevel(int rawLevel) throws Exception {
+        refreshTorchCapabilities();
+        CameraManager camManager = (CameraManager) getContext().getSystemService(Context.CAMERA_SERVICE);
+        if (camManager == null || !torchHardwareAvailable || torchCameraId == null) {
+            return buildTorchStatePayload(false, "No camera flashlight found on this device.");
+        }
+
+        if (rawLevel <= 0) {
+            setTorch(false);
+            return buildTorchStatePayload(true, "Flashlight turned OFF");
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && torchStrengthSupported) {
+            int targetLevel = Math.max(1, Math.min(torchMaxStrengthLevel, rawLevel));
+            camManager.turnOnTorchWithStrengthLevel(torchCameraId, targetLevel);
+            torchEnabled = true;
+            torchStrengthLevel = targetLevel;
+            torchLastNonZeroLevel = targetLevel;
+            emitTorchStateEvent();
+            int actualPct = getCurrentTorchPercent();
+            return buildTorchStatePayload(
+                true,
+                "Flashlight intensity set to " + actualPct + "% (Level " + targetLevel + "/" + torchMaxStrengthLevel + ")"
+            );
+        }
+
+        setTorch(true);
+        return buildTorchStatePayload(
+            true,
+            "Flashlight turned ON (your device LED only supports ON/OFF without variable intensity levels)"
+        );
+    }
+
+    private JSObject stepTorchIntensity(boolean increase) throws Exception {
+        refreshTorchCapabilities();
+        if (!torchHardwareAvailable || torchCameraId == null) {
+            return buildTorchStatePayload(false, "No camera flashlight found on this device.");
+        }
+
+        if (!torchStrengthSupported || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            setTorch(increase);
+            return buildTorchStatePayload(
+                true,
+                increase
+                    ? "Flashlight turned ON (variable intensity levels are not supported on this device)"
+                    : "Flashlight turned OFF"
+            );
+        }
+
+        int step = Math.max(1, Math.round(torchMaxStrengthLevel * 0.20f));
+        if (increase) {
+            if (!torchEnabled) {
+                int startLevel = Math.max(1, Math.min(torchMaxStrengthLevel, Math.round(torchMaxStrengthLevel * 0.40f)));
+                return applyTorchLevel(startLevel);
+            }
+            int current = torchStrengthLevel > 0 ? torchStrengthLevel : torchDefaultStrengthLevel;
+            int nextLevel = Math.min(torchMaxStrengthLevel, current + step);
+            return applyTorchLevel(nextLevel);
+        } else {
+            if (!torchEnabled) {
+                return buildTorchStatePayload(true, "Flashlight is already OFF");
+            }
+            int current = torchStrengthLevel > 0 ? torchStrengthLevel : torchDefaultStrengthLevel;
+            if (current <= 1) {
+                setTorch(false);
+                return buildTorchStatePayload(true, "Flashlight dimmed to minimum and turned OFF");
+            }
+            int nextLevel = Math.max(1, current - step);
+            return applyTorchLevel(nextLevel);
         }
     }
 

@@ -74,9 +74,31 @@ interface NativeAndroidResult {
   isCharging?: boolean;
   volumePercent?: number;
   torchEnabled?: boolean;
+  torchStrengthSupported?: boolean;
+  torchLevel?: number;
+  torchMaxLevel?: number;
+  torchPercent?: number;
+  supported?: boolean;
+  strengthSupported?: boolean;
+  enabled?: boolean;
+  level?: number;
+  maxLevel?: number;
+  defaultLevel?: number;
+  percent?: number;
   handsFreeServiceRunning?: boolean;
   deviceModel?: string;
   androidVersion?: string;
+}
+
+export interface NativeTorchInfo {
+  supported: boolean;
+  strengthSupported: boolean;
+  enabled: boolean;
+  level: number;
+  maxLevel: number;
+  defaultLevel: number;
+  percent: number;
+  message?: string;
 }
 
 export interface NativePermissionsStatus {
@@ -171,6 +193,8 @@ export interface AndroidAutomationPluginInterface {
   setVolumePercent(options: { level: number; stream?: string }): Promise<NativeAndroidResult>;
   mediaControl(options: { command: string }): Promise<NativeAndroidResult>;
   getDeviceStatus(): Promise<NativeAndroidResult>;
+  getTorchInfo(): Promise<NativeAndroidResult>;
+  setTorchIntensity(options: { percent?: number; level?: number }): Promise<NativeAndroidResult>;
   shareText(options: { title?: string; text: string }): Promise<NativeAndroidResult>;
   systemControl(options: { action: string; value?: number }): Promise<NativeAndroidResult>;
   uiAutomation(options: {
@@ -240,6 +264,10 @@ export interface AndroidAutomationPluginInterface {
   addListener(
     eventName: 'nativeScreenShareState',
     listenerFunc: (event: NativeScreenShareStateEvent) => void
+  ): Promise<{ remove: () => Promise<void> }>;
+  addListener(
+    eventName: 'nativeTorchState',
+    listenerFunc: (event: NativeAndroidResult) => void
   ): Promise<{ remove: () => Promise<void> }>;
 }
 
@@ -594,6 +622,107 @@ export async function requestNativeUnrestrictedBattery(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+export async function getNativeTorchInfo(): Promise<NativeTorchInfo> {
+  const fallback: NativeTorchInfo = {
+    supported: false,
+    strengthSupported: false,
+    enabled: false,
+    level: 0,
+    maxLevel: 1,
+    defaultLevel: 1,
+    percent: 0,
+  };
+  if (!isNativeApp()) return fallback;
+  try {
+    const res = await AndroidAutomation.getTorchInfo();
+    return {
+      supported: Boolean(res?.supported),
+      strengthSupported: Boolean(res?.strengthSupported),
+      enabled: Boolean(res?.enabled),
+      level: typeof res?.level === 'number' ? res.level : 0,
+      maxLevel: typeof res?.maxLevel === 'number' ? Math.max(1, res.maxLevel) : 1,
+      defaultLevel: typeof res?.defaultLevel === 'number' ? Math.max(1, res.defaultLevel) : 1,
+      percent: typeof res?.percent === 'number' ? res.percent : 0,
+      message: res?.message,
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+export async function setNativeTorchIntensity(percent: number): Promise<NativeTorchInfo> {
+  const clamped = Math.max(0, Math.min(100, Math.round(percent)));
+  if (!isNativeApp()) {
+    return {
+      supported: false,
+      strengthSupported: false,
+      enabled: false,
+      level: 0,
+      maxLevel: 1,
+      defaultLevel: 1,
+      percent: 0,
+      message: 'Flashlight control requires the installed JARVIS Android APK.',
+    };
+  }
+  try {
+    const res = await AndroidAutomation.setTorchIntensity({ percent: clamped });
+    return {
+      supported: Boolean(res?.supported),
+      strengthSupported: Boolean(res?.strengthSupported),
+      enabled: Boolean(res?.enabled),
+      level: typeof res?.level === 'number' ? res.level : 0,
+      maxLevel: typeof res?.maxLevel === 'number' ? Math.max(1, res.maxLevel) : 1,
+      defaultLevel: typeof res?.defaultLevel === 'number' ? Math.max(1, res.defaultLevel) : 1,
+      percent: typeof res?.percent === 'number' ? res.percent : clamped,
+      message: res?.message,
+    };
+  } catch (err) {
+    return {
+      supported: false,
+      strengthSupported: false,
+      enabled: false,
+      level: 0,
+      maxLevel: 1,
+      defaultLevel: 1,
+      percent: 0,
+      message: (err as Error)?.message || 'Flashlight control failed.',
+    };
+  }
+}
+
+export function subscribeNativeTorchState(
+  onUpdate: (info: NativeTorchInfo) => void
+): () => void {
+  if (!isNativeApp()) return () => {};
+  let disposed = false;
+  let removeFn: (() => Promise<void>) | null = null;
+  void AndroidAutomation.addListener('nativeTorchState', (ev) => {
+    if (disposed || !ev) return;
+    onUpdate({
+      supported: Boolean(ev.supported),
+      strengthSupported: Boolean(ev.strengthSupported),
+      enabled: Boolean(ev.enabled),
+      level: typeof ev.level === 'number' ? ev.level : 0,
+      maxLevel: typeof ev.maxLevel === 'number' ? Math.max(1, ev.maxLevel) : 1,
+      defaultLevel: typeof ev.defaultLevel === 'number' ? Math.max(1, ev.defaultLevel) : 1,
+      percent: typeof ev.percent === 'number' ? ev.percent : 0,
+      message: typeof ev.message === 'string' ? ev.message : undefined,
+    });
+  })
+    .then((handle) => {
+      if (disposed) {
+        void handle.remove().catch(() => {});
+      } else {
+        removeFn = handle.remove;
+      }
+    })
+    .catch(() => {});
+  return () => {
+    disposed = true;
+    if (removeFn) void removeFn().catch(() => {});
+  };
 }
 
 export function subscribeNativeBackgroundCommands(
@@ -3075,10 +3204,30 @@ export async function executeAutomationAction(
     case 'run_android_os_action':
     case 'android_system_control': {
       const action = String(args.command || args.action || 'settings').trim().toLowerCase();
-      const numericVal =
-        args.value !== undefined && args.value !== null && !Number.isNaN(Number(args.value))
-          ? Number(args.value)
-          : undefined;
+      const rawValueStr =
+        args.value !== undefined && args.value !== null ? String(args.value).trim() : '';
+      let numericVal: number | undefined;
+      if (rawValueStr) {
+        const cleaned = rawValueStr.replace(/%$/, '').trim().toLowerCase();
+        if (cleaned && !Number.isNaN(Number(cleaned))) {
+          numericVal = Number(cleaned);
+        } else if (cleaned === 'off' || cleaned === 'zero' || cleaned === 'band') {
+          numericVal = 0;
+        } else if (cleaned === 'min' || cleaned === 'minimum' || cleaned === 'dim' || cleaned === 'low' || cleaned === 'kam') {
+          numericVal = 20;
+        } else if (cleaned === 'medium' || cleaned === 'mid' || cleaned === 'half' || cleaned === 'normal' || cleaned === 'adha') {
+          numericVal = 50;
+        } else if (cleaned === 'high' || cleaned === 'bright' || cleaned === 'tez') {
+          numericVal = 80;
+        } else if (cleaned === 'max' || cleaned === 'maximum' || cleaned === 'full') {
+          numericVal = 100;
+        } else {
+          const digitsMatch = cleaned.match(/\d{1,3}/);
+          if (digitsMatch) {
+            numericVal = Math.max(0, Math.min(100, Number(digitsMatch[0])));
+          }
+        }
+      }
 
       // 1. Inside Native Android APK -> Invoke Capacitor hardware/system plugin directly
       if (native) {
@@ -3120,7 +3269,18 @@ export async function executeAutomationAction(
             ok: res.success,
             tier: 'android',
             summary: res.message || `Executed Android command: ${action}`,
-            response: { status: res.success ? 'success' : 'error', action, message: res.message },
+            response: {
+              status: res.success ? 'success' : 'error',
+              action,
+              message: res.message,
+              ...(res.percent !== undefined ? { percent: res.percent } : {}),
+              ...(res.level !== undefined ? { level: res.level } : {}),
+              ...(res.maxLevel !== undefined ? { maxLevel: res.maxLevel } : {}),
+              ...(res.strengthSupported !== undefined
+                ? { strengthSupported: res.strengthSupported }
+                : {}),
+              ...(res.enabled !== undefined ? { enabled: res.enabled } : {}),
+            },
           };
         } catch (err) {
           return {

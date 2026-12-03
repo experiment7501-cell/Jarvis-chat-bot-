@@ -568,6 +568,106 @@
   color: #9A8E80;
 }
 
+.clay-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 8px;
+  border-radius: 9999px;
+  outline: none;
+  cursor: pointer;
+  background: linear-gradient(
+    to right,
+    #2C6769 0%,
+    #2C6769 var(--slider-pct, 70%),
+    rgba(31, 27, 24, 0.12) var(--slider-pct, 70%),
+    rgba(31, 27, 24, 0.12) 100%
+  );
+  transition: opacity 150ms ease;
+}
+
+.dark .clay-slider {
+  background: linear-gradient(
+    to right,
+    #63BEB9 0%,
+    #63BEB9 var(--slider-pct, 70%),
+    rgba(244, 238, 230, 0.14) var(--slider-pct, 70%),
+    rgba(244, 238, 230, 0.14) 100%
+  );
+}
+
+.clay-slider.clay-slider-warm {
+  background: linear-gradient(
+    to right,
+    #D66A36 0%,
+    #D66A36 var(--slider-pct, 0%),
+    rgba(31, 27, 24, 0.12) var(--slider-pct, 0%),
+    rgba(31, 27, 24, 0.12) 100%
+  );
+}
+
+.dark .clay-slider.clay-slider-warm {
+  background: linear-gradient(
+    to right,
+    #F09A5B 0%,
+    #F09A5B var(--slider-pct, 0%),
+    rgba(244, 238, 230, 0.14) var(--slider-pct, 0%),
+    rgba(244, 238, 230, 0.14) 100%
+  );
+}
+
+.clay-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 9999px;
+  background: #FFFDF9;
+  border: 2.5px solid #2C6769;
+  box-shadow: 0 3px 8px rgba(31, 27, 24, 0.2), inset 0 1px 1px rgba(255, 255, 255, 0.9);
+  transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.clay-slider::-webkit-slider-thumb:active {
+  transform: scale(1.12);
+}
+
+.dark .clay-slider::-webkit-slider-thumb {
+  background: #F4EEE6;
+  border-color: #63BEB9;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+}
+
+.clay-slider.clay-slider-warm::-webkit-slider-thumb {
+  border-color: #D66A36;
+}
+
+.dark .clay-slider.clay-slider-warm::-webkit-slider-thumb {
+  border-color: #F09A5B;
+}
+
+.clay-slider::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border-radius: 9999px;
+  background: #FFFDF9;
+  border: 2.5px solid #2C6769;
+  box-shadow: 0 3px 8px rgba(31, 27, 24, 0.2);
+}
+
+.dark .clay-slider::-moz-range-thumb {
+  background: #F4EEE6;
+  border-color: #63BEB9;
+}
+
+.clay-slider.clay-slider-warm::-moz-range-thumb {
+  border-color: #D66A36;
+}
+
+.dark .clay-slider.clay-slider-warm::-moz-range-thumb {
+  border-color: #F09A5B;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

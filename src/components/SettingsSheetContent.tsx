@@ -1,9 +1,14 @@
-import React, { useState } from 'react';
-import { motion } from 'motion/react';
+import React, { useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { Users, ChevronRight, ChevronDown, ChevronUp, Monitor } from 'lucide-react';
 import type { AppSettings, MemoryCategory, MemoryItem, VoiceEngineType } from '../types';
-import { haptics } from '../lib/haptics';
-import { SPRING_SNAPPY } from '../lib/motion';
+import {
+  getHapticsIntensity,
+  getHapticsIntensityLabel,
+  haptics,
+  setHapticsIntensity,
+} from '../lib/haptics';
+import { EASE_OUT_EXPO, SPRING_SNAPPY } from '../lib/motion';
 import { getBridgeUrl, DEFAULT_LOCAL_BRIDGE_URL, isAndroidDevice } from '../lib/automationBridge';
 import { PWAInstallButton } from './PWAInstallButton';
 import { VoiceEngineCard } from './VoiceEngineCard';
@@ -92,10 +97,26 @@ const SettingsSheetContent: React.FC<SettingsSheetContentProps> = ({
   onOpenContacts,
 }) => {
   const isDesktopPc = !isAndroidDevice();
+  const [showHapticsSlider, setShowHapticsSlider] = useState(false);
+  const [hapticsIntensity, setHapticsIntensityState] = useState<number>(() => getHapticsIntensity());
+  const lastHapticPreviewRef = useRef(0);
   const [showRemoteBridge, setShowRemoteBridge] = useState<boolean>(() => {
     const customBridge = getBridgeUrl().trim();
     return Boolean(customBridge) && customBridge !== DEFAULT_LOCAL_BRIDGE_URL;
   });
+
+  const handleHapticsIntensityChange = (nextVal: number, forcePreview = false) => {
+    const saved = setHapticsIntensity(nextVal);
+    setHapticsIntensityState(saved);
+    if (!settings.haptics) {
+      onUpdateSetting('haptics', true);
+    }
+    const now = Date.now();
+    if (forcePreview || now - lastHapticPreviewRef.current >= 85) {
+      lastHapticPreviewRef.current = now;
+      haptics.preview(saved);
+    }
+  };
 
   return (
     <div className="space-y-5 pb-2">
@@ -181,12 +202,132 @@ const SettingsSheetContent: React.FC<SettingsSheetContentProps> = ({
             checked={settings.spokenReplies}
             onChange={(val) => onUpdateSetting('spokenReplies', val)}
           />
-          <SettingToggleRow
-            title="Haptics"
-            description="Subtle vibration feedback"
-            checked={settings.haptics}
-            onChange={(val) => onUpdateSetting('haptics', val)}
-          />
+          <div>
+            <div className="w-full min-h-[56px] px-4 py-3 flex items-center justify-between gap-3 hover:bg-[#1F1B18]/[0.025] dark:hover:bg-[#F4EEE6]/[0.045] transition-colors">
+              <button
+                type="button"
+                onClick={() => {
+                  haptics.light();
+                  setShowHapticsSlider((prev) => !prev);
+                }}
+                aria-expanded={showHapticsSlider}
+                aria-controls="haptics-intensity-panel"
+                className="min-w-0 flex-1 flex items-center justify-between gap-2 text-left"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <p className="text-sm font-semibold text-[#1F1B18] dark:text-[#F4EEE6]">Haptics</p>
+                    <motion.span
+                      animate={{ rotate: showHapticsSlider ? 180 : 0 }}
+                      transition={SPRING_SNAPPY}
+                      className="text-[#8A8075] dark:text-[#8E8275] inline-flex"
+                    >
+                      <ChevronDown size={14} />
+                    </motion.span>
+                  </div>
+                  <p className="text-xs text-[#6B6259] dark:text-[#A89C8E] mt-0.5 truncate">
+                    {settings.haptics
+                      ? `Vibration intensity · ${hapticsIntensity}% (${getHapticsIntensityLabel(hapticsIntensity)})`
+                      : 'Tap to adjust vibration intensity'}
+                  </p>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                role="switch"
+                aria-label="Toggle haptic feedback"
+                aria-checked={settings.haptics}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const next = !settings.haptics;
+                  onUpdateSetting('haptics', next);
+                  if (next) {
+                    haptics.preview(hapticsIntensity);
+                  }
+                }}
+                className={`w-12 h-7 rounded-full p-1 transition-colors duration-150 shrink-0 flex items-center justify-start ${
+                  settings.haptics ? 'clay-btn-teal' : 'clay-inset'
+                }`}
+              >
+                <motion.span
+                  initial={false}
+                  animate={{ x: settings.haptics ? 20 : 0 }}
+                  transition={SPRING_SNAPPY}
+                  className="w-5 h-5 rounded-full bg-[#FFFDF9] dark:bg-[#F4EEE6] shadow-sm transform-gpu"
+                />
+              </button>
+            </div>
+
+            <AnimatePresence initial={false}>
+              {showHapticsSlider && (
+                <motion.div
+                  id="haptics-intensity-panel"
+                  initial={{ height: 0, opacity: 0 }}
+                  animate={{ height: 'auto', opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }}
+                  transition={{ duration: 0.22, ease: EASE_OUT_EXPO }}
+                  className="overflow-hidden"
+                >
+                  <div className="px-4 pb-3.5 pt-1 space-y-2.5">
+                    <div className="rounded-2xl clay-inset px-3.5 py-3 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-semibold text-[#5E544B] dark:text-[#C9BEB0]">
+                          Vibration Intensity
+                        </span>
+                        <span className="text-[11px] font-mono tabular-nums font-semibold px-2 py-0.5 rounded-lg bg-[#2C6769]/12 dark:bg-[#63BEB9]/16 text-[#2C6769] dark:text-[#63BEB9]">
+                          {hapticsIntensity}% · {getHapticsIntensityLabel(hapticsIntensity)}
+                        </span>
+                      </div>
+
+                      <div className="py-1.5 flex items-center">
+                        <input
+                          type="range"
+                          min={10}
+                          max={100}
+                          step={5}
+                          value={hapticsIntensity}
+                          aria-label="Haptic vibration intensity"
+                          style={
+                            {
+                              '--slider-pct': `${((hapticsIntensity - 10) / 90) * 100}%`,
+                            } as React.CSSProperties
+                          }
+                          onChange={(e) => handleHapticsIntensityChange(Number(e.target.value))}
+                          onPointerUp={() => haptics.preview(hapticsIntensity)}
+                          className="clay-slider"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {[
+                          { label: 'Gentle', value: 25 },
+                          { label: 'Balanced', value: 65 },
+                          { label: 'Strong', value: 100 },
+                        ].map((preset) => {
+                          const isSelected = Math.abs(hapticsIntensity - preset.value) <= 5;
+                          return (
+                            <button
+                              key={preset.label}
+                              type="button"
+                              onClick={() => handleHapticsIntensityChange(preset.value, true)}
+                              className={`min-h-[32px] rounded-xl text-[11px] font-semibold transition-colors ${
+                                isSelected
+                                  ? 'clay-btn-teal'
+                                  : 'clay-btn-soft text-[#5E544B] dark:text-[#C9BEB0]'
+                              }`}
+                            >
+                              {preset.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
         </div>
       </section>
 
