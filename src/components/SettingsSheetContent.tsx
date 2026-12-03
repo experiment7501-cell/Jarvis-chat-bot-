@@ -5,7 +5,7 @@ import type { AppSettings, MemoryCategory, MemoryItem, VoiceEngineType } from '.
 import { haptics } from '../lib/haptics';
 import { SPRING_SNAPPY } from '../lib/motion';
 import { getCustomBackendUrl } from '../lib/apiConfig';
-import { getBridgeUrl, DEFAULT_LOCAL_BRIDGE_URL } from '../lib/automationBridge';
+import { getBridgeUrl, DEFAULT_LOCAL_BRIDGE_URL, isAndroidDevice } from '../lib/automationBridge';
 import { PWAInstallButton } from './PWAInstallButton';
 import { VoiceEngineCard } from './VoiceEngineCard';
 import { MemoryBankCard } from './MemoryBankCard';
@@ -92,6 +92,7 @@ const SettingsSheetContent: React.FC<SettingsSheetContentProps> = ({
   onClearMemories,
   onOpenContacts,
 }) => {
+  const isDesktopPc = !isAndroidDevice();
   const [showAdvanced, setShowAdvanced] = useState<boolean>(() => {
     const customBackend = getCustomBackendUrl().trim();
     const customBridge = getBridgeUrl().trim();
@@ -213,16 +214,17 @@ const SettingsSheetContent: React.FC<SettingsSheetContentProps> = ({
         />
       </section>
 
-      {/* Automation & API */}
+      {/* System & API */}
       <section className="space-y-2">
-        <SectionLabel>Automation &amp; API</SectionLabel>
+        <SectionLabel>System &amp; API</SectionLabel>
         <div className="space-y-3">
           <MobileAutomationBridgeCard />
+          {isDesktopPc && <LocalBridgeCard />}
           <GeminiApiKeyCard />
         </div>
       </section>
 
-      {/* Advanced (Backend Server & Desktop Bridge) */}
+      {/* Advanced (Backend Server & Remote Desktop Bridge) */}
       <section className="space-y-2">
         <SectionLabel>Advanced</SectionLabel>
         <div className="rounded-3xl clay-card overflow-hidden">
@@ -241,10 +243,12 @@ const SettingsSheetContent: React.FC<SettingsSheetContentProps> = ({
               </div>
               <div className="min-w-0">
                 <p className="text-sm font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate">
-                  Server &amp; Desktop Bridge
+                  {isDesktopPc ? 'Backend Server' : 'Server & Desktop Bridge'}
                 </p>
                 <p className="text-xs text-[#6B6259] dark:text-[#A89C8E] truncate">
-                  Custom backend host and PC companion
+                  {isDesktopPc
+                    ? 'Custom API server endpoint'
+                    : 'Custom backend host and remote PC bridge'}
                 </p>
               </div>
             </div>
@@ -259,7 +263,7 @@ const SettingsSheetContent: React.FC<SettingsSheetContentProps> = ({
         {showAdvanced && (
           <div className="space-y-3 pt-1">
             <BackendServerCard />
-            <LocalBridgeCard />
+            {!isDesktopPc && <LocalBridgeCard />}
           </div>
         )}
       </section>

@@ -40,11 +40,16 @@
     -moz-osx-font-smoothing: grayscale;
     -webkit-tap-highlight-color: transparent;
     overscroll-behavior-y: none;
+    text-rendering: optimizeLegibility;
   }
 
   button,
-  a {
+  a,
+  [role="button"],
+  [role="switch"] {
     touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
   }
 }
 
@@ -64,13 +69,14 @@
       radial-gradient(circle at 86% 92%, rgba(44, 103, 105, 0.14) 0%, transparent 52%);
   }
 
-  /* Sculpted tactile clay surfaces — streamlined 2-layer shadows for 60/120fps mobile scrolling */
+  /* Sculpted tactile clay surfaces — streamlined 2-layer shadows + layout containment for 60/120fps scrolling */
   .clay-card {
     background: linear-gradient(155deg, #FFFDF9 0%, #F7F2E9 100%);
     box-shadow:
       0 8px 20px -8px rgba(102, 79, 57, 0.14),
       inset 0 1.5px 2px rgba(255, 255, 255, 0.94);
     border: 1px solid rgba(255, 255, 255, 0.78);
+    contain: layout style;
   }
 
   .dark .clay-card {
@@ -101,12 +107,31 @@
     background: linear-gradient(180deg, #ECE5D9 0%, #F4EFE6 100%);
     box-shadow: inset 0 2px 5px rgba(110, 88, 66, 0.13);
     border: 1px solid rgba(164, 141, 114, 0.18);
+    transition: border-color 150ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 150ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .clay-inset:focus-within,
+  input.clay-inset:focus,
+  textarea.clay-inset:focus {
+    border-color: rgba(44, 103, 105, 0.48);
+    box-shadow:
+      inset 0 2px 5px rgba(110, 88, 66, 0.12),
+      0 0 0 2px rgba(44, 103, 105, 0.14);
   }
 
   .dark .clay-inset {
     background: linear-gradient(180deg, #120F0D 0%, #171310 100%);
     box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.55);
     border: 1px solid rgba(255, 240, 224, 0.08);
+  }
+
+  .dark .clay-inset:focus-within,
+  .dark input.clay-inset:focus,
+  .dark textarea.clay-inset:focus {
+    border-color: rgba(99, 190, 185, 0.45);
+    box-shadow:
+      inset 0 2px 6px rgba(0, 0, 0, 0.52),
+      0 0 0 2px rgba(99, 190, 185, 0.16);
   }
 
   .clay-btn-primary {
@@ -366,6 +391,11 @@
     /* Kept flat for crisp subpixel rendering without GPU drop-shadow passes */
   }
 
+  .custom-scrollbar {
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+  }
+
   .custom-scrollbar::-webkit-scrollbar {
     width: 5px;
     height: 5px;
@@ -398,6 +428,7 @@
   /* Pure GPU Transform + Opacity Sheet Surfaces (Zero Frame-Drop Blur Re-sampling) */
   .water-backdrop {
     background-color: rgba(24, 20, 17, 0.42);
+    will-change: opacity;
   }
 
   .dark .water-backdrop {
@@ -416,6 +447,8 @@
       0 20px 44px -12px rgba(78, 56, 38, 0.22),
       inset 0 1.5px 2px rgba(255, 255, 255, 0.98);
     border: 1px solid rgba(255, 255, 255, 0.92);
+    backface-visibility: hidden;
+    will-change: transform, opacity;
   }
 
   .dark .water-glass-sheet {
@@ -442,12 +475,14 @@
 
   .orb-ambient-ring {
     animation: orbAmbientBreath 4.2s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+    will-change: transform, opacity;
   }
 
   /* Content visibility for long chat threads: skips off-screen layout & paint work */
   .chat-msg-contain {
     content-visibility: auto;
     contain-intrinsic-size: 0 96px;
+    contain: layout style;
   }
 }
 

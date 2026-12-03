@@ -1,4 +1,10 @@
 import { clearGoogleAccessToken, getGoogleAccessToken } from './firebaseAuth';
+import { isNativeApp } from './apiConfig';
+import {
+  listNativePhonebookContacts,
+  searchNativePhonebookContacts,
+  type NativePhonebookContact,
+} from './automationBridge';
 
 const PEOPLE_API_BASE = 'https://people.googleapis.com/v1';
 
@@ -25,7 +31,7 @@ export interface ContactRecord {
   address?: string;
   birthday?: string;
   photoUrl?: string;
-  source: 'contacts' | 'other' | 'local';
+  source: 'contacts' | 'other' | 'local' | 'device';
 }
 
 const STORAGE_LOCAL_CONTACTS_KEY = 'jarvis_local_contacts_v1';
@@ -552,23 +558,46 @@ function filterContactsLocally(list: ContactRecord[], rawQuery: string): Contact
   );
 }
 
+function mapNativePhonebookContact(c: NativePhonebookContact): ContactRecord {
+  const parts = (c.displayName || '').trim().split(/\s+/);
+  return {
+    resourceName: `device/${c.id}`,
+    displayName: c.displayName || c.phones[0] || 'Unnamed Contact',
+    givenName: parts[0] || c.displayName || '',
+    familyName: parts.slice(1).join(' '),
+    phones: (c.phones || []).map((value) => ({ value, type: 'mobile' })),
+    emails: [],
+    source: 'device',
+  };
+}
+
 export async function listAllAvailableContacts(pageSize = 150): Promise<ContactRecord[]> {
   const local = getLocalContacts();
   const hasGoogleToken = Boolean(getGoogleAccessToken());
 
+  let deviceContacts: ContactRecord[] = [];
+  if (isNativeApp()) {
+    const nativeRes = await listNativePhonebookContacts(Math.min(100, pageSize));
+    deviceContacts = nativeRes.contacts.map(mapNativePhonebookContact);
+  }
+
+  const baseLocalAndDevice = mergeContactsLists(deviceContacts, local);
+
   if (!hasGoogleToken) {
-    if (local.length > 0) return local;
+    if (baseLocalAndDevice.length > 0) return baseLocalAndDevice;
     throw new ContactsAuthError(
       'not_signed_in',
-      'Import phone contacts or sign in with Google Contacts so JARVIS can find numbers.'
+      isNativeApp()
+        ? 'Allow Contacts permission in Settings → Android Permissions so JARVIS can read your phonebook.'
+        : 'Import phone contacts or sign in with Google Contacts so JARVIS can find numbers.'
     );
   }
 
   try {
     const google = await listGoogleContacts(pageSize);
-    return mergeContactsLists(google, local);
+    return mergeContactsLists(google, baseLocalAndDevice);
   } catch (err) {
-    if (local.length > 0) return local;
+    if (baseLocalAndDevice.length > 0) return baseLocalAndDevice;
     throw err;
   }
 }
@@ -578,19 +607,36 @@ export async function searchAllAvailableContacts(rawQuery: string): Promise<Cont
   const localMatches = filterContactsLocally(local, rawQuery);
   const hasGoogleToken = Boolean(getGoogleAccessToken());
 
+  let deviceMatches: ContactRecord[] = [];
+  let devicePermissionRequired = false;
+  if (isNativeApp()) {
+    const nativeRes = await searchNativePhonebookContacts(rawQuery, 20);
+    devicePermissionRequired = Boolean(nativeRes.permissionRequired);
+    deviceMatches = nativeRes.contacts.map(mapNativePhonebookContact);
+  }
+
+  const combinedLocal = mergeContactsLists(deviceMatches, localMatches);
+
   if (!hasGoogleToken) {
-    if (local.length > 0) return localMatches;
+    if (combinedLocal.length > 0) return combinedLocal;
+    if (isNativeApp() && !devicePermissionRequired) {
+      // Native phonebook access is granted, just no matching person found
+      return [];
+    }
+    if (local.length > 0) return [];
     throw new ContactsAuthError(
       'not_signed_in',
-      'Import phone contacts or sign in with Google Contacts so JARVIS can search contacts.'
+      isNativeApp()
+        ? 'Allow Contacts permission in Settings → Android Permissions so JARVIS can search your phonebook.'
+        : 'Import phone contacts or sign in with Google Contacts so JARVIS can search contacts.'
     );
   }
 
   try {
     const googleMatches = await searchGoogleContacts(rawQuery);
-    return mergeContactsLists(googleMatches, localMatches);
+    return mergeContactsLists(googleMatches, combinedLocal);
   } catch (err) {
-    if (localMatches.length > 0) return localMatches;
+    if (combinedLocal.length > 0) return combinedLocal;
     throw err;
   }
 }

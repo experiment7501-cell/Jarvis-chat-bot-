@@ -26,6 +26,14 @@ const CATEGORIES: Array<{ id: 'all' | MemoryCategory; label: string }> = [
   { id: 'corrections', label: 'Corrections' },
 ];
 
+const MEMORY_PLACEHOLDERS: Record<MemoryCategory, string> = {
+  user_profile: 'Save a profile detail — preferred name, role, or location',
+  preferences: 'Set a response style — language, tone, or formatting preference',
+  habits_routines: 'Note a recurring routine, schedule, or daily workflow',
+  facts: 'Record a key fact, project detail, or important reference',
+  corrections: 'Add a permanent correction JARVIS should always follow',
+};
+
 export const MemoryBankCard: React.FC<MemoryBankCardProps> = ({
   memories,
   onAddMemory,
@@ -179,7 +187,7 @@ export const MemoryBankCard: React.FC<MemoryBankCardProps> = ({
                   }
                 }}
                 rows={2}
-                placeholder="e.g., My name is Alex, or I prefer concise Hinglish replies"
+                placeholder={MEMORY_PLACEHOLDERS[newCategory]}
                 maxLength={220}
                 className="w-full rounded-xl bg-[#FCFBF8] dark:bg-[#1B1714] border border-[#1F1B18]/10 dark:border-[#F4EEE6]/14 px-3 py-2 text-xs text-[#1F1B18] dark:text-[#F4EEE6] placeholder-[#8A8075] dark:placeholder-[#8E8275] outline-none resize-none leading-relaxed"
               />
@@ -248,18 +256,17 @@ export const MemoryBankCard: React.FC<MemoryBankCardProps> = ({
         </motion.div>
       ) : (
         <div className="max-h-60 overflow-y-auto space-y-2 pr-0.5 custom-scrollbar">
-          <AnimatePresence initial={false} mode="popLayout">
+          <AnimatePresence initial={false}>
             {visibleMemories.map((item) => {
               const isEditingThis = editingId === item.id;
               return (
                 <motion.div
                   key={item.id}
-                  layout
-                  initial={{ opacity: 0, y: 8, scale: 0.98 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.95, y: -4 }}
-                  transition={{ duration: 0.24, ease: EASE_OUT_EXPO }}
-                  className="rounded-2xl clay-surface-soft px-3.5 py-2.5"
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.18, ease: EASE_OUT_EXPO }}
+                  className="rounded-2xl clay-surface-soft px-3.5 py-2.5 transform-gpu"
                 >
                   {isEditingThis ? (
                     <form
@@ -307,10 +314,11 @@ export const MemoryBankCard: React.FC<MemoryBankCardProps> = ({
                           }
                         }}
                         rows={2}
+                        placeholder={MEMORY_PLACEHOLDERS[editCategory]}
                         maxLength={220}
                         aria-label="Edit memory text"
                         autoFocus
-                        className="w-full rounded-xl bg-[#FCFBF8] dark:bg-[#1B1714] border border-[#1F1B18]/12 dark:border-[#F4EEE6]/14 px-3 py-2 text-xs text-[#1F1B18] dark:text-[#F4EEE6] outline-none resize-none leading-relaxed"
+                        className="w-full rounded-xl bg-[#FCFBF8] dark:bg-[#1B1714] border border-[#1F1B18]/12 dark:border-[#F4EEE6]/14 px-3 py-2 text-xs text-[#1F1B18] dark:text-[#F4EEE6] placeholder-[#8A8075] dark:placeholder-[#8E8275] outline-none resize-none leading-relaxed"
                       />
 
                       <div className="flex items-center justify-end gap-1.5">

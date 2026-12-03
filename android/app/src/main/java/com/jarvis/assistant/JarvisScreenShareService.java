@@ -1,0 +1,416 @@
+package com.jarvis.assistant;
+
+import android.app.Activity;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ServiceInfo;
+import android.graphics.Bitmap;
+import android.graphics.PixelFormat;
+import android.hardware.display.DisplayManager;
+import android.hardware.display.VirtualDisplay;
+import android.media.Image;
+import android.media.ImageReader;
+import android.media.projection.MediaProjection;
+import android.media.projection.MediaProjectionManager;
+import android.os.Build;
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.os.IBinder;
+import android.util.Base64;
+import android.util.DisplayMetrics;
+import android.view.WindowManager;
+
+import androidx.annotation.Nullable;
+import androidx.core.app.NotificationCompat;
+
+import java.io.ByteArrayOutputStream;
+import java.nio.ByteBuffer;
+
+/**
+ * Native Android Foreground Service (foregroundServiceType="mediaProjection") for
+ * real-time continuous Screen Sharing & Visual Grounding across Android 6–15.
+ *
+ * Captures the live device display into an ImageReader VirtualDisplay, downscales
+ * cleanly to ~720p JPEG, caches the newest frame for instant tool inspection, and
+ * emits throttled frames to the JARVIS plugin listener.
+ */
+public class JarvisScreenShareService extends Service {
+    public static final String CHANNEL_ID = "jarvis_screen_share_channel";
+    public static final int NOTIFICATION_ID = 1043;
+    public static final String ACTION_START = "com.jarvis.assistant.ACTION_START_SCREEN_SHARE";
+    public static final String ACTION_STOP = "com.jarvis.assistant.ACTION_STOP_SCREEN_SHARE";
+    public static final String EXTRA_RESULT_CODE = "resultCode";
+    public static final String EXTRA_RESULT_DATA = "resultData";
+    public static final String EXTRA_INTERVAL_MS = "intervalMs";
+
+    public interface FrameListener {
+        void onScreenFrame(String base64Jpeg, int screenWidth, int screenHeight, long timestampMs);
+        void onScreenShareStateChanged(boolean active, String reason);
+    }
+
+    private static volatile boolean running = false;
+    private static volatile FrameListener frameListener;
+    private static volatile String latestFrameBase64;
+    private static volatile long latestFrameTimestampMs = 0L;
+    private static volatile int latestScreenWidth = 0;
+    private static volatile int latestScreenHeight = 0;
+
+    private MediaProjection mediaProjection;
+    private VirtualDisplay virtualDisplay;
+    private ImageReader imageReader;
+    private HandlerThread captureThread;
+    private Handler captureHandler;
+    private int captureWidth = 720;
+    private int captureHeight = 1280;
+    private int fullScreenWidth = 1080;
+    private int fullScreenHeight = 1920;
+    private long frameIntervalMs = 1200L;
+    private long lastEmittedMs = 0L;
+
+    public static boolean isRunning() {
+        return running;
+    }
+
+    public static void setFrameListener(@Nullable FrameListener listener) {
+        frameListener = listener;
+    }
+
+    @Nullable
+    public static String getLatestFrameBase64(long maxAgeMs) {
+        if (!running || latestFrameBase64 == null) return null;
+        if (maxAgeMs > 0 && (System.currentTimeMillis() - latestFrameTimestampMs) > maxAgeMs) {
+            return null;
+        }
+        return latestFrameBase64;
+    }
+
+    public static int getLatestScreenWidth() {
+        return latestScreenWidth;
+    }
+
+    public static int getLatestScreenHeight() {
+        return latestScreenHeight;
+    }
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        createNotificationChannel();
+    }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent == null || ACTION_STOP.equals(intent.getAction())) {
+            stopScreenCapture("Stopped by user");
+            return START_NOT_STICKY;
+        }
+
+        int resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED);
+        Intent resultData = intent.getParcelableExtra(EXTRA_RESULT_DATA);
+        long requestedInterval = intent.getLongExtra(EXTRA_INTERVAL_MS, 1200L);
+        frameIntervalMs = Math.max(500L, Math.min(5000L, requestedInterval));
+
+        if (resultCode != Activity.RESULT_OK || resultData == null) {
+            stopScreenCapture("Missing MediaProjection consent");
+            return START_NOT_STICKY;
+        }
+
+        // Android 14+ (API 34+) REQUIRES startForeground() with FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+        // BEFORE calling MediaProjectionManager.getMediaProjection().
+        Notification notification = buildNotification();
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+                );
+            } else {
+                startForeground(NOTIFICATION_ID, notification);
+            }
+        } catch (Exception e) {
+            notifyState(false, "Foreground service start failed: " + e.getMessage());
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+
+        startProjectionInternal(resultCode, resultData);
+        return START_NOT_STICKY;
+    }
+
+    private void startProjectionInternal(int resultCode, Intent resultData) {
+        releaseProjectionResources();
+
+        try {
+            MediaProjectionManager pm =
+                (MediaProjectionManager) getSystemService(Context.MEDIA_PROJECTION_SERVICE);
+            if (pm == null) {
+                stopScreenCapture("MediaProjectionManager unavailable");
+                return;
+            }
+
+            mediaProjection = pm.getMediaProjection(resultCode, resultData);
+            if (mediaProjection == null) {
+                stopScreenCapture("Failed to create MediaProjection");
+                return;
+            }
+
+            WindowManager wm = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
+            DisplayMetrics metrics = new DisplayMetrics();
+            if (wm != null && wm.getDefaultDisplay() != null) {
+                wm.getDefaultDisplay().getRealMetrics(metrics);
+            } else {
+                metrics = getResources().getDisplayMetrics();
+            }
+
+            fullScreenWidth = Math.max(1, metrics.widthPixels);
+            fullScreenHeight = Math.max(1, metrics.heightPixels);
+            int densityDpi = metrics.densityDpi > 0 ? metrics.densityDpi : DisplayMetrics.DENSITY_DEFAULT;
+
+            // Scale capture resolution cleanly so max dimension <= 720px (fast JPEG, low memory)
+            int maxDim = Math.max(fullScreenWidth, fullScreenHeight);
+            float scale = maxDim > 720 ? (720f / maxDim) : 1f;
+            captureWidth = Math.max(180, Math.round(fullScreenWidth * scale));
+            captureHeight = Math.max(180, Math.round(fullScreenHeight * scale));
+            // Keep dimensions even for hardware encoders/surfaces
+            if ((captureWidth & 1) == 1) captureWidth--;
+            if ((captureHeight & 1) == 1) captureHeight--;
+
+            latestScreenWidth = fullScreenWidth;
+            latestScreenHeight = fullScreenHeight;
+
+            captureThread = new HandlerThread("JarvisScreenShareThread");
+            captureThread.start();
+            captureHandler = new Handler(captureThread.getLooper());
+
+            // Android 14+ REQUIRES registering a MediaProjection.Callback BEFORE createVirtualDisplay()
+            mediaProjection.registerCallback(projectionCallback, captureHandler);
+
+            imageReader = ImageReader.newInstance(
+                captureWidth,
+                captureHeight,
+                PixelFormat.RGBA_8888,
+                2
+            );
+            imageReader.setOnImageAvailableListener(this::handleImageAvailable, captureHandler);
+
+            virtualDisplay = mediaProjection.createVirtualDisplay(
+                "JarvisLiveScreenShare",
+                captureWidth,
+                captureHeight,
+                densityDpi,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                imageReader.getSurface(),
+                null,
+                captureHandler
+            );
+
+            running = true;
+            lastEmittedMs = 0L;
+            notifyState(true, "Native screen sharing active");
+        } catch (Exception e) {
+            stopScreenCapture("Screen capture error: " + e.getMessage());
+        }
+    }
+
+    private final MediaProjection.Callback projectionCallback = new MediaProjection.Callback() {
+        @Override
+        public void onStop() {
+            stopScreenCapture("Screen sharing ended by Android system");
+        }
+    };
+
+    private void handleImageAvailable(ImageReader reader) {
+        Image image = null;
+        try {
+            image = reader.acquireLatestImage();
+            if (image == null) return;
+
+            long now = System.currentTimeMillis();
+            if (lastEmittedMs > 0 && (now - lastEmittedMs) < frameIntervalMs) {
+                return;
+            }
+
+            Image.Plane[] planes = image.getPlanes();
+            if (planes == null || planes.length == 0) return;
+
+            ByteBuffer buffer = planes[0].getBuffer();
+            int pixelStride = planes[0].getPixelStride();
+            int rowStride = planes[0].getRowStride();
+            int imgWidth = image.getWidth();
+            int imgHeight = image.getHeight();
+            int rowPadding = rowStride - pixelStride * imgWidth;
+
+            Bitmap paddedBitmap = Bitmap.createBitmap(
+                imgWidth + (pixelStride > 0 ? rowPadding / pixelStride : 0),
+                imgHeight,
+                Bitmap.Config.ARGB_8888
+            );
+            Bitmap croppedBitmap = null;
+            try {
+                paddedBitmap.copyPixelsFromBuffer(buffer);
+                if (paddedBitmap.getWidth() != imgWidth || paddedBitmap.getHeight() != imgHeight) {
+                    croppedBitmap = Bitmap.createBitmap(paddedBitmap, 0, 0, imgWidth, imgHeight);
+                }
+                Bitmap toEncode = croppedBitmap != null ? croppedBitmap : paddedBitmap;
+
+                ByteArrayOutputStream baos = new ByteArrayOutputStream(32 * 1024);
+                toEncode.compress(Bitmap.CompressFormat.JPEG, 66, baos);
+                String b64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
+
+                latestFrameBase64 = b64;
+                latestFrameTimestampMs = now;
+                lastEmittedMs = now;
+
+                FrameListener listener = frameListener;
+                if (listener != null) {
+                    listener.onScreenFrame(b64, fullScreenWidth, fullScreenHeight, now);
+                }
+            } finally {
+                if (croppedBitmap != null && !croppedBitmap.isRecycled()) {
+                    croppedBitmap.recycle();
+                }
+                if (!paddedBitmap.isRecycled()) {
+                    paddedBitmap.recycle();
+                }
+            }
+        } catch (Throwable ignored) {
+            // Never crash foreground service on transient surface resize frames
+        } finally {
+            if (image != null) {
+                try {
+                    image.close();
+                } catch (Exception ignored) {
+                }
+            }
+        }
+    }
+
+    private void releaseProjectionResources() {
+        try {
+            if (imageReader != null) {
+                imageReader.setOnImageAvailableListener(null, null);
+                imageReader.close();
+            }
+        } catch (Exception ignored) {
+        }
+        imageReader = null;
+
+        try {
+            if (virtualDisplay != null) {
+                virtualDisplay.release();
+            }
+        } catch (Exception ignored) {
+        }
+        virtualDisplay = null;
+
+        try {
+            if (mediaProjection != null) {
+                mediaProjection.unregisterCallback(projectionCallback);
+                mediaProjection.stop();
+            }
+        } catch (Exception ignored) {
+        }
+        mediaProjection = null;
+
+        try {
+            if (captureThread != null) {
+                captureThread.quitSafely();
+            }
+        } catch (Exception ignored) {
+        }
+        captureThread = null;
+        captureHandler = null;
+    }
+
+    private void stopScreenCapture(String reason) {
+        boolean wasRunning = running;
+        running = false;
+        latestFrameBase64 = null;
+        latestFrameTimestampMs = 0L;
+        releaseProjectionResources();
+        if (wasRunning) {
+            notifyState(false, reason);
+        }
+        try {
+            stopForeground(true);
+        } catch (Exception ignored) {
+        }
+        stopSelf();
+    }
+
+    private void notifyState(boolean active, String reason) {
+        FrameListener listener = frameListener;
+        if (listener != null) {
+            try {
+                listener.onScreenShareStateChanged(active, reason);
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    @Override
+    public void onDestroy() {
+        boolean wasRunning = running;
+        running = false;
+        latestFrameBase64 = null;
+        releaseProjectionResources();
+        if (wasRunning) {
+            notifyState(false, "Screen sharing stopped");
+        }
+        super.onDestroy();
+    }
+
+    @Nullable
+    @Override
+    public IBinder onBind(Intent intent) {
+        return null;
+    }
+
+    private void createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationChannel channel = new NotificationChannel(
+                CHANNEL_ID,
+                "JARVIS Live Screen Vision",
+                NotificationManager.IMPORTANCE_LOW
+            );
+            channel.setDescription("Streams your screen privately to JARVIS so it can see before acting");
+            channel.setShowBadge(false);
+            NotificationManager manager = getSystemService(NotificationManager.class);
+            if (manager != null) {
+                manager.createNotificationChannel(channel);
+            }
+        }
+    }
+
+    private Notification buildNotification() {
+        Intent openAppIntent = new Intent(this, MainActivity.class);
+        openAppIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+
+        int pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            pendingFlags |= PendingIntent.FLAG_IMMUTABLE;
+        }
+        PendingIntent pendingOpen = PendingIntent.getActivity(this, 10, openAppIntent, pendingFlags);
+
+        Intent stopIntent = new Intent(this, JarvisScreenShareService.class);
+        stopIntent.setAction(ACTION_STOP);
+        PendingIntent pendingStop = PendingIntent.getService(this, 11, stopIntent, pendingFlags);
+
+        return new NotificationCompat.Builder(this, CHANNEL_ID)
+            .setContentTitle("J.A.R.V.I.S. Screen Vision Active")
+            .setContentText("Watching screen to assist with accurate taps & actions")
+            .setSmallIcon(android.R.drawable.ic_menu_view)
+            .setOngoing(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setContentIntent(pendingOpen)
+            .addAction(android.R.drawable.ic_media_pause, "Stop Sharing", pendingStop)
+            .build();
+    }
+}

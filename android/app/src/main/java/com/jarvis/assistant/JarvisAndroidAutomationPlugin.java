@@ -1,15 +1,20 @@
 package com.jarvis.assistant;
 
+import android.Manifest;
+import android.app.Activity;
 import android.app.NotificationManager;
+import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.database.Cursor;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
 import android.media.AudioManager;
+import android.media.projection.MediaProjectionManager;
 import android.net.Uri;
 import android.os.BatteryManager;
 import android.os.Build;
@@ -17,21 +22,29 @@ import android.os.PowerManager;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.provider.AlarmClock;
+import android.provider.ContactsContract;
 import android.provider.MediaStore;
 import android.provider.Settings;
+import android.telephony.TelephonyManager;
 import android.view.KeyEvent;
 
-import android.Manifest;
+import androidx.activity.result.ActivityResult;
+
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -39,13 +52,15 @@ import java.util.Map;
 @CapacitorPlugin(
     name = "AndroidAutomation",
     permissions = {
-        @Permission(strings = { Manifest.permission.CALL_PHONE }, alias = "callPhone")
+        @Permission(strings = { Manifest.permission.CALL_PHONE }, alias = "callPhone"),
+        @Permission(strings = { Manifest.permission.READ_CONTACTS }, alias = "contacts")
     }
 )
 public class JarvisAndroidAutomationPlugin extends Plugin {
 
     private static final Map<String, String> KNOWN_PACKAGES = new HashMap<>();
     private boolean torchEnabled = false;
+    private long pendingScreenShareIntervalMs = 1200L;
 
     static {
         // Messaging & Social
@@ -142,12 +157,9 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
         KNOWN_PACKAGES.put("opera", "com.opera.browser");
         KNOWN_PACKAGES.put("where is my train", "com.whereismytrain.android");
         KNOWN_PACKAGES.put("where is train", "com.whereismytrain.android");
-        KNOWN_PACKAGES.put("macrodroid", "com.arlosoft.macrodroid");
-        KNOWN_PACKAGES.put("microdroid", "com.arlosoft.macrodroid");
         KNOWN_PACKAGES.put("dji mimo", "dji.mimo");
         KNOWN_PACKAGES.put("dji memo", "dji.mimo");
         KNOWN_PACKAGES.put("dji fly", "dji.go.v5");
-        KNOWN_PACKAGES.put("tasker", "net.dinglisch.android.taskerm");
         KNOWN_PACKAGES.put("irctc", "cris.org.in.prs.ima");
         KNOWN_PACKAGES.put("ixigo", "com.ixigo.train.ixitrain");
         KNOWN_PACKAGES.put("confirmtkt", "com.confirmtkt.lite");
@@ -206,13 +218,698 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
             payload.put("rawTranscript", rawTranscript);
             notifyListeners("nativeBackgroundCommand", payload, true);
         });
+
+        JarvisScreenShareService.setFrameListener(new JarvisScreenShareService.FrameListener() {
+            @Override
+            public void onScreenFrame(String base64Jpeg, int screenWidth, int screenHeight, long timestampMs) {
+                JarvisAccessibilityService acc = JarvisAccessibilityService.getInstance();
+                String pkg = acc != null ? acc.getForegroundPackageName() : "";
+                JSObject payload = new JSObject();
+                payload.put("imageBase64", base64Jpeg);
+                payload.put("screenWidth", screenWidth);
+                payload.put("screenHeight", screenHeight);
+                payload.put("packageName", pkg);
+                payload.put("timestampMs", timestampMs);
+                payload.put("mode", "media_projection");
+                notifyListeners("nativeScreenFrame", payload, false);
+            }
+
+            @Override
+            public void onScreenShareStateChanged(boolean active, String reason) {
+                JSObject payload = new JSObject();
+                payload.put("active", active);
+                payload.put("mode", active ? "media_projection" : "none");
+                payload.put("message", reason != null ? reason : "");
+                notifyListeners("nativeScreenShareState", payload, true);
+            }
+        });
     }
 
     @Override
     protected void handleOnDestroy() {
         JarvisVoiceService.setCommandListener(null);
+        JarvisScreenShareService.setFrameListener(null);
+        JarvisAccessibilityService acc = JarvisAccessibilityService.getInstance();
+        if (acc != null) {
+            acc.stopAccessibilityScreenStream();
+        }
         super.handleOnDestroy();
     }
+
+    // =========================================================================
+    // Unified Permissions Inspection & Requests
+    // =========================================================================
+
+    @PluginMethod
+    public void getPermissionsStatus(PluginCall call) {
+        Context ctx = getContext();
+        boolean accessibility = JarvisAccessibilityService.isConnected();
+        boolean callPhone = getPermissionState("callPhone") == PermissionState.GRANTED;
+        boolean contacts = getPermissionState("contacts") == PermissionState.GRANTED;
+
+        boolean overlay = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(ctx);
+        boolean writeSettings = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.System.canWrite(ctx);
+
+        boolean dndPolicy = true;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+            dndPolicy = nm != null && nm.isNotificationPolicyAccessGranted();
+        }
+
+        boolean batteryUnrestricted = true;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
+            batteryUnrestricted = pm != null && pm.isIgnoringBatteryOptimizations(ctx.getPackageName());
+        }
+
+        JarvisAccessibilityService acc = JarvisAccessibilityService.getInstance();
+        boolean mpRunning = JarvisScreenShareService.isRunning();
+        boolean accStreamRunning = acc != null && acc.isAccessibilityStreamActive();
+        boolean screenShareActive = mpRunning || accStreamRunning;
+        String screenShareMode = mpRunning ? "media_projection" : (accStreamRunning ? "accessibility" : "none");
+
+        JSObject ret = new JSObject();
+        ret.put("accessibility", accessibility);
+        ret.put("callPhone", callPhone);
+        ret.put("contacts", contacts);
+        ret.put("overlay", overlay);
+        ret.put("dndPolicy", dndPolicy);
+        ret.put("writeSettings", writeSettings);
+        ret.put("batteryUnrestricted", batteryUnrestricted);
+        ret.put("screenShareActive", screenShareActive);
+        ret.put("screenShareMode", screenShareMode);
+        ret.put("canAccessibilityScreenshot", JarvisAccessibilityService.canTakeNativeAccessibilityScreenshot());
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void isAccessibilityEnabled(PluginCall call) {
+        boolean connected = JarvisAccessibilityService.isConnected();
+        JSObject ret = new JSObject();
+        ret.put("enabled", connected);
+        ret.put("message", connected ? "JARVIS Screen Control is active." : "JARVIS Screen Control is not enabled.");
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void openAccessibilitySettings(PluginCall call) {
+        try {
+            Intent intent = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(intent);
+            resolveSuccess(call, "Opened Android Accessibility Settings. Enable JARVIS Screen Control.");
+        } catch (Exception e) {
+            resolveFailure(call, "Could not open Accessibility Settings: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void isCallPermissionGranted(PluginCall call) {
+        boolean granted = getPermissionState("callPhone") == PermissionState.GRANTED;
+        JSObject ret = new JSObject();
+        ret.put("granted", granted);
+        ret.put("message", granted ? "Direct calling permission is granted." : "Direct calling permission is not granted yet.");
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void requestCallPermission(PluginCall call) {
+        if (getPermissionState("callPhone") == PermissionState.GRANTED) {
+            JSObject ret = new JSObject();
+            ret.put("success", true);
+            ret.put("granted", true);
+            ret.put("message", "Direct calling permission is already granted.");
+            call.resolve(ret);
+            return;
+        }
+        requestPermissionForAlias("callPhone", call, "requestCallPermsOnlyCallback");
+    }
+
+    @PermissionCallback
+    private void requestCallPermsOnlyCallback(PluginCall call) {
+        boolean granted = getPermissionState("callPhone") == PermissionState.GRANTED;
+        JSObject ret = new JSObject();
+        ret.put("success", granted);
+        ret.put("granted", granted);
+        ret.put("message", granted ? "Direct calling permission granted." : "Direct calling permission denied.");
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void isContactsPermissionGranted(PluginCall call) {
+        boolean granted = getPermissionState("contacts") == PermissionState.GRANTED;
+        JSObject ret = new JSObject();
+        ret.put("granted", granted);
+        ret.put("message", granted ? "Contacts permission is granted." : "Contacts permission is not granted yet.");
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void requestContactsPermission(PluginCall call) {
+        if (getPermissionState("contacts") == PermissionState.GRANTED) {
+            JSObject ret = new JSObject();
+            ret.put("success", true);
+            ret.put("granted", true);
+            ret.put("message", "Contacts permission is already granted.");
+            call.resolve(ret);
+            return;
+        }
+        requestPermissionForAlias("contacts", call, "requestContactsPermsCallback");
+    }
+
+    @PermissionCallback
+    private void requestContactsPermsCallback(PluginCall call) {
+        boolean granted = getPermissionState("contacts") == PermissionState.GRANTED;
+        JSObject ret = new JSObject();
+        ret.put("success", granted);
+        ret.put("granted", granted);
+        ret.put("message", granted ? "Contacts permission granted." : "Contacts permission denied.");
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void openOverlaySettings(PluginCall call) {
+        try {
+            Context ctx = getContext();
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(ctx)) {
+                Intent intent = new Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:" + ctx.getPackageName())
+                );
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(intent);
+                resolveSuccess(call, "Opened Display Over Other Apps permission screen.");
+                return;
+            }
+            resolveSuccess(call, "Display Over Other Apps permission already granted.");
+        } catch (Exception e) {
+            resolveFailure(call, "Could not open Overlay settings: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void openDndPolicySettings(PluginCall call) {
+        try {
+            Context ctx = getContext();
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                Intent intent = new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS);
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(intent);
+                resolveSuccess(call, "Opened Do Not Disturb access settings.");
+                return;
+            }
+            resolveSuccess(call, "Do Not Disturb policy access is already available.");
+        } catch (Exception e) {
+            resolveFailure(call, "Could not open DND settings: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void openWriteSettingsPermission(PluginCall call) {
+        try {
+            Context ctx = getContext();
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.System.canWrite(ctx)) {
+                Intent intent = new Intent(
+                    Settings.ACTION_MANAGE_WRITE_SETTINGS,
+                    Uri.parse("package:" + ctx.getPackageName())
+                );
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(intent);
+                resolveSuccess(call, "Opened Modify System Settings permission screen.");
+                return;
+            }
+            resolveSuccess(call, "Modify System Settings permission already granted.");
+        } catch (Exception e) {
+            resolveFailure(call, "Could not open Write Settings permission: " + e.getMessage());
+        }
+    }
+
+    // =========================================================================
+    // Native Android Screen Sharing & Real-Time Screen Vision
+    // =========================================================================
+
+    @PluginMethod
+    public void startScreenShare(PluginCall call) {
+        String mode = call.getString("mode", "auto").trim().toLowerCase(Locale.ROOT);
+        long intervalMs = Math.max(800L, Math.min(5000L, call.getInt("intervalMs", 1400)));
+
+        // 1. If MediaProjection service is already streaming, keep using it
+        if (JarvisScreenShareService.isRunning()) {
+            JSObject ret = new JSObject();
+            ret.put("success", true);
+            ret.put("active", true);
+            ret.put("mode", "media_projection");
+            ret.put("message", "Native live screen sharing is already active.");
+            call.resolve(ret);
+            return;
+        }
+
+        // 2. Zero-popup Android 11+ Accessibility Screen Vision when requested or in "auto" mode
+        JarvisAccessibilityService acc = JarvisAccessibilityService.getInstance();
+        if (!"media_projection".equals(mode) &&
+            acc != null &&
+            JarvisAccessibilityService.canTakeNativeAccessibilityScreenshot()) {
+            boolean started = acc.startAccessibilityScreenStream(
+                Math.max(1200L, intervalMs),
+                (b64, w, h, pkg, ts) -> {
+                    JSObject payload = new JSObject();
+                    payload.put("imageBase64", b64);
+                    payload.put("screenWidth", w);
+                    payload.put("screenHeight", h);
+                    payload.put("packageName", pkg);
+                    payload.put("timestampMs", ts);
+                    payload.put("mode", "accessibility");
+                    notifyListeners("nativeScreenFrame", payload, false);
+                }
+            );
+            if (started) {
+                JSObject stateEvt = new JSObject();
+                stateEvt.put("active", true);
+                stateEvt.put("mode", "accessibility");
+                stateEvt.put("message", "Live Screen Vision active via Android Accessibility.");
+                notifyListeners("nativeScreenShareState", stateEvt, true);
+
+                JSObject ret = new JSObject();
+                ret.put("success", true);
+                ret.put("active", true);
+                ret.put("mode", "accessibility");
+                ret.put("message", "Live Screen Vision active.");
+                call.resolve(ret);
+                return;
+            }
+        }
+
+        // 3. Full native Android MediaProjection consent flow (works across all Android versions 6-15)
+        try {
+            MediaProjectionManager mpm =
+                (MediaProjectionManager) getContext().getSystemService(Context.MEDIA_PROJECTION_SERVICE);
+            if (mpm == null) {
+                resolveFailure(call, "Android MediaProjection service is unavailable on this device.");
+                return;
+            }
+            pendingScreenShareIntervalMs = intervalMs;
+            Intent captureIntent = mpm.createScreenCaptureIntent();
+            startActivityForResult(call, captureIntent, "handleScreenSharePermissionResult");
+        } catch (Exception e) {
+            resolveFailure(call, "Failed to request screen sharing permission: " + e.getMessage());
+        }
+    }
+
+    @ActivityCallback
+    private void handleScreenSharePermissionResult(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        if (result == null || result.getResultCode() != Activity.RESULT_OK || result.getData() == null) {
+            JSObject ret = new JSObject();
+            ret.put("success", false);
+            ret.put("active", false);
+            ret.put("mode", "none");
+            ret.put("message", "Screen sharing permission was cancelled.");
+            call.resolve(ret);
+            return;
+        }
+
+        try {
+            // Stop accessibility loop if running so we don't duplicate frames
+            JarvisAccessibilityService acc = JarvisAccessibilityService.getInstance();
+            if (acc != null) {
+                acc.stopAccessibilityScreenStream();
+            }
+
+            Context ctx = getContext();
+            Intent svcIntent = new Intent(ctx, JarvisScreenShareService.class);
+            svcIntent.setAction(JarvisScreenShareService.ACTION_START);
+            svcIntent.putExtra(JarvisScreenShareService.EXTRA_RESULT_CODE, result.getResultCode());
+            svcIntent.putExtra(JarvisScreenShareService.EXTRA_RESULT_DATA, result.getData());
+            svcIntent.putExtra(JarvisScreenShareService.EXTRA_INTERVAL_MS, pendingScreenShareIntervalMs);
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                ctx.startForegroundService(svcIntent);
+            } else {
+                ctx.startService(svcIntent);
+            }
+
+            JSObject ret = new JSObject();
+            ret.put("success", true);
+            ret.put("active", true);
+            ret.put("mode", "media_projection");
+            ret.put("message", "Native live screen sharing started.");
+            call.resolve(ret);
+        } catch (Exception e) {
+            resolveFailure(call, "Could not start screen sharing service: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void stopScreenShare(PluginCall call) {
+        try {
+            JarvisAccessibilityService acc = JarvisAccessibilityService.getInstance();
+            if (acc != null) {
+                acc.stopAccessibilityScreenStream();
+            }
+            if (JarvisScreenShareService.isRunning()) {
+                Context ctx = getContext();
+                Intent stopIntent = new Intent(ctx, JarvisScreenShareService.class);
+                stopIntent.setAction(JarvisScreenShareService.ACTION_STOP);
+                ctx.startService(stopIntent);
+            }
+            JSObject stateEvt = new JSObject();
+            stateEvt.put("active", false);
+            stateEvt.put("mode", "none");
+            stateEvt.put("message", "Screen sharing stopped.");
+            notifyListeners("nativeScreenShareState", stateEvt, true);
+
+            JSObject ret = new JSObject();
+            ret.put("success", true);
+            ret.put("active", false);
+            ret.put("mode", "none");
+            ret.put("message", "Screen sharing stopped.");
+            call.resolve(ret);
+        } catch (Exception e) {
+            resolveFailure(call, "Failed to stop screen sharing: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void getScreenShareStatus(PluginCall call) {
+        JarvisAccessibilityService acc = JarvisAccessibilityService.getInstance();
+        boolean mpRunning = JarvisScreenShareService.isRunning();
+        boolean accRunning = acc != null && acc.isAccessibilityStreamActive();
+        JSObject ret = new JSObject();
+        ret.put("active", mpRunning || accRunning);
+        ret.put("mode", mpRunning ? "media_projection" : (accRunning ? "accessibility" : "none"));
+        ret.put("canAccessibilityScreenshot", JarvisAccessibilityService.canTakeNativeAccessibilityScreenshot());
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void captureScreen(PluginCall call) {
+        // 1. Check MediaProjection cached frame first (instant, works even without Accessibility)
+        String mpFrame = JarvisScreenShareService.getLatestFrameBase64(2500L);
+        JarvisAccessibilityService acc = JarvisAccessibilityService.getInstance();
+        String pkg = acc != null ? acc.getForegroundPackageName() : "";
+        if (mpFrame != null && !mpFrame.isEmpty()) {
+            JSObject ret = new JSObject();
+            ret.put("success", true);
+            ret.put("imageBase64", mpFrame);
+            ret.put("screenWidth", JarvisScreenShareService.getLatestScreenWidth());
+            ret.put("screenHeight", JarvisScreenShareService.getLatestScreenHeight());
+            ret.put("packageName", pkg);
+            ret.put("mode", "media_projection");
+            ret.put("message", "Captured live screen frame.");
+            call.resolve(ret);
+            return;
+        }
+
+        // 2. Fallback to Android 11+ Accessibility zero-popup screenshot
+        if (acc == null) {
+            resolveFailure(call, "Enable JARVIS Screen Control or start Screen Share to see the screen.");
+            return;
+        }
+
+        acc.captureScreenshotBase64((b64, w, h, err) -> {
+            if (b64 != null && !b64.isEmpty()) {
+                JSObject ret = new JSObject();
+                ret.put("success", true);
+                ret.put("imageBase64", b64);
+                ret.put("screenWidth", w);
+                ret.put("screenHeight", h);
+                ret.put("packageName", acc.getForegroundPackageName());
+                ret.put("mode", "accessibility");
+                ret.put("message", "Captured live screen frame.");
+                call.resolve(ret);
+            } else {
+                resolveFailure(call, err != null ? err : "Could not capture screen.");
+            }
+        });
+    }
+
+    @PluginMethod
+    public void inspectScreen(PluginCall call) {
+        boolean includeScreenshot = Boolean.TRUE.equals(call.getBoolean("includeScreenshot", true));
+        JarvisAccessibilityService acc = JarvisAccessibilityService.getInstance();
+
+        if (acc == null) {
+            // Even if Accessibility is off, still return MediaProjection screenshot if active
+            String mpFrame = JarvisScreenShareService.getLatestFrameBase64(2500L);
+            if (includeScreenshot && mpFrame != null && !mpFrame.isEmpty()) {
+                JSObject ret = new JSObject();
+                ret.put("success", true);
+                ret.put("packageName", "");
+                ret.put("screenWidth", JarvisScreenShareService.getLatestScreenWidth());
+                ret.put("screenHeight", JarvisScreenShareService.getLatestScreenHeight());
+                ret.put("elements", new JSArray());
+                ret.put("imageBase64", mpFrame);
+                ret.put("message", "Captured screen image (enable Screen Control Accessibility for clickable UI coordinates).");
+                call.resolve(ret);
+                return;
+            }
+            resolveFailure(call, "JARVIS Screen Control Accessibility Service is not enabled.");
+            return;
+        }
+
+        JarvisAccessibilityService.ScreenSnapshot snap = acc.inspectCurrentScreen();
+        JSArray arr = new JSArray();
+        for (JarvisAccessibilityService.InspectedElement el : snap.elements) {
+            JSObject obj = new JSObject();
+            obj.put("index", el.index);
+            if (!el.text.isEmpty()) obj.put("text", el.text);
+            if (!el.desc.isEmpty()) obj.put("desc", el.desc);
+            if (!el.id.isEmpty()) obj.put("id", el.id);
+            obj.put("role", el.role);
+            obj.put("clickable", el.clickable);
+            obj.put("editable", el.editable);
+            if (el.scrollable) obj.put("scrollable", true);
+            if (el.checked) obj.put("checked", true);
+            if (el.focused) obj.put("focused", true);
+            obj.put("cx", el.cx);
+            obj.put("cy", el.cy);
+            JSArray b = new JSArray();
+            b.put(el.left);
+            b.put(el.top);
+            b.put(el.right);
+            b.put(el.bottom);
+            obj.put("bounds", b);
+            arr.put(obj);
+        }
+
+        JSObject ret = new JSObject();
+        ret.put("success", true);
+        ret.put("packageName", snap.packageName);
+        ret.put("screenWidth", snap.screenWidth);
+        ret.put("screenHeight", snap.screenHeight);
+        ret.put("elementCount", snap.elements.size());
+        ret.put("elements", arr);
+        ret.put("message", "Inspected " + snap.elements.size() + " visible UI elements on " +
+            (snap.packageName.isEmpty() ? "current screen" : snap.packageName) + ".");
+
+        if (!includeScreenshot) {
+            call.resolve(ret);
+            return;
+        }
+
+        acc.captureScreenshotBase64((b64, w, h, err) -> {
+            if (b64 != null && !b64.isEmpty()) {
+                ret.put("imageBase64", b64);
+            }
+            call.resolve(ret);
+        });
+    }
+
+    // =========================================================================
+    // Native Android Phonebook Contacts Search & List
+    // =========================================================================
+
+    private static class NativePhoneContact {
+        final String id;
+        final String displayName;
+        final List<String> phones = new ArrayList<>();
+        int matchScore = 0;
+
+        NativePhoneContact(String id, String displayName) {
+            this.id = id;
+            this.displayName = displayName;
+        }
+    }
+
+    private List<NativePhoneContact> queryAndroidPhonebook(String rawQuery, int limit) {
+        if (getPermissionState("contacts") != PermissionState.GRANTED) {
+            return Collections.emptyList();
+        }
+        String needle = rawQuery != null ? rawQuery.trim().toLowerCase(Locale.ROOT) : "";
+        String digitsNeedle = needle.replaceAll("[^0-9]", "");
+        Map<String, NativePhoneContact> byId = new LinkedHashMap<>();
+
+        ContentResolver resolver = getContext().getContentResolver();
+        String[] projection = new String[]{
+            ContactsContract.CommonDataKinds.Phone.CONTACT_ID,
+            ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+            ContactsContract.CommonDataKinds.Phone.NUMBER
+        };
+        Cursor cursor = null;
+        try {
+            cursor = resolver.query(
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                projection,
+                null,
+                null,
+                ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " ASC"
+            );
+            if (cursor == null) return Collections.emptyList();
+
+            int idCol = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.CONTACT_ID);
+            int nameCol = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME);
+            int numCol = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER);
+
+            while (cursor.moveToNext()) {
+                String id = idCol >= 0 ? cursor.getString(idCol) : null;
+                String name = nameCol >= 0 ? cursor.getString(nameCol) : null;
+                String num = numCol >= 0 ? cursor.getString(numCol) : null;
+                if (id == null || num == null) continue;
+                String cleanNum = num.trim();
+                if (cleanNum.isEmpty()) continue;
+                String displayName = (name != null && !name.trim().isEmpty()) ? name.trim() : cleanNum;
+
+                int score = 1;
+                if (!needle.isEmpty()) {
+                    String nameL = displayName.toLowerCase(Locale.ROOT);
+                    String numDigits = cleanNum.replaceAll("[^0-9]", "");
+                    score = 0;
+                    if (nameL.equals(needle)) {
+                        score = 120;
+                    } else if (nameL.startsWith(needle)) {
+                        score = 90;
+                    } else if (hasTokenPrefix(nameL, needle)) {
+                        score = 75;
+                    } else if (nameL.contains(needle)) {
+                        score = 55;
+                    } else if (digitsNeedle.length() >= 3 && numDigits.contains(digitsNeedle)) {
+                        score = 65;
+                    }
+                    if (score == 0) continue;
+                }
+
+                NativePhoneContact existing = byId.get(id);
+                if (existing == null) {
+                    existing = new NativePhoneContact(id, displayName);
+                    existing.matchScore = score;
+                    byId.put(id, existing);
+                } else if (score > existing.matchScore) {
+                    existing.matchScore = score;
+                }
+
+                String normNew = cleanNum.replaceAll("[^0-9]", "");
+                boolean alreadyHasPhone = false;
+                for (String p : existing.phones) {
+                    if (p.replaceAll("[^0-9]", "").equals(normNew)) {
+                        alreadyHasPhone = true;
+                        break;
+                    }
+                }
+                if (!alreadyHasPhone) {
+                    existing.phones.add(cleanNum);
+                }
+            }
+        } catch (Exception ignored) {
+            return Collections.emptyList();
+        } finally {
+            if (cursor != null) {
+                try {
+                    cursor.close();
+                } catch (Exception ignored) {
+                }
+            }
+        }
+
+        List<NativePhoneContact> list = new ArrayList<>(byId.values());
+        if (!needle.isEmpty()) {
+            Collections.sort(list, (a, b) -> {
+                int cmp = Integer.compare(b.matchScore, a.matchScore);
+                if (cmp != 0) return cmp;
+                return a.displayName.compareToIgnoreCase(b.displayName);
+            });
+        }
+        int cap = Math.max(1, Math.min(100, limit));
+        return list.size() > cap ? list.subList(0, cap) : list;
+    }
+
+    private boolean hasTokenPrefix(String textLower, String needleLower) {
+        String[] parts = textLower.split("\\s+");
+        for (String p : parts) {
+            if (p.startsWith(needleLower)) return true;
+        }
+        return false;
+    }
+
+    @PluginMethod
+    public void searchDeviceContacts(PluginCall call) {
+        String query = call.getString("query", "").trim();
+        int limit = call.getInt("limit", 15);
+        if (getPermissionState("contacts") != PermissionState.GRANTED) {
+            JSObject ret = new JSObject();
+            ret.put("success", false);
+            ret.put("permissionRequired", true);
+            ret.put("contacts", new JSArray());
+            ret.put("message", "Allow Contacts permission in Settings -> Android Permissions so JARVIS can search your phonebook.");
+            call.resolve(ret);
+            return;
+        }
+
+        List<NativePhoneContact> matches = queryAndroidPhonebook(query, limit);
+        JSArray arr = new JSArray();
+        for (NativePhoneContact c : matches) {
+            JSObject item = new JSObject();
+            item.put("id", c.id);
+            item.put("displayName", c.displayName);
+            JSArray phones = new JSArray();
+            for (String p : c.phones) phones.put(p);
+            item.put("phones", phones);
+            arr.put(item);
+        }
+
+        JSObject ret = new JSObject();
+        ret.put("success", true);
+        ret.put("count", matches.size());
+        ret.put("contacts", arr);
+        ret.put("message", "Found " + matches.size() + " phonebook contact(s).");
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void listDeviceContacts(PluginCall call) {
+        int limit = call.getInt("limit", 50);
+        if (getPermissionState("contacts") != PermissionState.GRANTED) {
+            JSObject ret = new JSObject();
+            ret.put("success", false);
+            ret.put("permissionRequired", true);
+            ret.put("contacts", new JSArray());
+            ret.put("message", "Allow Contacts permission in Settings -> Android Permissions to view phone contacts.");
+            call.resolve(ret);
+            return;
+        }
+
+        List<NativePhoneContact> list = queryAndroidPhonebook("", limit);
+        JSArray arr = new JSArray();
+        for (NativePhoneContact c : list) {
+            JSObject item = new JSObject();
+            item.put("id", c.id);
+            item.put("displayName", c.displayName);
+            JSArray phones = new JSArray();
+            for (String p : c.phones) phones.put(p);
+            item.put("phones", phones);
+            arr.put(item);
+        }
+
+        JSObject ret = new JSObject();
+        ret.put("success", true);
+        ret.put("count", list.size());
+        ret.put("contacts", arr);
+        ret.put("message", "Loaded " + list.size() + " phonebook contact(s).");
+        call.resolve(ret);
+    }
+
+    // =========================================================================
+    // Hands-Free Background Voice Service
+    // =========================================================================
 
     @PluginMethod
     public void setHandsFreeBackgroundService(PluginCall call) {
@@ -254,26 +951,9 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
         }
     }
 
-    @PluginMethod
-    public void isAccessibilityEnabled(PluginCall call) {
-        boolean connected = JarvisAccessibilityService.isConnected();
-        JSObject ret = new JSObject();
-        ret.put("enabled", connected);
-        ret.put("message", connected ? "JARVIS Screen Control is active." : "JARVIS Screen Control is not enabled.");
-        call.resolve(ret);
-    }
-
-    @PluginMethod
-    public void openAccessibilitySettings(PluginCall call) {
-        try {
-            Intent intent = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            getContext().startActivity(intent);
-            resolveSuccess(call, "Opened Android Accessibility Settings. Enable JARVIS Screen Control.");
-        } catch (Exception e) {
-            resolveFailure(call, "Could not open Accessibility Settings: " + e.getMessage());
-        }
-    }
+    // =========================================================================
+    // Precision Screen UI Automation (Click, Tap Coords, Element Index, Type, Swipe)
+    // =========================================================================
 
     @PluginMethod
     public void uiAutomation(PluginCall call) {
@@ -289,6 +969,10 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
         String direction = call.getString("direction", "").trim().toLowerCase(Locale.ROOT);
         int count = Math.max(1, Math.min(5, call.getInt("count", 1)));
         boolean submit = Boolean.TRUE.equals(call.getBoolean("submit", true));
+        Integer elementIndex = call.getInt("elementIndex");
+        Double xCoord = call.getDouble("x");
+        Double yCoord = call.getDouble("y");
+        boolean normalized = Boolean.TRUE.equals(call.getBoolean("normalized", false));
 
         try {
             boolean ok;
@@ -312,15 +996,78 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                     ok = acc.performSwipe("right", count);
                     msg = ok ? "Swiped right on screen" : "Swipe right failed";
                     break;
+                case "click_index":
+                case "tap_element": {
+                    if (elementIndex == null || elementIndex < 1) {
+                        resolveFailure(call, "Provide a valid 1-based elementIndex from inspect_screen.");
+                        return;
+                    }
+                    JarvisAccessibilityService.ActionOutcome res = acc.clickByElementIndex(elementIndex);
+                    ok = res.success;
+                    msg = res.message;
+                    break;
+                }
+                case "tap_coordinates":
+                case "tap": {
+                    if (xCoord != null && yCoord != null) {
+                        JarvisAccessibilityService.ActionOutcome res = acc.tapAtCoordinates(
+                            xCoord.floatValue(),
+                            yCoord.floatValue(),
+                            normalized
+                        );
+                        ok = res.success;
+                        msg = res.message;
+                    } else if (!target.isEmpty() || !text.isEmpty()) {
+                        String clickNeedle = !target.isEmpty() ? target : text;
+                        JarvisAccessibilityService.ActionOutcome res = acc.clickByTextDetailed(clickNeedle);
+                        ok = res.success;
+                        msg = res.message;
+                    } else {
+                        resolveFailure(call, "Provide x and y coordinates or a target label to tap.");
+                        return;
+                    }
+                    break;
+                }
+                case "long_press": {
+                    if (xCoord != null && yCoord != null) {
+                        JarvisAccessibilityService.ActionOutcome res = acc.longPressAtCoordinates(
+                            xCoord.floatValue(),
+                            yCoord.floatValue(),
+                            normalized
+                        );
+                        ok = res.success;
+                        msg = res.message;
+                    } else {
+                        resolveFailure(call, "Provide x and y coordinates from inspect_screen for long_press.");
+                        return;
+                    }
+                    break;
+                }
                 case "click": {
-                    String clickNeedle = !target.isEmpty() ? target : text;
-                    ok = acc.clickByText(clickNeedle);
-                    msg = ok ? "Clicked \"" + clickNeedle + "\"" : "Could not find \"" + clickNeedle + "\" on screen";
+                    if (elementIndex != null && elementIndex >= 1) {
+                        JarvisAccessibilityService.ActionOutcome res = acc.clickByElementIndex(elementIndex);
+                        ok = res.success;
+                        msg = res.message;
+                    } else if (xCoord != null && yCoord != null) {
+                        JarvisAccessibilityService.ActionOutcome res = acc.tapAtCoordinates(
+                            xCoord.floatValue(),
+                            yCoord.floatValue(),
+                            normalized
+                        );
+                        ok = res.success;
+                        msg = res.message;
+                    } else {
+                        String clickNeedle = !target.isEmpty() ? target : text;
+                        JarvisAccessibilityService.ActionOutcome res = acc.clickByTextDetailed(clickNeedle);
+                        ok = res.success;
+                        msg = res.message;
+                    }
                     break;
                 }
                 case "type": {
                     String typeStr = !text.isEmpty() ? text : target;
-                    ok = acc.typeText(typeStr, submit);
+                    String fieldHint = !text.isEmpty() ? target : "";
+                    ok = acc.typeText(typeStr, submit, fieldHint);
                     msg = ok ? "Typed \"" + typeStr + "\"" : "No editable input box found on screen";
                     break;
                 }
@@ -333,8 +1080,12 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                 case "back":
                 case "home":
                 case "recents":
+                case "notifications":
+                case "quick_settings":
+                case "lock_screen":
+                case "screenshot":
                     ok = acc.performGlobalNav(command);
-                    msg = ok ? "Navigated " + command : "Navigation action failed";
+                    msg = ok ? "Executed " + command.replace("_", " ") : "System navigation action failed";
                     break;
                 case "enter":
                     ok = acc.pressEnterOrSubmit();
@@ -357,6 +1108,10 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
         }
     }
 
+    // =========================================================================
+    // Native App Launching, YouTube, Instagram, WhatsApp & Direct Calls
+    // =========================================================================
+
     @PluginMethod
     public void openApp(PluginCall call) {
         String appName = call.getString("appName", "").trim().toLowerCase(Locale.ROOT);
@@ -365,7 +1120,6 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
         PackageManager pm = ctx.getPackageManager();
 
         try {
-            // 1. Handle core system intents first if requested by name
             if ("settings".equals(appName) || "com.android.settings".equals(explicitPkg)) {
                 Intent settingsIntent = new Intent(Settings.ACTION_SETTINGS);
                 settingsIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -383,7 +1137,6 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                 }
             }
 
-            // 2. Try explicit package or known package map
             String pkg = !explicitPkg.isEmpty() ? explicitPkg : KNOWN_PACKAGES.get(appName);
             if (pkg != null && !pkg.isEmpty()) {
                 Intent launchIntent = pm.getLaunchIntentForPackage(pkg);
@@ -395,7 +1148,6 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                 }
             }
 
-            // 3. Strict ranked search across launchable activities (prevents reverse-substring "phone" hijacks)
             boolean explicitlyRequestedPhone = "phone".equals(appName) || "dialer".equals(appName);
             String compactQuery = appName.replace(" ", "");
             Intent mainIntent = new Intent(Intent.ACTION_MAIN, null);
@@ -450,7 +1202,6 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                 }
             }
 
-            // 4. Guarded fallback scan installed applications (minimum 3 chars, never hijack Phone app)
             if (appName.length() >= 3) {
                 List<ApplicationInfo> apps = pm.getInstalledApplications(PackageManager.GET_META_DATA);
                 for (ApplicationInfo app : apps) {
@@ -506,7 +1257,6 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                 armedPlay = JarvisAccessibilityService.armYouTubeAutoPlay();
             }
 
-            // 1. Try native YouTube search action
             Intent searchIntent = new Intent(Intent.ACTION_SEARCH);
             searchIntent.setPackage("com.google.android.youtube");
             searchIntent.putExtra("query", query);
@@ -522,7 +1272,6 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                 return;
             }
 
-            // 2. Try YouTube deep link with explicit package
             Uri uri = Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(query));
             Intent viewIntent = new Intent(Intent.ACTION_VIEW, uri);
             viewIntent.setPackage("com.google.android.youtube");
@@ -538,7 +1287,6 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                 return;
             }
 
-            // 3. Fallback to any handler for vnd.youtube or https
             Intent fallbackIntent = new Intent(Intent.ACTION_VIEW, uri);
             fallbackIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             ctx.startActivity(fallbackIntent);
@@ -562,7 +1310,6 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                 armedAutoSend = JarvisAccessibilityService.armInstagramAutoSend(text);
             }
 
-            // 1. If a username is provided, open http://instagram.com/_u/<username> inside com.instagram.android
             if (!username.isEmpty()) {
                 Uri profileUri = Uri.parse("http://instagram.com/_u/" + Uri.encode(username));
                 Intent igProfileIntent = new Intent(Intent.ACTION_VIEW, profileUri);
@@ -580,7 +1327,6 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                 }
             }
 
-            // 2. If only message text is provided (or no username), share text directly into Instagram Direct
             if (!text.isEmpty() && username.isEmpty()) {
                 Intent shareIntent = new Intent(Intent.ACTION_SEND);
                 shareIntent.setType("text/plain");
@@ -594,7 +1340,6 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                 }
             }
 
-            // 3. Fallback: launch Instagram app directly
             Intent launchIg = pm.getLaunchIntentForPackage("com.instagram.android");
             if (launchIg != null) {
                 launchIg.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -614,46 +1359,125 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
         }
     }
 
+    private String normalizeWhatsAppPhone(String rawPhone) {
+        if (rawPhone == null) return "";
+        String digits = rawPhone.replaceAll("[^0-9]", "");
+        if (digits.isEmpty()) return "";
+        if (digits.startsWith("00") && digits.length() > 10) {
+            digits = digits.substring(2);
+        }
+        if (digits.startsWith("0") && digits.length() == 11) {
+            digits = digits.substring(1);
+        }
+        // WhatsApp deep links require country code for 10-digit local numbers
+        if (digits.length() == 10) {
+            String countryIso = "";
+            try {
+                TelephonyManager tm = (TelephonyManager) getContext().getSystemService(Context.TELEPHONY_SERVICE);
+                if (tm != null && tm.getNetworkCountryIso() != null) {
+                    countryIso = tm.getNetworkCountryIso().trim().toUpperCase(Locale.ROOT);
+                }
+            } catch (Exception ignored) {
+            }
+            if (countryIso.isEmpty()) {
+                countryIso = Locale.getDefault().getCountry().toUpperCase(Locale.ROOT);
+            }
+            if ("US".equals(countryIso) || "CA".equals(countryIso)) {
+                digits = "1" + digits;
+            } else if ("GB".equals(countryIso) || "UK".equals(countryIso)) {
+                digits = "44" + digits;
+            } else {
+                // Default to +91 for Indian 10-digit mobile numbers
+                digits = "91" + digits;
+            }
+        }
+        return digits;
+    }
+
     @PluginMethod
     public void sendWhatsApp(PluginCall call) {
-        String phone = call.getString("phone", "").replaceAll("[^0-9]", "");
+        String rawPhone = call.getString("phone", "");
+        String contactName = call.getString("contactName", "").trim();
         String text = call.getString("text", "");
         Boolean autoSend = call.getBoolean("autoSend", true);
         Context ctx = getContext();
         PackageManager pm = ctx.getPackageManager();
 
+        String phone = normalizeWhatsAppPhone(rawPhone);
+
+        // If no phone digits provided but a contact name is given, resolve directly from Android Phonebook
+        if (phone.isEmpty() && !contactName.isEmpty() && getPermissionState("contacts") == PermissionState.GRANTED) {
+            List<NativePhoneContact> matches = queryAndroidPhonebook(contactName, 3);
+            if (matches.size() == 1 && !matches.get(0).phones.isEmpty()) {
+                phone = normalizeWhatsAppPhone(matches.get(0).phones.get(0));
+            }
+        }
+
         try {
-            boolean armedAutoSend = false;
-            if (Boolean.TRUE.equals(autoSend) && text != null && !text.trim().isEmpty()) {
-                armedAutoSend = JarvisAccessibilityService.armWhatsAppAutoSend();
+            // Mode A: Direct WhatsApp chat by normalized phone number
+            if (!phone.isEmpty()) {
+                boolean armedAutoSend = false;
+                if (Boolean.TRUE.equals(autoSend) && text != null && !text.trim().isEmpty()) {
+                    armedAutoSend = JarvisAccessibilityService.armWhatsAppAutoSend(text, "");
+                }
+
+                String url = "whatsapp://send?phone=" + phone + "&text=" + Uri.encode(text != null ? text : "");
+                Uri uri = Uri.parse(url);
+
+                String[] packages = new String[]{"com.whatsapp", "com.whatsapp.w4b"};
+                for (String pkg : packages) {
+                    Intent waIntent = new Intent(Intent.ACTION_VIEW, uri);
+                    waIntent.setPackage(pkg);
+                    waIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    if (waIntent.resolveActivity(pm) != null) {
+                        ctx.startActivity(waIntent);
+                        String targetLabel = !contactName.isEmpty() ? contactName + " (" + phone + ")" : phone;
+                        String msg = armedAutoSend
+                            ? "Sending WhatsApp message automatically to " + targetLabel
+                            : "Opened WhatsApp chat for " + targetLabel;
+                        resolveSuccess(call, msg);
+                        return;
+                    }
+                }
+
+                Intent genericWa = new Intent(Intent.ACTION_VIEW, uri);
+                genericWa.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(genericWa);
+                resolveSuccess(call, armedAutoSend ? "Sending WhatsApp message automatically" : "Opened WhatsApp");
+                return;
             }
 
-            String url = "whatsapp://send?"
-                + (!phone.isEmpty() ? "phone=" + phone + "&" : "")
-                + "text=" + Uri.encode(text != null ? text : "");
-            Uri uri = Uri.parse(url);
-
-            // Prefer standard WhatsApp, then WhatsApp Business
-            String[] packages = new String[]{"com.whatsapp", "com.whatsapp.w4b"};
-            for (String pkg : packages) {
-                Intent waIntent = new Intent(Intent.ACTION_VIEW, uri);
-                waIntent.setPackage(pkg);
-                waIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                if (waIntent.resolveActivity(pm) != null) {
-                    ctx.startActivity(waIntent);
-                    String msg = armedAutoSend
-                        ? "Sending WhatsApp message automatically" + (!phone.isEmpty() ? " to " + phone : "")
-                        : "Opened WhatsApp chat" + (!phone.isEmpty() ? " for " + phone : "");
-                    resolveSuccess(call, msg);
+            // Mode B: No phone number — open WhatsApp & use Accessibility in-app search for contact/group name
+            if (!contactName.isEmpty()) {
+                Intent waLaunch = pm.getLaunchIntentForPackage("com.whatsapp");
+                if (waLaunch == null) {
+                    waLaunch = pm.getLaunchIntentForPackage("com.whatsapp.w4b");
+                }
+                if (waLaunch != null) {
+                    boolean armedSearchSend = Boolean.TRUE.equals(autoSend)
+                        && JarvisAccessibilityService.armWhatsAppAutoSend(text, contactName);
+                    waLaunch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    ctx.startActivity(waLaunch);
+                    resolveSuccess(
+                        call,
+                        armedSearchSend
+                            ? "Searching \"" + contactName + "\" in WhatsApp and sending message automatically"
+                            : "Opened WhatsApp for " + contactName
+                    );
                     return;
                 }
             }
 
-            // Generic whatsapp:// intent without package restriction
-            Intent genericWa = new Intent(Intent.ACTION_VIEW, uri);
+            // Mode C: Message only without recipient
+            String url = "whatsapp://send?text=" + Uri.encode(text != null ? text : "");
+            Intent genericWa = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            genericWa.setPackage("com.whatsapp");
             genericWa.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            if (genericWa.resolveActivity(pm) == null) {
+                genericWa.setPackage(null);
+            }
             ctx.startActivity(genericWa);
-            resolveSuccess(call, armedAutoSend ? "Sending WhatsApp message automatically" : "Opened WhatsApp");
+            resolveSuccess(call, "Opened WhatsApp with your message");
         } catch (Exception e) {
             resolveFailure(call, "WhatsApp is not installed or failed to open: " + e.getMessage());
         }
@@ -662,13 +1486,27 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
     @PluginMethod
     public void makeCall(PluginCall call) {
         String phone = call.getString("phoneNumber", "").trim();
+        String contactName = call.getString("contactName", "").trim();
         Boolean directCall = call.getBoolean("direct", true);
+
+        if (phone.isEmpty() && !contactName.isEmpty() && getPermissionState("contacts") == PermissionState.GRANTED) {
+            List<NativePhoneContact> matches = queryAndroidPhonebook(contactName, 3);
+            if (matches.size() == 1 && !matches.get(0).phones.isEmpty()) {
+                phone = matches.get(0).phones.get(0).trim();
+            } else if (matches.size() > 1) {
+                resolveFailure(call, "Multiple contacts matched \"" + contactName + "\". Please specify which one.");
+                return;
+            }
+        }
+
         if (phone.isEmpty()) {
             resolveFailure(call, "Missing phone number to call.");
             return;
         }
+
         if (Boolean.TRUE.equals(directCall)) {
             if (getPermissionState("callPhone") != PermissionState.GRANTED) {
+                call.getData().put("resolvedPhone", phone);
                 requestPermissionForAlias("callPhone", call, "callPhonePermsCallback");
                 return;
             }
@@ -678,7 +1516,8 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
 
     @PermissionCallback
     private void callPhonePermsCallback(PluginCall call) {
-        String phone = call.getString("phoneNumber", "").trim();
+        String resolved = call.getString("resolvedPhone", "");
+        String phone = !resolved.isEmpty() ? resolved : call.getString("phoneNumber", "").trim();
         boolean granted = getPermissionState("callPhone") == PermissionState.GRANTED;
         executePhoneCallIntent(call, phone, granted);
     }
@@ -699,7 +1538,6 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                     : "Opened phone dialer for " + phone
             );
         } catch (Exception e) {
-            // Fallback to ACTION_DIAL if CALL_PHONE permission was not granted
             try {
                 Intent dialIntent = new Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", phone, null));
                 dialIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -828,7 +1666,6 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
         Context ctx = getContext();
         JSObject ret = new JSObject();
         try {
-            // Battery info
             IntentFilter ifilter = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
             Intent batteryStatus = ctx.registerReceiver(null, ifilter);
             int level = -1;
@@ -843,7 +1680,6 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
             }
             int batteryPct = (level >= 0 && scale > 0) ? Math.round((level * 100f) / scale) : -1;
 
-            // Volume info
             AudioManager audio = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
             int musicVolPct = -1;
             if (audio != null) {
@@ -896,17 +1732,41 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
         try {
             switch (action) {
                 case "flashlight_on":
+                case "torch_on":
                     setTorch(true);
                     resolveSuccess(call, "Flashlight turned ON");
                     return;
                 case "flashlight_off":
+                case "torch_off":
                     setTorch(false);
                     resolveSuccess(call, "Flashlight turned OFF");
                     return;
                 case "flashlight_toggle":
+                case "torch_toggle":
                     setTorch(!torchEnabled);
                     resolveSuccess(call, "Flashlight toggled " + (torchEnabled ? "ON" : "OFF"));
                     return;
+                case "lock_screen":
+                case "lock": {
+                    JarvisAccessibilityService acc = JarvisAccessibilityService.getInstance();
+                    if (acc != null && acc.performGlobalNav("lock_screen")) {
+                        resolveSuccess(call, "Screen locked");
+                        return;
+                    }
+                    resolveFailure(call, "Enable JARVIS Screen Control in Android Accessibility Settings to lock the screen hands-free.");
+                    return;
+                }
+                case "notifications":
+                case "quick_settings":
+                case "screenshot": {
+                    JarvisAccessibilityService acc = JarvisAccessibilityService.getInstance();
+                    if (acc != null && acc.performGlobalNav(action)) {
+                        resolveSuccess(call, "Executed " + action.replace("_", " "));
+                        return;
+                    }
+                    resolveFailure(call, "Enable JARVIS Screen Control in Settings -> Android Permissions.");
+                    return;
+                }
                 case "volume_up": {
                     AudioManager audio = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
                     if (audio != null) {
@@ -984,6 +1844,7 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                     return;
                 }
                 case "wifi_settings":
+                case "wifi_toggle":
                 case "wifi": {
                     Intent panelIntent;
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -1009,6 +1870,7 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                     return;
                 }
                 case "bluetooth_settings":
+                case "bluetooth_toggle":
                 case "bluetooth": {
                     Intent btIntent = new Intent(Settings.ACTION_BLUETOOTH_SETTINGS);
                     btIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -1035,7 +1897,25 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                 }
                 case "display_settings":
                 case "brightness_settings":
+                case "brightness_set":
                 case "brightness": {
+                    if (value != null &&
+                        (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.System.canWrite(ctx))) {
+                        int pct = Math.max(5, Math.min(100, value));
+                        int brightness255 = Math.round((pct / 100.0f) * 255);
+                        Settings.System.putInt(
+                            ctx.getContentResolver(),
+                            Settings.System.SCREEN_BRIGHTNESS_MODE,
+                            Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
+                        );
+                        Settings.System.putInt(
+                            ctx.getContentResolver(),
+                            Settings.System.SCREEN_BRIGHTNESS,
+                            brightness255
+                        );
+                        resolveSuccess(call, "Screen brightness set to " + pct + "%");
+                        return;
+                    }
                     Intent dispIntent = new Intent(Settings.ACTION_DISPLAY_SETTINGS);
                     dispIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                     ctx.startActivity(dispIntent);
@@ -1064,8 +1944,23 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                     resolveSuccess(call, "Opened Battery Settings");
                     return;
                 }
+                case "dnd_on":
+                case "dnd_off":
                 case "dnd_settings":
                 case "do_not_disturb": {
+                    NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+                            && nm != null
+                            && nm.isNotificationPolicyAccessGranted()
+                            && ("dnd_on".equals(action) || "dnd_off".equals(action))) {
+                        nm.setInterruptionFilter(
+                            "dnd_on".equals(action)
+                                ? NotificationManager.INTERRUPTION_FILTER_PRIORITY
+                                : NotificationManager.INTERRUPTION_FILTER_ALL
+                        );
+                        resolveSuccess(call, "dnd_on".equals(action) ? "Do Not Disturb turned ON" : "Do Not Disturb turned OFF");
+                        return;
+                    }
                     Intent dndIntent = new Intent(Settings.ACTION_ZEN_MODE_PRIORITY_SETTINGS);
                     dndIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                     if (dndIntent.resolveActivity(ctx.getPackageManager()) != null) {

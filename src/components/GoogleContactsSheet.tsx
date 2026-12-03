@@ -635,14 +635,14 @@ export const GoogleContactsSheet: React.FC<GoogleContactsSheetProps> = ({
               <input
                 type="text"
                 required
-                placeholder="First name *"
+                placeholder="First name (required)"
                 value={form.givenName}
                 onChange={(e) => setForm((f) => ({ ...f, givenName: e.target.value }))}
                 className="min-h-[42px] rounded-xl clay-inset px-3 text-xs text-[#1F1B18] dark:text-[#F4EEE6] placeholder:text-[#8A8075] dark:placeholder:text-[#8E8275] outline-none"
               />
               <input
                 type="text"
-                placeholder="Last name"
+                placeholder="Last name (optional)"
                 value={form.familyName || ''}
                 onChange={(e) => setForm((f) => ({ ...f, familyName: e.target.value }))}
                 className="min-h-[42px] rounded-xl clay-inset px-3 text-xs text-[#1F1B18] dark:text-[#F4EEE6] placeholder:text-[#8A8075] dark:placeholder:text-[#8E8275] outline-none"
@@ -651,14 +651,14 @@ export const GoogleContactsSheet: React.FC<GoogleContactsSheetProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <input
                 type="tel"
-                placeholder="Phone number (e.g. +91...)"
+                placeholder="Phone with country code (+91...)"
                 value={form.phone || ''}
                 onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
                 className="min-h-[42px] rounded-xl clay-inset px-3 text-xs text-[#1F1B18] dark:text-[#F4EEE6] placeholder:text-[#8A8075] dark:placeholder:text-[#8E8275] outline-none"
               />
               <input
                 type="email"
-                placeholder="Email address"
+                placeholder="Email address (optional)"
                 value={form.email || ''}
                 onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
                 className="min-h-[42px] rounded-xl clay-inset px-3 text-xs text-[#1F1B18] dark:text-[#F4EEE6] placeholder:text-[#8A8075] dark:placeholder:text-[#8E8275] outline-none"
@@ -666,7 +666,7 @@ export const GoogleContactsSheet: React.FC<GoogleContactsSheetProps> = ({
             </div>
             <input
               type="text"
-              placeholder="Company / Organization"
+              placeholder="Organization or relation (optional)"
               value={form.organization || ''}
               onChange={(e) => setForm((f) => ({ ...f, organization: e.target.value }))}
               className="w-full min-h-[42px] rounded-xl clay-inset px-3 text-xs text-[#1F1B18] dark:text-[#F4EEE6] placeholder:text-[#8A8075] dark:placeholder:text-[#8E8275] outline-none"
@@ -701,7 +701,7 @@ export const GoogleContactsSheet: React.FC<GoogleContactsSheetProps> = ({
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search contacts by name, phone, or email..."
+                placeholder="Search contacts by name, phone, or email"
                 className="w-full min-h-[44px] rounded-2xl clay-inset pl-10 pr-4 text-xs text-[#1F1B18] dark:text-[#F4EEE6] placeholder-[#8A8075] dark:placeholder-[#8E8275] outline-none"
               />
             </div>

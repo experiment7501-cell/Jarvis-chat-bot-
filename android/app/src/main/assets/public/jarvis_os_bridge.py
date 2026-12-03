@@ -1,33 +1,39 @@
 #!/usr/bin/env python3
 """
-JARVIS Local OS Companion Bridge & PC Home MCP Server (jarvis_os_bridge.py v3.0)
+JARVIS Local OS Companion Bridge & PC Home MCP Server (jarvis_os_bridge.py v4.0)
 --------------------------------------------------------------------------------
-Provides full native Windows / macOS / Linux desktop automation for JARVIS:
-  - App Launch & Termination (60+ Windows aliases, Start Menu .lnk discovery, UWP apps)
-  - Window Management (minimize, maximize, restore, focus, snap left/right, show desktop)
-  - Mouse & GUI Automation (move, click, double-click, right-click, scroll, drag)
-  - Keyboard & Hotkeys (Unicode clipboard-paste typing, multi-key shortcuts)
-  - Audio, Media & Brightness (exact 0-100% volume, media keys, screen brightness)
-  - File System & Clipboard (Desktop/Downloads/Documents navigation, file search, read/write)
-  - Live PC Screenshot Capture (returns base64 JPEG directly to JARVIS Vision in chat)
+Production-grade native Windows / macOS / Linux desktop automation for JARVIS:
+  - App Launch & Smart Termination (75+ OS aliases, Start Menu/Desktop .lnk, UWP)
+  - Window Management (list, focus, minimize, maximize, restore, close, snap, Win32 EnumWindows)
+  - Precision Mouse & GUI Automation (move, click, double/right/middle click, drag, scroll, normalized 0-1000 coords)
+  - Keyboard & Hotkeys (clipboard-preserving Unicode/Hinglish typing + zero-dependency Win32 VK hotkeys)
+  - Audio, Media & Brightness (exact 0-100% CoreAudio/Win32 volume, brightness up/down/set, media transport)
+  - Live PC Screen Vision & Inspection (screenshot + resolution + active window + visible windows + cursor)
+  - Safe File System & Clipboard (Desktop/Downloads/Documents shortcuts, list, search, exists, read, write, move, recycle)
+  - Chrome/Edge Private Network Access (PNA) + CORS headers for seamless HTTPS -> localhost connection
   - MCP JSON-RPC 2.0 Server (/mcp endpoint compatible with pchomemcp & MCP clients)
 
 Quick Start:
-  1. Optional recommended packages:
-     pip install pyautogui psutil pyperclip pygetwindow pillow pycaw screen-brightness-control
+  1. Optional recommended packages (all core Windows controls work even without them):
+     pip install pyautogui psutil pyperclip pygetwindow pillow pycaw comtypes screen-brightness-control
   2. Run:
      python jarvis_os_bridge.py
 """
 
 import base64
 import ctypes
+import ctypes.wintypes
 import io
 import json
 import os
 import platform
+import shutil
 import socket
 import subprocess
+import sys
+import tempfile
 import time
+import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -37,10 +43,12 @@ BRIDGE_TOKEN = os.environ.get("JARVIS_BRIDGE_TOKEN", "").strip()
 OS_NAME = platform.system().lower()
 IS_WINDOWS = OS_NAME.startswith("win")
 IS_MAC = OS_NAME == "darwin"
+BRIDGE_VERSION = "4.0"
 
 try:
     import pyautogui
     pyautogui.FAILSAFE = False
+    pyautogui.PAUSE = 0.03
 except ImportError:
     pyautogui = None
 
@@ -70,6 +78,55 @@ except ImportError:
     ImageGrab = None
 
 
+# ============================================================================
+# Safe PowerShell & Native Win32 Helpers (Zero-Dependency Fallbacks)
+# ============================================================================
+
+def run_powershell(script: str, timeout: int = 12) -> subprocess.CompletedProcess:
+    """Runs PowerShell using -EncodedCommand (UTF-16LE base64) to eliminate quoting/injection issues."""
+    encoded = base64.b64encode(script.encode("utf-16le")).decode("ascii")
+    return subprocess.run(
+        ["powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+    )
+
+
+def get_screen_size() -> tuple[int, int]:
+    if pyautogui is not None:
+        try:
+            sz = pyautogui.size()
+            return int(sz.width), int(sz.height)
+        except Exception:
+            pass
+    if IS_WINDOWS:
+        try:
+            user32 = ctypes.windll.user32
+            try:
+                user32.SetProcessDPIAware()
+            except Exception:
+                pass
+            return int(user32.GetSystemMetrics(0)), int(user32.GetSystemMetrics(1))
+        except Exception:
+            pass
+    return 1920, 1080
+
+
+def get_cursor_position() -> tuple[int, int]:
+    if pyautogui is not None:
+        try:
+            pos = pyautogui.position()
+            return int(pos.x), int(pos.y)
+        except Exception:
+            pass
+    if IS_WINDOWS:
+        pt = ctypes.wintypes.POINT()
+        if ctypes.windll.user32.GetCursorPos(ctypes.byref(pt)):
+            return int(pt.x), int(pt.y)
+    return 0, 0
+
+
 def win32_press_vk(vk_code: int):
     if not IS_WINDOWS:
         return
@@ -79,7 +136,46 @@ def win32_press_vk(vk_code: int):
     user32.keybd_event(vk_code, 0, 2, 0)
 
 
-def win32_set_volume_percent(level: int):
+WIN32_VK_MAP = {
+    "ctrl": 0x11, "control": 0x11, "lctrl": 0xA2, "rctrl": 0xA3,
+    "alt": 0x12, "menu": 0x12, "option": 0x12,
+    "shift": 0x10, "lshift": 0xA0, "rshift": 0xA1,
+    "win": 0x5B, "windows": 0x5B, "meta": 0x5B, "super": 0x5B, "cmd": 0x5B, "command": 0x5B,
+    "tab": 0x09, "enter": 0x0D, "return": 0x0D,
+    "esc": 0x1B, "escape": 0x1B, "space": 0x20, "spacebar": 0x20,
+    "backspace": 0x08, "delete": 0x2E, "del": 0x2E, "insert": 0x2D,
+    "home": 0x24, "end": 0x23, "pageup": 0x21, "pgup": 0x21, "pagedown": 0x22, "pgdn": 0x22,
+    "left": 0x25, "up": 0x26, "right": 0x27, "down": 0x28,
+    "printscreen": 0x2C, "prtsc": 0x2C, "capslock": 0x14,
+    "volumeup": 0xAF, "volumedown": 0xAE, "volumemute": 0xAD,
+    "playpause": 0xB3, "nexttrack": 0xB0, "prevtrack": 0xB1,
+    **{f"f{i}": 0x6F + i for i in range(1, 13)},
+    **{chr(c): c - 32 for c in range(ord("a"), ord("z") + 1)},
+    **{str(d): 0x30 + d for d in range(10)},
+}
+
+
+def win32_hotkey(keys: list[str]) -> bool:
+    if not IS_WINDOWS or not keys:
+        return False
+    codes = []
+    for k in keys:
+        vk = WIN32_VK_MAP.get(k.strip().lower())
+        if vk is None:
+            return False
+        codes.append(vk)
+    user32 = ctypes.windll.user32
+    for vk in codes:
+        user32.keybd_event(vk, 0, 0, 0)
+        time.sleep(0.015)
+    time.sleep(0.03)
+    for vk in reversed(codes):
+        user32.keybd_event(vk, 0, 2, 0)
+        time.sleep(0.015)
+    return True
+
+
+def win32_set_volume_percent(level: int) -> str:
     level = max(0, min(100, int(level)))
     try:
         from ctypes import cast, POINTER
@@ -90,7 +186,7 @@ def win32_set_volume_percent(level: int):
         volume = cast(interface, POINTER(IAudioEndpointVolume))
         volume.SetMute(0, None)
         volume.SetMasterVolumeLevelScalar(level / 100.0, None)
-        return f"Set Windows master volume to {level}% (CoreAudio)"
+        return f"Set Windows master volume to {level}%."
     except Exception:
         pass
 
@@ -100,35 +196,101 @@ def win32_set_volume_percent(level: int):
         steps = round(level / 2)
         for _ in range(steps):
             win32_press_vk(0xAF)
-        return f"Set Windows volume to ~{level}%"
+        return f"Set Windows volume to ~{level}%."
     elif IS_MAC:
         subprocess.Popen(["osascript", "-e", f"set volume output volume {level}"])
-        return f"Set macOS volume to {level}%"
+        return f"Set macOS volume to {level}%."
     else:
         subprocess.Popen(["pactl", "set-sink-volume", "@DEFAULT_SINK@", f"{level}%"])
-        return f"Set Linux volume to {level}%"
+        return f"Set Linux volume to {level}%."
 
 
-def win32_set_brightness(level: int):
-    level = max(0, min(100, int(level)))
+def win32_set_mute(muted: bool | None) -> str:
+    """muted=None toggles; muted=True mutes; muted=False unmutes."""
+    try:
+        from ctypes import cast, POINTER
+        from comtypes import CLSCTX_ALL
+        from pycaw.pycaw import AudioUtilities, IAudioEndpointVolume
+        devices = AudioUtilities.GetSpeakers()
+        interface = devices.Activate(IAudioEndpointVolume._iid_, CLSCTX_ALL, None)
+        volume = cast(interface, POINTER(IAudioEndpointVolume))
+        if muted is None:
+            current = bool(volume.GetMute())
+            volume.SetMute(0 if current else 1, None)
+            return "Unmuted PC audio." if current else "Muted PC audio."
+        volume.SetMute(1 if muted else 0, None)
+        return "Muted PC audio." if muted else "Unmuted PC audio."
+    except Exception:
+        pass
+
+    if IS_WINDOWS:
+        if muted is False:
+            win32_press_vk(0xAF)  # VK_VOLUME_UP reliably unmutes
+            win32_press_vk(0xAE)
+            return "Unmuted Windows audio."
+        win32_press_vk(0xAD)
+        return "Toggled Windows audio mute."
+    elif IS_MAC:
+        if muted is None:
+            subprocess.Popen(["osascript", "-e", "set volume output muted not (output muted of (get volume settings))"])
+        else:
+            val = "true" if muted else "false"
+            subprocess.Popen(["osascript", "-e", f"set volume output muted {val}"])
+        return "Updated macOS audio mute state."
+    else:
+        arg = "toggle" if muted is None else ("1" if muted else "0")
+        subprocess.Popen(["pactl", "set-sink-mute", "@DEFAULT_SINK@", arg])
+        return "Updated Linux audio mute state."
+
+
+def get_current_brightness() -> int | None:
     if sbc is not None:
         try:
-            sbc.set_brightness(level)
-            return f"Set screen brightness to {level}%"
+            vals = sbc.get_brightness()
+            if isinstance(vals, list) and vals:
+                return int(vals[0])
+            if isinstance(vals, (int, float)):
+                return int(vals)
         except Exception:
             pass
     if IS_WINDOWS:
-        ps_cmd = (
-            f"(Get-WmiObject -Namespace root/WMI -Class WmiMonitorBrightnessMethods)"
-            f".WmiSetBrightness(1,{level})"
+        try:
+            res = run_powershell(
+                "(Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightness | Select-Object -First 1).CurrentBrightness",
+                timeout=5,
+            )
+            txt = (res.stdout or "").strip()
+            if txt.isdigit():
+                return int(txt)
+        except Exception:
+            pass
+    return None
+
+
+def win32_set_brightness(level: int) -> str:
+    level = max(5, min(100, int(level)))
+    if sbc is not None:
+        try:
+            sbc.set_brightness(level)
+            return f"Set screen brightness to {level}%."
+        except Exception:
+            pass
+    if IS_WINDOWS:
+        run_powershell(
+            f"(Get-WmiObject -Namespace root/WMI -Class WmiMonitorBrightnessMethods).WmiSetBrightness(1,{level})",
+            timeout=6,
         )
-        subprocess.run(["powershell", "-NoProfile", "-Command", ps_cmd], capture_output=True)
-        return f"Set Windows display brightness to {level}%"
-    return f"Requested brightness {level}%"
+        return f"Set Windows display brightness to {level}%."
+    elif IS_MAC:
+        subprocess.Popen(["osascript", "-e", f'tell application "System Events" to key code {144 if level >= 50 else 145}'])
+        return f"Adjusted macOS brightness toward {level}%."
+    return f"Adjusted brightness to {level}%."
 
 
-def capture_screenshot_base64() -> tuple[str, str]:
-    shot_path = str(Path.home() / f"jarvis_screen_{int(time.time())}.jpg")
+def capture_screenshot_base64(save_to_disk: bool = False) -> tuple[str, str, int, int]:
+    shot_path = str(Path.home() / "Desktop" / f"jarvis_screen_{int(time.time())}.jpg") if save_to_disk else ""
+    sw, sh = get_screen_size()
+
     img = None
     if ImageGrab is not None:
         try:
@@ -142,33 +304,70 @@ def capture_screenshot_base64() -> tuple[str, str]:
             img = None
 
     if img is not None:
+        sw, sh = img.size
         rgb = img.convert("RGB")
-        rgb.thumbnail((1280, 720))
+        if save_to_disk and shot_path:
+            try:
+                Path(shot_path).parent.mkdir(parents=True, exist_ok=True)
+                rgb.save(shot_path, format="JPEG", quality=88)
+            except Exception:
+                shot_path = ""
+        thumb = rgb.copy()
+        thumb.thumbnail((1280, 720))
         buf = io.BytesIO()
-        rgb.save(buf, format="JPEG", quality=80)
+        thumb.save(buf, format="JPEG", quality=78)
         b64 = base64.b64encode(buf.getvalue()).decode("ascii")
-        return shot_path, b64
+        return shot_path, b64, sw, sh
 
     if IS_WINDOWS:
+        tmp_path = shot_path or os.path.join(tempfile.gettempdir(), f"jarvis_shot_{int(time.time() * 1000)}.jpg")
+        safe_ps_path = tmp_path.replace("'", "''")
         ps_script = f"""
-        Add-Type -AssemblyName System.Windows.Forms
-        Add-Type -AssemblyName System.Drawing
-        $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-        $bmp = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
-        $graphics = [System.Drawing.Graphics]::FromImage($bmp)
-        $graphics.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
-        $bmp.Save('{shot_path}', [System.Drawing.Imaging.ImageFormat]::Jpeg)
-        $graphics.Dispose()
-        $bmp.Dispose()
-        """
-        subprocess.run(["powershell", "-NoProfile", "-Command", ps_script], capture_output=True)
-        if os.path.exists(shot_path):
-            with open(shot_path, "rb") as f:
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+$bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+$bmp = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
+$graphics = [System.Drawing.Graphics]::FromImage($bmp)
+$graphics.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+$targetW = [Math]::Min(1280, $bounds.Width)
+$targetH = [int]($bounds.Height * ($targetW / [double]$bounds.Width))
+$scaled = New-Object System.Drawing.Bitmap $targetW, $targetH
+$g2 = [System.Drawing.Graphics]::FromImage($scaled)
+$g2.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+$g2.DrawImage($bmp, 0, 0, $targetW, $targetH)
+$scaled.Save('{safe_ps_path}', [System.Drawing.Imaging.ImageFormat]::Jpeg)
+$g2.Dispose(); $scaled.Dispose(); $graphics.Dispose(); $bmp.Dispose()
+"""
+        run_powershell(ps_script, timeout=10)
+        if os.path.exists(tmp_path):
+            with open(tmp_path, "rb") as f:
                 b64 = base64.b64encode(f.read()).decode("ascii")
-            return shot_path, b64
+            if not save_to_disk:
+                try:
+                    os.remove(tmp_path)
+                except Exception:
+                    pass
+            return (shot_path if save_to_disk else ""), b64, sw, sh
 
-    raise RuntimeError("Install pillow or pyautogui (`pip install pillow pyautogui`) for screenshots.")
+    if IS_MAC:
+        tmp_path = shot_path or os.path.join(tempfile.gettempdir(), f"jarvis_shot_{int(time.time() * 1000)}.jpg")
+        subprocess.run(["screencapture", "-x", "-t", "jpg", tmp_path], capture_output=True, timeout=8)
+        if os.path.exists(tmp_path):
+            with open(tmp_path, "rb") as f:
+                b64 = base64.b64encode(f.read()).decode("ascii")
+            if not save_to_disk:
+                try:
+                    os.remove(tmp_path)
+                except Exception:
+                    pass
+            return (shot_path if save_to_disk else ""), b64, sw, sh
 
+    raise RuntimeError("Install pillow or pyautogui (pip install pillow pyautogui) for PC screenshots.")
+
+
+# ============================================================================
+# Windows / macOS / Linux Application Launch & Smart Termination
+# ============================================================================
 
 WINDOWS_APP_ALIASES = {
     "chrome": "chrome",
@@ -177,63 +376,149 @@ WINDOWS_APP_ALIASES = {
     "edge": "msedge",
     "microsoft edge": "msedge",
     "firefox": "firefox",
+    "mozilla firefox": "firefox",
     "brave": "brave",
+    "opera": "opera",
     "notepad": "notepad.exe",
+    "notepad++": "notepad++",
     "calculator": "calc.exe",
     "calc": "calc.exe",
     "paint": "mspaint.exe",
+    "mspaint": "mspaint.exe",
     "cmd": "cmd.exe",
+    "command prompt": "cmd.exe",
     "terminal": "wt.exe",
+    "windows terminal": "wt.exe",
     "powershell": "powershell.exe",
     "explorer": "explorer.exe",
     "file explorer": "explorer.exe",
     "files": "explorer.exe",
+    "this pc": "explorer.exe",
     "task manager": "taskmgr.exe",
     "taskmgr": "taskmgr.exe",
     "control panel": "control.exe",
     "settings": "ms-settings:",
     "windows settings": "ms-settings:",
     "wifi settings": "ms-settings:network-wifi",
+    "network settings": "ms-settings:network-status",
     "bluetooth settings": "ms-settings:bluetooth",
     "display settings": "ms-settings:display",
     "sound settings": "ms-settings:sound",
-    "snipping tool": "snippingtool.exe",
+    "battery settings": "ms-settings:powersleep",
+    "snipping tool": "ms-screenclip:",
+    "clock": "ms-clock:",
+    "calendar": "outlookcal:",
+    "mail": "outlookmail:",
+    "camera": "microsoft.windows.camera:",
+    "store": "ms-windows-store:",
+    "microsoft store": "ms-windows-store:",
+    "photos": "ms-photos:",
     "vscode": "code",
     "vs code": "code",
     "visual studio code": "code",
+    "cursor": "cursor",
+    "android studio": "studio64",
     "spotify": "spotify:",
     "whatsapp": "whatsapp:",
     "discord": "discord:",
     "telegram": "tg:",
+    "slack": "slack:",
     "steam": "steam:",
+    "epic games": "com.epicgames.launcher://",
     "netflix": "netflix:",
+    "youtube": "https://www.youtube.com",
+    "instagram": "https://www.instagram.com",
+    "gmail": "https://mail.google.com",
+    "chatgpt": "https://chatgpt.com",
     "word": "winword",
+    "microsoft word": "winword",
     "excel": "excel",
+    "microsoft excel": "excel",
     "powerpoint": "powerpnt",
+    "microsoft powerpoint": "powerpnt",
     "outlook": "outlook",
+    "onenote": "onenote",
     "teams": "msteams:",
+    "microsoft teams": "msteams:",
     "zoom": "zoommtg:",
     "vlc": "vlc",
     "obs": "obs64",
+    "obs studio": "obs64",
+    "photoshop": "photoshop",
+    "premiere": "Adobe Premiere Pro",
+    "figma": "figma:",
+    "notion": "notion:",
+    "postman": "postman",
+}
+
+WINDOWS_PROCESS_MAP = {
+    "chrome": "chrome.exe",
+    "google chrome": "chrome.exe",
+    "edge": "msedge.exe",
+    "microsoft edge": "msedge.exe",
+    "firefox": "firefox.exe",
+    "brave": "brave.exe",
+    "notepad": "notepad.exe",
+    "calculator": "CalculatorApp.exe",
+    "calc": "CalculatorApp.exe",
+    "paint": "mspaint.exe",
+    "cmd": "cmd.exe",
+    "terminal": "WindowsTerminal.exe",
+    "powershell": "powershell.exe",
+    "task manager": "Taskmgr.exe",
+    "vscode": "Code.exe",
+    "vs code": "Code.exe",
+    "visual studio code": "Code.exe",
+    "cursor": "Cursor.exe",
+    "spotify": "Spotify.exe",
+    "whatsapp": "WhatsApp.exe",
+    "discord": "Discord.exe",
+    "telegram": "Telegram.exe",
+    "slack": "slack.exe",
+    "teams": "ms-teams.exe",
+    "zoom": "Zoom.exe",
+    "vlc": "vlc.exe",
+    "obs": "obs64.exe",
+    "obs studio": "obs64.exe",
+    "steam": "steam.exe",
+    "word": "WINWORD.EXE",
+    "microsoft word": "WINWORD.EXE",
+    "excel": "EXCEL.EXE",
+    "microsoft excel": "EXCEL.EXE",
+    "powerpoint": "POWERPNT.EXE",
+    "outlook": "OUTLOOK.EXE",
 }
 
 
-def find_windows_start_menu_shortcut(app_query: str) -> str | None:
+def find_windows_shortcut(app_query: str) -> str | None:
     if not IS_WINDOWS:
         return None
     query = app_query.lower().strip()
     search_roots = [
         os.path.expandvars(r"%ProgramData%\Microsoft\Windows\Start Menu\Programs"),
         os.path.expandvars(r"%AppData%\Microsoft\Windows\Start Menu\Programs"),
+        str(Path.home() / "Desktop"),
     ]
+    exact_match = None
+    partial_match = None
     for root in search_roots:
         if not os.path.exists(root):
             continue
         for dirpath, _, filenames in os.walk(root):
             for fname in filenames:
-                if fname.lower().endswith(".lnk") and query in fname.lower():
-                    return os.path.join(dirpath, fname)
-    return None
+                if not fname.lower().endswith(".lnk"):
+                    continue
+                stem = fname[:-4].lower()
+                if stem == query:
+                    exact_match = os.path.join(dirpath, fname)
+                    break
+                if partial_match is None and query in stem:
+                    partial_match = os.path.join(dirpath, fname)
+            if exact_match:
+                break
+        if exact_match:
+            break
+    return exact_match or partial_match
 
 
 def launch_pc_app(app_name: str) -> str:
@@ -245,198 +530,382 @@ def launch_pc_app(app_name: str) -> str:
     if IS_WINDOWS:
         target = WINDOWS_APP_ALIASES.get(key)
         if target:
+            if target.startswith("http://") or target.startswith("https://"):
+                webbrowser.open(target)
+                return f"Opened {clean} in default PC browser."
             try:
-                os.startfile(target)
-                return f"Launched {clean} on Windows"
+                os.startfile(target)  # type: ignore[attr-defined]
+                return f"Launched {clean} on Windows."
             except Exception:
-                subprocess.Popen(f'start "" "{target}"', shell=True)
-                return f"Launched {clean} on Windows"
+                try:
+                    subprocess.Popen(["cmd", "/c", "start", "", target], shell=False)
+                    return f"Launched {clean} on Windows."
+                except Exception:
+                    pass
 
-        shortcut = find_windows_start_menu_shortcut(key)
+        shortcut = find_windows_shortcut(key)
         if shortcut:
-            os.startfile(shortcut)
-            return f"Launched {os.path.basename(shortcut).replace('.lnk', '')} from Start Menu"
+            os.startfile(shortcut)  # type: ignore[attr-defined]
+            return f"Launched {Path(shortcut).stem} from Windows shortcuts."
 
+        # Safe UWP / Store App lookup via Base64-encoded PowerShell
+        safe_q = clean.replace("'", "''")
         ps_uwp = (
-            f"$app = Get-StartApps | Where-Object {{ $_.Name -like '*{clean}*' }} | Select-Object -First 1; "
-            f"if ($app) {{ Start-Process ('shell:AppsFolder\\' + $app.AppID); Write-Output $app.Name }}"
+            f"$q = '{safe_q}'; "
+            "$app = Get-StartApps | Where-Object { $_.Name -like ('*' + $q + '*') } | Select-Object -First 1; "
+            "if ($app) { Start-Process ('shell:AppsFolder\\' + $app.AppID); Write-Output $app.Name }"
         )
-        res = subprocess.run(["powershell", "-NoProfile", "-Command", ps_uwp], capture_output=True, text=True)
+        res = run_powershell(ps_uwp, timeout=8)
         launched_uwp = (res.stdout or "").strip()
         if launched_uwp:
-            return f"Launched Windows app: {launched_uwp}"
+            return f"Launched Windows app: {launched_uwp}."
 
-        subprocess.Popen(f'start "" "{clean}"', shell=True)
-        return f"Launched {clean}"
+        # Final executable lookup via PATH or ShellExecute
+        binary = shutil.which(clean) or shutil.which(key)
+        if binary:
+            subprocess.Popen([binary])
+            return f"Launched {clean}."
+        subprocess.Popen(["cmd", "/c", "start", "", clean], shell=False)
+        return f"Requested Windows launch for {clean}."
 
     elif IS_MAC:
         subprocess.Popen(["open", "-a", clean])
-        return f"Launched {clean} on macOS"
+        return f"Launched {clean} on macOS."
     else:
-        subprocess.Popen([clean])
-        return f"Launched {clean} on Linux"
+        binary = shutil.which(key) or shutil.which(clean) or clean
+        subprocess.Popen([binary])
+        return f"Launched {clean} on Linux."
 
 
-def close_pc_app(app_name: str) -> str:
-    clean = app_name.strip().lower()
+def close_pc_app(app_name: str, force: bool = False) -> str:
+    clean = app_name.strip()
+    key = clean.lower()
     if not clean:
         raise ValueError("Missing appName")
 
-    if gw is not None:
-        try:
-            wins = [w for w in gw.getAllWindows() if clean in (w.title or "").lower()]
-            if wins:
+    # 1. Try graceful window close first when not forced
+    if not force:
+        closed_count = 0
+        if gw is not None:
+            try:
+                wins = [w for w in gw.getAllWindows() if key in (w.title or "").lower()]
                 for w in wins:
                     w.close()
-                return f"Closed {len(wins)} window(s) matching '{app_name}'"
+                    closed_count += 1
+            except Exception:
+                pass
+        if closed_count > 0:
+            return f"Closed {closed_count} window(s) matching '{clean}'."
+
+    # 2. Terminate via OS process name resolution
+    if IS_WINDOWS:
+        exe = WINDOWS_PROCESS_MAP.get(key)
+        if not exe:
+            exe = clean if key.endswith(".exe") else f"{clean}.exe"
+        cmd = ["taskkill", "/IM", exe]
+        if force:
+            cmd.append("/F")
+        res = subprocess.run(cmd, capture_output=True, text=True)
+        if res.returncode != 0 and not force:
+            res = subprocess.run(["taskkill", "/IM", exe, "/F"], capture_output=True, text=True)
+        if res.returncode == 0:
+            return f"Closed {clean} ({exe})."
+        # Fallback: match running process names via psutil if installed
+        if psutil is not None:
+            killed = 0
+            for proc in psutil.process_iter(["name"]):
+                pname = (proc.info.get("name") or "").lower()
+                if key in pname:
+                    try:
+                        proc.kill() if force else proc.terminate()
+                        killed += 1
+                    except Exception:
+                        pass
+            if killed > 0:
+                return f"Closed {killed} process(es) matching '{clean}'."
+        return f"No running process matched '{clean}' ({exe})."
+    else:
+        flag = "-9" if force else "-15"
+        subprocess.run(["pkill", flag, "-f", key], capture_output=True)
+        return f"Closed process matching '{clean}'."
+
+
+# ============================================================================
+# Window Listing & Control (pygetwindow + Zero-Dependency Win32 EnumWindows)
+# ============================================================================
+
+def list_visible_windows() -> list[dict]:
+    results: list[dict] = []
+    if IS_WINDOWS:
+        user32 = ctypes.windll.user32
+        fg_hwnd = user32.GetForegroundWindow()
+        EnumWindowsProc = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.wintypes.HWND, ctypes.wintypes.LPARAM)
+
+        def callback(hwnd, _lparam):
+            if not user32.IsWindowVisible(hwnd):
+                return True
+            length = user32.GetWindowTextLengthW(hwnd)
+            if length <= 0:
+                return True
+            buf = ctypes.create_unicode_buffer(length + 1)
+            user32.GetWindowTextW(hwnd, buf, length + 1)
+            title = buf.value.strip()
+            if not title or title in ("Program Manager", "Default IME", "MSCTFIME UI"):
+                return True
+            rect = ctypes.wintypes.RECT()
+            user32.GetWindowRect(hwnd, ctypes.byref(rect))
+            w = rect.right - rect.left
+            h = rect.bottom - rect.top
+            if w <= 20 or h <= 20:
+                return True
+            results.append({
+                "hwnd": int(hwnd),
+                "title": title[:120],
+                "x": int(rect.left),
+                "y": int(rect.top),
+                "width": int(w),
+                "height": int(h),
+                "active": int(hwnd) == int(fg_hwnd),
+            })
+            return True
+
+        user32.EnumWindows(EnumWindowsProc(callback), 0)
+        return results[:25]
+
+    if gw is not None:
+        try:
+            active_win = gw.getActiveWindow()
+            active_title = active_win.title if active_win else ""
+            for w in gw.getAllWindows():
+                t = (w.title or "").strip()
+                if not t or w.width <= 20 or w.height <= 20:
+                    continue
+                results.append({
+                    "title": t[:120],
+                    "x": int(w.left),
+                    "y": int(w.top),
+                    "width": int(w.width),
+                    "height": int(w.height),
+                    "active": t == active_title,
+                })
         except Exception:
             pass
-
-    if IS_WINDOWS:
-        exe = clean if clean.endswith(".exe") else f"{clean}.exe"
-        subprocess.run(["taskkill", "/IM", exe, "/F"], capture_output=True)
-        return f"Terminated process {exe}"
-    else:
-        subprocess.run(["pkill", "-f", clean], capture_output=True)
-        return f"Terminated process matching {clean}"
+    return results[:25]
 
 
-def control_pc_window(command: str, title: str = "") -> str:
-    cmd = command.strip().lower()
+def control_pc_window(operation: str, title: str = "") -> tuple[str, dict]:
+    cmd = operation.strip().lower().replace("-", "_").replace(" ", "_")
     query = title.strip().lower()
 
+    if cmd in ("list", "list_windows", "get_windows"):
+        wins = list_visible_windows()
+        clean_list = [{k: v for k, v in w.items() if k != "hwnd"} for w in wins]
+        return f"Found {len(clean_list)} open desktop window(s).", {"windows": clean_list, "count": len(clean_list)}
+
     if IS_WINDOWS:
         user32 = ctypes.windll.user32
-        hwnd = user32.GetForegroundWindow()
+        target_hwnd = user32.GetForegroundWindow()
+        matched_title = ""
 
-        if query and gw is not None:
-            matches = [w for w in gw.getAllWindows() if query in (w.title or "").lower()]
-            if matches:
-                win = matches[0]
-                if cmd == "minimize":
-                    win.minimize()
-                elif cmd == "maximize":
-                    win.maximize()
-                elif cmd == "restore":
-                    win.restore()
-                elif cmd in ("close", "close_active"):
-                    win.close()
-                else:
-                    try:
-                        win.activate()
-                    except Exception:
-                        win.restore()
-                return f"Window '{win.title}' -> {cmd}"
+        if query:
+            wins = list_visible_windows()
+            match = next((w for w in wins if query in w["title"].lower()), None)
+            if match and "hwnd" in match:
+                target_hwnd = match["hwnd"]
+                matched_title = match["title"]
 
-        if cmd == "minimize":
-            user32.ShowWindow(hwnd, 6)
-            return "Minimized active window"
+        if cmd in ("focus", "activate", "bring_to_front"):
+            if user32.IsIconic(target_hwnd):
+                user32.ShowWindow(target_hwnd, 9)  # SW_RESTORE
+            user32.SetForegroundWindow(target_hwnd)
+            return f"Focused window '{matched_title or 'active window'}'.", {"title": matched_title}
+        elif cmd == "minimize":
+            user32.ShowWindow(target_hwnd, 6)  # SW_MINIMIZE
+            return f"Minimized '{matched_title or 'active window'}'.", {"title": matched_title}
         elif cmd == "maximize":
-            user32.ShowWindow(hwnd, 3)
-            return "Maximized active window"
+            user32.ShowWindow(target_hwnd, 3)  # SW_MAXIMIZE
+            return f"Maximized '{matched_title or 'active window'}'.", {"title": matched_title}
         elif cmd == "restore":
-            user32.ShowWindow(hwnd, 9)
-            return "Restored active window"
+            user32.ShowWindow(target_hwnd, 9)  # SW_RESTORE
+            return f"Restored '{matched_title or 'active window'}'.", {"title": matched_title}
         elif cmd in ("show_desktop", "minimize_all"):
-            user32.keybd_event(0x5B, 0, 0, 0)
-            user32.keybd_event(0x44, 0, 0, 0)
-            user32.keybd_event(0x44, 0, 2, 0)
-            user32.keybd_event(0x5B, 0, 2, 0)
-            return "Toggled Windows desktop (Win+D)"
+            win32_hotkey(["win", "d"])
+            return "Toggled Windows desktop (Win+D).", {}
         elif cmd == "snap_left":
-            user32.keybd_event(0x5B, 0, 0, 0)
-            user32.keybd_event(0x25, 0, 0, 0)
-            user32.keybd_event(0x25, 0, 2, 0)
-            user32.keybd_event(0x5B, 0, 2, 0)
-            return "Snapped active window to left half"
+            if matched_title:
+                user32.SetForegroundWindow(target_hwnd)
+                time.sleep(0.08)
+            win32_hotkey(["win", "left"])
+            return "Snapped window to left half.", {"title": matched_title}
         elif cmd == "snap_right":
-            user32.keybd_event(0x5B, 0, 0, 0)
-            user32.keybd_event(0x27, 0, 0, 0)
-            user32.keybd_event(0x27, 0, 2, 0)
-            user32.keybd_event(0x5B, 0, 2, 0)
-            return "Snapped active window to right half"
+            if matched_title:
+                user32.SetForegroundWindow(target_hwnd)
+                time.sleep(0.08)
+            win32_hotkey(["win", "right"])
+            return "Snapped window to right half.", {"title": matched_title}
         elif cmd in ("switch_window", "alt_tab"):
-            user32.keybd_event(0x12, 0, 0, 0)
-            user32.keybd_event(0x09, 0, 0, 0)
-            time.sleep(0.05)
-            user32.keybd_event(0x09, 0, 2, 0)
-            user32.keybd_event(0x12, 0, 2, 0)
-            return "Switched active window (Alt+Tab)"
-        elif cmd in ("close_active", "close"):
-            user32.PostMessageW(hwnd, 0x0010, 0, 0)
-            return "Closed active window"
+            win32_hotkey(["alt", "tab"])
+            return "Switched active window (Alt+Tab).", {}
+        elif cmd in ("close", "close_active"):
+            user32.PostMessageW(target_hwnd, 0x0010, 0, 0)  # WM_CLOSE
+            return f"Closed '{matched_title or 'active window'}'.", {"title": matched_title}
+
+    if gw is not None and query:
+        matches = [w for w in gw.getAllWindows() if query in (w.title or "").lower()]
+        if matches:
+            win = matches[0]
+            if cmd == "minimize":
+                win.minimize()
+            elif cmd == "maximize":
+                win.maximize()
+            elif cmd == "restore":
+                win.restore()
+            elif cmd in ("close", "close_active"):
+                win.close()
+            else:
+                try:
+                    win.activate()
+                except Exception:
+                    win.restore()
+            return f"Window '{win.title}' -> {cmd}.", {"title": win.title}
 
     if pyautogui is not None:
-        if cmd == "show_desktop":
+        if cmd in ("show_desktop", "minimize_all"):
             pyautogui.hotkey("win", "d")
-            return "Toggled desktop"
-        elif cmd == "switch_window":
+            return "Toggled desktop.", {}
+        elif cmd in ("switch_window", "alt_tab"):
             pyautogui.hotkey("alt", "tab")
-            return "Switched active window"
-        elif cmd == "close_active":
-            pyautogui.hotkey("alt", "f4")
-            return "Closed active window"
+            return "Switched active window.", {}
+        elif cmd in ("close", "close_active"):
+            pyautogui.hotkey("command" if IS_MAC else "alt", "w" if IS_MAC else "f4")
+            return "Closed active window.", {}
 
-    return f"Executed window command: {cmd}"
+    raise ValueError(f"Unsupported window_control operation: {cmd}")
 
 
-def control_pc_mouse(params: dict) -> str:
-    action = str(params.get("action", "click")).strip().lower()
-    x = params.get("x")
-    y = params.get("y")
-    amount = int(params.get("amount", 500))
+# ============================================================================
+# Precision Mouse Control (Supports Pixel & Normalized 0-1000 Coordinates)
+# ============================================================================
+
+def control_pc_mouse(params: dict) -> tuple[str, dict]:
+    op = str(params.get("operation") or params.get("action") or "click").strip().lower().replace("-", "_")
+    raw_x = params.get("x")
+    raw_y = params.get("y")
+    normalized = bool(params.get("normalized", False))
+    amount = int(params.get("amount", 0) or 0)
+
+    sw, sh = get_screen_size()
+
+    if op in ("position", "get_position", "pos"):
+        cx, cy = get_cursor_position()
+        return f"Cursor at ({cx}, {cy}) on {sw}x{sh} display.", {
+            "x": cx, "y": cy, "screenWidth": sw, "screenHeight": sh
+        }
+
+    x = None
+    y = None
+    if raw_x is not None and raw_y is not None:
+        fx = float(raw_x)
+        fy = float(raw_y)
+        if normalized:
+            x = max(0, min(sw - 1, int(round((fx / 1000.0) * sw))))
+            y = max(0, min(sh - 1, int(round((fy / 1000.0) * sh))))
+        else:
+            x = max(0, min(sw - 1, int(round(fx))))
+            y = max(0, min(sh - 1, int(round(fy))))
 
     if pyautogui is not None:
-        if x is not None and y is not None:
-            pyautogui.moveTo(int(x), int(y), duration=0.15)
-        if action == "move":
-            return f"Moved mouse to ({x}, {y})"
-        elif action == "click":
+        if x is not None and y is not None and op != "drag":
+            pyautogui.moveTo(x, y, duration=0.12)
+        if op == "move":
+            return f"Moved mouse to ({x}, {y}).", {"x": x, "y": y}
+        elif op == "click":
             pyautogui.click()
-            return "Clicked left mouse button"
-        elif action == "double_click":
+            cx, cy = get_cursor_position()
+            return f"Clicked left mouse button at ({cx}, {cy}).", {"x": cx, "y": cy}
+        elif op == "double_click":
             pyautogui.doubleClick()
-            return "Double-clicked mouse"
-        elif action == "right_click":
+            cx, cy = get_cursor_position()
+            return f"Double-clicked at ({cx}, {cy}).", {"x": cx, "y": cy}
+        elif op == "right_click":
             pyautogui.rightClick()
-            return "Right-clicked mouse"
-        elif action in ("scroll_down", "scroll"):
-            pyautogui.scroll(-abs(amount))
-            return "Scrolled down"
-        elif action == "scroll_up":
-            pyautogui.scroll(abs(amount))
-            return "Scrolled up"
+            cx, cy = get_cursor_position()
+            return f"Right-clicked at ({cx}, {cy}).", {"x": cx, "y": cy}
+        elif op == "middle_click":
+            pyautogui.middleClick()
+            cx, cy = get_cursor_position()
+            return f"Middle-clicked at ({cx}, {cy}).", {"x": cx, "y": cy}
+        elif op == "drag":
+            to_x = params.get("toX", params.get("to_x"))
+            to_y = params.get("toY", params.get("to_y"))
+            if to_x is None or to_y is None:
+                raise ValueError("drag requires toX and toY coordinates.")
+            if x is not None and y is not None:
+                pyautogui.moveTo(x, y, duration=0.08)
+            tx = int(round((float(to_x) / 1000.0) * sw)) if normalized else int(round(float(to_x)))
+            ty = int(round((float(to_y) / 1000.0) * sh)) if normalized else int(round(float(to_y)))
+            pyautogui.dragTo(tx, ty, duration=0.25, button="left")
+            return f"Dragged mouse to ({tx}, {ty}).", {"toX": tx, "toY": ty}
+        elif op == "scroll":
+            delta = amount if amount != 0 else -400
+            pyautogui.scroll(delta)
+            direction = "up" if delta > 0 else "down"
+            return f"Scrolled {direction} ({delta}).", {"amount": delta}
+        elif op == "scroll_up":
+            delta = abs(amount) if amount != 0 else 450
+            pyautogui.scroll(delta)
+            return f"Scrolled up ({delta}).", {"amount": delta}
+        elif op == "scroll_down":
+            delta = -abs(amount) if amount != 0 else -450
+            pyautogui.scroll(delta)
+            return f"Scrolled down ({delta}).", {"amount": delta}
 
     if IS_WINDOWS:
         user32 = ctypes.windll.user32
         if x is not None and y is not None:
-            user32.SetCursorPos(int(x), int(y))
-        if action == "move":
-            return f"Moved cursor to ({x}, {y})"
-        elif action == "click":
+            user32.SetCursorPos(x, y)
+            time.sleep(0.03)
+        cx, cy = get_cursor_position()
+        if op == "move":
+            return f"Moved cursor to ({cx}, {cy}).", {"x": cx, "y": cy}
+        elif op == "click":
             user32.mouse_event(0x0002, 0, 0, 0, 0)
             user32.mouse_event(0x0004, 0, 0, 0, 0)
-            return "Clicked mouse (Win32)"
-        elif action == "double_click":
+            return f"Clicked mouse at ({cx}, {cy}).", {"x": cx, "y": cy}
+        elif op == "double_click":
             for _ in range(2):
                 user32.mouse_event(0x0002, 0, 0, 0, 0)
                 user32.mouse_event(0x0004, 0, 0, 0, 0)
-            return "Double-clicked mouse (Win32)"
-        elif action == "right_click":
+                time.sleep(0.04)
+            return f"Double-clicked at ({cx}, {cy}).", {"x": cx, "y": cy}
+        elif op == "right_click":
             user32.mouse_event(0x0008, 0, 0, 0, 0)
             user32.mouse_event(0x0010, 0, 0, 0, 0)
-            return "Right-clicked mouse (Win32)"
-        elif action in ("scroll", "scroll_down", "scroll_up"):
-            delta = 120 if action == "scroll_up" else -120
-            user32.mouse_event(0x0800, 0, 0, delta * 3, 0)
-            return f"Scrolled mouse ({action})"
+            return f"Right-clicked at ({cx}, {cy}).", {"x": cx, "y": cy}
+        elif op == "middle_click":
+            user32.mouse_event(0x0020, 0, 0, 0, 0)
+            user32.mouse_event(0x0040, 0, 0, 0, 0)
+            return f"Middle-clicked at ({cx}, {cy}).", {"x": cx, "y": cy}
+        elif op in ("scroll", "scroll_down", "scroll_up"):
+            if op == "scroll_up":
+                wheel = abs(amount) if amount != 0 else 360
+            elif op == "scroll_down":
+                wheel = -(abs(amount) if amount != 0 else 360)
+            else:
+                wheel = amount if amount != 0 else -360
+            user32.mouse_event(0x0800, 0, 0, int(wheel), 0)
+            return f"Scrolled mouse ({wheel}).", {"amount": wheel}
 
-    raise RuntimeError("Install pyautogui (`pip install pyautogui`) for mouse control.")
+    raise RuntimeError("Install pyautogui (pip install pyautogui) for mouse control on this OS.")
 
+
+# ============================================================================
+# Clipboard & File Operations
+# ============================================================================
 
 def get_or_set_clipboard(operation: str, text: str = "") -> tuple[str, dict]:
     op = operation.strip().lower()
-    if op in ("set", "write"):
+    if op in ("set", "write", "copy"):
         if pyperclip is not None:
             pyperclip.copy(text)
             return "Copied text to PC clipboard.", {"length": len(text)}
@@ -444,38 +913,48 @@ def get_or_set_clipboard(operation: str, text: str = "") -> tuple[str, dict]:
             p = subprocess.Popen(["clip"], stdin=subprocess.PIPE, close_fds=True)
             p.communicate(input=text.encode("utf-16le"))
             return "Copied text to Windows clipboard.", {"length": len(text)}
-        raise RuntimeError("Install pyperclip (`pip install pyperclip`) for clipboard access.")
+        if IS_MAC:
+            p = subprocess.Popen(["pbcopy"], stdin=subprocess.PIPE)
+            p.communicate(input=text.encode("utf-8"))
+            return "Copied text to macOS clipboard.", {"length": len(text)}
+        raise RuntimeError("Install pyperclip (pip install pyperclip) for clipboard write.")
     else:
         if pyperclip is not None:
             val = pyperclip.paste()
             return f"Read PC clipboard ({len(val)} chars).", {"clipboard": val}
         if IS_WINDOWS:
-            res = subprocess.run(
-                ["powershell", "-NoProfile", "-Command", "Get-Clipboard"],
-                capture_output=True,
-                text=True,
-            )
-            val = (res.stdout or "").strip()
+            res = run_powershell("Get-Clipboard -Raw", timeout=5)
+            val = (res.stdout or "").rstrip("\r\n")
             return f"Read Windows clipboard ({len(val)} chars).", {"clipboard": val}
-        raise RuntimeError("Install pyperclip (`pip install pyperclip`) for clipboard access.")
+        if IS_MAC:
+            res = subprocess.run(["pbpaste"], capture_output=True, text=True, timeout=5)
+            val = res.stdout or ""
+            return f"Read macOS clipboard ({len(val)} chars).", {"clipboard": val}
+        raise RuntimeError("Install pyperclip (pip install pyperclip) for clipboard read.")
 
 
 def resolve_user_path(raw_path: str) -> Path:
-    clean = raw_path.strip()
+    clean = raw_path.strip() or "Desktop"
     home = Path.home()
-    lower = clean.lower()
+    lower = clean.lower().strip("/\\")
     special = {
         "desktop": home / "Desktop",
         "downloads": home / "Downloads",
         "download": home / "Downloads",
         "documents": home / "Documents",
+        "docs": home / "Documents",
         "pictures": home / "Pictures",
         "music": home / "Music",
         "videos": home / "Videos",
         "home": home,
+        "~": home,
     }
     if lower in special:
         return special[lower]
+    for prefix, base_dir in special.items():
+        if lower.startswith(prefix + "/") or lower.startswith(prefix + "\\"):
+            remainder = clean[len(prefix) + 1 :]
+            return (base_dir / remainder).resolve()
     expanded = os.path.expanduser(os.path.expandvars(clean))
     p = Path(expanded)
     if not p.is_absolute():
@@ -484,42 +963,60 @@ def resolve_user_path(raw_path: str) -> Path:
 
 
 def perform_file_operation(params: dict) -> tuple[str, dict]:
-    op = str(params.get("operation", "open_path")).strip().lower()
+    op = str(params.get("operation", "open_path")).strip().lower().replace("-", "_")
     raw_path = str(params.get("path", "Desktop")).strip()
     query = str(params.get("query", "")).strip()
     content = str(params.get("content", ""))
+    destination = str(params.get("destination") or params.get("newPath") or params.get("new_path") or "").strip()
 
     target = resolve_user_path(raw_path)
 
-    if op in ("open_path", "open"):
+    if op in ("exists", "check", "stat"):
+        ex = target.exists()
+        kind = "folder" if target.is_dir() else ("file" if target.is_file() else "missing")
+        size = target.stat().st_size if ex and target.is_file() else 0
+        return (
+            f"{target.name} exists ({kind})." if ex else f"Path does not exist: {target}",
+            {"exists": ex, "type": kind, "sizeBytes": size, "path": str(target)},
+        )
+
+    elif op in ("open_path", "open"):
         if not target.exists():
             raise FileNotFoundError(f"Path does not exist: {target}")
         if IS_WINDOWS:
-            os.startfile(str(target))
+            os.startfile(str(target))  # type: ignore[attr-defined]
         elif IS_MAC:
             subprocess.Popen(["open", str(target)])
         else:
             subprocess.Popen(["xdg-open", str(target)])
-        return f"Opened {target} on PC", {"path": str(target)}
+        return f"Opened {target} on PC.", {"path": str(target)}
 
     elif op in ("list_dir", "list"):
         if not target.exists() or not target.is_dir():
             raise FileNotFoundError(f"Directory not found: {target}")
         entries = []
-        for item in sorted(target.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower()))[:60]:
+        for item in sorted(target.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower()))[:80]:
+            try:
+                size_bytes = item.stat().st_size if item.is_file() else 0
+            except Exception:
+                size_bytes = 0
             entries.append({
                 "name": item.name,
                 "type": "folder" if item.is_dir() else "file",
-                "sizeBytes": item.stat().st_size if item.is_file() else 0,
+                "sizeBytes": size_bytes,
             })
-        return f"Listed {len(entries)} items in {target.name}", {"path": str(target), "items": entries}
+        return f"Listed {len(entries)} items in {target.name}.", {"path": str(target), "items": entries}
 
     elif op in ("search_files", "search"):
         if not target.exists() or not target.is_dir():
             target = Path.home()
+        if not query:
+            raise ValueError("Missing query for search_files.")
         matches = []
         q_lower = query.lower()
+        skip_dirs = {"node_modules", ".git", "AppData", "__pycache__", "$Recycle.Bin", "Windows"}
         for root, dirs, files in os.walk(str(target)):
+            dirs[:] = [d for d in dirs if d not in skip_dirs]
             for name in files + dirs:
                 if q_lower in name.lower():
                     matches.append(os.path.join(root, name))
@@ -527,72 +1024,159 @@ def perform_file_operation(params: dict) -> tuple[str, dict]:
                         break
             if len(matches) >= 30:
                 break
-        return f"Found {len(matches)} match(es) for '{query}' in {target.name}", {"matches": matches}
+        return f"Found {len(matches)} match(es) for '{query}' in {target.name}.", {"matches": matches}
 
     elif op in ("create_folder", "mkdir"):
         target.mkdir(parents=True, exist_ok=True)
-        return f"Created folder {target}", {"path": str(target)}
+        return f"Created folder {target}.", {"path": str(target)}
 
     elif op in ("read_text", "read"):
         if not target.exists() or not target.is_file():
             raise FileNotFoundError(f"File not found: {target}")
-        text_data = target.read_text(encoding="utf-8", errors="replace")[:4000]
-        return f"Read {target.name} ({len(text_data)} chars)", {"path": str(target), "content": text_data}
+        text_data = target.read_text(encoding="utf-8", errors="replace")[:6000]
+        return f"Read {target.name} ({len(text_data)} chars).", {"path": str(target), "content": text_data}
 
     elif op in ("write_text", "write"):
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(content, encoding="utf-8")
-        return f"Saved file {target} ({len(content)} chars)", {"path": str(target)}
+        return f"Saved file {target} ({len(content)} chars).", {"path": str(target)}
+
+    elif op in ("rename", "move"):
+        if not target.exists():
+            raise FileNotFoundError(f"Source path not found: {target}")
+        if not destination:
+            raise ValueError("Missing destination path for rename/move.")
+        dest_path = resolve_user_path(destination)
+        dest_path.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(target), str(dest_path))
+        return f"Moved {target.name} to {dest_path}.", {"from": str(target), "to": str(dest_path)}
+
+    elif op in ("delete", "trash", "recycle"):
+        if not target.exists():
+            raise FileNotFoundError(f"Path not found: {target}")
+        if IS_WINDOWS:
+            safe_p = str(target).replace("'", "''")
+            method = "DeleteDirectory" if target.is_dir() else "DeleteFile"
+            ps_recycle = (
+                "Add-Type -AssemblyName Microsoft.VisualBasic; "
+                f"[Microsoft.VisualBasic.FileIO.FileSystem]::{method}('{safe_p}', 'OnlyErrorDialogs', 'SendToRecycleBin')"
+            )
+            run_powershell(ps_recycle, timeout=10)
+            return f"Moved {target.name} to Recycle Bin.", {"path": str(target), "recycled": True}
+        if target.is_dir():
+            shutil.rmtree(target)
+        else:
+            target.unlink()
+        return f"Deleted {target}.", {"path": str(target)}
 
     raise ValueError(f"Unsupported file operation: {op}")
 
 
+# ============================================================================
+# Action Dispatcher
+# ============================================================================
+
 def dispatch_bridge_action(action: str, params: dict) -> tuple[str, dict, str | None]:
+    """Executes a PC automation action and returns (message, data_dict, optional_base64_jpeg)."""
+    action = str(action or "").strip().lower()
+
     if action == "open_pc_app":
-        msg = launch_pc_app(str(params.get("appName", "")))
-        return msg, {"appName": params.get("appName")}, None
+        app_name = str(params.get("appName") or params.get("app_name") or params.get("app") or "").strip()
+        msg = launch_pc_app(app_name)
+        return msg, {"appName": app_name}, None
 
     elif action == "close_pc_app":
-        msg = close_pc_app(str(params.get("appName", "")))
-        return msg, {"appName": params.get("appName")}, None
+        app_name = str(params.get("appName") or params.get("app_name") or params.get("app") or "").strip()
+        force = bool(params.get("force", False))
+        msg = close_pc_app(app_name, force=force)
+        return msg, {"appName": app_name, "force": force}, None
+
+    elif action == "open_url":
+        url = str(params.get("url") or "").strip()
+        if not url:
+            raise ValueError("Missing url")
+        if not url.startswith(("http://", "https://")):
+            url = f"https://{url}"
+        webbrowser.open(url)
+        return f"Opened {url} in default PC browser.", {"url": url}, None
 
     elif action == "window_control":
-        cmd = str(params.get("command", "minimize"))
-        title = str(params.get("title", ""))
-        msg = control_pc_window(cmd, title)
-        return msg, {"command": cmd, "title": title}, None
+        op = str(params.get("operation") or params.get("command") or "list")
+        title = str(params.get("title") or "")
+        msg, data = control_pc_window(op, title)
+        return msg, {"operation": op, **data}, None
 
     elif action == "mouse_control":
-        msg = control_pc_mouse(params)
-        return msg, params, None
+        msg, data = control_pc_mouse(params)
+        return msg, data, None
+
+    elif action == "pc_inspect_screen":
+        _, b64, sw, sh = capture_screenshot_base64(save_to_disk=False)
+        cx, cy = get_cursor_position()
+        wins = list_visible_windows()
+        active_win = next((w["title"] for w in wins if w.get("active")), "")
+        compact_wins = [
+            {
+                "title": w["title"],
+                "x": w["x"],
+                "y": w["y"],
+                "width": w["width"],
+                "height": w["height"],
+                "active": w.get("active", False),
+            }
+            for w in wins[:15]
+        ]
+        summary = (
+            f"Captured live PC screen ({sw}x{sh}). Active window: {active_win or 'Desktop'} "
+            f"({len(compact_wins)} open windows)."
+        )
+        return summary, {
+            "screenWidth": sw,
+            "screenHeight": sh,
+            "cursor": {"x": cx, "y": cy},
+            "activeWindow": active_win,
+            "openWindows": compact_wins,
+        }, b64
+
+    elif action == "take_pc_screenshot":
+        save_to_disk = bool(params.get("save", False))
+        shot_path, b64, sw, sh = capture_screenshot_base64(save_to_disk=save_to_disk)
+        msg = f"Captured live PC screen ({sw}x{sh})" + (f" and saved to {shot_path}" if shot_path else ".")
+        return msg, {"path": shot_path, "screenWidth": sw, "screenHeight": sh}, b64
 
     elif action == "system_control":
-        cmd = str(params.get("command", "")).strip().lower()
+        cmd = str(params.get("command") or params.get("action") or "").strip().lower().replace("-", "_")
         val = params.get("value")
 
-        if cmd == "set_volume" and val is not None:
+        if cmd in ("set_volume", "volume_set") and val is not None:
             msg = win32_set_volume_percent(int(val))
-            return msg, {"command": cmd, "value": val}, None
+            return msg, {"command": cmd, "value": int(val)}, None
         elif cmd == "volume_up":
             if IS_WINDOWS:
                 for _ in range(5):
                     win32_press_vk(0xAF)
+            elif IS_MAC:
+                subprocess.Popen(["osascript", "-e", "set volume output volume ((output volume of (get volume settings)) + 10)"])
             elif pyautogui:
                 pyautogui.press("volumeup", presses=5)
+            else:
+                subprocess.Popen(["pactl", "set-sink-volume", "@DEFAULT_SINK@", "+10%"])
             return "Increased PC system volume.", {}, None
         elif cmd == "volume_down":
             if IS_WINDOWS:
                 for _ in range(5):
                     win32_press_vk(0xAE)
+            elif IS_MAC:
+                subprocess.Popen(["osascript", "-e", "set volume output volume ((output volume of (get volume settings)) - 10)"])
             elif pyautogui:
                 pyautogui.press("volumedown", presses=5)
+            else:
+                subprocess.Popen(["pactl", "set-sink-volume", "@DEFAULT_SINK@", "-10%"])
             return "Decreased PC system volume.", {}, None
         elif cmd in ("mute", "volume_mute"):
-            if IS_WINDOWS:
-                win32_press_vk(0xAD)
-            elif pyautogui:
-                pyautogui.press("volumemute")
-            return "Toggled PC system mute.", {}, None
+            return win32_set_mute(None), {}, None
+        elif cmd == "unmute":
+            return win32_set_mute(False), {}, None
         elif cmd in ("media_play_pause", "play_pause", "media_play", "media_pause"):
             if IS_WINDOWS:
                 win32_press_vk(0xB3)
@@ -605,25 +1189,38 @@ def dispatch_bridge_action(action: str, params: dict) -> tuple[str, dict, str | 
             elif pyautogui:
                 pyautogui.press("nexttrack")
             return "Skipped to next media track.", {}, None
-        elif cmd in ("media_prev", "prev_track", "previous_track"):
+        elif cmd in ("media_previous", "media_prev", "prev_track", "previous_track"):
             if IS_WINDOWS:
                 win32_press_vk(0xB1)
             elif pyautogui:
                 pyautogui.press("prevtrack")
             return "Returned to previous media track.", {}, None
-        elif cmd == "set_brightness" and val is not None:
+        elif cmd in ("set_brightness", "brightness_set") and val is not None:
             msg = win32_set_brightness(int(val))
-            return msg, {"brightness": val}, None
+            return msg, {"brightness": int(val)}, None
+        elif cmd == "brightness_up":
+            cur = get_current_brightness()
+            nxt = min(100, (cur if cur is not None else 55) + 15)
+            msg = win32_set_brightness(nxt)
+            return msg, {"brightness": nxt}, None
+        elif cmd == "brightness_down":
+            cur = get_current_brightness()
+            nxt = max(10, (cur if cur is not None else 55) - 15)
+            msg = win32_set_brightness(nxt)
+            return msg, {"brightness": nxt}, None
         elif cmd == "screenshot":
-            shot_path, b64 = capture_screenshot_base64()
-            return f"Saved screenshot to {shot_path}", {"path": shot_path}, b64
+            shot_path, b64, sw, sh = capture_screenshot_base64(save_to_disk=True)
+            return f"Saved PC screenshot ({sw}x{sh}) to {shot_path}.", {"path": shot_path, "screenWidth": sw, "screenHeight": sh}, b64
+        elif cmd == "show_desktop":
+            msg, data = control_pc_window("show_desktop")
+            return msg, data, None
         elif cmd == "lock":
             if IS_WINDOWS:
                 ctypes.windll.user32.LockWorkStation()
             elif IS_MAC:
                 subprocess.Popen(["pmset", "displaysleepnow"])
             else:
-                subprocess.Popen(["xdg-screensaver", "lock"])
+                subprocess.Popen(["loginctl", "lock-session"])
             return "Locked workstation.", {}, None
         elif cmd == "sleep":
             if IS_WINDOWS:
@@ -639,9 +1236,9 @@ def dispatch_bridge_action(action: str, params: dict) -> tuple[str, dict, str | 
             return "Emptied Recycle Bin.", {}, None
         elif cmd == "task_manager":
             if IS_WINDOWS:
-                subprocess.Popen("taskmgr.exe", shell=True)
+                subprocess.Popen(["taskmgr.exe"])
             return "Opened Task Manager.", {}, None
-        elif cmd in ("wifi_settings", "bluetooth_settings", "display_settings", "sound_settings"):
+        elif cmd in ("wifi_settings", "bluetooth_settings", "display_settings", "sound_settings", "battery_settings"):
             return launch_pc_app(cmd.replace("_", " ")), {}, None
         elif cmd == "shutdown":
             if IS_WINDOWS:
@@ -658,40 +1255,63 @@ def dispatch_bridge_action(action: str, params: dict) -> tuple[str, dict, str | 
         else:
             raise ValueError(f"Unsupported system_control command: {cmd}")
 
-    elif action == "take_pc_screenshot":
-        shot_path, b64 = capture_screenshot_base64()
-        return f"Captured live PC screen ({shot_path})", {"path": shot_path}, b64
-
     elif action == "type_text":
         text = str(params.get("text", ""))
-        press_enter = bool(params.get("pressEnter", False))
-        if pyautogui is not None:
-            if all(ord(c) < 128 for c in text):
-                pyautogui.write(text, interval=0.015)
-            else:
-                get_or_set_clipboard("set", text)
-                pyautogui.hotkey("command" if IS_MAC else "ctrl", "v")
+        press_enter = bool(params.get("pressEnter", params.get("press_enter", False)))
+        if not text:
+            raise ValueError("Missing text to type.")
+
+        # Preserve existing clipboard when using clipboard-paste for Unicode/Hinglish text
+        if pyautogui is not None and all(32 <= ord(c) < 127 for c in text) and len(text) <= 80:
+            pyautogui.write(text, interval=0.012)
             if press_enter:
                 pyautogui.press("enter")
             return f"Typed {len(text)} character(s) on PC.", {}, None
-        elif IS_WINDOWS:
-            get_or_set_clipboard("set", text)
-            user32 = ctypes.windll.user32
-            user32.keybd_event(0x11, 0, 0, 0)
-            user32.keybd_event(0x56, 0, 0, 0)
-            user32.keybd_event(0x56, 0, 2, 0)
-            user32.keybd_event(0x11, 0, 2, 0)
+
+        prev_clip = None
+        try:
+            _, prev_data = get_or_set_clipboard("get")
+            prev_clip = prev_data.get("clipboard")
+        except Exception:
+            prev_clip = None
+
+        get_or_set_clipboard("set", text)
+        time.sleep(0.04)
+        if pyautogui is not None:
+            pyautogui.hotkey("command" if IS_MAC else "ctrl", "v")
             if press_enter:
+                time.sleep(0.04)
+                pyautogui.press("enter")
+        elif IS_WINDOWS:
+            win32_hotkey(["ctrl", "v"])
+            if press_enter:
+                time.sleep(0.04)
                 win32_press_vk(0x0D)
-            return f"Pasted {len(text)} character(s) into active Windows app.", {}, None
-        raise RuntimeError("Install pyautogui (`pip install pyautogui`) to use type_text.")
+        else:
+            raise RuntimeError("Install pyautogui (pip install pyautogui) to type text on this OS.")
+
+        if prev_clip is not None:
+            time.sleep(0.08)
+            try:
+                get_or_set_clipboard("set", prev_clip)
+            except Exception:
+                pass
+        return f"Typed {len(text)} character(s) into active PC window.", {}, None
 
     elif action == "press_hotkey":
-        keys = [str(k).lower() for k in (params.get("keys") or []) if k]
-        if pyautogui is not None and keys:
-            pyautogui.hotkey(*keys)
-            return f"Pressed shortcut: {' + '.join(keys)}", {}, None
-        raise RuntimeError("Install pyautogui (`pip install pyautogui`) to use press_hotkey.")
+        raw_keys = params.get("keys") or []
+        if isinstance(raw_keys, str):
+            raw_keys = [k.strip() for k in raw_keys.replace("+", " ").split() if k.strip()]
+        keys = [str(k).strip().lower() for k in raw_keys if str(k).strip()]
+        if not keys:
+            raise ValueError("Missing keys for press_hotkey.")
+        if pyautogui is not None:
+            normalized_keys = ["win" if k in ("windows", "meta", "super") else k for k in keys]
+            pyautogui.hotkey(*normalized_keys)
+            return f"Pressed shortcut: {' + '.join(keys)}.", {"keys": keys}, None
+        if IS_WINDOWS and win32_hotkey(keys):
+            return f"Pressed Windows shortcut: {' + '.join(keys)}.", {"keys": keys}, None
+        raise RuntimeError("Install pyautogui (pip install pyautogui) for press_hotkey.")
 
     elif action == "pc_clipboard":
         op = str(params.get("operation", "get"))
@@ -708,16 +1328,22 @@ def dispatch_bridge_action(action: str, params: dict) -> tuple[str, dict, str | 
         if not command:
             raise ValueError("Missing command")
         completed = subprocess.run(
-            command, shell=True, capture_output=True, text=True, timeout=15
+            command, shell=True, capture_output=True, text=True, timeout=18
         )
-        output = (completed.stdout or completed.stderr or "").strip()[:1200]
-        return f"Command exited with {completed.returncode}.", {"output": output, "code": completed.returncode}, None
+        output = (completed.stdout or completed.stderr or "").strip()[:2000]
+        return (
+            f"Command exited with code {completed.returncode}.",
+            {"output": output, "code": completed.returncode},
+            None,
+        )
 
     elif action == "get_system_stats":
-        info = {
+        sw, sh = get_screen_size()
+        info: dict = {
             "os": f"{platform.system()} {platform.release()}",
             "hostname": socket.gethostname(),
             "architecture": platform.machine(),
+            "screenResolution": f"{sw}x{sh}",
         }
         if psutil is not None:
             info["cpuPercent"] = psutil.cpu_percent(interval=0.2)
@@ -727,22 +1353,26 @@ def dispatch_bridge_action(action: str, params: dict) -> tuple[str, dict, str | 
             info["ramTotalGb"] = round(mem.total / (1024 ** 3), 2)
             disk = psutil.disk_usage(str(Path.home().anchor or "/"))
             info["diskPercent"] = disk.percent
+            info["diskFreeGb"] = round(disk.free / (1024 ** 3), 1)
+            try:
+                uptime_sec = max(0, int(time.time() - psutil.boot_time()))
+                info["uptimeHours"] = round(uptime_sec / 3600.0, 1)
+            except Exception:
+                pass
             bat = getattr(psutil, "sensors_battery", lambda: None)()
             if bat:
                 info["batteryPercent"] = round(bat.percent)
                 info["powerPlugged"] = bool(bat.power_plugged)
 
-        if gw is not None:
-            try:
-                active_win = gw.getActiveWindow()
-                if active_win and active_win.title:
-                    info["activeWindow"] = active_win.title
-            except Exception:
-                pass
+        wins = list_visible_windows()
+        active_win = next((w["title"] for w in wins if w.get("active")), "")
+        if active_win:
+            info["activeWindow"] = active_win
 
         summary = (
             f"OS: {info.get('os')} | CPU: {info.get('cpuPercent', 'N/A')}% | "
             f"RAM: {info.get('ramPercent', 'N/A')}%"
+            + (f" | Disk: {info['diskPercent']}%" if "diskPercent" in info else "")
             + (f" | Battery: {info['batteryPercent']}%" if "batteryPercent" in info else "")
         )
         return summary, info, None
@@ -750,6 +1380,10 @@ def dispatch_bridge_action(action: str, params: dict) -> tuple[str, dict, str | 
     else:
         raise ValueError(f"Unknown bridge action: {action}")
 
+
+# ============================================================================
+# MCP (Model Context Protocol / pchomemcp) JSON-RPC 2.0 Definitions
+# ============================================================================
 
 MCP_TOOLS = [
     {
@@ -766,39 +1400,45 @@ MCP_TOOLS = [
         "description": "Close or terminate a running desktop application by name.",
         "inputSchema": {
             "type": "object",
-            "properties": {"appName": {"type": "string"}},
+            "properties": {
+                "appName": {"type": "string"},
+                "force": {"type": "boolean"},
+            },
             "required": ["appName"],
         },
     },
     {
         "name": "window_control",
-        "description": "Control desktop windows: minimize, maximize, restore, focus, show_desktop, snap_left, snap_right, switch_window, close_active.",
+        "description": "Control desktop windows: list, focus, minimize, maximize, restore, close, show_desktop, snap_left, snap_right, switch_window.",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "command": {"type": "string"},
+                "operation": {"type": "string"},
                 "title": {"type": "string"},
             },
-            "required": ["command"],
+            "required": ["operation"],
         },
     },
     {
         "name": "mouse_control",
-        "description": "Control PC mouse cursor: move, click, double_click, right_click, scroll_down, scroll_up.",
+        "description": "Control PC mouse cursor: position, move, click, double_click, right_click, middle_click, drag, scroll, scroll_up, scroll_down.",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "action": {"type": "string"},
+                "operation": {"type": "string"},
                 "x": {"type": "integer"},
                 "y": {"type": "integer"},
+                "toX": {"type": "integer"},
+                "toY": {"type": "integer"},
                 "amount": {"type": "integer"},
+                "normalized": {"type": "boolean"},
             },
-            "required": ["action"],
+            "required": ["operation"],
         },
     },
     {
         "name": "system_control",
-        "description": "Execute PC system control: set_volume, volume_up, volume_down, mute, media_play_pause, media_next, media_prev, set_brightness, screenshot, lock, sleep, empty_recycle_bin, shutdown, restart.",
+        "description": "Execute PC system control: set_volume, volume_up, volume_down, mute, unmute, media_play_pause, media_next, media_previous, set_brightness, brightness_up, brightness_down, screenshot, show_desktop, task_manager, lock, sleep, empty_recycle_bin, shutdown, restart.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -810,7 +1450,7 @@ MCP_TOOLS = [
     },
     {
         "name": "type_text",
-        "description": "Type or paste Unicode text into the focused PC window.",
+        "description": "Type or paste Unicode text into the focused PC window while preserving clipboard.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -845,7 +1485,7 @@ MCP_TOOLS = [
     },
     {
         "name": "file_operation",
-        "description": "Perform PC file operations: open_path, list_dir, search_files, create_folder, read_text, write_text.",
+        "description": "Perform PC file operations: open_path, list, search, exists, mkdir, read, write, move, delete.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -853,34 +1493,61 @@ MCP_TOOLS = [
                 "path": {"type": "string"},
                 "query": {"type": "string"},
                 "content": {"type": "string"},
+                "destination": {"type": "string"},
             },
             "required": ["operation", "path"],
         },
     },
     {
-        "name": "take_pc_screenshot",
-        "description": "Capture a live screenshot of the PC desktop.",
+        "name": "pc_inspect_screen",
+        "description": "Capture live PC screenshot + resolution + active window + visible windows list + mouse cursor position.",
         "inputSchema": {"type": "object", "properties": {}},
     },
     {
+        "name": "take_pc_screenshot",
+        "description": "Capture a live screenshot of the PC desktop.",
+        "inputSchema": {"type": "object", "properties": {"save": {"type": "boolean"}}},
+    },
+    {
         "name": "get_system_stats",
-        "description": "Read PC CPU, RAM, disk, battery, and active window telemetry.",
+        "description": "Read PC CPU, RAM, disk, uptime, battery, resolution, and active window telemetry.",
         "inputSchema": {"type": "object", "properties": {}},
     },
 ]
 
 
+def get_bridge_capabilities() -> dict:
+    return {
+        "screenVision": bool(ImageGrab or pyautogui or IS_WINDOWS or IS_MAC),
+        "windowControl": bool(gw or IS_WINDOWS),
+        "mouseKeyboard": bool(pyautogui or IS_WINDOWS),
+        "audioControl": True,
+        "brightnessControl": bool(sbc or IS_WINDOWS or IS_MAC),
+        "clipboard": bool(pyperclip or IS_WINDOWS or IS_MAC),
+        "systemStats": bool(psutil is not None),
+        "mcp": True,
+    }
+
+
 class JarvisBridgeHandler(BaseHTTPRequestHandler):
+    def log_message(self, format: str, *args):
+        # Keep console output clean and concise
+        sys.stdout.write(f"[JARVIS Bridge] {self.command} {self.path} -> {args[1] if len(args) > 1 else ''}\n")
+
     def _send_cors(self):
-        self.send_header("Access-Control-Allow-Origin", "*")
+        origin = self.headers.get("Origin") or "*"
+        self.send_header("Access-Control-Allow-Origin", origin)
+        self.send_header("Vary", "Origin")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Bridge-Token")
+        self.send_header("Access-Control-Allow-Private-Network", "true")
 
     def _send_json(self, code: int, payload: dict):
         body = json.dumps(payload).encode("utf-8")
         self.send_response(code)
         self._send_cors()
         self.send_header("Content-Type", "application/json")
+        self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -903,14 +1570,16 @@ class JarvisBridgeHandler(BaseHTTPRequestHandler):
                 return
             self._send_json(200, {
                 "status": "ok",
-                "version": "3.0",
+                "version": BRIDGE_VERSION,
                 "mcp": True,
                 "platform": f"{platform.system()} {platform.release()}",
+                "hostname": socket.gethostname(),
+                "capabilities": get_bridge_capabilities(),
             })
         elif self.path.startswith("/mcp"):
             self._send_json(200, {
                 "name": "jarvis-pchomemcp-bridge",
-                "version": "3.0.0",
+                "version": f"{BRIDGE_VERSION}.0",
                 "tools": MCP_TOOLS,
             })
         else:
@@ -929,6 +1598,7 @@ class JarvisBridgeHandler(BaseHTTPRequestHandler):
             self._send_json(400, {"status": "error", "message": "Invalid JSON body"})
             return
 
+        # 1. MCP JSON-RPC 2.0 Endpoint (/mcp)
         if self.path.startswith("/mcp"):
             rpc_id = body.get("id")
             method = body.get("method", "")
@@ -941,7 +1611,7 @@ class JarvisBridgeHandler(BaseHTTPRequestHandler):
                     "result": {
                         "protocolVersion": "2024-11-05",
                         "capabilities": {"tools": {}},
-                        "serverInfo": {"name": "jarvis-pchomemcp-bridge", "version": "3.0.0"},
+                        "serverInfo": {"name": "jarvis-pchomemcp-bridge", "version": f"{BRIDGE_VERSION}.0"},
                     },
                 })
                 return
@@ -979,6 +1649,7 @@ class JarvisBridgeHandler(BaseHTTPRequestHandler):
                 self._send_json(200, {"jsonrpc": "2.0", "id": rpc_id, "result": {}})
                 return
 
+        # 2. Standard JARVIS REST Execution Endpoint (/execute)
         if not self.path.startswith("/execute"):
             self._send_json(404, {"status": "error", "message": "Not found"})
             return
@@ -988,7 +1659,7 @@ class JarvisBridgeHandler(BaseHTTPRequestHandler):
 
         try:
             msg, data, b64_img = dispatch_bridge_action(action, params)
-            resp = {"status": "ok", "message": msg, "data": data}
+            resp: dict = {"status": "ok", "message": msg, "data": data}
             if b64_img:
                 resp["inlineImageBase64"] = b64_img
             self._send_json(200, resp)
@@ -997,6 +1668,6 @@ class JarvisBridgeHandler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    print(f"JARVIS Local OS Bridge & PC Home MCP v3.0 listening on http://{HOST}:{PORT}")
+    print(f"JARVIS Local OS Bridge & PC Home MCP v{BRIDGE_VERSION} listening on http://{HOST}:{PORT}")
     print(f"Platform: {platform.system()} {platform.release()} | MCP Endpoint: http://{HOST}:{PORT}/mcp")
     ThreadingHTTPServer((HOST, PORT), JarvisBridgeHandler).serve_forever()

@@ -99,7 +99,7 @@ export const GeminiApiKeyCard: React.FC = () => {
               setApiKeyError(null);
               setApiKeyNotice(null);
             }}
-            placeholder="AIza..."
+            placeholder="Paste your Gemini API key"
             autoComplete="off"
             spellCheck={false}
             aria-label="Gemini API key"
@@ -161,7 +161,7 @@ export const BackendServerCard: React.FC = () => {
   const [isTesting, setIsTesting] = useState(false);
   const [testResult, setTestResult] = useState<BackendHealthResult | null>(null);
 
-  const effectiveDefault = native ? DEFAULT_NATIVE_BACKEND_URL : 'Current host';
+  const effectiveDefault = native ? DEFAULT_NATIVE_BACKEND_URL : 'Using current server host';
 
   const handleSaveUrl = () => {
     haptics.light();

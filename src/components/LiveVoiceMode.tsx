@@ -11,6 +11,8 @@ import {
   ExternalLink,
   Settings,
   Users,
+  Monitor,
+  MonitorOff,
 } from 'lucide-react';
 import type {
   AutomationLaunchAction,
@@ -21,13 +23,19 @@ import type {
 } from '../types';
 import { LiveAudioEngine } from '../lib/liveAudioEngine';
 import { haptics } from '../lib/haptics';
-import { getCustomApiKey, resolveWsUrl } from '../lib/apiConfig';
+import { getCustomApiKey, isNativeApp, resolveWsUrl } from '../lib/apiConfig';
 import { connectDirectLiveSession, type DirectLiveController } from '../lib/directGemini';
 import {
+  checkNativeAccessibilityEnabled,
   executeAutomationAction,
   formatActionDisplayLabel,
+  getAutoScreenVisionEnabled,
   isSafeNativeLaunchUri,
   setNativeHandsFreeBackgroundService,
+  startNativeScreenShare,
+  stopNativeScreenShare,
+  subscribeNativeScreenFrames,
+  subscribeNativeScreenShareState,
 } from '../lib/automationBridge';
 import { playWakeAcknowledgementTone } from '../lib/soundEffects';
 import { EASE_OUT_EXPO, SPRING_SNAPPY } from '../lib/motion';
@@ -86,10 +94,16 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
   const [pendingLaunchAction, setPendingLaunchAction] = useState<AutomationLaunchAction | null>(
     null
   );
+  const [isScreenSharing, setIsScreenSharing] = useState(false);
+  const [screenShareMode, setScreenShareMode] = useState<'none' | 'accessibility' | 'media_projection' | 'web'>('none');
 
   const wsRef = useRef<WebSocket | null>(null);
   const directSessionRef = useRef<DirectLiveController | null>(null);
   const audioEngineRef = useRef<LiveAudioEngine | null>(null);
+  const webScreenStreamRef = useRef<MediaStream | null>(null);
+  const webScreenVideoRef = useRef<HTMLVideoElement | null>(null);
+  const webScreenTimerRef = useRef<number | null>(null);
+  const nativeScreenStartedByCallRef = useRef(false);
   const mountedRef = useRef(true);
   const intentionalCloseRef = useRef(false);
   const sessionReadyRef = useRef(false);
@@ -153,6 +167,147 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
     }, 5200);
   }, []);
 
+  const pushVideoFrameToLiveSession = useCallback((imageBase64: string) => {
+    if (!imageBase64 || !sessionReadyRef.current || speechLoopActiveRef.current) return;
+    if (directSessionRef.current) {
+      directSessionRef.current.sendVideo(imageBase64);
+      return;
+    }
+    const ws = wsRef.current;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      try {
+        ws.send(JSON.stringify({ video: imageBase64 }));
+      } catch {
+        // ignore transient send error
+      }
+    }
+  }, []);
+
+  const stopWebScreenShare = useCallback(() => {
+    if (webScreenTimerRef.current !== null) {
+      window.clearInterval(webScreenTimerRef.current);
+      webScreenTimerRef.current = null;
+    }
+    if (webScreenStreamRef.current) {
+      webScreenStreamRef.current.getTracks().forEach((t) => {
+        try {
+          t.stop();
+        } catch {
+          // ignore
+        }
+      });
+      webScreenStreamRef.current = null;
+    }
+    if (webScreenVideoRef.current) {
+      try {
+        webScreenVideoRef.current.srcObject = null;
+      } catch {
+        // ignore
+      }
+      webScreenVideoRef.current = null;
+    }
+  }, []);
+
+  const stopAnyScreenShare = useCallback(async () => {
+    stopWebScreenShare();
+    if (isNativeApp()) {
+      nativeScreenStartedByCallRef.current = false;
+      await stopNativeScreenShare();
+    }
+    if (mountedRef.current) {
+      setIsScreenSharing(false);
+      setScreenShareMode('none');
+    }
+  }, [stopWebScreenShare]);
+
+  const toggleScreenShare = useCallback(async () => {
+    haptics.medium();
+    if (isScreenSharing) {
+      await stopAnyScreenShare();
+      showTransientToolBanner('Screen sharing stopped');
+      return;
+    }
+
+    if (isNativeApp()) {
+      const res = await startNativeScreenShare('auto', 1400);
+      if (res.success && mountedRef.current) {
+        nativeScreenStartedByCallRef.current = true;
+        setIsScreenSharing(true);
+        setScreenShareMode(
+          res.mode === 'media_projection' ? 'media_projection' : 'accessibility'
+        );
+        showTransientToolBanner('Live Screen Vision active');
+        haptics.success();
+      } else {
+        showTransientToolBanner(res.message || 'Enable Screen Control or allow screen capture');
+        haptics.error();
+      }
+      return;
+    }
+
+    // Desktop/Web browser live screen sharing via getDisplayMedia
+    if (!navigator.mediaDevices?.getDisplayMedia) {
+      showTransientToolBanner('Screen sharing is not supported in this browser');
+      haptics.error();
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getDisplayMedia({
+        video: { frameRate: { ideal: 2, max: 5 }, width: { ideal: 1280 } },
+        audio: false,
+      });
+      if (!mountedRef.current || intentionalCloseRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      webScreenStreamRef.current = stream;
+      const video = document.createElement('video');
+      video.srcObject = stream;
+      video.muted = true;
+      video.playsInline = true;
+      webScreenVideoRef.current = video;
+      await video.play();
+
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+
+      const captureAndSend = () => {
+        if (!ctx || !video.videoWidth || !video.videoHeight) return;
+        const maxW = 960;
+        const scale = Math.min(1, maxW / video.videoWidth);
+        canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+        canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.72);
+        const comma = dataUrl.indexOf(',');
+        if (comma > 0) {
+          pushVideoFrameToLiveSession(dataUrl.slice(comma + 1));
+        }
+      };
+
+      const track = stream.getVideoTracks()[0];
+      if (track) {
+        track.onended = () => {
+          stopWebScreenShare();
+          if (mountedRef.current) {
+            setIsScreenSharing(false);
+            setScreenShareMode('none');
+          }
+        };
+      }
+
+      setIsScreenSharing(true);
+      setScreenShareMode('web');
+      showTransientToolBanner('Live PC Screen sharing active');
+      haptics.success();
+      captureAndSend();
+      webScreenTimerRef.current = window.setInterval(captureAndSend, 1500);
+    } catch {
+      stopWebScreenShare();
+      showTransientToolBanner('Screen sharing cancelled');
+    }
+  }, [isScreenSharing, stopAnyScreenShare, showTransientToolBanner, pushVideoFrameToLiveSession, stopWebScreenShare]);
+
   const executeLiveToolCalls = useCallback(
     async (
       calls: ToolCallItem[]
@@ -161,12 +316,14 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
         id?: string;
         name: string;
         response: Record<string, unknown>;
+        inlineImageBase64?: string;
       }>
     > => {
       const responses: Array<{
         id?: string;
         name: string;
         response: Record<string, unknown>;
+        inlineImageBase64?: string;
       }> = [];
 
       for (const call of calls) {
@@ -186,12 +343,20 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
           userUtterance: latestUserUtteranceRef.current,
         });
 
+        // Push fresh screen/camera snapshot straight into Gemini Live visual context
+        if (execResult.inlineImageBase64) {
+          pushVideoFrameToLiveSession(execResult.inlineImageBase64);
+        }
+
         showTransientToolBanner(`${label}: ${execResult.summary}`);
         const launchAct = execResult.launchAction;
         const isInAppLaunch =
           launchAct?.actionType === 'open_settings' ||
           launchAct?.actionType === 'open_contacts';
-        if (launchAct && (isInAppLaunch || isSafeNativeLaunchUri(launchAct.uri))) {
+        const shouldShowLaunchButton =
+          Boolean(launchAct) &&
+          (isInAppLaunch || (launchAct?.requiresTap !== false && isSafeNativeLaunchUri(launchAct?.uri)));
+        if (launchAct && shouldShowLaunchButton) {
           setPendingLaunchAction(launchAct);
           if (launchActionTimerRef.current !== null) {
             window.clearTimeout(launchActionTimerRef.current);
@@ -219,12 +384,13 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
               : execResult.response.status || 'failed',
             result: execResult.summary,
           },
+          ...(execResult.inlineImageBase64 ? { inlineImageBase64: execResult.inlineImageBase64 } : {}),
         });
       }
 
       return responses;
     },
-    [showTransientToolBanner]
+    [showTransientToolBanner, pushVideoFrameToLiveSession]
   );
 
   const clearConnectTimeout = useCallback(() => {
@@ -312,6 +478,11 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
     speechLoopActiveRef.current = false;
     clearLoopTimers();
     stopLoopRecognition();
+    stopWebScreenShare();
+    if (isNativeApp() && nativeScreenStartedByCallRef.current) {
+      nativeScreenStartedByCallRef.current = false;
+      void stopNativeScreenShare();
+    }
     loopChatAbortRef.current?.abort();
     loopChatAbortRef.current = null;
     stopSpokenReply();
@@ -320,7 +491,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
       audioEngineRef.current.dispose();
       audioEngineRef.current = null;
     }
-  }, [clearLoopTimers, stopLoopRecognition, closeTransportOnly]);
+  }, [clearLoopTimers, stopLoopRecognition, stopWebScreenShare, closeTransportOnly]);
 
   // Continuous Speech-Loop listener (used when Live WebSocket API is unavailable)
   const startSpeechLoopListening = useCallback(() => {
@@ -441,13 +612,24 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
               },
             });
           }
-          const functionResponseParts: ChatContentPart[] = functionResponses.map((fr) => ({
-            functionResponse: {
-              id: fr.id,
-              name: fr.name,
-              response: fr.response,
-            },
-          }));
+          const functionResponseParts: ChatContentPart[] = [];
+          for (const fr of functionResponses) {
+            functionResponseParts.push({
+              functionResponse: {
+                id: fr.id,
+                name: fr.name,
+                response: fr.response,
+              },
+            });
+            if (fr.inlineImageBase64) {
+              functionResponseParts.push({
+                inlineData: {
+                  mimeType: 'image/jpeg',
+                  data: fr.inlineImageBase64,
+                },
+              });
+            }
+          }
 
           const followUpContents: ChatContentTurn[] = [
             ...turnsForCall,
@@ -704,7 +886,9 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
             if (!mountedRef.current || intentionalCloseRef.current) return;
             void executeLiveToolCalls(calls).then((functionResponses) => {
               if (!mountedRef.current || intentionalCloseRef.current) return;
-              directSessionRef.current?.sendToolResponse(functionResponses);
+              directSessionRef.current?.sendToolResponse(
+                functionResponses.map(({ id, name, response }) => ({ id, name, response }))
+              );
             });
           },
           onError: (msg) => {
@@ -794,7 +978,11 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
               ws.send(
                 JSON.stringify({
                   type: 'tool_response',
-                  functionResponses,
+                  functionResponses: functionResponses.map(({ id, name, response }) => ({
+                    id,
+                    name,
+                    response,
+                  })),
                 })
               );
             }
@@ -949,18 +1137,45 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
       }
     };
 
+    const unsubFrames = subscribeNativeScreenFrames((event) => {
+      if (!mountedRef.current || intentionalCloseRef.current) return;
+      pushVideoFrameToLiveSession(event.imageBase64);
+    });
+
+    const unsubShareState = subscribeNativeScreenShareState((event) => {
+      if (!mountedRef.current) return;
+      setIsScreenSharing(Boolean(event.active));
+      setScreenShareMode(event.active ? event.mode : 'none');
+    });
+
+    // Auto-start zero-popup native Accessibility Screen Vision in Live Call when enabled
+    if (isNativeApp() && getAutoScreenVisionEnabled()) {
+      void checkNativeAccessibilityEnabled().then((accOn) => {
+        if (!accOn || !mountedRef.current || intentionalCloseRef.current) return;
+        void startNativeScreenShare('accessibility', 1600).then((res) => {
+          if (res.success && mountedRef.current) {
+            nativeScreenStartedByCallRef.current = true;
+            setIsScreenSharing(true);
+            setScreenShareMode('accessibility');
+          }
+        });
+      });
+    }
+
     document.addEventListener('visibilitychange', handleVisibilityRecovery);
     window.addEventListener('pageshow', handleVisibilityRecovery);
     window.addEventListener('focus', handleVisibilityRecovery);
 
     return () => {
       mountedRef.current = false;
+      unsubFrames();
+      unsubShareState();
       document.removeEventListener('visibilitychange', handleVisibilityRecovery);
       window.removeEventListener('pageshow', handleVisibilityRecovery);
       window.removeEventListener('focus', handleVisibilityRecovery);
       cleanupAll();
     };
-  }, [startSession, cleanupAll, startSpeechLoopListening]);
+  }, [startSession, cleanupAll, startSpeechLoopListening, pushVideoFrameToLiveSession]);
 
   useEffect(() => {
     if (status !== 'connected') return;
@@ -1062,7 +1277,13 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
           </span>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5">
+          {isScreenSharing && (
+            <span className="px-2.5 py-1 rounded-xl bg-[#EAF5F2] dark:bg-[#192F2B] border border-[#A6D3C9] dark:border-[#2F5E56] text-[11px] font-semibold text-[#1E5950] dark:text-[#63BEB9] flex items-center gap-1.5">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#2C6E63] dark:bg-[#63BEB9] animate-pulse" />
+              <span>{screenShareMode === 'web' ? 'PC Screen' : 'Screen Vision'}</span>
+            </span>
+          )}
           <span className="text-xs font-mono tabular-nums font-medium text-[#6B6259] dark:text-[#A89C8E]">
             {status === 'connected'
               ? formatDuration(elapsedSeconds)
@@ -1300,8 +1521,8 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
       </main>
 
       {/* Bottom Sculpted Clay Call Controls */}
-      <footer className="px-6 pb-8 pt-4">
-        <div className="max-w-xs mx-auto flex items-center justify-around">
+      <footer className="px-5 pb-8 pt-4">
+        <div className="max-w-sm mx-auto flex items-center justify-around">
           <motion.button
             type="button"
             whileTap={{ scale: 0.92 }}
@@ -1315,10 +1536,32 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
                 isMuted ? 'clay-btn-primary' : 'clay-btn-soft text-[#1F1B18] dark:text-[#F4EEE6]'
               }`}
             >
-              {isMuted ? <MicOff size={21} /> : <Mic size={21} />}
+              {isMuted ? <MicOff size={20} /> : <Mic size={20} />}
             </span>
             <span className="text-xs font-medium text-[#6B6259] dark:text-[#A89C8E]">
               {isMuted ? 'Unmute' : 'Mute'}
+            </span>
+          </motion.button>
+
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.92 }}
+            transition={SPRING_SNAPPY}
+            onClick={() => void toggleScreenShare()}
+            aria-label={isScreenSharing ? 'Stop screen sharing' : 'Share live screen'}
+            className="flex flex-col items-center gap-2"
+          >
+            <span
+              className={`w-14 h-14 rounded-full flex items-center justify-center ${
+                isScreenSharing
+                  ? 'clay-btn-teal'
+                  : 'clay-btn-soft text-[#1F1B18] dark:text-[#F4EEE6]'
+              }`}
+            >
+              {isScreenSharing ? <Monitor size={20} /> : <MonitorOff size={20} />}
+            </span>
+            <span className="text-xs font-medium text-[#6B6259] dark:text-[#A89C8E]">
+              {isScreenSharing ? 'Sharing' : 'Screen'}
             </span>
           </motion.button>
 
@@ -1345,7 +1588,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
             className="flex flex-col items-center gap-2"
           >
             <span className="w-14 h-14 rounded-full clay-btn-soft text-[#1F1B18] dark:text-[#F4EEE6] flex items-center justify-center">
-              <Camera size={21} />
+              <Camera size={20} />
             </span>
             <span className="text-xs font-medium text-[#6B6259] dark:text-[#A89C8E]">Camera</span>
           </motion.button>
@@ -1370,7 +1613,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
               }
             }}
             aria-label="Tap anywhere to connect Jarvis"
-            className="fixed inset-0 z-[120] bg-[#F6F2EA]/88 dark:bg-[#191512]/90 backdrop-blur-md flex flex-col items-center justify-center px-6 text-center cursor-pointer"
+            className="fixed inset-0 z-[120] bg-[#F6F2EA]/96 dark:bg-[#191512]/96 flex flex-col items-center justify-center px-6 text-center cursor-pointer"
           >
             <motion.div
               initial={{ scale: 0.92, opacity: 0 }}

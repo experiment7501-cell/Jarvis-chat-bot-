@@ -908,10 +908,10 @@ const ChatComposer: React.FC<ChatComposerProps> = React.memo(
             }}
             placeholder={
               !isOnline
-                ? 'Offline — connect to chat'
+                ? 'Offline — reconnect to message JARVIS'
                 : isListening
-                  ? 'Listening...'
-                  : 'Message JARVIS...'
+                  ? 'Listening to your voice...'
+                  : 'Ask JARVIS or give a command...'
             }
             className="flex-1 bg-transparent border-none outline-none text-[#1F1B18] dark:text-[#F4EEE6] placeholder-[#8A8075] dark:placeholder-[#8E8275] font-sans text-[16px] px-2 py-2.5 resize-none min-h-[44px] max-h-[112px] overflow-y-auto leading-snug custom-scrollbar"
             rows={1}

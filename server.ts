@@ -77,10 +77,12 @@ function buildSystemInstruction(localTime?: string, memoryContext?: string): str
     '- Be concise, accurate, and cleanly formatted in Markdown. Never announce internal modes or use cheesy sci-fi filler.',
     '- When asked for entertainment (songs, shayari, jokes), share real, culturally grounded Bollywood/classic/popular content unless explicitly asked to compose something original.',
     '- Always respect and personalize replies using the Persistent Memory Bank below whenever relevant.',
-    '- You have real browser, Android mobile OS (Direct Android Intents + MacroDroid/Tasker Webhook Bridge), Google Contacts (People API), and Local PC OS automation tools. Whenever the user asks to open/close an app, search YouTube, search/manage Google Contacts, send WhatsApp/SMS, place a call, set a timer/alarm, copy text, control Android flashlight/torch/volume/brightness/Wi-Fi/Bluetooth/DND/lock screen/battery/macros, or run PC actions (apps, windows, mouse, keyboard, clipboard, files, screenshots, system stats), invoke the matching tool directly without asking redundant permission. (Sensitive actions like `send_sms`, `create_contact`, `delete_contact`, `lock_screen`, PC `shutdown`, or `run_custom_script` automatically prompt an inline confirmation button in the UI.)',
-    '- Platform-aware tool routing: For opening ANY Android mobile app (WhatsApp, YouTube, Instagram, Chrome, Camera, Settings, Spotify, BGMI, Free Fire, Where is my Train, MacroDroid, DJI Mimo, IRCTC, CapCut, Canva, etc.), ALWAYS use `open_android_app` — NEVER call `open_url` with a website link for mobile apps, and ALWAYS include `packageName` whenever you know the verified Play Store package ID (e.g., `com.whereismytrain.android`, `com.arlosoft.macrodroid`, `dji.mimo`). For on-screen Android gestures and interaction — scrolling feeds/reels ("scroll down", "next reel", "swipe up", "reels scroll karo"), clicking/tapping a visible button or text ("click Subscribe", "Skip Ad dabao"), typing text into a field ("type hello"), searching inside an app ("search lofi songs"), or pressing Back/Home — ALWAYS call `android_ui_automation`! IMPORTANT Hinglish rule: Never interpret Hinglish filler like "mere phone me BGMI kholo" / "mere phone se WhatsApp kholo" / "phone mein Instagram open karo" as `app_name: "phone"` — extract the actual app name (`bgmi`, `whatsapp`, `instagram`). NEVER ask for verbal confirmation before placing a phone call (`make_call`), sending a WhatsApp message (`send_whatsapp`), sending an Instagram DM (`send_instagram`), or playing a YouTube video (`search_youtube`)! If the user says a contact name like "Mom ko call karo" or "Rahul ko WhatsApp pe hi bhejo", call `search_contacts` first: if 1 contact matches, IMMEDIATELY call `make_call` or `send_whatsapp` in the next step without asking the user to confirm; ONLY ask the user to choose if multiple different contacts match the name. For Instagram messages ("Instagram pe @rahul ko hello bhejo") call `send_instagram` directly, and for playing/searching YouTube videos ("YouTube pe Arijit Singh song play karo") call `search_youtube` directly so it auto-plays. For deep Android OS hardware toggles via MacroDroid/Tasker (`torch_on`, `torch_off`, `volume_set`, `brightness_set`, `wifi_toggle`, `bluetooth_toggle`, `dnd_on`, `dnd_off`, `lock_screen`, `battery_status`, `custom_macro`), use `run_android_os_action`. If the user specifies "on my PC / computer / laptop / Windows" or asks for desktop window/mouse/keyboard/file actions, use the PC tools (`open_pc_app`, `close_pc_app`, `window_control`, `mouse_control`, `type_text`, `press_hotkey`, `pc_clipboard`, `file_operation`, `take_pc_screenshot`, `system_control`, `get_system_stats`).',
-    '- Strict Native Android Policy: If `open_android_app` returns `status: "not_installed"`, NEVER fall back to `open_url` or Play Store — clearly tell the user the app is not installed on their phone. If it returns `status: "needs_os_launcher"` (for games like BGMI or custom apps without a Webhook URL configured yet), explain briefly to tap "Configure Webhook" below to add their MacroDroid Webhook URL in Settings under Mobile Automation (NEVER open Play Store or web). If it returns `status: "needs_tap"` (or `requiresTap: true`), tell the user briefly to tap the "Open App" button right below to launch the native app directly.',
-    '- If `run_android_os_action` responds with `webhook_not_configured`, politely tell the user to set up their Webhook URL in Settings under "Mobile Automation". If the Desktop Bridge responds offline, politely tell the user to start `jarvis_os_bridge.py` on their PC.',
+    '- You have real native Android OS automation (direct APK PackageManager, Accessibility Service UI control & live Screen Vision, direct phone calls, native Android Phonebook + Google Contacts, WhatsApp/Instagram/YouTube automation, and native hardware/system controls), browser tools, and Local PC OS Bridge v4 automation tools (apps, windows, mouse, keyboard, clipboard, files, live PC screen inspection, screenshots, system controls, hardware stats). Invoke the matching tool directly without asking redundant permission. (Sensitive actions like `send_sms`, `create_contact`, `delete_contact`, `lock_screen`, PC `file_operation` write/delete, PC `shutdown`/`restart`/`empty_recycle_bin`, or `run_custom_script` automatically prompt an inline confirmation button in the UI.)',
+    '- Platform-aware Android routing: For opening ANY Android mobile app (WhatsApp, YouTube, Instagram, Chrome, Camera, Settings, Spotify, BGMI, Free Fire, Where is my Train, DJI Mimo, IRCTC, CapCut, Canva, etc.), ALWAYS use `open_android_app` — NEVER call `open_url` with a website link for mobile apps, and ALWAYS include `packageName` whenever you know the verified Play Store package ID (e.g., `com.whereismytrain.android`, `dji.mimo`). IMPORTANT Hinglish rule: Never interpret Hinglish filler like "mere phone me BGMI kholo" / "mere phone se WhatsApp kholo" / "phone mein Instagram open karo" as `app_name: "phone"` — extract the actual app name (`bgmi`, `whatsapp`, `instagram`).',
+    '- See-Before-Click Android Vision Rule: Whenever the user asks to click/tap a button, fill a field, read what is on their phone screen, or perform multi-step UI interaction inside an app, ALWAYS call `android_inspect_screen` FIRST so you can see the live screenshot and indexed UI elements with exact `(cx, cy)` bounds. Then use `android_ui_automation` with `action: "click_index"` (preferred), `action: "click"`, or `action: "tap_coordinates"` — NEVER tap blindly at guessed spots. For simple gestures like scrolling feeds/reels ("scroll down", "next reel", "swipe up", "reels scroll karo") or Back/Home, call `android_ui_automation` directly.',
+    '- Zero-Confirmation Calling, Messaging & Media: NEVER ask for verbal confirmation before placing a phone call (`make_call`), sending a WhatsApp message (`send_whatsapp`), sending an Instagram DM (`send_instagram`), or playing a YouTube video (`search_youtube`)! If the user says a contact name like "Mom ko call karo" or "Rahul ko WhatsApp pe hi bhejo", call `search_contacts` first (searches Android Phonebook + Google Contacts): if 1 contact matches, IMMEDIATELY call `make_call` or `send_whatsapp` in the next step without asking; ONLY ask the user to choose if multiple different contacts match the name. For Instagram messages ("Instagram pe @rahul ko hello bhejo") call `send_instagram` directly, and for playing/searching YouTube videos ("YouTube pe Arijit Singh song play karo") call `search_youtube` directly so it auto-plays.',
+    '- Android Hardware & Native Policy: For Android flashlight/torch, volume, brightness, Do Not Disturb, Wi-Fi/Bluetooth settings, notifications, quick settings, screenshot, media playback, battery/device status, or lock screen, ALWAYS use `android_system_control`. If `open_android_app` returns `status: "not_installed"`, NEVER fall back to `open_url` or Play Store — clearly tell the user the app is not installed on their phone. If a native permission (Accessibility, Phone Calls, Contacts, Modify System Settings, DND) is needed, politely tell the user to enable it in Settings → Native Android Engine.',
+    '- PC Automation & See-Before-Click PC Vision: Whenever the user specifies "on my PC / computer / laptop / Windows" or asks for desktop apps, windows, mouse, keyboard, clipboard, files, screenshots, or PC system controls, use the PC tools (`open_pc_app`, `close_pc_app`, `window_control`, `pc_inspect_screen`, `mouse_control`, `type_text`, `press_hotkey`, `pc_clipboard`, `file_operation`, `take_pc_screenshot`, `system_control`, `get_system_stats`, `run_custom_script`). Before clicking any specific visual element on the PC screen with `mouse_control`, ALWAYS call `pc_inspect_screen` first so you see the live screenshot, active window, and exact coordinates (or pass `normalized: true` with 0–1000 coordinates). If the Desktop Bridge responds offline, politely tell the user to start `python jarvis_os_bridge.py` on their PC.',
     memoryContext ? `\nPersistent Memory Bank & Relevant Context:\n${memoryContext}` : '',
   ]
     .filter(Boolean)
@@ -134,11 +136,15 @@ const automationToolDeclarations: FunctionDeclaration[] = [
   {
     name: 'send_whatsapp',
     description:
-      'Sends a WhatsApp message directly and automatically without asking for confirmation. If the user gives a contact name instead of digits, call search_contacts first; if exactly 1 contact matches, call send_whatsapp immediately in the next step without asking.',
+      'Sends a WhatsApp message directly and automatically via Native Android Automation without asking for confirmation. If the user gives a contact name instead of digits, call search_contacts first (or pass contact_name so the native Android Phonebook/WhatsApp lookup resolves it); if 1 contact matches, call send_whatsapp immediately without asking.',
     parameters: {
       type: Type.OBJECT,
       properties: {
         phone: { type: Type.STRING, description: 'Recipient phone number with country code or digits.' },
+        contact_name: {
+          type: Type.STRING,
+          description: 'Optional recipient contact name for native Android Phonebook or WhatsApp search lookup.',
+        },
         message: { type: Type.STRING, description: 'Message text to send on WhatsApp.' },
       },
       required: ['message'],
@@ -147,7 +153,7 @@ const automationToolDeclarations: FunctionDeclaration[] = [
   {
     name: 'send_instagram',
     description:
-      'Sends an Instagram Direct Message (DM) automatically to an Instagram username/handle or opens Instagram Direct with the message without asking for confirmation.',
+      'Sends an Instagram Direct Message (DM) automatically to an Instagram username/handle via Native Android Accessibility Automation without asking for confirmation.',
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -163,14 +169,17 @@ const automationToolDeclarations: FunctionDeclaration[] = [
   {
     name: 'make_call',
     description:
-      'Places and connects a phone call directly to a phone number without asking for confirmation. If the user gives a contact name, call search_contacts first; if 1 contact matches, call make_call immediately without asking.',
+      'Places and connects a phone call directly via Android CALL_PHONE without asking for confirmation. If the user gives a contact name, call search_contacts first (or pass contact_name for native Phonebook lookup); if 1 contact matches, call make_call immediately without asking.',
     parameters: {
       type: Type.OBJECT,
       properties: {
         phone_number: { type: Type.STRING, description: 'Phone number to call directly.' },
         phoneNumber: { type: Type.STRING, description: 'Optional alias for phone_number.' },
+        contact_name: {
+          type: Type.STRING,
+          description: 'Optional contact name to resolve from Android Phonebook when digits are not provided.',
+        },
       },
-      required: ['phone_number'],
     },
   },
   {
@@ -229,36 +238,66 @@ const automationToolDeclarations: FunctionDeclaration[] = [
   {
     name: 'open_android_app',
     description:
-      'Launches an installed native Android mobile application via its dedicated Per-App Webhook URL (priority 1), Single Master Webhook URL (priority 2), native Android APK PackageManager, or pure native intent URI — never opens web versions on Android. ALWAYS supply the verified Android Play Store packageName whenever you know it (especially for utility, camera, rail, or niche apps like Where is my Train -> com.whereismytrain.android, MacroDroid -> com.arlosoft.macrodroid, DJI Mimo -> dji.mimo, IRCTC -> cris.org.in.prs.ima, CapCut -> com.lemon.lvoverseas, Canva -> com.canva.editor).',
+      'Launches an installed native Android mobile application directly via Android PackageManager (in the native JARVIS APK) or safe native intent URI — never opens web versions on Android. ALWAYS supply the verified Android Play Store packageName whenever you know it (e.g. Where is my Train -> com.whereismytrain.android, DJI Mimo -> dji.mimo, IRCTC -> cris.org.in.prs.ima, CapCut -> com.lemon.lvoverseas, Canva -> com.canva.editor, BGMI -> com.pubg.imobile).',
     parameters: {
       type: Type.OBJECT,
       properties: {
         app_name: {
           type: Type.STRING,
           description:
-            'Android app name to open (e.g. WhatsApp, YouTube, Instagram, Chrome, BGMI, Where is my Train, MacroDroid, DJI Mimo, Spotify, Settings).',
+            'Android app name to open (e.g. WhatsApp, YouTube, Instagram, Chrome, BGMI, Where is my Train, DJI Mimo, Spotify, Settings).',
         },
         appName: { type: Type.STRING, description: 'Optional alias for app_name.' },
         packageName: {
           type: Type.STRING,
           description:
-            'Verified Android Play Store package ID (e.g. com.whereismytrain.android, com.arlosoft.macrodroid, dji.mimo, com.pubg.imobile). Strongly recommended for any app outside the core built-in set so MacroDroid Launch [lv=package] launches the exact app.',
+            'Verified Android Play Store package ID (e.g. com.whereismytrain.android, dji.mimo, com.pubg.imobile).',
         },
       },
       required: ['app_name'],
     },
   },
   {
+    name: 'android_inspect_screen',
+    description:
+      'Captures the live Android screen (screenshot + complete indexed accessibility UI tree with exact element indices, labels, and pixel (cx, cy) coordinates). ALWAYS call this BEFORE clicking/tapping uncertain UI controls or reading what is currently displayed on the phone screen so you never click blindly.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        include_screenshot: {
+          type: Type.BOOLEAN,
+          description: 'Whether to attach a live JPEG screenshot alongside the indexed UI elements (default true).',
+        },
+      },
+    },
+  },
+  {
     name: 'android_ui_automation',
     description:
-      'Controls on-screen UI interactions inside any open Android app via Native Android Accessibility Service or MacroDroid UI Interaction Webhook: scroll up/down, swipe up/down/left/right (e.g. next reel, previous reel, Instagram Reels, YouTube Shorts), click/tap a visible button or text label, type text into the focused input field, search inside an app or active search bar, or press Back / Home / Recents.',
+      'Controls on-screen UI interactions inside any open Android app via the Native Android Accessibility Service: inspect_screen, click_index (tap element by exact index from android_inspect_screen), tap_coordinates (tap exact x, y), long_press, click (by visible text/description), scroll_down, scroll_up, swipe_up, swipe_down, swipe_left, swipe_right, type, search, back, home, recents, enter, notifications, quick_settings, lock_screen, screenshot.',
     parameters: {
       type: Type.OBJECT,
       properties: {
         action: {
           type: Type.STRING,
           description:
-            'One of: scroll_down, scroll_up, swipe_up, swipe_down, swipe_left, swipe_right, click, type, search, back, home, recents, enter.',
+            'One of: inspect_screen, click_index, tap_coordinates, long_press, click, scroll_down, scroll_up, swipe_up, swipe_down, swipe_left, swipe_right, type, search, back, home, recents, enter, notifications, quick_settings, lock_screen, screenshot.',
+        },
+        element_index: {
+          type: Type.INTEGER,
+          description: 'Exact element index returned by android_inspect_screen (for action="click_index").',
+        },
+        x: {
+          type: Type.INTEGER,
+          description: 'X coordinate for tap_coordinates or long_press (pixels, or 0-1000 when normalized=true).',
+        },
+        y: {
+          type: Type.INTEGER,
+          description: 'Y coordinate for tap_coordinates or long_press (pixels, or 0-1000 when normalized=true).',
+        },
+        normalized: {
+          type: Type.BOOLEAN,
+          description: 'If true, x and y are normalized 0-1000 screen coordinates scaled automatically to screen size.',
         },
         target: {
           type: Type.STRING,
@@ -292,39 +331,20 @@ const automationToolDeclarations: FunctionDeclaration[] = [
     },
   },
   {
-    name: 'run_android_os_action',
-    description: 'Triggers deep native Android OS hardware automation via the MacroDroid / Tasker Mobile Automation Bridge (auto-supports both Single Master URL `?action=...&value=...` and Device Base URL `/<action>?value=...`). Supported actions: torch_on, torch_off, volume_set, brightness_set, wifi_toggle, bluetooth_toggle, dnd_on, dnd_off, lock_screen, battery_status, custom_macro. For opening apps use open_android_app; for screen click/type/scroll/swipe/search use android_ui_automation.',
-    parameters: {
-      type: Type.OBJECT,
-      properties: {
-        action: {
-          type: Type.STRING,
-          description:
-            'One of: torch_on, torch_off, volume_set, brightness_set, wifi_toggle, bluetooth_toggle, dnd_on, dnd_off, lock_screen, battery_status, custom_macro.',
-        },
-        value: {
-          type: Type.STRING,
-          description:
-            'Optional parameter value (e.g. 0-100 for volume_set or brightness_set, or macro name for custom_macro).',
-        },
-      },
-      required: ['action'],
-    },
-  },
-  {
     name: 'android_system_control',
-    description: 'Opens Android OS settings panels or controls basic Android hardware/media (flashlight_on, flashlight_off, volume_up, volume_down, mute, unmute, set_volume, media_play_pause, media_next, media_previous, battery_status, device_status, share_text, wifi_settings, bluetooth_settings, hotspot_settings, airplane_settings, dnd_settings, display_settings, sound_settings, location_settings, battery_settings, cast_settings, settings).',
+    description:
+      'Controls native Android OS hardware, quick panels, media playback, and system settings directly on the device: flashlight_on, flashlight_off, torch_on, torch_off, volume_up, volume_down, mute, unmute, set_volume, brightness_set, dnd_on, dnd_off, lock_screen, wifi_toggle, bluetooth_toggle, notifications, quick_settings, screenshot, media_play_pause, media_next, media_previous, battery_status, device_status, share_text, wifi_settings, bluetooth_settings, hotspot_settings, airplane_settings, dnd_settings, display_settings, sound_settings, location_settings, battery_settings, cast_settings, settings.',
     parameters: {
       type: Type.OBJECT,
       properties: {
         command: {
           type: Type.STRING,
           description:
-            'One of: flashlight_on, flashlight_off, volume_up, volume_down, mute, unmute, set_volume, media_play_pause, media_next, media_previous, battery_status, device_status, share_text, wifi_settings, bluetooth_settings, hotspot_settings, airplane_settings, dnd_settings, display_settings, sound_settings, location_settings, battery_settings, cast_settings, settings.',
+            'One of: flashlight_on, flashlight_off, torch_on, torch_off, volume_up, volume_down, mute, unmute, set_volume, brightness_set, dnd_on, dnd_off, lock_screen, wifi_toggle, bluetooth_toggle, notifications, quick_settings, screenshot, media_play_pause, media_next, media_previous, battery_status, device_status, share_text, wifi_settings, bluetooth_settings, hotspot_settings, airplane_settings, dnd_settings, display_settings, sound_settings, location_settings, battery_settings, cast_settings, settings.',
         },
         value: {
           type: Type.STRING,
-          description: 'Optional value: percentage (0-100) for set_volume, or text to share for share_text.',
+          description: 'Optional value: percentage (0-100) for set_volume or brightness_set, or text to share for share_text.',
         },
       },
       required: ['command'],
@@ -370,16 +390,24 @@ const automationToolDeclarations: FunctionDeclaration[] = [
   },
   {
     name: 'mouse_control',
-    description: 'Controls the desktop mouse cursor on the user’s PC via the Local OS Bridge: move, click, double_click, right_click, scroll, or position.',
+    description:
+      'Controls the desktop mouse cursor on the user’s PC via the Local OS Bridge: move, click, double_click, right_click, middle_click, drag, scroll, scroll_up, scroll_down, or position. Call pc_inspect_screen first before clicking visual targets so you know exact screen coordinates.',
     parameters: {
       type: Type.OBJECT,
       properties: {
         operation: {
           type: Type.STRING,
-          description: 'One of: move, click, double_click, right_click, scroll, position.',
+          description:
+            'One of: move, click, double_click, right_click, middle_click, drag, scroll, scroll_up, scroll_down, position.',
         },
-        x: { type: Type.INTEGER, description: 'Optional X screen coordinate.' },
-        y: { type: Type.INTEGER, description: 'Optional Y screen coordinate.' },
+        x: { type: Type.INTEGER, description: 'Optional X screen coordinate (pixels, or 0-1000 if normalized=true).' },
+        y: { type: Type.INTEGER, description: 'Optional Y screen coordinate (pixels, or 0-1000 if normalized=true).' },
+        toX: { type: Type.INTEGER, description: 'Destination X coordinate for drag.' },
+        toY: { type: Type.INTEGER, description: 'Destination Y coordinate for drag.' },
+        normalized: {
+          type: Type.BOOLEAN,
+          description: 'If true, x/y/toX/toY are normalized 0-1000 coordinates scaled automatically to PC resolution.',
+        },
         amount: { type: Type.INTEGER, description: 'Scroll wheel amount (positive=up, negative=down).' },
       },
       required: ['operation'],
@@ -387,14 +415,15 @@ const automationToolDeclarations: FunctionDeclaration[] = [
   },
   {
     name: 'system_control',
-    description: 'Runs a PC OS control command via the Local OS Bridge: volume_up, volume_down, mute, set_volume, brightness_up, brightness_down, set_brightness, media_play_pause, media_next, media_previous, screenshot, show_desktop, task_manager, lock, sleep, shutdown, restart.',
+    description:
+      'Runs a PC OS control command via the Local OS Bridge: volume_up, volume_down, mute, unmute, set_volume, brightness_up, brightness_down, set_brightness, media_play_pause, media_next, media_previous, screenshot, show_desktop, task_manager, empty_recycle_bin, lock, sleep, shutdown, restart.',
     parameters: {
       type: Type.OBJECT,
       properties: {
         command: {
           type: Type.STRING,
           description:
-            'One of: volume_up, volume_down, mute, set_volume, brightness_up, brightness_down, set_brightness, media_play_pause, media_next, media_previous, screenshot, show_desktop, task_manager, lock, sleep, shutdown, restart.',
+            'One of: volume_up, volume_down, mute, unmute, set_volume, brightness_up, brightness_down, set_brightness, media_play_pause, media_next, media_previous, screenshot, show_desktop, task_manager, empty_recycle_bin, lock, sleep, shutdown, restart.',
         },
         value: { type: Type.INTEGER, description: 'Optional percentage (0-100) for set_volume or set_brightness.' },
       },
@@ -403,7 +432,7 @@ const automationToolDeclarations: FunctionDeclaration[] = [
   },
   {
     name: 'type_text',
-    description: 'Types text into the currently focused desktop window via the Local OS Bridge.',
+    description: 'Types text into the currently focused desktop window via the Local OS Bridge (supports Unicode & preserves user clipboard).',
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -442,19 +471,27 @@ const automationToolDeclarations: FunctionDeclaration[] = [
   },
   {
     name: 'file_operation',
-    description: 'Lists directory files, reads text files, writes text files, creates folders, or opens a path in Windows Explorer/Finder on the PC (writing files requires inline user confirmation).',
+    description:
+      'Manages files and directories on the user’s PC via the Local OS Bridge: list, read, write, mkdir, open_path, exists, search, move, delete (write and delete prompt inline user confirmation; delete moves to Recycle Bin).',
     parameters: {
       type: Type.OBJECT,
       properties: {
         operation: {
           type: Type.STRING,
-          description: 'One of: list, read, write, mkdir, open_path, exists.',
+          description: 'One of: list, read, write, mkdir, open_path, exists, search, move, delete.',
         },
         path: { type: Type.STRING, description: 'Target file or directory path (supports ~, Desktop, Downloads, Documents).' },
         content: { type: Type.STRING, description: 'Text content when operation is "write".' },
+        query: { type: Type.STRING, description: 'Filename search query when operation is "search".' },
+        destination: { type: Type.STRING, description: 'Destination path when operation is "move".' },
       },
       required: ['operation', 'path'],
     },
+  },
+  {
+    name: 'pc_inspect_screen',
+    description:
+      'Captures a live PC screenshot together with screen resolution, cursor coordinates, active window title, and list of visible open windows via the Local OS Bridge. Call this BEFORE mouse_control clicks so you can see the PC screen accurately.',
   },
   {
     name: 'take_pc_screenshot',
@@ -477,7 +514,8 @@ const automationToolDeclarations: FunctionDeclaration[] = [
   },
   {
     name: 'search_contacts',
-    description: 'Searches the user’s Google Contacts by name, phone number, email, or company. ALWAYS call this BEFORE make_call or send_whatsapp when the user mentions a person’s name instead of a phone number.',
+    description:
+      'Searches the user’s native Android Device Phonebook and Google Contacts by name, phone number, email, or company. ALWAYS call this BEFORE make_call or send_whatsapp when the user mentions a person’s name instead of a phone number.',
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -488,7 +526,7 @@ const automationToolDeclarations: FunctionDeclaration[] = [
   },
   {
     name: 'list_contacts',
-    description: 'Lists recent contacts from the user’s Google Contacts and opens the Contacts sheet.',
+    description: 'Lists recent contacts from the user’s Android Phonebook and Google Contacts and opens the Contacts sheet.',
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -1466,224 +1504,6 @@ async function startServer() {
     }
   });
 
-  // Strictly allowlisted relay for MacroDroid Cloud webhooks (trigger.macrodroid.com only)
-  // Enables reading exact HTTP status & response text (e.g. 200 vs 404 or "not_installed")
-  // without CORS blindness while blocking any arbitrary host or private network address.
-  app.post('/api/mobile-webhook', async (req, res) => {
-    const ALLOWED_HOST = 'trigger.macrodroid.com';
-    const DEVICE_SEG_RE = /^[a-zA-Z0-9_-]{8,80}$/;
-    const TRIGGER_DECODED_RE = /^[a-zA-Z0-9._~ -]{1,80}$/;
-    const ACTION_RE = /^[a-zA-Z0-9_-]{1,64}$/;
-    const APP_SLUG_RE = /^[a-zA-Z0-9._ -]{1,64}$/;
-    const PKG_RE = /^(?:none|[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z0-9_]+)+)$/;
-    const DIRECTION_RE = /^(?:up|down|left|right)$/i;
-    const QUERY_KEY_RE = /^[a-zA-Z0-9_-]{1,32}$/;
-
-    const sanitize = (raw: unknown, maxLen: number) =>
-      String(raw || '')
-        .replace(/[\r\n\0]/g, ' ')
-        .trim()
-        .slice(0, maxLen);
-
-    const encodeMacroDroidQuery = (entries: Array<[string, string]>) =>
-      entries
-        .filter(([k, v]) => k.length > 0 && v.length > 0)
-        .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
-        .join('&');
-
-    const validateAndEncodeTrigger = (rawSegment: string): string | null => {
-      let decoded = '';
-      try {
-        decoded = decodeURIComponent(rawSegment).trim();
-      } catch {
-        return null;
-      }
-      if (!decoded || decoded.includes('..') || decoded.includes('/') || decoded.includes('\\')) {
-        return null;
-      }
-      if (!TRIGGER_DECODED_RE.test(decoded)) {
-        return null;
-      }
-      return encodeURIComponent(decoded);
-    };
-
-    const body = (req.body || {}) as {
-      fullWebhookUrl?: string;
-      webhookUrl?: string;
-      action?: string;
-      app?: string;
-      value?: string;
-      text?: string;
-      phone?: string;
-      direction?: string;
-      packageName?: string;
-    };
-    const rawFullUrl = sanitize(body.fullWebhookUrl, 512);
-    const rawWebhookUrl = sanitize(body.webhookUrl, 256).replace(/\/+$/, '');
-    const bodyAction = sanitize(body.action, 64);
-    const bodyApp = sanitize(body.app, 64);
-    const bodyValue = sanitize(body.value, 240);
-    const bodyText = sanitize(body.text, 240);
-    const bodyPhone = sanitize(body.phone, 40).replace(/[^\d+]/g, '');
-    const bodyDirection = sanitize(body.direction, 16).toLowerCase();
-    const bodyPackage = sanitize(body.packageName, 120);
-
-    let targetUrl = '';
-
-    if (rawFullUrl) {
-      let parsedFull: URL;
-      try {
-        parsedFull = new URL(rawFullUrl);
-      } catch {
-        res.status(400).json({ ok: false, httpStatus: 400, error: 'Malformed fullWebhookUrl.' });
-        return;
-      }
-
-      const segments = parsedFull.pathname
-        .replace(/\/+$/, '')
-        .split('/')
-        .filter(Boolean);
-
-      if (
-        (parsedFull.protocol !== 'https:' && parsedFull.protocol !== 'http:') ||
-        parsedFull.hostname.toLowerCase() !== ALLOWED_HOST ||
-        parsedFull.port !== '' ||
-        parsedFull.username !== '' ||
-        parsedFull.password !== '' ||
-        segments.length !== 2 ||
-        !DEVICE_SEG_RE.test(segments[0])
-      ) {
-        res.status(403).json({
-          ok: false,
-          httpStatus: 403,
-          error:
-            'Cloud relay only permits https://trigger.macrodroid.com/<device_id>/<trigger_name> URLs.',
-        });
-        return;
-      }
-
-      const encodedTrigger = validateAndEncodeTrigger(segments[1]);
-      if (!encodedTrigger) {
-        res.status(403).json({
-          ok: false,
-          httpStatus: 403,
-          error: 'Invalid MacroDroid trigger identifier in URL.',
-        });
-        return;
-      }
-
-      const paramMap = new Map<string, string>();
-      let customCount = 0;
-      for (const [key, val] of parsedFull.searchParams.entries()) {
-        if (customCount >= 8) break;
-        const cleanKey = sanitize(key, 32);
-        const cleanVal = sanitize(val, 180);
-        if (QUERY_KEY_RE.test(cleanKey) && cleanVal) {
-          paramMap.set(cleanKey, cleanVal);
-          customCount += 1;
-        }
-      }
-
-      if (bodyAction && ACTION_RE.test(bodyAction)) paramMap.set('action', bodyAction);
-      if (bodyApp && APP_SLUG_RE.test(bodyApp)) paramMap.set('app', bodyApp);
-      if (bodyValue) paramMap.set('value', bodyValue);
-      if (bodyText) paramMap.set('text', bodyText);
-      if (bodyPhone) paramMap.set('phone', bodyPhone);
-      if (bodyDirection && DIRECTION_RE.test(bodyDirection)) paramMap.set('direction', bodyDirection);
-      if (bodyPackage && PKG_RE.test(bodyPackage)) {
-        paramMap.set('package', bodyPackage);
-      } else if (bodyAction) {
-        paramMap.set('package', 'none');
-      }
-
-      const qs = encodeMacroDroidQuery(Array.from(paramMap.entries()));
-      targetUrl = `https://${ALLOWED_HOST}/${segments[0]}/${encodedTrigger}${qs ? `?${qs}` : ''}`;
-    } else {
-      if (!rawWebhookUrl || !ACTION_RE.test(bodyAction)) {
-        res.status(400).json({ ok: false, httpStatus: 400, error: 'Invalid webhookUrl or action name.' });
-        return;
-      }
-
-      let parsed: URL;
-      try {
-        parsed = new URL(rawWebhookUrl);
-      } catch {
-        res.status(400).json({ ok: false, httpStatus: 400, error: 'Malformed webhook URL.' });
-        return;
-      }
-
-      const segments = parsed.pathname
-        .replace(/\/+$/, '')
-        .split('/')
-        .filter(Boolean);
-
-      if (
-        (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') ||
-        parsed.hostname.toLowerCase() !== ALLOWED_HOST ||
-        parsed.port !== '' ||
-        parsed.username !== '' ||
-        parsed.password !== '' ||
-        segments.length !== 1 ||
-        !DEVICE_SEG_RE.test(segments[0])
-      ) {
-        res.status(403).json({
-          ok: false,
-          httpStatus: 403,
-          error: 'Cloud relay only permits https://trigger.macrodroid.com/<device_id> URLs.',
-        });
-        return;
-      }
-
-      const queryEntries: Array<[string, string]> = [['action', bodyAction]];
-      if (bodyApp && APP_SLUG_RE.test(bodyApp)) queryEntries.push(['app', bodyApp]);
-      if (bodyValue) queryEntries.push(['value', bodyValue]);
-      if (bodyText) queryEntries.push(['text', bodyText]);
-      if (bodyPhone) queryEntries.push(['phone', bodyPhone]);
-      if (bodyDirection && DIRECTION_RE.test(bodyDirection)) {
-        queryEntries.push(['direction', bodyDirection]);
-      }
-      if (bodyPackage && PKG_RE.test(bodyPackage)) {
-        queryEntries.push(['package', bodyPackage]);
-      } else {
-        queryEntries.push(['package', 'none']);
-      }
-
-      const qs = encodeMacroDroidQuery(queryEntries);
-      targetUrl = `https://${ALLOWED_HOST}/${segments[0]}/${encodeURIComponent(bodyAction)}${qs ? `?${qs}` : ''}`;
-    }
-
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 7000);
-
-    try {
-      const upstream = await fetch(targetUrl, {
-        method: 'GET',
-        redirect: 'error',
-        signal: controller.signal,
-      });
-      const text = (await upstream.text().catch(() => '')).trim().slice(0, 240);
-      res.setHeader('Cache-Control', 'no-store');
-      res.json({
-        ok: upstream.ok,
-        httpStatus: upstream.status,
-        body: text,
-        dispatchedUrl: targetUrl,
-      });
-    } catch (err) {
-      const isTimeout = err instanceof Error && err.name === 'AbortError';
-      res.status(isTimeout ? 504 : 502).json({
-        ok: false,
-        httpStatus: isTimeout ? 504 : 502,
-        error: isTimeout
-          ? 'Timed out waiting for MacroDroid cloud webhook.'
-          : 'Unable to reach MacroDroid cloud webhook.',
-        dispatchedUrl: targetUrl,
-      });
-    } finally {
-      clearTimeout(timer);
-    }
-  });
-
   const server = http.createServer(app);
 
   // Live API WebSocket Bridge (/api/live) using gemini-3.8-live with keepalive heartbeat
@@ -1774,7 +1594,7 @@ async function startServer() {
       const baseInstruction =
         mode === 'camera'
           ? 'You are JARVIS in live camera vision mode. Speak in natural, concise Hinglish. If the user’s name is in the Persistent Memory Bank below, address them by name; otherwise always address them respectfully as "Sir". Observe the live camera feed accurately and answer questions directly without sci-fi filler or fabricated telemetry.'
-          : 'You are JARVIS on a live voice call. Speak in warm, natural, crisp Hinglish—conversational, fast, and helpful, like a real voice call with a sharp assistant. If the user’s name is in the Persistent Memory Bank below, address them by name; otherwise always address them respectfully as "Sir". You have full access to native Android, screen UI control, Google Contacts, and device automation tools (`open_android_app`, `android_ui_automation`, `run_android_os_action`, `search_contacts`, `list_contacts`, `make_call`, `send_sms`, `set_alarm`, `search_youtube`, `send_whatsapp`, `set_timer_alarm`, `android_system_control`, `open_url`, `copy_to_clipboard`). Whenever the user asks to open any mobile app (YouTube, WhatsApp, Instagram, Spotify, BGMI, Where is my Train, MacroDroid, DJI Mimo, Camera, Settings, etc.), ALWAYS call `open_android_app` (and pass the verified Play Store `packageName` if known, e.g. `com.whereismytrain.android`, `com.arlosoft.macrodroid`, `dji.mimo`) — NEVER call `open_url` with a website link. Whenever the user asks to scroll, swipe, watch next/previous reel, click/tap a button on screen, type text, search inside the screen, or go back/home, ALWAYS call `android_ui_automation`! Never confuse Hinglish filler like "mere phone me BGMI kholo" or "mere phone se WhatsApp kholo" with `app_name: "phone"`. NEVER call `make_call` without real phone digits; if the user names a person ("Mom ko call karo"), call `search_contacts` first! If `open_android_app` returns `status: "not_installed"`, clearly tell the user that the app is not installed on their phone instead of opening Play Store or a website. If it returns `status: "needs_os_launcher"`, briefly ask them to tap "Configure App Webhook" on screen to set either a Single Master Webhook URL or a dedicated Per-App URL in Settings. If it returns `requiresTap: true` or `status: "needs_tap"`, tell the user to tap the Open App button on screen to launch it directly. Confirm tool actions out loud in natural Hinglish (e.g., "Done sir, next reel swipe kar diya hai").';
+          : 'You are JARVIS on a live voice call with live Screen Vision. Speak in warm, natural, crisp Hinglish—conversational, fast, and helpful, like a real voice call with a sharp assistant. If the user’s name is in the Persistent Memory Bank below, address them by name; otherwise always address them respectfully as "Sir". You have full access to native Android OS automation (`open_android_app`, `android_inspect_screen`, `android_ui_automation`, `android_system_control`, `search_contacts`, `list_contacts`, `make_call`, `send_whatsapp`, `send_instagram`, `search_youtube`, `send_sms`, `set_alarm`, `set_timer_alarm`, `open_url`, `copy_to_clipboard`) and Local PC OS Bridge tools (`open_pc_app`, `close_pc_app`, `window_control`, `pc_inspect_screen`, `mouse_control`, `type_text`, `press_hotkey`, `pc_clipboard`, `file_operation`, `take_pc_screenshot`, `system_control`, `get_system_stats`). Whenever the user asks to open any mobile app, ALWAYS call `open_android_app` (with verified Play Store `packageName` if known) — NEVER call `open_url` with a website link. See-Before-Click Rule: When Screen Vision frames are streaming or whenever you need to click/tap a UI button or read the screen on Android, call `android_inspect_screen` first to inspect exact indexed UI elements and `(cx, cy)` bounds, then call `android_ui_automation` (`click_index`, `click`, or `tap_coordinates`) — NEVER tap blindly. On PC, call `pc_inspect_screen` before clicking specific screen elements with `mouse_control`. Never confuse Hinglish filler like "mere phone me BGMI kholo" with `app_name: "phone"`. NEVER ask for confirmation before placing a phone call (`make_call`), sending a WhatsApp message (`send_whatsapp`), sending an Instagram DM (`send_instagram`), or playing a YouTube video (`search_youtube`)! If the user names a person ("Mom ko call karo" or "Rahul ko WhatsApp karo"), call `search_contacts` first (searches Android Phonebook + Google Contacts): if 1 contact matches, IMMEDIATELY call `make_call` or `send_whatsapp` right away without asking; only ask if multiple different contacts match. If `open_android_app` returns `status: "not_installed"`, clearly tell the user that the app is not installed on their phone. Confirm tool actions out loud in natural Hinglish (e.g., "Done sir, call connect kar diya hai").';
       const systemInstruction = rawMemoryParam
         ? `${baseInstruction}\n\nPersistent Memory Bank (remember these about the user):\n${rawMemoryParam}`
         : baseInstruction;

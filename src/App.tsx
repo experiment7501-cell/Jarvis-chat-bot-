@@ -1436,7 +1436,7 @@ function JarvisShell() {
   dictationRef.current = dictation;
 
   // Detect URL Launch Triggers (?listen=true / #listen, ?live=true / #live, ?shortcut=voice|camera, #app_not_installed=...)
-  // on initial load, hash/history changes, and whenever the app regains focus from MacroDroid or Android Intent fallback
+  // on initial load, hash/history changes, and whenever the app regains focus from Android Intent fallback
   useEffect(() => {
     const processUrlLaunchTriggers = () => {
       const params = new URLSearchParams(window.location.search);

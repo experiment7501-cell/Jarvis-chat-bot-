@@ -1,475 +1,469 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { motion } from 'motion/react';
 import {
-  Smartphone,
-  CheckCircle2,
-  AlertCircle,
-  Loader2,
-  ChevronDown,
-  ChevronUp,
-  Check,
-  Copy,
   Hand,
+  PhoneCall,
+  Contact,
+  Monitor,
+  MonitorOff,
+  Layers,
+  Sun,
+  BellOff,
   BatteryCharging,
+  ShieldCheck,
+  Eye,
 } from 'lucide-react';
 import { isNativeApp } from '../lib/apiConfig';
 import {
-  EXAMPLE_SINGLE_MASTER_URL,
-  MACRODROID_SUPPORTED_ACTIONS,
-  MACRODROID_UI_ACTIONS,
-  checkNativeAccessibilityEnabled,
-  clearLegacyAppWebhooks,
-  detectWebhookUrlMode,
-  getMobileWebhookUrl,
+  getAutoScreenVisionEnabled,
+  getNativePermissionsStatus,
   openNativeAccessibilitySettings,
+  openNativeDndPolicySettings,
+  openNativeOverlaySettings,
+  openNativeWriteSettingsPermission,
+  requestNativeCallPermission,
+  requestNativeContactsPermission,
   requestNativeUnrestrictedBattery,
-  setMobileWebhookUrl,
-  testMobileWebhookBridge,
-  type MobileBridgeTestResult,
+  setAutoScreenVisionEnabled,
+  startNativeScreenShare,
+  stopNativeScreenShare,
+  subscribeNativeScreenShareState,
+  type NativePermissionsStatus,
 } from '../lib/automationBridge';
 import { haptics } from '../lib/haptics';
+import { SPRING_SNAPPY } from '../lib/motion';
 
-const MASTER_QUERY_PARAMS = [
-  { key: 'action', desc: 'open_app, make_call, send_whatsapp, etc.' },
-  { key: 'phone', desc: 'Phone digits for make_call & send_whatsapp' },
-  { key: 'text', desc: 'Message body, search query, or UI text' },
-  { key: 'value', desc: 'Instagram username or numeric level' },
-  { key: 'app', desc: 'App slug (e.g. bgmi, dji_mimo)' },
-  { key: 'package', desc: 'Android package or "none"' },
-  { key: 'direction', desc: 'up, down, left, right' },
-] as const;
+const DEFAULT_PERMS: NativePermissionsStatus = {
+  accessibility: false,
+  callPhone: false,
+  contacts: false,
+  overlay: false,
+  dndPolicy: false,
+  writeSettings: false,
+  batteryUnrestricted: false,
+  screenShareActive: false,
+  screenShareMode: 'none',
+  canAccessibilityScreenshot: false,
+};
 
+/**
+ * Native Android APK permission & Live Screen Vision controls.
+ * Returns null outside the native Android APK so Settings stays uncluttered on desktop/web.
+ */
 export const MobileAutomationBridgeCard: React.FC = () => {
-  const [savedUrl, setSavedUrl] = useState<string>(() => getMobileWebhookUrl());
-  const [urlInput, setUrlInput] = useState<string>(() => getMobileWebhookUrl());
-  const [showGuide, setShowGuide] = useState(false);
-  const [saveMessage, setSaveMessage] = useState<string | null>(null);
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const [testingPing, setTestingPing] = useState(false);
-  const [testResult, setTestResult] = useState<MobileBridgeTestResult | null>(null);
-  const [copiedToken, setCopiedToken] = useState<string | null>(null);
-  const [nativeAccessibilityOn, setNativeAccessibilityOn] = useState<boolean>(false);
   const isNativeApk = isNativeApp();
+  const [perms, setPerms] = useState<NativePermissionsStatus>(DEFAULT_PERMS);
+  const [autoVision, setAutoVision] = useState<boolean>(() => getAutoScreenVisionEnabled());
+  const [busyAction, setBusyAction] = useState<string | null>(null);
 
-  useEffect(() => {
-    clearLegacyAppWebhooks();
-  }, []);
+  const refreshStatus = useCallback(() => {
+    if (!isNativeApk) return;
+    void getNativePermissionsStatus().then(setPerms);
+  }, [isNativeApk]);
 
   useEffect(() => {
     if (!isNativeApk) return;
-    const refreshStatus = () => {
-      void checkNativeAccessibilityEnabled().then(setNativeAccessibilityOn);
-    };
     refreshStatus();
+    const unsubState = subscribeNativeScreenShareState((ev) => {
+      setPerms((prev) => ({
+        ...prev,
+        screenShareActive: Boolean(ev.active),
+        screenShareMode: ev.mode || 'none',
+      }));
+    });
     window.addEventListener('focus', refreshStatus);
     document.addEventListener('visibilitychange', refreshStatus);
     return () => {
+      unsubState();
       window.removeEventListener('focus', refreshStatus);
       document.removeEventListener('visibilitychange', refreshStatus);
     };
-  }, [isNativeApk]);
+  }, [isNativeApk, refreshStatus]);
 
-  const detectedInfo = useMemo(() => detectWebhookUrlMode(urlInput), [urlInput]);
+  if (!isNativeApk) {
+    return null;
+  }
 
-  const hasUnsavedChanges = useMemo(() => {
-    const trimmed = urlInput.trim();
-    if (!trimmed && !savedUrl) return false;
-    const comparable =
-      detectedInfo.mode === 'full_single' || detectedInfo.mode === 'device_base'
-        ? detectedInfo.cleanUrl
-        : trimmed;
-    return comparable !== savedUrl;
-  }, [urlInput, savedUrl, detectedInfo]);
+  const grantedCoreCount = [
+    perms.accessibility,
+    perms.callPhone,
+    perms.contacts,
+    perms.overlay,
+    perms.writeSettings,
+    perms.dndPolicy,
+    perms.batteryUnrestricted,
+  ].filter(Boolean).length;
 
-  const persistIfChanged = (): string => {
-    const trimmed = urlInput.trim();
-    if (!trimmed) return '';
-    const res = setMobileWebhookUrl(trimmed);
-    if (res.ok && res.value) {
-      setSavedUrl(res.value);
-      setUrlInput(res.value);
-      setSaveError(null);
-      return res.value;
+  const handleToggleScreenShare = async () => {
+    haptics.medium();
+    setBusyAction('screen_share');
+    try {
+      if (perms.screenShareActive) {
+        await stopNativeScreenShare();
+      } else {
+        await startNativeScreenShare('auto', 1400);
+      }
+      refreshStatus();
+    } finally {
+      setBusyAction(null);
     }
-    return trimmed;
   };
 
-  const handleSave = () => {
-    const res = setMobileWebhookUrl(urlInput);
-    if (!res.ok) {
-      haptics.error();
-      setSaveError(res.error || 'Enter a valid webhook URL.');
-      setSaveMessage(null);
-      return;
+  const handleFullMediaProjection = async () => {
+    haptics.medium();
+    setBusyAction('media_projection');
+    try {
+      await startNativeScreenShare('media_projection', 1200);
+      refreshStatus();
+    } finally {
+      setBusyAction(null);
     }
-    setSavedUrl(res.value);
-    setUrlInput(res.value);
-    setSaveError(null);
-    setTestResult(null);
-    setSaveMessage(res.value ? 'Webhook saved.' : 'Webhook cleared.');
-    haptics.success();
-    window.setTimeout(() => setSaveMessage(null), 2400);
   };
 
-  const handleTestPing = async () => {
+  const handleToggleAutoVision = () => {
     haptics.light();
-    setTestingPing(true);
-    setSaveError(null);
-    const activeUrl = persistIfChanged();
-    const result = await testMobileWebhookBridge(activeUrl || urlInput);
-    setTestResult(result);
-    setTestingPing(false);
-    if (result.online) haptics.success();
-    else haptics.error();
+    const next = !autoVision;
+    setAutoVision(next);
+    setAutoScreenVisionEnabled(next);
   };
 
-  const handleCopyToken = (token: string) => {
-    haptics.light();
-    if (navigator.clipboard) {
-      void navigator.clipboard.writeText(token);
-    }
-    setCopiedToken(token);
-    window.setTimeout(() => {
-      setCopiedToken((prev) => (prev === token ? null : prev));
-    }, 1400);
-  };
-
-  const autoListenLinks = useMemo(() => {
-    const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    return [
-      { label: 'Auto-Listen', url: `${origin}/?listen=true` },
-      { label: 'Live Voice Call', url: `${origin}/?live=true` },
-    ];
-  }, []);
+  const StatusBadge = ({ active }: { active: boolean }) => (
+    <span
+      className={`text-[11px] font-semibold whitespace-nowrap shrink-0 px-2 py-1 rounded-lg ${
+        active
+          ? 'bg-[#EAF5F2] dark:bg-[#192F2B] text-[#1E5950] dark:text-[#63BEB9]'
+          : 'text-[#8A8075] dark:text-[#8E8275]'
+      }`}
+    >
+      {active ? 'Active' : 'Off'}
+    </span>
+  );
 
   return (
     <div className="rounded-3xl clay-card p-4 space-y-3.5">
-      {/* Header */}
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex items-center justify-between gap-2.5 min-w-0">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-9 h-9 rounded-2xl clay-inset flex items-center justify-center text-[#C94B30] dark:text-[#F07A5B] shrink-0">
-            <Smartphone size={16} />
+          <div className="w-9 h-9 rounded-2xl clay-inset flex items-center justify-center text-[#2C6769] dark:text-[#63BEB9] shrink-0">
+            <ShieldCheck size={16} />
           </div>
           <div className="min-w-0">
             <p className="text-sm font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate">
-              Mobile Automation
+              Android Native Control
             </p>
             <p className="text-xs text-[#6B6259] dark:text-[#A89C8E] truncate">
-              MacroDroid or Tasker webhook
+              Screen vision, calls, contacts &amp; system access
             </p>
           </div>
         </div>
-
-        {(hasUnsavedChanges || savedUrl) && (
-          <span
-            className={`text-[11px] font-medium whitespace-nowrap shrink-0 ${
-              hasUnsavedChanges
-                ? 'text-[#C94B30] dark:text-[#F07A5B]'
-                : 'text-[#2C6E63] dark:text-[#63BEB9]'
-            }`}
-          >
-            {hasUnsavedChanges ? 'Unsaved' : 'Connected'}
-          </span>
-        )}
+        <span className="text-[11px] font-mono tabular-nums font-semibold px-2.5 py-1 rounded-xl clay-inset text-[#2C6769] dark:text-[#63BEB9] shrink-0">
+          {grantedCoreCount}/7
+        </span>
       </div>
 
-      {/* Single Master Webhook Input */}
-      <div className="space-y-1.5">
-        <input
-          id="jarvis-master-wh-url"
-          type="url"
-          inputMode="url"
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck={false}
-          aria-label="Webhook URL"
-          value={urlInput}
-          onChange={(e) => {
-            setUrlInput(e.target.value);
-            setSaveError(null);
-            setSaveMessage(null);
-          }}
-          placeholder={EXAMPLE_SINGLE_MASTER_URL}
-          className="w-full min-h-[44px] rounded-2xl clay-inset px-3.5 text-xs font-mono text-[#1F1B18] dark:text-[#F4EEE6] placeholder-[#8A8075] dark:placeholder-[#8E8275] outline-none"
-        />
-
-        {saveError ? (
-          <p className="text-[11px] font-medium text-[#B93232] dark:text-[#F27D76] px-0.5">
-            {saveError}
-          </p>
-        ) : saveMessage ? (
-          <p className="text-[11px] font-medium text-[#2C6E63] dark:text-[#63BEB9] flex items-center gap-1 px-0.5">
-            <Check size={12} />
-            <span>{saveMessage}</span>
-          </p>
-        ) : urlInput.trim().length > 0 ? (
-          <p
-            className={`text-[11px] px-0.5 ${
-              detectedInfo.mode === 'invalid'
-                ? 'text-[#B93232] dark:text-[#F27D76]'
-                : 'text-[#6B6259] dark:text-[#A89C8E]'
-            }`}
-          >
-            {detectedInfo.mode === 'full_single'
-              ? 'Single webhook URL detected'
-              : detectedInfo.mode === 'device_base'
-                ? 'Device base URL detected'
-                : detectedInfo.summary}
-          </p>
-        ) : (
-          <p className="text-[11px] text-[#7D7369] dark:text-[#9A8E80] px-0.5">
-            Paste your full webhook URL or device base URL.
-          </p>
-        )}
-      </div>
-
-      {/* Primary Actions */}
-      <div className="grid grid-cols-2 gap-2.5">
-        <button
-          type="button"
-          onClick={handleSave}
-          className="min-h-[44px] rounded-2xl clay-btn-teal text-xs font-semibold whitespace-nowrap"
-        >
-          Save URL
-        </button>
-        <button
-          type="button"
-          onClick={() => void handleTestPing()}
-          disabled={testingPing}
-          className="min-h-[44px] rounded-2xl clay-btn-soft text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6] flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-60"
-        >
-          {testingPing ? <Loader2 size={14} className="animate-spin" /> : null}
-          <span>{testingPing ? 'Testing...' : 'Test Ping'}</span>
-        </button>
-      </div>
-
-      {/* Test Ping Result */}
-      {testResult && (
-        <div
-          className={`rounded-2xl px-3.5 py-2.5 text-xs flex items-start gap-2 ${
-            testResult.online
-              ? 'bg-[#EAF5F2] dark:bg-[#192F2B] border border-[#A6D3C9] dark:border-[#2F5E56] text-[#1E5950] dark:text-[#84D8CE]'
-              : 'bg-[#FDF1EE] dark:bg-[#2F1B18] border border-[#E5B0A4] dark:border-[#6B332C] text-[#8E2A1C] dark:text-[#F5B4A8]'
-          }`}
-        >
-          {testResult.online ? (
-            <CheckCircle2 size={15} className="shrink-0 mt-0.5 text-[#2C6E63] dark:text-[#63BEB9]" />
-          ) : (
-            <AlertCircle size={15} className="shrink-0 mt-0.5 text-[#C94B30] dark:text-[#F07A5B]" />
-          )}
-          <div className="min-w-0 flex-1">
-            <p className="font-semibold tabular-nums">{testResult.message}</p>
-            {testResult.error && (
-              <p className="text-[11px] mt-0.5 leading-relaxed opacity-90">{testResult.error}</p>
+      {/* Live Screen Sharing & Auto Vision */}
+      <div className="rounded-2xl clay-inset divide-y divide-[#1F1B18]/[0.06] dark:divide-[#F4EEE6]/[0.08] overflow-hidden">
+        <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            {perms.screenShareActive ? (
+              <Monitor size={15} className="text-[#2C6E63] dark:text-[#63BEB9] shrink-0" />
+            ) : (
+              <MonitorOff size={15} className="text-[#6B6259] dark:text-[#A89C8E] shrink-0" />
             )}
-          </div>
-        </div>
-      )}
-
-      {/* Native Android APK Permissions (APK only) */}
-      {isNativeApk && (
-        <div className="rounded-2xl clay-inset divide-y divide-[#1F1B18]/[0.06] dark:divide-[#F4EEE6]/[0.08] overflow-hidden">
-          <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <Hand size={15} className="text-[#2C6769] dark:text-[#63BEB9] shrink-0" />
-              <div className="min-w-0">
-                <p className="text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate">
-                  Screen Control
-                </p>
-                <p className="text-[11px] text-[#6B6259] dark:text-[#A89C8E] truncate">
-                  {nativeAccessibilityOn ? 'Accessibility enabled' : 'Accessibility service off'}
-                </p>
-              </div>
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate">
+                Live Screen Share
+              </p>
+              <p className="text-[11px] text-[#6B6259] dark:text-[#A89C8E] truncate">
+                {perms.screenShareActive
+                  ? perms.screenShareMode === 'media_projection'
+                    ? 'Streaming full screen (MediaProjection)'
+                    : 'Streaming screen vision (Accessibility)'
+                  : 'Lets JARVIS see your screen before every tap'}
+              </p>
             </div>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {!perms.screenShareActive && !perms.accessibility && (
+              <button
+                type="button"
+                disabled={busyAction !== null}
+                onClick={() => void handleFullMediaProjection()}
+                className="min-h-[36px] px-2.5 rounded-xl clay-btn-soft text-[11px] font-semibold text-[#1F1B18] dark:text-[#F4EEE6] whitespace-nowrap"
+              >
+                Full
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => {
-                haptics.light();
-                void openNativeAccessibilitySettings();
-              }}
-              className="min-h-[38px] px-3 rounded-xl clay-btn-soft text-[11px] font-semibold text-[#1F1B18] dark:text-[#F4EEE6] whitespace-nowrap shrink-0"
+              disabled={busyAction !== null}
+              onClick={() => void handleToggleScreenShare()}
+              className={`min-h-[36px] px-3 rounded-xl text-[11px] font-semibold whitespace-nowrap ${
+                perms.screenShareActive ? 'clay-btn-danger' : 'clay-btn-teal'
+              }`}
             >
-              {nativeAccessibilityOn ? 'Manage' : 'Enable'}
+              {perms.screenShareActive ? 'Stop' : 'Start'}
             </button>
           </div>
+        </div>
 
-          <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <BatteryCharging size={15} className="text-[#2C6769] dark:text-[#63BEB9] shrink-0" />
-              <div className="min-w-0">
-                <p className="text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate">
-                  Background Battery
-                </p>
-                <p className="text-[11px] text-[#6B6259] dark:text-[#A89C8E] truncate">
-                  Unrestricted listening in background
-                </p>
-              </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={autoVision}
+          onClick={handleToggleAutoVision}
+          className="w-full px-3.5 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-[#1F1B18]/[0.02] dark:hover:bg-[#F4EEE6]/[0.03] transition-colors"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Eye size={15} className="text-[#2C6769] dark:text-[#63BEB9] shrink-0" />
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate">
+                Auto Screen Vision in Live Call
+              </p>
+              <p className="text-[11px] text-[#6B6259] dark:text-[#A89C8E] truncate">
+                Automatically stream screen during voice calls
+              </p>
             </div>
+          </div>
+          <span
+            className={`w-11 h-6 rounded-full p-0.5 transition-colors duration-150 shrink-0 flex items-center ${
+              autoVision ? 'clay-btn-teal' : 'bg-[#DED6C9] dark:bg-[#2F2822]'
+            }`}
+          >
+            <motion.span
+              initial={false}
+              animate={{ x: autoVision ? 20 : 0 }}
+              transition={SPRING_SNAPPY}
+              className="w-5 h-5 rounded-full bg-[#FFFDF9] dark:bg-[#F4EEE6] shadow-sm transform-gpu"
+            />
+          </span>
+        </button>
+      </div>
+
+      {/* System Permissions List */}
+      <div className="rounded-2xl clay-inset divide-y divide-[#1F1B18]/[0.06] dark:divide-[#F4EEE6]/[0.08] overflow-hidden">
+        {/* 1. Accessibility */}
+        <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Hand size={15} className="text-[#2C6769] dark:text-[#63BEB9] shrink-0" />
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate">
+                Screen Control &amp; Vision
+              </p>
+              <p className="text-[11px] text-[#6B6259] dark:text-[#A89C8E] truncate">
+                {perms.accessibility
+                  ? 'Accessibility active · Reads UI & auto-sends'
+                  : 'Required for auto-send, auto-play & exact taps'}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              haptics.light();
+              void openNativeAccessibilitySettings();
+            }}
+            className={`min-h-[36px] px-3 rounded-xl text-[11px] font-semibold whitespace-nowrap shrink-0 ${
+              perms.accessibility
+                ? 'clay-btn-soft text-[#2C6E63] dark:text-[#63BEB9]'
+                : 'clay-btn-primary'
+            }`}
+          >
+            {perms.accessibility ? 'Active' : 'Enable'}
+          </button>
+        </div>
+
+        {/* 2. Direct Phone Calls */}
+        <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <PhoneCall size={15} className="text-[#2C6769] dark:text-[#63BEB9] shrink-0" />
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate">
+                Direct Phone Calls
+              </p>
+              <p className="text-[11px] text-[#6B6259] dark:text-[#A89C8E] truncate">
+                {perms.callPhone
+                  ? 'Calls connect immediately hands-free'
+                  : 'Place calls directly without tapping dialer'}
+              </p>
+            </div>
+          </div>
+          {perms.callPhone ? (
+            <StatusBadge active />
+          ) : (
             <button
               type="button"
               onClick={() => {
                 haptics.light();
-                void requestNativeUnrestrictedBattery();
+                void requestNativeCallPermission().then((granted) => {
+                  setPerms((p) => ({ ...p, callPhone: granted }));
+                  if (granted) haptics.success();
+                });
               }}
-              className="min-h-[38px] px-3 rounded-xl clay-btn-soft text-[11px] font-semibold text-[#1F1B18] dark:text-[#F4EEE6] whitespace-nowrap shrink-0"
+              className="min-h-[36px] px-3 rounded-xl clay-btn-soft text-[11px] font-semibold text-[#1F1B18] dark:text-[#F4EEE6] whitespace-nowrap shrink-0"
             >
               Allow
             </button>
-          </div>
+          )}
         </div>
-      )}
 
-      {/* Single Collapsible Setup Guide & Background Links */}
-      <button
-        type="button"
-        onClick={() => {
-          haptics.light();
-          setShowGuide((v) => !v);
-        }}
-        className="w-full min-h-[42px] px-3.5 rounded-2xl bg-[#EDE7DC]/55 dark:bg-[#2A231E]/90 text-xs font-medium text-[#5E544B] hover:text-[#1F1B18] dark:text-[#C9BEB0] dark:hover:text-[#F4EEE6] flex items-center justify-between gap-2 transition-colors"
-      >
-        <span className="truncate">Setup Guide &amp; Background Links</span>
-        {showGuide ? (
-          <ChevronUp size={14} className="shrink-0" />
-        ) : (
-          <ChevronDown size={14} className="shrink-0" />
-        )}
-      </button>
-
-      {showGuide && (
-        <div className="rounded-2xl clay-inset px-3.5 py-3 text-[11px] text-[#4E453D] dark:text-[#D4C9BC] space-y-3.5 leading-relaxed">
-          {/* Query Parameters */}
-          <div className="space-y-2">
-            <p className="font-semibold text-[#1F1B18] dark:text-[#F4EEE6]">
-              MacroDroid Query Parameters
-            </p>
-            <p className="text-[#5E544B] dark:text-[#C9BEB0]">
-              Create one Webhook trigger (e.g. <code className="font-mono">jarvis</code>). Branch on{' '}
-              <code className="font-mono">[lv=action]</code> for app launches (<code className="font-mono">open_app</code>),
-              direct calls (<code className="font-mono">make_call</code> with <code className="font-mono">[lv=phone]</code>),
-              auto-messages (<code className="font-mono">send_whatsapp</code> / <code className="font-mono">send_instagram</code>),
-              and YouTube playback (<code className="font-mono">play_youtube</code> with <code className="font-mono">[lv=text]</code>).
-            </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-              {MASTER_QUERY_PARAMS.map((param) => {
-                const token = `[lv=${param.key}]`;
-                const isCopied = copiedToken === token;
-                return (
-                  <button
-                    key={param.key}
-                    type="button"
-                    onClick={() => handleCopyToken(token)}
-                    className="min-h-[42px] rounded-xl bg-[#F6F2EA] hover:bg-[#EFE9DD] dark:bg-[#231E1A] dark:hover:bg-[#2D2621] border border-[#1F1B18]/[0.07] dark:border-[#F4EEE6]/[0.1] px-2.5 py-1.5 text-left flex items-center justify-between gap-2 transition-colors"
-                  >
-                    <div className="min-w-0">
-                      <span className="block text-[11px] font-mono font-semibold text-[#1F1B18] dark:text-[#F4EEE6]">
-                        {token}
-                      </span>
-                      <span className="block text-[10px] text-[#6B6259] dark:text-[#A89C8E] truncate">
-                        {param.desc}
-                      </span>
-                    </div>
-                    {isCopied ? (
-                      <Check size={12} className="text-[#2C6E63] dark:text-[#63BEB9] shrink-0" />
-                    ) : (
-                      <Copy size={12} className="text-[#8A8075] dark:text-[#8E8275] shrink-0" />
-                    )}
-                  </button>
-                );
-              })}
+        {/* 3. Phonebook Contacts */}
+        <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Contact size={15} className="text-[#2C6769] dark:text-[#63BEB9] shrink-0" />
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate">
+                Phone Contacts
+              </p>
+              <p className="text-[11px] text-[#6B6259] dark:text-[#A89C8E] truncate">
+                {perms.contacts
+                  ? 'Can call & WhatsApp anyone in phonebook'
+                  : 'Required to call or WhatsApp saved contacts'}
+              </p>
             </div>
           </div>
-
-          {/* Screen Actions */}
-          <div className="space-y-1.5 pt-2.5 border-t border-[#1F1B18]/[0.07] dark:border-[#F4EEE6]/[0.08]">
-            <p className="font-semibold text-[#1F1B18] dark:text-[#F4EEE6]">
-              Screen Control Actions
-            </p>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-              {MACRODROID_UI_ACTIONS.map((act) => {
-                const isCopied = copiedToken === act;
-                return (
-                  <button
-                    key={act}
-                    type="button"
-                    onClick={() => handleCopyToken(act)}
-                    className="min-h-[36px] rounded-xl bg-[#F6F2EA] hover:bg-[#EFE9DD] dark:bg-[#231E1A] dark:hover:bg-[#2D2621] border border-[#1F1B18]/[0.07] dark:border-[#F4EEE6]/[0.1] px-2.5 py-1 text-[11px] font-mono text-[#1F1B18] dark:text-[#F4EEE6] flex items-center justify-between gap-1.5 transition-colors"
-                    title={`Copy ${act}`}
-                  >
-                    <span className="truncate">{act}</span>
-                    {isCopied ? (
-                      <Check size={11} className="text-[#2C6E63] dark:text-[#63BEB9] shrink-0" />
-                    ) : (
-                      <Copy size={11} className="text-[#8A8075] dark:text-[#8E8275] shrink-0" />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Hardware Actions */}
-          <div className="space-y-1.5 pt-2.5 border-t border-[#1F1B18]/[0.07] dark:border-[#F4EEE6]/[0.08]">
-            <p className="font-semibold text-[#1F1B18] dark:text-[#F4EEE6]">
-              Hardware Action Keys
-            </p>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-              {MACRODROID_SUPPORTED_ACTIONS.map((act) => {
-                const isCopied = copiedToken === act;
-                return (
-                  <button
-                    key={act}
-                    type="button"
-                    onClick={() => handleCopyToken(act)}
-                    className="min-h-[36px] rounded-xl bg-[#F6F2EA] hover:bg-[#EFE9DD] dark:bg-[#231E1A] dark:hover:bg-[#2D2621] border border-[#1F1B18]/[0.07] dark:border-[#F4EEE6]/[0.1] px-2.5 py-1 text-[11px] font-mono text-[#1F1B18] dark:text-[#F4EEE6] flex items-center justify-between gap-1.5 transition-colors"
-                    title={`Copy ${act}`}
-                  >
-                    <span className="truncate">{act}</span>
-                    {isCopied ? (
-                      <Check size={11} className="text-[#2C6E63] dark:text-[#63BEB9] shrink-0" />
-                    ) : (
-                      <Copy size={11} className="text-[#8A8075] dark:text-[#8E8275] shrink-0" />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Auto-Listen Links */}
-          <div className="space-y-1.5 pt-2.5 border-t border-[#1F1B18]/[0.07] dark:border-[#F4EEE6]/[0.08]">
-            <p className="font-semibold text-[#1F1B18] dark:text-[#F4EEE6]">
-              Instant Voice Shortcut Links
-            </p>
-            <div className="space-y-1.5">
-              {autoListenLinks.map((entry) => {
-                const isCopied = copiedToken === entry.url;
-                return (
-                  <button
-                    key={entry.label}
-                    type="button"
-                    onClick={() => handleCopyToken(entry.url)}
-                    className="w-full min-h-[42px] rounded-xl bg-[#F6F2EA] hover:bg-[#EFE9DD] dark:bg-[#231E1A] dark:hover:bg-[#2D2621] border border-[#1F1B18]/[0.07] dark:border-[#F4EEE6]/[0.1] px-2.5 py-1.5 text-left flex items-center justify-between gap-2 transition-colors"
-                  >
-                    <div className="min-w-0">
-                      <span className="block text-[10px] font-medium text-[#6B6259] dark:text-[#A89C8E]">
-                        {entry.label}
-                      </span>
-                      <span className="block text-[11px] font-mono text-[#1F1B18] dark:text-[#F4EEE6] truncate">
-                        {entry.url}
-                      </span>
-                    </div>
-                    {isCopied ? (
-                      <Check size={12} className="text-[#2C6E63] dark:text-[#63BEB9] shrink-0" />
-                    ) : (
-                      <Copy size={12} className="text-[#8A8075] dark:text-[#8E8275] shrink-0" />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          {perms.contacts ? (
+            <StatusBadge active />
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                haptics.light();
+                void requestNativeContactsPermission().then((granted) => {
+                  setPerms((p) => ({ ...p, contacts: granted }));
+                  if (granted) haptics.success();
+                });
+              }}
+              className="min-h-[36px] px-3 rounded-xl clay-btn-soft text-[11px] font-semibold text-[#1F1B18] dark:text-[#F4EEE6] whitespace-nowrap shrink-0"
+            >
+              Allow
+            </button>
+          )}
         </div>
-      )}
+
+        {/* 4. Display Over Other Apps */}
+        <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Layers size={15} className="text-[#2C6769] dark:text-[#63BEB9] shrink-0" />
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate">
+                Display Over Other Apps
+              </p>
+              <p className="text-[11px] text-[#6B6259] dark:text-[#A89C8E] truncate">
+                {perms.overlay
+                  ? 'Background app launching unlocked'
+                  : 'Lets JARVIS launch apps from background'}
+              </p>
+            </div>
+          </div>
+          {perms.overlay ? (
+            <StatusBadge active />
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                haptics.light();
+                void openNativeOverlaySettings();
+              }}
+              className="min-h-[36px] px-3 rounded-xl clay-btn-soft text-[11px] font-semibold text-[#1F1B18] dark:text-[#F4EEE6] whitespace-nowrap shrink-0"
+            >
+              Allow
+            </button>
+          )}
+        </div>
+
+        {/* 5. Modify System Settings */}
+        <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Sun size={15} className="text-[#2C6769] dark:text-[#63BEB9] shrink-0" />
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate">
+                Modify System Settings
+              </p>
+              <p className="text-[11px] text-[#6B6259] dark:text-[#A89C8E] truncate">
+                {perms.writeSettings
+                  ? 'Direct screen brightness control active'
+                  : 'Required for hands-free brightness control'}
+              </p>
+            </div>
+          </div>
+          {perms.writeSettings ? (
+            <StatusBadge active />
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                haptics.light();
+                void openNativeWriteSettingsPermission();
+              }}
+              className="min-h-[36px] px-3 rounded-xl clay-btn-soft text-[11px] font-semibold text-[#1F1B18] dark:text-[#F4EEE6] whitespace-nowrap shrink-0"
+            >
+              Allow
+            </button>
+          )}
+        </div>
+
+        {/* 6. Do Not Disturb Access */}
+        <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <BellOff size={15} className="text-[#2C6769] dark:text-[#63BEB9] shrink-0" />
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate">
+                Do Not Disturb Access
+              </p>
+              <p className="text-[11px] text-[#6B6259] dark:text-[#A89C8E] truncate">
+                {perms.dndPolicy
+                  ? 'Can toggle DND & silent mode directly'
+                  : 'Allow JARVIS to toggle Do Not Disturb'}
+              </p>
+            </div>
+          </div>
+          {perms.dndPolicy ? (
+            <StatusBadge active />
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                haptics.light();
+                void openNativeDndPolicySettings();
+              }}
+              className="min-h-[36px] px-3 rounded-xl clay-btn-soft text-[11px] font-semibold text-[#1F1B18] dark:text-[#F4EEE6] whitespace-nowrap shrink-0"
+            >
+              Allow
+            </button>
+          )}
+        </div>
+
+        {/* 7. Background Battery */}
+        <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <BatteryCharging size={15} className="text-[#2C6769] dark:text-[#63BEB9] shrink-0" />
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate">
+                Background Battery
+              </p>
+              <p className="text-[11px] text-[#6B6259] dark:text-[#A89C8E] truncate">
+                {perms.batteryUnrestricted
+                  ? 'Unrestricted background execution active'
+                  : 'Keep voice & screen vision alive in background'}
+              </p>
+            </div>
+          </div>
+          {perms.batteryUnrestricted ? (
+            <StatusBadge active />
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                haptics.light();
+                void requestNativeUnrestrictedBattery().then(() => refreshStatus());
+              }}
+              className="min-h-[36px] px-3 rounded-xl clay-btn-soft text-[11px] font-semibold text-[#1F1B18] dark:text-[#F4EEE6] whitespace-nowrap shrink-0"
+            >
+              Allow
+            </button>
+          )}
+        </div>
+      </div>
     </div>
   );
 };
