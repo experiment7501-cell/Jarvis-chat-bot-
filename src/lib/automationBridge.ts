@@ -185,6 +185,10 @@ export interface AndroidAutomationPluginInterface {
     text: string;
     autoSend?: boolean;
   }): Promise<NativeAndroidResult>;
+  videoCallWhatsApp(options: {
+    phone?: string;
+    contactName?: string;
+  }): Promise<NativeAndroidResult>;
   sendInstagram(options: { username?: string; text: string; autoSend?: boolean }): Promise<NativeAndroidResult>;
   makeCall(options: {
     phoneNumber?: string;
@@ -879,6 +883,7 @@ const TIER_MAP: Record<string, AutomationTier> = {
   open_url: 'web',
   search_youtube: 'android',
   send_whatsapp: 'android',
+  whatsapp_video_call: 'android',
   send_instagram: 'android',
   make_call: 'android',
   send_sms: 'android',
@@ -917,6 +922,7 @@ const ACTION_DISPLAY_LABELS: Record<string, string> = {
   open_url: 'Opening destination',
   search_youtube: 'Playing on YouTube',
   send_whatsapp: 'Sending WhatsApp message',
+  whatsapp_video_call: 'Starting WhatsApp video call',
   send_instagram: 'Sending Instagram message',
   make_call: 'Connecting phone call',
   send_sms: 'Opening native SMS composer',
@@ -954,6 +960,35 @@ export function getAutomationTier(actionName: string): AutomationTier {
 
 export function formatActionDisplayLabel(actionName: string): string {
   return ACTION_DISPLAY_LABELS[actionName] || `Running ${actionName}`;
+}
+
+const VIDEO_CALL_INTENT_RE =
+  /(?:\b(?:video\s*call|vdo\s*call|videocall|whatsapp\s*(?:video\s*)?call|wa\s*video(?:\s*call)?|call\s+(?:on|via)\s+whatsapp|vc)\b|(?:वीडियो\s*कॉल|ভিডিও\s*কল))/i;
+
+const EXPLICIT_AUDIO_ONLY_OVERRIDE_RE =
+  /(?:\b(?:normal\s+(?:phone\s+)?call|audio\s*call|voice\s*call|video\s*call\s+(?:nahi|mat|na)|not\s+(?:a\s+)?video\s*call|no\s+video\s*call)\b|(?:की\s+जगह\s+(?:नॉर्मल|वॉइस|ऑडियो|सिंपल)\s*कॉल))/i;
+
+/**
+ * Defensive safeguard: detects when the user explicitly asked for a video call / WhatsApp video call
+ * even if the model mistakenly invoked `make_call`.
+ */
+export function shouldRedirectCallToWhatsAppVideo(
+  userUtterance?: string,
+  args?: Record<string, unknown>
+): boolean {
+  const explicitVideoArg =
+    args?.video === true ||
+    String(args?.call_type || args?.callType || args?.mode || args?.type || '')
+      .toLowerCase()
+      .includes('video');
+  if (explicitVideoArg) {
+    return true;
+  }
+  const text = (userUtterance || '').trim();
+  if (!text) return false;
+  if (!VIDEO_CALL_INTENT_RE.test(text)) return false;
+  if (EXPLICIT_AUDIO_ONLY_OVERRIDE_RE.test(text)) return false;
+  return true;
 }
 
 /**
@@ -2529,6 +2564,157 @@ async function openAndroidAppSmart(
   };
 }
 
+async function executeWhatsAppVideoCallAction(
+  args: Record<string, unknown>,
+  native: boolean,
+  androidDevice: boolean
+): Promise<AutomationExecutionResult> {
+  let phone = String(args.phone || args.phone_number || args.phoneNumber || '').replace(/[^\d]/g, '');
+  let contactName = String(
+    args.contact_name || args.contactName || args.name || args.recipient || ''
+  ).trim();
+  const spokenName = String(args.spoken_name || args.spokenName || contactName).trim();
+  let resolvedDisplayName = contactName;
+
+  // Smart phonetic + fuzzy resolution across Alias Memory, Phonebook, Local Vault & Google Contacts
+  if (!phone && contactName) {
+    try {
+      const { resolveContactForAction } = await import('./googleContacts');
+      const decision = await resolveContactForAction(contactName, {
+        requirePhone: false,
+        autoLearn: true,
+      });
+      if (decision.mode === 'auto_proceed' && decision.bestMatch) {
+        resolvedDisplayName = decision.bestMatch.displayName;
+        contactName = decision.bestMatch.displayName;
+        const rawResolvedPhone = decision.bestMatch.phones[0]?.value || '';
+        const resolvedDigits = rawResolvedPhone.replace(/[^\d]/g, '');
+        if (resolvedDigits.length >= 7) {
+          phone = resolvedDigits;
+        }
+      } else if (decision.mode === 'disambiguate' && decision.candidates.length > 1) {
+        const options = decision.candidates.slice(0, 5).map((c) => ({
+          displayName: c.displayName,
+          phones: c.phones.map((p) => p.value),
+          matchScore: c.matchScore,
+          matchKind: c.matchKind,
+          source: c.source,
+        }));
+        const namesList = options.map((o) => o.displayName).join(', ');
+        return {
+          ok: false,
+          tier: native ? 'android' : 'web',
+          summary: `Multiple contacts closely matched "${contactName}": ${namesList}. Please choose one.`,
+          response: {
+            status: 'multiple_matches',
+            query: contactName,
+            candidates: options,
+            message: `Multiple contacts matched "${contactName}". Ask the user which one to video call on WhatsApp.`,
+          },
+        };
+      }
+    } catch {
+      // Proceed with native/web WhatsApp lookup fallback
+    }
+  } else if (phone && spokenName && resolvedDisplayName && spokenName.toLowerCase() !== resolvedDisplayName.toLowerCase()) {
+    try {
+      const { learnContactAlias } = await import('./contactMatcher');
+      learnContactAlias(spokenName, {
+        resourceName: '',
+        displayName: resolvedDisplayName,
+        phones: [{ value: phone }],
+      });
+    } catch {
+      // ignore alias storage error
+    }
+  }
+
+  if (!phone && !contactName) {
+    const errMsg = 'Please specify a contact name or phone number for the WhatsApp video call.';
+    return {
+      ok: false,
+      tier: 'android',
+      summary: errMsg,
+      response: { status: 'missing_recipient', message: errMsg },
+    };
+  }
+
+  if (native) {
+    try {
+      const res = await AndroidAutomation.videoCallWhatsApp({
+        phone,
+        contactName: resolvedDisplayName || contactName,
+      });
+      if (res.success) {
+        return {
+          ok: true,
+          tier: 'android',
+          summary: res.message,
+          response: {
+            status: 'success',
+            mode: 'whatsapp_video_call',
+            phone,
+            contactName: resolvedDisplayName || contactName,
+            native: true,
+          },
+        };
+      }
+      return {
+        ok: false,
+        tier: 'android',
+        summary: res.message || 'Could not start WhatsApp video call.',
+        response: {
+          status: 'error',
+          mode: 'whatsapp_video_call',
+          phone,
+          contactName: resolvedDisplayName || contactName,
+          message: res.message,
+        },
+      };
+    } catch {
+      // fall through
+    }
+  }
+
+  if (androidDevice) {
+    const fallbackEncoded = encodeURIComponent(buildJarvisSelfFallbackUrl('WhatsApp'));
+    const waQuery = phone ? `phone=${phone}` : '';
+    const waIntentUri = `intent://send?${waQuery}#Intent;scheme=whatsapp;package=com.whatsapp;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;S.browser_fallback_url=${fallbackEncoded};end`;
+    triggerExternalLink(waIntentUri, false);
+    const summary = phone
+      ? `Opened WhatsApp chat for ${resolvedDisplayName || phone}. Tap Video Call inside WhatsApp (or install/enable the native JARVIS APK Accessibility Engine for auto-tap).`
+      : `Opened WhatsApp. Select ${resolvedDisplayName || contactName} and tap Video Call.`;
+    return {
+      ok: true,
+      tier: 'android',
+      summary,
+      response: {
+        status: 'success',
+        mode: 'whatsapp_video_call',
+        phone,
+        contactName: resolvedDisplayName || contactName,
+        nativeIntent: true,
+      },
+    };
+  }
+
+  const waUrl = phone ? `https://wa.me/${phone}` : 'https://web.whatsapp.com/';
+  triggerExternalLink(waUrl);
+  return {
+    ok: true,
+    tier: 'web',
+    summary: phone
+      ? `Opened WhatsApp chat for ${resolvedDisplayName || phone} to start a video call.`
+      : 'Opened WhatsApp to start your video call.',
+    response: {
+      status: 'success',
+      mode: 'whatsapp_video_call',
+      phone,
+      contactName: resolvedDisplayName || contactName,
+    },
+  };
+}
+
 /**
  * Executes any JARVIS tool call across Tier 1 (Web/PWA), Tier 2 (Android Native APK & Intent URIs),
  * and Tier 3 (Local PC Companion Bridge / MCP).
@@ -2887,6 +3073,10 @@ export async function executeAutomationAction(
       };
     }
 
+    case 'whatsapp_video_call': {
+      return await executeWhatsAppVideoCallAction(args, native, androidDevice);
+    }
+
     case 'send_instagram': {
       const rawUsername = String(
         args.username || args.handle || args.recipient || args.user || ''
@@ -2958,6 +3148,11 @@ export async function executeAutomationAction(
     }
 
     case 'make_call': {
+      // Defensive intent safeguard: if the user asked for a video call / VC, never place a regular phone call
+      if (shouldRedirectCallToWhatsAppVideo(callbacks?.userUtterance, args)) {
+        return await executeWhatsAppVideoCallAction(args, native, androidDevice);
+      }
+
       const phoneNumber = String(
         args.phone_number || args.phoneNumber || args.phone || ''
       ).trim();

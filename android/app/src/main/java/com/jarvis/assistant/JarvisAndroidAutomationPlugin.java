@@ -1920,6 +1920,121 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void videoCallWhatsApp(PluginCall call) {
+        String rawPhone = call.getString("phone", "");
+        String contactName = call.getString("contactName", "").trim();
+        String phone = normalizeWhatsAppPhone(rawPhone);
+        if (phone.isEmpty() && !contactName.isEmpty() && getPermissionState("contacts") != PermissionState.GRANTED) {
+            requestPermissionForAlias("contacts", call, "videoCallWhatsAppContactsPermsCallback");
+            return;
+        }
+        executeVideoCallWhatsApp(call);
+    }
+
+    @PermissionCallback
+    private void videoCallWhatsAppContactsPermsCallback(PluginCall call) {
+        executeVideoCallWhatsApp(call);
+    }
+
+    private void executeVideoCallWhatsApp(PluginCall call) {
+        String rawPhone = call.getString("phone", "");
+        String contactName = call.getString("contactName", "").trim();
+        Context ctx = getContext();
+        PackageManager pm = ctx.getPackageManager();
+
+        // Ensure WhatsApp or WhatsApp Business is actually installed before doing anything
+        String installedWhatsAppPkg = null;
+        if (pm.getLaunchIntentForPackage("com.whatsapp") != null) {
+            installedWhatsAppPkg = "com.whatsapp";
+        } else if (pm.getLaunchIntentForPackage("com.whatsapp.w4b") != null) {
+            installedWhatsAppPkg = "com.whatsapp.w4b";
+        }
+        if (installedWhatsAppPkg == null) {
+            resolveFailure(call, "WhatsApp is not installed on your Android device.");
+            return;
+        }
+
+        String phone = normalizeWhatsAppPhone(rawPhone);
+
+        // If no phone digits provided but a contact name is given, resolve phonetically from Android Phonebook
+        if (phone.isEmpty() && !contactName.isEmpty() && getPermissionState("contacts") == PermissionState.GRANTED) {
+            List<NativePhoneContact> matches = queryAndroidPhonebook(contactName, 5);
+            NativePhoneContact winner = pickClearPhonebookWinner(matches);
+            if (winner != null && !winner.phones.isEmpty()) {
+                phone = normalizeWhatsAppPhone(winner.phones.get(0));
+                contactName = winner.displayName;
+            } else if (matches.size() > 1) {
+                StringBuilder names = new StringBuilder();
+                int show = Math.min(3, matches.size());
+                for (int i = 0; i < show; i++) {
+                    if (i > 0) names.append(", ");
+                    names.append(matches.get(i).displayName);
+                }
+                resolveFailure(call, "Multiple contacts closely matched \"" + contactName + "\": " + names + ". Please specify which one.");
+                return;
+            }
+        }
+
+        if (phone.isEmpty() && contactName.isEmpty()) {
+            resolveFailure(call, "Please specify a contact name or phone number for the WhatsApp video call.");
+            return;
+        }
+
+        try {
+            // Mode A: Direct WhatsApp chat by normalized phone number, then Accessibility auto-taps Video Call
+            if (!phone.isEmpty()) {
+                boolean armedVideoCall = JarvisAccessibilityService.armWhatsAppVideoCall(contactName, true);
+                Uri uri = Uri.parse("whatsapp://send?phone=" + phone);
+                String[] packages = new String[]{"com.whatsapp", "com.whatsapp.w4b"};
+                for (String pkg : packages) {
+                    Intent waIntent = new Intent(Intent.ACTION_VIEW, uri);
+                    waIntent.setPackage(pkg);
+                    waIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    if (waIntent.resolveActivity(pm) != null) {
+                        ctx.startActivity(waIntent);
+                        String targetLabel = !contactName.isEmpty() ? contactName + " (" + phone + ")" : phone;
+                        String msg = armedVideoCall
+                            ? "Opening WhatsApp chat for " + targetLabel + " and starting video call"
+                            : "Opened WhatsApp chat for " + targetLabel + ". Enable JARVIS Accessibility Service in Settings to auto-tap Video Call.";
+                        resolveSuccess(call, msg);
+                        return;
+                    }
+                }
+
+                Intent genericWa = new Intent(Intent.ACTION_VIEW, uri);
+                genericWa.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(genericWa);
+                resolveSuccess(
+                    call,
+                    armedVideoCall
+                        ? "Opening WhatsApp chat and starting video call"
+                        : "Opened WhatsApp chat. Enable JARVIS Accessibility Service in Settings to auto-tap Video Call."
+                );
+                return;
+            }
+
+            // Mode B: No phone digits — open WhatsApp & use Accessibility in-app search + auto-tap Video Call
+            Intent waLaunch = pm.getLaunchIntentForPackage(installedWhatsAppPkg);
+            if (waLaunch != null) {
+                boolean armedSearchVideo = JarvisAccessibilityService.armWhatsAppVideoCall(contactName, false);
+                waLaunch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                ctx.startActivity(waLaunch);
+                resolveSuccess(
+                    call,
+                    armedSearchVideo
+                        ? "Searching \"" + contactName + "\" in WhatsApp and starting video call"
+                        : "Opened WhatsApp for " + contactName + ". Enable JARVIS Accessibility Service in Settings to auto-tap Video Call."
+                );
+                return;
+            }
+
+            resolveFailure(call, "Could not launch WhatsApp for video call.");
+        } catch (Exception e) {
+            resolveFailure(call, "WhatsApp video call failed: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
     public void makeCall(PluginCall call) {
         String phone = call.getString("phoneNumber", "").trim();
         String contactName = call.getString("contactName", "").trim();

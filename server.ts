@@ -160,9 +160,29 @@ const automationToolDeclarations: FunctionDeclaration[] = [
     },
   },
   {
+    name: 'whatsapp_video_call',
+    description:
+      'Starts a WhatsApp VIDEO CALL directly to a contact or phone number without any confirmation popup. Opens the contact’s WhatsApp chat/profile and automatically taps the Video Call button (NEVER places a normal cellular phone call). ALWAYS use this whenever the user asks for a video call, VC, or WhatsApp video call. Call search_contacts first if given a contact name; if 1 clear contact matches, call whatsapp_video_call immediately without asking.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        phone: { type: Type.STRING, description: 'Recipient phone number with country code or digits.' },
+        phone_number: { type: Type.STRING, description: 'Optional alias for phone.' },
+        contact_name: {
+          type: Type.STRING,
+          description: 'Resolved or spoken recipient contact name for native Android Phonebook or WhatsApp search lookup.',
+        },
+        spoken_name: {
+          type: Type.STRING,
+          description: 'Optional original spoken name when different from saved spelling so JARVIS learns the alias.',
+        },
+      },
+    },
+  },
+  {
     name: 'make_call',
     description:
-      'Places and connects a phone call directly via Android CALL_PHONE without asking for confirmation. If the user gives a contact name, call search_contacts first (or pass contact_name for native Phonebook lookup); if 1 contact matches, call make_call immediately without asking.',
+      'Places a standard cellular VOICE phone call directly via Android CALL_PHONE without asking for confirmation. NEVER use make_call for video calls or WhatsApp calls — ALWAYS use whatsapp_video_call for any video call request! If the user gives a contact name, call search_contacts first (or pass contact_name for native Phonebook lookup); if 1 contact matches, call make_call immediately without asking.',
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -509,7 +529,7 @@ const automationToolDeclarations: FunctionDeclaration[] = [
   {
     name: 'search_contacts',
     description:
-      'Searches the user’s native Android Device Phonebook and Google Contacts by name, phone number, email, or company. ALWAYS call this BEFORE make_call or send_whatsapp when the user mentions a person’s name instead of a phone number.',
+      'Searches the user’s native Android Device Phonebook and Google Contacts by name, phone number, email, or company. ALWAYS call this BEFORE make_call, whatsapp_video_call, or send_whatsapp when the user mentions a person’s name instead of a phone number.',
     parameters: {
       type: Type.OBJECT,
       properties: {

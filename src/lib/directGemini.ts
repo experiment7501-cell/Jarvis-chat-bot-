@@ -126,9 +126,29 @@ const automationToolDeclarations: FunctionDeclaration[] = [
     },
   },
   {
+    name: 'whatsapp_video_call',
+    description:
+      'Starts a WhatsApp VIDEO CALL directly to a contact or phone number without any confirmation popup. Opens the contact’s WhatsApp chat/profile and automatically taps the Video Call button (NEVER places a regular cellular phone call). ALWAYS use this whenever the user asks for a video call, VC, or WhatsApp video call. Call search_contacts first when given a person’s name; when resolutionMode is "auto_proceed", call whatsapp_video_call immediately without asking.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        phone: { type: Type.STRING, description: 'Recipient phone number with country code or digits.' },
+        phone_number: { type: Type.STRING, description: 'Optional alias for phone.' },
+        contact_name: {
+          type: Type.STRING,
+          description: 'Resolved or spoken recipient contact name for native Android Phonebook or WhatsApp search lookup.',
+        },
+        spoken_name: {
+          type: Type.STRING,
+          description: 'Optional original name spoken by the user when different from saved spelling so JARVIS learns the alias.',
+        },
+      },
+    },
+  },
+  {
     name: 'make_call',
     description:
-      'Places and connects a phone call directly via Android CALL_PHONE without asking for confirmation. Supports phonetic/spelling-tolerant contact resolution (e.g. spoken "Prabhat" matching saved "Provat"). Call search_contacts first (or pass contact_name); when resolutionMode is "auto_proceed", call make_call immediately without asking.',
+      'Places a standard cellular VOICE phone call directly via Android CALL_PHONE without asking for confirmation. NEVER use make_call for video calls or WhatsApp calls — ALWAYS use whatsapp_video_call for any video call request! Supports phonetic/spelling-tolerant contact resolution (e.g. spoken "Prabhat" matching saved "Provat"). Call search_contacts first (or pass contact_name); when resolutionMode is "auto_proceed", call make_call immediately without asking.',
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -479,7 +499,7 @@ const automationToolDeclarations: FunctionDeclaration[] = [
   {
     name: 'search_contacts',
     description:
-      'Searches Android Device Phonebook, On-Device Vault, and Google Contacts with smart Indic/English phonetic & spelling-tolerant matching (e.g. "Prabhat" automatically matches "Provat", "Shubham" matches "Subham", "Bikash" matches "Vikas"). Returns `resolutionMode` ("auto_proceed" | "disambiguate" | "none") and `autoProceedContact`. ALWAYS call this BEFORE make_call or send_whatsapp when the user mentions a person’s name.',
+      'Searches Android Device Phonebook, On-Device Vault, and Google Contacts with smart Indic/English phonetic & spelling-tolerant matching (e.g. "Prabhat" automatically matches "Provat", "Shubham" matches "Subham", "Bikash" matches "Vikas"). Returns `resolutionMode` ("auto_proceed" | "disambiguate" | "none") and `autoProceedContact`. ALWAYS call this BEFORE make_call, whatsapp_video_call, or send_whatsapp when the user mentions a person’s name.',
     parameters: {
       type: Type.OBJECT,
       properties: {

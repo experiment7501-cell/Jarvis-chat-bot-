@@ -24,7 +24,7 @@ const PURE_FILLER_NOISE_RE = /^(?:uh+|um+|er+|err+|ah+|eh+|oh+|hm+|hmm+|mm+|shh+
 
 // High-signal action verbs / command nouns across English, Hinglish/Hindi, and Benglish/Bengali
 const COMMAND_COHERENCE_RE =
-  /(?:\b(?:jarvis|call|phone|whatsapp|instagram|insta|sms|message|msg|alarm|timer|youtube|spotify|camera|chrome|bgmi|settings|flashlight|torch|volume|brightness|battery|screenshot|open|close|play|search|send|set|turn|scroll|swipe|back|home|click|tap|lock|dnd|kholo|khol|karo|kardo|bhejo|bhej|bajao|lagao|band|chalu|dikhao|padho)\b|(?:^|[\s,.:;!?-])(?:खोलो|करो|भेजो|बजाओ|लगाओ|बंद|चालू|হ্যালো|কল|খোলো|করো|পাঠাও)(?=$|[\s,.:;!?-]))/i;
+  /(?:\b(?:jarvis|call|phone|video|vc|whatsapp|instagram|insta|sms|message|msg|alarm|timer|youtube|spotify|camera|chrome|bgmi|settings|flashlight|torch|volume|brightness|battery|screenshot|open|close|play|search|send|set|turn|scroll|swipe|back|home|click|tap|lock|dnd|kholo|khol|karo|kardo|bhejo|bhej|bajao|lagao|band|chalu|dikhao|padho)\b|(?:^|[\s,.:;!?-])(?:खोलो|करो|भेजो|बजाओ|लगाओ|बंद|चालू|হ্যালো|কল|খোলো|করো|পাঠাও)(?=$|[\s,.:;!?-]))/i;
 
 const AFFIRMATIVE_CONFIRM_RE =
   /^(?:please\s+)?(?:yes|yeah|yep|yup|sure|confirm|confirmed|go\s+ahead|proceed|do\s+it|ok|okay|alright|haan|haa|ha|han|ji|hanji|haan\s+ji|bilkul|theek\s+hai|thik\s+hai|kar\s+do|kardo|karo|bhej\s+do|bhejo|call\s+karo|chalao|hyan|ha\s+koro|koro|kore\s+dao|thik\s+ache|হ্যাঁ|হ্যাঁ\s+করো|করে\s+দাও|हाँ|हां|जी|हाँ\s+जी|ठीक\s+है|कर\s+दो|भेज\s+दो)[\s.!?,]*$/i;
@@ -38,6 +38,7 @@ export const WAKE_PHRASE_MULTILINGUAL_RE =
 
 const SENSITIVE_VOICE_ACTION_TOOLS = new Set([
   'make_call',
+  'whatsapp_video_call',
   'send_whatsapp',
   'send_instagram',
   'send_sms',

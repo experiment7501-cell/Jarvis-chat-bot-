@@ -175,23 +175,30 @@ private long screenshotStartedAtMs = 0L;
         }
     };
 
-    // Armed WhatsApp auto-send state (direct phone chat OR in-app contact search fallback)
+    // Armed WhatsApp auto-send / video-call state (direct phone chat OR in-app contact search fallback)
     private volatile boolean whatsAppAutoSendArmed = false;
     private volatile long whatsAppAutoSendExpiresAt = 0L;
     private volatile String whatsAppExpectedMessage = "";
     private volatile String whatsAppFallbackContact = "";
+    private volatile String whatsAppCallMode = ""; // "" = send message, "video" = auto-tap Video Call
     private volatile int whatsAppSearchStage = 0; // 0 = direct/idle, 1 = need search click, 2 = typed search, 3 = chat opened
     private volatile boolean whatsAppTypedMessage = false;
+    private volatile boolean whatsAppVideoButtonClicked = false;
+    private volatile boolean whatsAppCallMenuOpened = false;
+    private volatile long whatsAppLastStepAtMs = 0L;
+    private volatile long whatsAppVideoClickedAtMs = 0L;
     private final Runnable whatsAppSendPollRunnable = new Runnable() {
         @Override
         public void run() {
             if (!whatsAppAutoSendArmed) return;
             if (System.currentTimeMillis() > whatsAppAutoSendExpiresAt) {
                 whatsAppAutoSendArmed = false;
+                whatsAppCallMode = "";
                 return;
             }
             if (tryAdvanceWhatsAppFlow()) {
                 whatsAppAutoSendArmed = false;
+                whatsAppCallMode = "";
                 return;
             }
             mainHandler.postDelayed(this, 260L);
@@ -264,6 +271,13 @@ private long screenshotStartedAtMs = 0L;
         return true;
     }
 
+    public static boolean armWhatsAppVideoCall(String contactName, boolean directPhoneMode) {
+        JarvisAccessibilityService svc = instance;
+        if (svc == null) return false;
+        svc.armWhatsAppVideoCallInternal(contactName != null ? contactName : "", directPhoneMode);
+        return true;
+    }
+
     public static boolean armYouTubeAutoPlay() {
         JarvisAccessibilityService svc = instance;
         if (svc == null) return false;
@@ -279,14 +293,36 @@ private long screenshotStartedAtMs = 0L;
     }
 
     private void armWhatsAppAutoSendInternal(String expectedMessage, String fallbackContactName) {
+        whatsAppCallMode = "";
         whatsAppAutoSendArmed = true;
         whatsAppExpectedMessage = expectedMessage.trim();
         whatsAppFallbackContact = fallbackContactName.trim();
         whatsAppTypedMessage = false;
+        whatsAppVideoButtonClicked = false;
+        whatsAppCallMenuOpened = false;
+        whatsAppLastStepAtMs = 0L;
+        whatsAppVideoClickedAtMs = 0L;
         whatsAppSearchStage = whatsAppFallbackContact.isEmpty() ? 0 : 1;
         whatsAppAutoSendExpiresAt = System.currentTimeMillis() + (whatsAppFallbackContact.isEmpty() ? 8500L : 14000L);
         mainHandler.removeCallbacks(whatsAppSendPollRunnable);
         mainHandler.postDelayed(whatsAppSendPollRunnable, whatsAppFallbackContact.isEmpty() ? 500L : 850L);
+    }
+
+    private void armWhatsAppVideoCallInternal(String contactName, boolean directPhoneMode) {
+        whatsAppCallMode = "video";
+        whatsAppAutoSendArmed = true;
+        whatsAppExpectedMessage = "";
+        whatsAppFallbackContact = contactName.trim();
+        whatsAppTypedMessage = false;
+        whatsAppVideoButtonClicked = false;
+        whatsAppCallMenuOpened = false;
+        whatsAppLastStepAtMs = 0L;
+        whatsAppVideoClickedAtMs = 0L;
+        boolean useSearch = !directPhoneMode && !whatsAppFallbackContact.isEmpty();
+        whatsAppSearchStage = useSearch ? 1 : 0;
+        whatsAppAutoSendExpiresAt = System.currentTimeMillis() + (useSearch ? 16000L : 10500L);
+        mainHandler.removeCallbacks(whatsAppSendPollRunnable);
+        mainHandler.postDelayed(whatsAppSendPollRunnable, useSearch ? 700L : 450L);
     }
 
     private void armYouTubeAutoPlayInternal() {
@@ -320,8 +356,9 @@ private long screenshotStartedAtMs = 0L;
         if (whatsAppAutoSendArmed) {
             if (now > whatsAppAutoSendExpiresAt) {
                 whatsAppAutoSendArmed = false;
+                whatsAppCallMode = "";
                 mainHandler.removeCallbacks(whatsAppSendPollRunnable);
-            } else if (whatsAppSearchStage == 0 && (now - lastWhatsAppEventAttemptMs) >= 140L) {
+            } else if ((whatsAppSearchStage == 0 || "video".equals(whatsAppCallMode)) && (now - lastWhatsAppEventAttemptMs) >= 180L) {
                 CharSequence pkg = event != null ? event.getPackageName() : null;
                 if (pkg != null) {
                     String pkgStr = pkg.toString();
@@ -329,6 +366,7 @@ private long screenshotStartedAtMs = 0L;
                         lastWhatsAppEventAttemptMs = now;
                         if (tryAdvanceWhatsAppFlow()) {
                             whatsAppAutoSendArmed = false;
+                            whatsAppCallMode = "";
                             mainHandler.removeCallbacks(whatsAppSendPollRunnable);
                         }
                     }
@@ -892,6 +930,8 @@ private long screenshotStartedAtMs = 0L;
                 return false;
             }
 
+            long now = System.currentTimeMillis();
+
             // Stage 1..2: In-app contact search when no phone number was available
             if (whatsAppSearchStage == 1 && !whatsAppFallbackContact.isEmpty()) {
                 // Check if search bar is already open
@@ -902,6 +942,7 @@ private long screenshotStartedAtMs = 0L;
                 if (searchEdit != null && searchEdit.isVisibleToUser()) {
                     if (setTextOnNodeWithFallback(searchEdit, whatsAppFallbackContact)) {
                         whatsAppSearchStage = 2;
+                        whatsAppLastStepAtMs = now;
                     }
                     return false;
                 }
@@ -910,21 +951,57 @@ private long screenshotStartedAtMs = 0L;
                 if (searchBtn == null) {
                     searchBtn = findNodeByExactOrDesc(root, new String[]{"search", "ask meta ai or search"});
                 }
-                if (searchBtn != null && performClickOnNodeOrParent(searchBtn)) {
+                if (searchBtn != null) {
+                    if ((now - whatsAppLastStepAtMs) >= 400L && performClickOnNodeOrParent(searchBtn)) {
+                        whatsAppLastStepAtMs = now;
+                    }
                     return false;
+                }
+
+                // If WhatsApp resumed inside an existing chat screen:
+                // either it's already the target contact's chat (jump to Stage 3), or back out to Chats list.
+                if ("video".equals(whatsAppCallMode)) {
+                    AccessibilityNodeInfo titleNode = findNodeByViewIdSuffix(root, ":id/conversation_contact_name");
+                    if (titleNode != null && titleNode.isVisibleToUser()) {
+                        String titleText = titleNode.getText() != null
+                            ? titleNode.getText().toString().trim().toLowerCase(Locale.ROOT)
+                            : "";
+                        String targetLower = whatsAppFallbackContact.toLowerCase(Locale.ROOT);
+                        if (!titleText.isEmpty() && (titleText.equals(targetLower) || titleText.contains(targetLower))) {
+                            whatsAppSearchStage = 3;
+                            return false;
+                        }
+                    }
+                    AccessibilityNodeInfo entryVisible = findNodeByViewIdSuffix(root, ":id/entry");
+                    if (entryVisible != null && entryVisible.isVisibleToUser() && (now - whatsAppLastStepAtMs) >= 650L) {
+                        whatsAppLastStepAtMs = now;
+                        AccessibilityNodeInfo backBtn = findNodeByViewIdSuffix(root, ":id/back");
+                        if (backBtn == null || !performClickOnNodeOrParent(backBtn)) {
+                            performGlobalAction(GLOBAL_ACTION_BACK);
+                        }
+                    }
                 }
                 return false;
             }
 
             if (whatsAppSearchStage == 2 && !whatsAppFallbackContact.isEmpty()) {
                 // Click matching contact/group chat row
+                if ((now - whatsAppLastStepAtMs) < 420L) {
+                    return false;
+                }
                 String needle = whatsAppFallbackContact.toLowerCase(Locale.ROOT);
                 AccessibilityNodeInfo chatRow = findWhatsAppContactRow(root, pkg, needle);
                 if (chatRow != null && performClickOnNodeOrParent(chatRow)) {
                     whatsAppSearchStage = 3;
+                    whatsAppLastStepAtMs = now;
                     return false;
                 }
                 return false;
+            }
+
+            // Video Call Mode: tap Video Call button and auto-confirm any WhatsApp dialog
+            if ("video".equals(whatsAppCallMode)) {
+                return tryAdvanceWhatsAppVideoCall(root, pkg);
             }
 
             // Direct chat or Stage 3 (chat opened): ensure message box has text, then click Send
@@ -948,26 +1025,375 @@ private long screenshotStartedAtMs = 0L;
         }
     }
 
-    private AccessibilityNodeInfo findWhatsAppContactRow(AccessibilityNodeInfo root, String pkg, String needleLower) {
-        String[] rowIds = new String[]{
-            pkg + ":id/conversations_row_contact_name",
-            pkg + ":id/contactpicker_row_name",
-            pkg + ":id/result_list"
+    private boolean tryAdvanceWhatsAppVideoCall(AccessibilityNodeInfo root, String pkg) {
+        long now = System.currentTimeMillis();
+
+        // 1. If WhatsApp already transitioned into the live outgoing/ringing video call screen, disarm cleanly
+        if (isWhatsAppActiveCallScreen(root, pkg)) {
+            return true;
+        }
+
+        // 2. If WhatsApp shows an in-app "Start video call?" confirmation dialog, auto-tap "Call" immediately
+        if (tryConfirmWhatsAppVideoDialog(root, pkg)) {
+            whatsAppLastStepAtMs = now;
+            return true;
+        }
+
+        AccessibilityNodeInfo entryBox = findNodeByViewIdSuffix(root, ":id/entry");
+        boolean inChatScreen = entryBox != null && entryBox.isVisibleToUser();
+
+        // 3. If we already clicked Video Call and left the chat screen without a dialog, call has started
+        if (whatsAppVideoButtonClicked && !inChatScreen && (now - whatsAppVideoClickedAtMs) >= 750L) {
+            return true;
+        }
+
+        // Guard: if still on WhatsApp Chats/Search list (transitioning after tapping a row), do not tap toolbar icons
+        if (!inChatScreen && isWhatsAppChatOrSearchList(root)) {
+            if (whatsAppSearchStage == 3 && !whatsAppFallbackContact.isEmpty() && (now - whatsAppLastStepAtMs) >= 1100L) {
+                AccessibilityNodeInfo retryRow = findWhatsAppContactRow(root, pkg, whatsAppFallbackContact.toLowerCase(Locale.ROOT));
+                if (retryRow != null && performClickOnNodeOrParent(retryRow)) {
+                    whatsAppLastStepAtMs = now;
+                }
+            }
+            return false;
+        }
+
+        // Rate-limit clicks so overlapping accessibility events and polling never double-tap
+        if ((now - whatsAppLastStepAtMs) < 480L) {
+            return false;
+        }
+        if (whatsAppVideoButtonClicked && (now - whatsAppVideoClickedAtMs) < 1400L) {
+            return false;
+        }
+
+        // 4. Locate and tap the Video Call button (Chat toolbar, Contact Profile, or Call menu sheet)
+        if (clickWhatsAppVideoCallButton(root, pkg, inChatScreen)) {
+            whatsAppVideoButtonClicked = true;
+            whatsAppVideoClickedAtMs = now;
+            whatsAppLastStepAtMs = now;
+            return false;
+        }
+
+        return false;
+    }
+
+    private boolean isWhatsAppChatOrSearchList(AccessibilityNodeInfo root) {
+        return findNodeByViewIdSuffix(root, ":id/search_src_text") != null
+            || findNodeByViewIdSuffix(root, ":id/search_input") != null
+            || findNodeByViewIdSuffix(root, ":id/menuitem_search") != null
+            || findNodeByViewIdSuffix(root, ":id/conversations_row_contact_name") != null;
+    }
+
+    private boolean isWhatsAppActiveCallScreen(AccessibilityNodeInfo root, String pkg) {
+        AccessibilityNodeInfo entryBox = findNodeByViewIdSuffix(root, ":id/entry");
+        if (entryBox != null && entryBox.isVisibleToUser()) {
+            return false;
+        }
+        String[] callScreenIds = new String[]{
+            pkg + ":id/end_call_btn",
+            pkg + ":id/call_end_button",
+            pkg + ":id/voip_call_screen",
+            pkg + ":id/mute_btn",
+            pkg + ":id/toggle_video_btn",
+            pkg + ":id/call_status",
+            pkg + ":id/call_duration"
         };
-        for (String id : rowIds) {
-            List<AccessibilityNodeInfo> nodes = root.findAccessibilityNodeInfosByViewId(id);
+        for (String viewId : callScreenIds) {
+            List<AccessibilityNodeInfo> nodes = root.findAccessibilityNodeInfosByViewId(viewId);
             if (nodes != null) {
                 for (AccessibilityNodeInfo n : nodes) {
                     if (n != null && n.isVisibleToUser()) {
-                        String t = n.getText() != null ? n.getText().toString().trim().toLowerCase(Locale.ROOT) : "";
-                        if (!t.isEmpty() && (t.equals(needleLower) || t.contains(needleLower))) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return findNodeByExactOrDesc(root, new String[]{"end call", "leave call", "calling…", "calling...", "ringing"}) != null;
+    }
+
+    private boolean tryConfirmWhatsAppVideoDialog(AccessibilityNodeInfo root, String pkg) {
+        // Check if this window actually looks like a WhatsApp confirmation dialog (Cancel button or video-call modal)
+        boolean hasCancel = findNodeByExactOrDesc(root, new String[]{"cancel", "not now", "रद्द करें", "বাতিল"}) != null
+            || findNodeByViewIdSuffix(root, "android:id/button2") != null;
+        if (!hasCancel && !whatsAppVideoButtonClicked) {
+            return false;
+        }
+
+        // If we haven't clicked the video button yet, require explicit "video" cue before confirming a dialog
+        if (!whatsAppVideoButtonClicked && !treeContainsAnyKeyword(root, new String[]{"video call", "start video", "वीडियो कॉल", "ভিডিও কল"})) {
+            return false;
+        }
+
+        String[] positiveIds = new String[]{
+            "android:id/button1",
+            pkg + ":id/ok_btn",
+            pkg + ":id/call_btn",
+            pkg + ":id/positive_button",
+            pkg + ":id/confirm_button",
+            pkg + ":id/dialog_positive_button"
+        };
+        for (String viewId : positiveIds) {
+            List<AccessibilityNodeInfo> nodes = root.findAccessibilityNodeInfosByViewId(viewId);
+            if (nodes != null) {
+                for (AccessibilityNodeInfo n : nodes) {
+                    if (n != null && n.isVisibleToUser() && n.isEnabled()) {
+                        String txt = n.getText() != null ? n.getText().toString().trim().toLowerCase(Locale.ROOT) : "";
+                        if (txt.isEmpty() || txt.contains("call") || txt.contains("start") || txt.contains("continue") || txt.contains("कॉल") || txt.contains("কল")) {
+                            if (performClickOnNodeOrParent(n)) return true;
+                        }
+                    }
+                }
+            }
+        }
+
+        if (hasCancel) {
+            AccessibilityNodeInfo confirmBtn = findNodeByExactOrDesc(root, new String[]{
+                "call", "video call", "start", "start video call", "continue", "कॉल करें", "कॉल", "কল করুন"
+            });
+            if (confirmBtn != null && confirmBtn.isEnabled()) {
+                CharSequence cls = confirmBtn.getClassName();
+                String clsStr = cls != null ? cls.toString() : "";
+                if (clsStr.endsWith("Button") || confirmBtn.isClickable()) {
+                    return performClickOnNodeOrParent(confirmBtn);
+                }
+            }
+        }
+        return false;
+    }
+
+    private boolean treeContainsAnyKeyword(AccessibilityNodeInfo node, String[] keywords) {
+        if (node == null) return false;
+        if (node.isVisibleToUser()) {
+            String txt = node.getText() != null ? node.getText().toString().toLowerCase(Locale.ROOT) : "";
+            String desc = node.getContentDescription() != null ? node.getContentDescription().toString().toLowerCase(Locale.ROOT) : "";
+            for (String kw : keywords) {
+                if (txt.contains(kw) || desc.contains(kw)) {
+                    return true;
+                }
+            }
+        }
+        int childCount = node.getChildCount();
+        for (int i = 0; i < childCount; i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            if (child != null) {
+                boolean found = treeContainsAnyKeyword(child, keywords);
+                safeRecycle(child);
+                if (found) return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean clickWhatsAppVideoCallButton(AccessibilityNodeInfo root, String pkg, boolean inChatScreen) {
+        int[] size = getRealScreenSize();
+        int sw = size[0];
+        int sh = size[1];
+
+        // Pass 1: Known WhatsApp Video Call resource IDs (chat toolbar or contact profile screen)
+        String[] videoCallIds = new String[]{
+            pkg + ":id/video_call",
+            pkg + ":id/menuitem_video_call",
+            pkg + ":id/action_video_call",
+            pkg + ":id/call_video",
+            pkg + ":id/video_call_btn",
+            pkg + ":id/video_call_button"
+        };
+        for (String viewId : videoCallIds) {
+            List<AccessibilityNodeInfo> nodes = root.findAccessibilityNodeInfosByViewId(viewId);
+            if (nodes != null) {
+                for (AccessibilityNodeInfo node : nodes) {
+                    if (node != null && node.isVisibleToUser() && node.isEnabled()) {
+                        String desc = node.getContentDescription() != null
+                            ? node.getContentDescription().toString().trim().toLowerCase(Locale.ROOT)
+                            : "";
+                        if (desc.contains("voice") || desc.contains("audio")) {
+                            continue;
+                        }
+                        if (performClickOnNodeOrParent(node)) return true;
+                        Rect r = new Rect();
+                        node.getBoundsInScreen(r);
+                        if (r.width() > 12 && r.height() > 12 && dispatchTapGesture(r.centerX(), r.centerY(), 60L)) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+
+        // Pass 2: Explicit "Video call" contentDescription or button label
+        // When inside a chat (and no call sheet is open), restrict to the top toolbar so chat messages are never clicked.
+        int maxAllowedTopPx = (inChatScreen && !whatsAppCallMenuOpened) ? (int) (sh * 0.28f) : (int) (sh * 0.92f);
+        AccessibilityNodeInfo videoNode = findWhatsAppVideoCallNode(root, maxAllowedTopPx, !inChatScreen);
+        if (videoNode != null) {
+            if (performClickOnNodeOrParent(videoNode)) return true;
+            Rect r = new Rect();
+            videoNode.getBoundsInScreen(r);
+            if (r.width() > 12 && r.height() > 12 && dispatchTapGesture(r.centerX(), r.centerY(), 60L)) {
+                return true;
+            }
+        }
+
+        // Pass 3: Unified top-bar Call menu icon (some WhatsApp builds group Voice & Video under one Call sheet)
+        if (inChatScreen && !whatsAppCallMenuOpened) {
+            AccessibilityNodeInfo callMenuNode = findWhatsAppUnifiedCallMenuButton(root, pkg, sw, sh);
+            if (callMenuNode != null) {
+                boolean clicked = performClickOnNodeOrParent(callMenuNode);
+                if (!clicked) {
+                    Rect r = new Rect();
+                    callMenuNode.getBoundsInScreen(r);
+                    if (r.width() > 12 && r.height() > 12) {
+                        clicked = dispatchTapGesture(r.centerX(), r.centerY(), 60L);
+                    }
+                }
+                if (clicked) {
+                    whatsAppCallMenuOpened = true;
+                    whatsAppLastStepAtMs = System.currentTimeMillis();
+                }
+            }
+        }
+        return false;
+    }
+
+    private AccessibilityNodeInfo findWhatsAppVideoCallNode(
+        AccessibilityNodeInfo node,
+        int maxTopPx,
+        boolean allowShortVideoLabel
+    ) {
+        if (node == null) return null;
+        if (node.isVisibleToUser() && node.isEnabled()) {
+            Rect r = new Rect();
+            node.getBoundsInScreen(r);
+            if (r.top >= 0 && r.top <= maxTopPx && r.width() > 12 && r.height() > 12) {
+                String desc = node.getContentDescription() != null
+                    ? node.getContentDescription().toString().trim().toLowerCase(Locale.ROOT)
+                    : "";
+                String txt = node.getText() != null
+                    ? node.getText().toString().trim().toLowerCase(Locale.ROOT)
+                    : "";
+                String combined = (!desc.isEmpty() ? desc : txt);
+                if (!combined.isEmpty()
+                    && combined.length() <= 45
+                    && !combined.contains("voice")
+                    && !combined.contains("audio")
+                    && !combined.contains("missed")
+                    && !combined.contains("ended")) {
+                    boolean matchesVideoCall = combined.contains("video call")
+                        || combined.contains("start video")
+                        || combined.contains("वीडियो कॉल")
+                        || combined.contains("ভিডিও কল")
+                        || (allowShortVideoLabel && "video".equals(combined));
+                    if (matchesVideoCall) {
+                        return node;
+                    }
+                }
+            }
+        }
+        int childCount = node.getChildCount();
+        for (int i = 0; i < childCount; i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            if (child != null) {
+                AccessibilityNodeInfo match = findWhatsAppVideoCallNode(child, maxTopPx, allowShortVideoLabel);
+                if (match != null) {
+                    if (match != child) safeRecycle(child);
+                    return match;
+                }
+                safeRecycle(child);
+            }
+        }
+        return null;
+    }
+
+    private AccessibilityNodeInfo findWhatsAppUnifiedCallMenuButton(
+        AccessibilityNodeInfo root,
+        String pkg,
+        int sw,
+        int sh
+    ) {
+        int maxTopPx = (int) (sh * 0.25f);
+        int minCenterX = (int) (sw * 0.45f);
+        String[] callMenuIds = new String[]{
+            pkg + ":id/menuitem_call",
+            pkg + ":id/call_btn"
+        };
+        for (String viewId : callMenuIds) {
+            List<AccessibilityNodeInfo> nodes = root.findAccessibilityNodeInfosByViewId(viewId);
+            if (nodes != null) {
+                for (AccessibilityNodeInfo n : nodes) {
+                    if (n != null && n.isVisibleToUser() && n.isEnabled()) {
+                        Rect r = new Rect();
+                        n.getBoundsInScreen(r);
+                        if (r.top <= maxTopPx && r.centerX() >= minCenterX) {
                             return n;
                         }
                     }
                 }
             }
         }
+        return findToolbarNodeByExactDesc(root, new String[]{"call"}, maxTopPx, minCenterX);
+    }
+
+    private AccessibilityNodeInfo findToolbarNodeByExactDesc(
+        AccessibilityNodeInfo node,
+        String[] targets,
+        int maxTopPx,
+        int minCenterX
+    ) {
+        if (node == null) return null;
+        if (node.isVisibleToUser() && node.isEnabled()) {
+            Rect r = new Rect();
+            node.getBoundsInScreen(r);
+            if (r.top <= maxTopPx && r.centerX() >= minCenterX) {
+                String desc = node.getContentDescription() != null
+                    ? node.getContentDescription().toString().trim().toLowerCase(Locale.ROOT)
+                    : "";
+                for (String t : targets) {
+                    if (t.equals(desc)) {
+                        return node;
+                    }
+                }
+            }
+        }
+        int childCount = node.getChildCount();
+        for (int i = 0; i < childCount; i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            if (child != null) {
+                AccessibilityNodeInfo match = findToolbarNodeByExactDesc(child, targets, maxTopPx, minCenterX);
+                if (match != null) {
+                    if (match != child) safeRecycle(child);
+                    return match;
+                }
+                safeRecycle(child);
+            }
+        }
         return null;
+    }
+
+    private AccessibilityNodeInfo findWhatsAppContactRow(AccessibilityNodeInfo root, String pkg, String needleLower) {
+        String[] rowIds = new String[]{
+            pkg + ":id/conversations_row_contact_name",
+            pkg + ":id/contactpicker_row_name",
+            pkg + ":id/result_list"
+        };
+        AccessibilityNodeInfo partialMatch = null;
+        for (String id : rowIds) {
+            List<AccessibilityNodeInfo> nodes = root.findAccessibilityNodeInfosByViewId(id);
+            if (nodes != null) {
+                for (AccessibilityNodeInfo n : nodes) {
+                    if (n != null && n.isVisibleToUser()) {
+                        String t = n.getText() != null ? n.getText().toString().trim().toLowerCase(Locale.ROOT) : "";
+                        if (!t.isEmpty()) {
+                            if (t.equals(needleLower)) {
+                                return n;
+                            }
+                            if (partialMatch == null && (t.contains(needleLower) || needleLower.contains(t))) {
+                                partialMatch = n;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return partialMatch;
     }
 
     private boolean clickWhatsAppSendButtonVerified(AccessibilityNodeInfo root, String pkg) {
@@ -1569,6 +1995,7 @@ private long screenshotStartedAtMs = 0L;
     @Override
     public boolean onUnbind(android.content.Intent intent) {
         whatsAppAutoSendArmed = false;
+        whatsAppCallMode = "";
         youTubeAutoPlayArmed = false;
         instagramAutoSendArmed = false;
         stopAccessibilityScreenStream();
@@ -1582,6 +2009,7 @@ private long screenshotStartedAtMs = 0L;
     @Override
     public void onDestroy() {
         whatsAppAutoSendArmed = false;
+        whatsAppCallMode = "";
         youTubeAutoPlayArmed = false;
         instagramAutoSendArmed = false;
         stopAccessibilityScreenStream();

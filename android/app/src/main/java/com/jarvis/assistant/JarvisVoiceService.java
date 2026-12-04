@@ -53,7 +53,7 @@ public class JarvisVoiceService extends Service {
     );
 
     private static final Pattern COMMAND_HINT_PATTERN = Pattern.compile(
-        "\\b(?:jarvis|call|phone|whatsapp|instagram|youtube|open|close|play|send|set|timer|alarm|flashlight|torch|volume|battery|screenshot|kholo|karo|kardo|bhejo|bajao)\\b",
+        "\\b(?:jarvis|call|phone|video|vc|whatsapp|instagram|youtube|open|close|play|send|set|timer|alarm|flashlight|torch|volume|battery|screenshot|kholo|karo|kardo|bhejo|bajao|lagao)\\b",
         Pattern.CASE_INSENSITIVE
     );
 
