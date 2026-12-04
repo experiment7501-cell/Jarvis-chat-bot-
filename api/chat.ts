@@ -522,13 +522,13 @@ const automationToolDeclarations: FunctionDeclaration[] = [
   {
     name: 'set_assistant_language',
     description:
-      'Permanently locks JARVIS’s conversation language to one of the ONLY 3 allowed languages: "hinglish" (Hindi/Hinglish in Roman script), "english" (Butler English), or "benglish" (Bengali/Bangla/Benglish in Roman script). Call this IMMEDIATELY whenever the user asks to talk, speak, or reply in Hindi/Hinglish, Bengali/Bangla/Benglish, or English. NEVER pass any other language.',
+      'Permanently locks JARVIS’s conversation language to one of the ONLY 3 allowed languages: "hinglish" (Hindi in Roman script), "english" (Butler English), or "benglish" (Bengali in Roman script). Call this IMMEDIATELY whenever the user asks to talk, speak, or reply in Hindi (or Hinglish), Bengali/Bangla (or Benglish), or English. When confirming to the user, ALWAYS say "Hindi", "Bengali", or "English" — NEVER say the technical terms "Hinglish" or "Benglish".',
     parameters: {
       type: Type.OBJECT,
       properties: {
         language: {
           type: Type.STRING,
-          description: 'Must be strictly one of: "hinglish", "english", or "benglish".',
+          description: 'Must be strictly one of: "hinglish" (for Hindi), "english" (for English), or "benglish" (for Bengali).',
         },
       },
       required: ['language'],

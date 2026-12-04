@@ -20,6 +20,7 @@ import { MemoryBankCard } from './MemoryBankCard';
 import { GeminiApiKeyCard } from './ServerConnectionCard';
 import { MobileAutomationBridgeCard } from './MobileAutomationBridgeCard';
 import { LocalBridgeCard } from './LocalBridgeCard';
+import { DataBackupRestoreCard } from './DataBackupRestoreCard';
 
 interface SettingToggleRowProps {
   title: string;
@@ -188,7 +189,7 @@ const SettingsSheetContent: React.FC<SettingsSheetContentProps> = ({
                   Contacts
                 </p>
                 <p className="text-xs text-[#6B6259] dark:text-[#A89C8E] truncate">
-                  Google &amp; phone directory for calls and messages
+                  Sync, resync, or unsync phone contacts for calls &amp; WhatsApp
                 </p>
               </div>
             </div>
@@ -444,6 +445,7 @@ const SettingsSheetContent: React.FC<SettingsSheetContentProps> = ({
           <MobileAutomationBridgeCard />
           {isDesktopPc && <LocalBridgeCard />}
           <GeminiApiKeyCard />
+          <DataBackupRestoreCard />
         </div>
       </section>
 

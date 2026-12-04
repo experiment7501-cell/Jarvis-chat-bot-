@@ -1,5 +1,12 @@
 apply plugin: 'com.android.application'
 
+def keystoreFile = file("jarvis-signing.keystore")
+def keystoreBase64File = file("jarvis-signing.keystore.base64")
+if ((!keystoreFile.exists() || keystoreFile.length() == 0) && keystoreBase64File.exists()) {
+    def cleanBase64 = keystoreBase64File.getText("UTF-8").replaceAll("\\s+", "")
+    keystoreFile.bytes = cleanBase64.decodeBase64()
+}
+
 android {
     namespace "com.jarvis.assistant"
     compileSdk rootProject.ext.compileSdkVersion
@@ -8,8 +15,10 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         def ciBuildNumber = System.getenv("GITHUB_RUN_NUMBER")?.toInteger() ?: 1
-        versionCode ciBuildNumber
-        versionName "1.0.${ciBuildNumber}"
+        def ciAttemptNumber = System.getenv("GITHUB_RUN_ATTEMPT")?.toInteger() ?: 1
+        def computedVersionCode = 10000 + (ciBuildNumber * 10) + ciAttemptNumber
+        versionCode computedVersionCode
+        versionName "2.${ciBuildNumber}.${ciAttemptNumber}"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -17,8 +26,23 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        jarvisPersistent {
+            storeFile file("jarvis-signing.keystore")
+            storePassword "jarvisandroid"
+            keyAlias "jarviskey"
+            keyPassword "jarvisandroid"
+            storeType "PKCS12"
+            v1SigningEnabled true
+            v2SigningEnabled true
+        }
+    }
     buildTypes {
+        debug {
+            signingConfig signingConfigs.jarvisPersistent
+        }
         release {
+            signingConfig signingConfigs.jarvisPersistent
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

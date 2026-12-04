@@ -48,11 +48,34 @@ export interface ContactRecord {
 }
 
 const STORAGE_LOCAL_CONTACTS_KEY = 'jarvis_local_contacts_v1';
+const STORAGE_CONTACTS_SYNCED_FLAG_KEY = 'jarvis_contacts_synced_v1';
 const GOOGLE_CACHE_TTL_MS = 3 * 60 * 1000;
 let googleContactsCache: { fetchedAt: number; contacts: ContactRecord[] } | null = null;
 
 function invalidateGoogleContactsCache(): void {
   googleContactsCache = null;
+}
+
+export function isContactsSynced(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return localStorage.getItem(STORAGE_CONTACTS_SYNCED_FLAG_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function setContactsSyncedFlag(synced: boolean): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (synced) {
+      localStorage.setItem(STORAGE_CONTACTS_SYNCED_FLAG_KEY, 'true');
+    } else {
+      localStorage.removeItem(STORAGE_CONTACTS_SYNCED_FLAG_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
 }
 
 export interface ContactWriteInput {
@@ -156,7 +179,7 @@ async function peopleApiFetch<T>(path: string, init: RequestInit = {}): Promise<
   if (!token) {
     throw new ContactsAuthError(
       'not_signed_in',
-      'Sign in with Google Contacts to access your contacts.'
+      'Sync your phone contacts in the Contacts panel so JARVIS can find numbers.'
     );
   }
 
@@ -173,7 +196,7 @@ async function peopleApiFetch<T>(path: string, init: RequestInit = {}): Promise<
     clearGoogleAccessToken();
     throw new ContactsAuthError(
       'token_expired',
-      'Your Google Contacts session expired. Please sign in again.'
+      'Your session expired.'
     );
   }
 
@@ -182,7 +205,7 @@ async function peopleApiFetch<T>(path: string, init: RequestInit = {}): Promise<
       error?: { message?: string };
     } | null;
     throw new Error(
-      errPayload?.error?.message || `Google Contacts request failed (HTTP ${res.status}).`
+      errPayload?.error?.message || `Contacts request failed (HTTP ${res.status}).`
     );
   }
 
@@ -275,8 +298,6 @@ export async function searchGoogleContacts(rawQuery: string): Promise<ContactRec
     }
   }
 
-  // Phonetic + fuzzy scan over cached Google connections whenever server search misses alternate spellings
-  // (e.g. spoken "Prabhat" vs saved "Provat") or returns no strong direct match.
   const rankedDirect = rankContactsForQuery(combined, query);
   const hasStrongDirect = rankedDirect.some((c) => c.matchScore >= 86);
   if (!hasStrongDirect) {
@@ -297,94 +318,25 @@ export async function searchGoogleContacts(rawQuery: string): Promise<ContactRec
 }
 
 export async function createGoogleContact(input: ContactWriteInput): Promise<ContactRecord> {
-  const payload: Record<string, unknown> = {
-    names: [
-      {
-        givenName: input.givenName.trim(),
-        ...(input.familyName?.trim() ? { familyName: input.familyName.trim() } : {}),
-      },
-    ],
-  };
-
-  if (input.phone?.trim()) {
-    payload.phoneNumbers = [{ value: input.phone.trim(), type: 'mobile' }];
-  }
-  if (input.email?.trim()) {
-    payload.emailAddresses = [{ value: input.email.trim(), type: 'home' }];
-  }
-  if (input.organization?.trim() || input.jobTitle?.trim()) {
-    payload.organizations = [
-      {
-        ...(input.organization?.trim() ? { name: input.organization.trim() } : {}),
-        ...(input.jobTitle?.trim() ? { title: input.jobTitle.trim() } : {}),
-      },
-    ];
-  }
-
-  const created = await peopleApiFetch<RawPerson>('/people:createContact', {
-    method: 'POST',
-    body: JSON.stringify(payload),
-  });
-  invalidateGoogleContactsCache();
-  return normalizePerson(created, 'contacts');
+  return saveLocalContact(input);
 }
 
 export async function updateGoogleContact(
   resourceName: string,
-  etag: string | undefined,
+  _etag: string | undefined,
   input: ContactWriteInput
 ): Promise<ContactRecord> {
-  if (!/^people\/[a-zA-Z0-9._-]+$/.test(resourceName)) {
-    throw new Error('Invalid contact resource identifier.');
-  }
-
-  const updateFields = ['names', 'phoneNumbers', 'emailAddresses', 'organizations'];
-  const payload: Record<string, unknown> = {
-    ...(etag ? { etag } : {}),
-    names: [
-      {
-        givenName: input.givenName.trim(),
-        ...(input.familyName?.trim() ? { familyName: input.familyName.trim() } : {}),
-      },
-    ],
-    phoneNumbers: input.phone?.trim() ? [{ value: input.phone.trim(), type: 'mobile' }] : [],
-    emailAddresses: input.email?.trim() ? [{ value: input.email.trim(), type: 'home' }] : [],
-    organizations:
-      input.organization?.trim() || input.jobTitle?.trim()
-        ? [
-            {
-              ...(input.organization?.trim() ? { name: input.organization.trim() } : {}),
-              ...(input.jobTitle?.trim() ? { title: input.jobTitle.trim() } : {}),
-            },
-          ]
-        : [],
-  };
-
-  const updated = await peopleApiFetch<RawPerson>(
-    `/${resourceName}:updateContact?updatePersonFields=${updateFields.join(',')}`,
-    {
-      method: 'PATCH',
-      body: JSON.stringify(payload),
-    }
-  );
-  invalidateGoogleContactsCache();
-  return normalizePerson(updated, 'contacts');
+  return saveLocalContact(input, resourceName);
 }
 
 export async function deleteGoogleContact(resourceName: string): Promise<void> {
-  if (!/^people\/[a-zA-Z0-9._-]+$/.test(resourceName)) {
-    throw new Error('Invalid contact resource identifier.');
-  }
-  await peopleApiFetch(`/${resourceName}:deleteContact`, {
-    method: 'DELETE',
-  });
-  invalidateGoogleContactsCache();
+  deleteLocalContact(resourceName);
 }
 
 // ============================================================================
-// Zero-Login On-Device Contacts Vault + Android Chrome Contact Picker API
-// Works immediately on Android Chrome PWA without Firebase Auth domain setup,
-// and merges seamlessly with Google Contacts when signed in.
+// Manual On-Device Phonebook Sync + Contacts Vault
+// Contacts are NEVER synced automatically when the app installs.
+// The user explicitly taps Sync Contacts, and can Resync or Unsync anytime.
 // ============================================================================
 
 interface BrowserPickedContact {
@@ -412,7 +364,6 @@ export function isTopLevelWindow(): boolean {
   try {
     return window.self === window.top;
   } catch {
-    // Accessing window.top across cross-origin frames throws SecurityError
     return false;
   }
 }
@@ -436,7 +387,6 @@ export function getPhoneContactImportMode(): PhoneContactImportMode {
 }
 
 export function isPhoneContactPickerSupported(): boolean {
-  // Always supported via Native Android Phonebook, Web Contact Picker (top frame), or .vcf/.csv file import
   return true;
 }
 
@@ -455,7 +405,10 @@ export function getLocalContacts(): ContactRecord[] {
           typeof (item as ContactRecord).resourceName === 'string' &&
           typeof (item as ContactRecord).displayName === 'string'
       )
-      .map((item) => ({ ...item, source: 'local' as const }))
+      .map((item) => ({
+        ...item,
+        source: (item.source === 'device' ? 'device' : 'local') as 'local' | 'device',
+      }))
       .sort((a, b) => a.displayName.localeCompare(b.displayName));
   } catch {
     return [];
@@ -471,6 +424,12 @@ function persistLocalContacts(contacts: ContactRecord[]): void {
   }
 }
 
+export function unsyncPhoneContacts(): ContactRecord[] {
+  setContactsSyncedFlag(false);
+  persistLocalContacts([]);
+  return [];
+}
+
 export function saveLocalContact(
   input: ContactWriteInput,
   existingResourceName?: string
@@ -484,7 +443,8 @@ export function saveLocalContact(
   const jobTitle = (input.jobTitle || '').trim() || undefined;
 
   const resourceName =
-    existingResourceName && existingResourceName.startsWith('local/')
+    existingResourceName &&
+    (existingResourceName.startsWith('local/') || existingResourceName.startsWith('device/'))
       ? existingResourceName
       : `local/${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
@@ -508,12 +468,16 @@ export function saveLocalContact(
       : [record, ...current];
   next.sort((a, b) => a.displayName.localeCompare(b.displayName));
   persistLocalContacts(next);
+  setContactsSyncedFlag(true);
   return record;
 }
 
 export function deleteLocalContact(resourceName: string): void {
   const next = getLocalContacts().filter((c) => c.resourceName !== resourceName);
   persistLocalContacts(next);
+  if (next.length === 0) {
+    setContactsSyncedFlag(false);
+  }
 }
 
 function normalizePhoneDigits(phone: string): string {
@@ -521,9 +485,12 @@ function normalizePhoneDigits(phone: string): string {
 }
 
 function mergePickedContactsIntoLocalVault(
-  items: Array<{ name: string; phones: string[]; emails?: string[]; organization?: string }>
+  items: Array<{ name: string; phones: string[]; emails?: string[]; organization?: string }>,
+  replaceDeviceSynced = false
 ): { imported: number; contacts: ContactRecord[] } {
-  const existing = getLocalContacts();
+  const existing = replaceDeviceSynced
+    ? getLocalContacts().filter((c) => !c.resourceName.startsWith('device/'))
+    : getLocalContacts();
   const seenPhones = new Set<string>();
   const seenNames = new Set<string>();
 
@@ -582,6 +549,9 @@ function mergePickedContactsIntoLocalVault(
     a.displayName.localeCompare(b.displayName)
   );
   persistLocalContacts(merged);
+  if (merged.length > 0) {
+    setContactsSyncedFlag(true);
+  }
   return { imported, contacts: merged };
 }
 
@@ -609,7 +579,6 @@ function parseVcfContent(rawText: string): Array<{
   emails: string[];
   organization?: string;
 }> {
-  // Unfold RFC 6350 continuation lines (CRLF + space/tab)
   const unfolded = rawText.replace(/\r\n[ \t]/g, '').replace(/\n[ \t]/g, '');
   const cards = unfolded.split(/BEGIN:VCARD/i).slice(1);
   const parsed: Array<{ name: string; phones: string[]; emails: string[]; organization?: string }> = [];
@@ -762,6 +731,7 @@ export async function importContactsFromFile(file: File): Promise<{
   }
 
   const res = mergePickedContactsIntoLocalVault(items);
+  setContactsSyncedFlag(true);
   return {
     imported: res.imported,
     totalParsed: items.length,
@@ -774,19 +744,20 @@ export async function importFromPhoneContactPicker(): Promise<{
   contacts: ContactRecord[];
   source: PhoneContactImportMode;
 }> {
-  // 1. Native Android APK — read directly from Android Device Phonebook
+  // 1. Native Android APK — read directly from Android Device Phonebook ONLY when user explicitly taps Sync / Resync
   if (isNativeApp()) {
     const granted = await requestNativeContactsPermission();
     if (!granted) {
-      throw new Error('Allow Contacts permission on your phone so JARVIS can read your phonebook.');
+      throw new Error('Allow Contacts permission on your phone so JARVIS can sync your phonebook.');
     }
-    const nativeList = await listNativePhonebookContacts(200);
+    const nativeList = await listNativePhonebookContacts(500);
     const mapped = nativeList.contacts.map((c) => ({
       name: c.displayName,
       phones: c.phones || [],
       emails: [],
     }));
-    const res = mergePickedContactsIntoLocalVault(mapped);
+    const res = mergePickedContactsIntoLocalVault(mapped, true);
+    setContactsSyncedFlag(true);
     return { ...res, source: 'native_android' };
   }
 
@@ -808,6 +779,7 @@ export async function importFromPhoneContactPicker(): Promise<{
       emails: (item.email || []).map((v) => String(v || '').trim()).filter(Boolean),
     }));
     const res = mergePickedContactsIntoLocalVault(mapped);
+    setContactsSyncedFlag(true);
     return { ...res, source: 'web_picker' };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
@@ -865,35 +837,17 @@ function mapNativePhonebookContact(c: NativePhonebookContact): ContactRecord {
   };
 }
 
-export async function listAllAvailableContacts(pageSize = 150): Promise<ContactRecord[]> {
+export async function listAllAvailableContacts(_pageSize = 150): Promise<ContactRecord[]> {
+  // Strictly return ONLY contacts the user has explicitly synced or saved in JARVIS.
+  // Never automatically read phone contacts on install before the user taps Sync Contacts.
   const local = getLocalContacts();
-  const hasGoogleToken = Boolean(getGoogleAccessToken());
-
-  let deviceContacts: ContactRecord[] = [];
-  if (isNativeApp()) {
-    const nativeRes = await listNativePhonebookContacts(Math.min(100, pageSize));
-    deviceContacts = nativeRes.contacts.map(mapNativePhonebookContact);
+  if (local.length > 0) {
+    return local;
   }
-
-  const baseLocalAndDevice = mergeContactsLists(deviceContacts, local);
-
-  if (!hasGoogleToken) {
-    if (baseLocalAndDevice.length > 0) return baseLocalAndDevice;
-    throw new ContactsAuthError(
-      'not_signed_in',
-      isNativeApp()
-        ? 'Allow Contacts permission in Settings → Android Permissions so JARVIS can read your phonebook.'
-        : 'Import phone contacts or sign in with Google Contacts so JARVIS can find numbers.'
-    );
-  }
-
-  try {
-    const google = await listGoogleContacts(pageSize);
-    return mergeContactsLists(google, baseLocalAndDevice);
-  } catch (err) {
-    if (baseLocalAndDevice.length > 0) return baseLocalAndDevice;
-    throw err;
-  }
+  throw new ContactsAuthError(
+    'not_signed_in',
+    'Open Contacts and tap Sync Contacts so JARVIS can access your phonebook.'
+  );
 }
 
 export async function searchAllAvailableContacts(
@@ -903,17 +857,15 @@ export async function searchAllAvailableContacts(
   const learnedAlias = findLearnedContactAlias(trimmed);
   const local = getLocalContacts();
   const localMatches = filterContactsLocally(local, trimmed);
-  const hasGoogleToken = Boolean(getGoogleAccessToken());
 
   let deviceMatches: ContactRecord[] = [];
-  let devicePermissionRequired = false;
-  if (isNativeApp()) {
+  // Only query the native phonebook if the user has explicitly synced contacts
+  if (isNativeApp() && isContactsSynced()) {
     const effectiveNativeQuery = learnedAlias?.targetDisplayName || trimmed;
     const nativeRes = await searchNativePhonebookContacts(effectiveNativeQuery, 25);
-    devicePermissionRequired = Boolean(nativeRes.permissionRequired);
+    const devicePermissionRequired = Boolean(nativeRes.permissionRequired);
     deviceMatches = nativeRes.contacts.map(mapNativePhonebookContact);
 
-    // If alias query differed from raw query, also gather raw-query native candidates
     if (
       !devicePermissionRequired &&
       learnedAlias &&
@@ -926,40 +878,17 @@ export async function searchAllAvailableContacts(
         false
       );
     }
-
-    // Fallback scan over phonebook list if native search returned empty (e.g. older APK before Java phonetic update)
-    if (!devicePermissionRequired && deviceMatches.length === 0 && trimmed.length >= 2) {
-      const allNative = await listNativePhonebookContacts(300);
-      deviceMatches = allNative.contacts.map(mapNativePhonebookContact);
-    }
   }
 
-  const combinedLocal = mergeContactsLists(deviceMatches, localMatches, false);
+  const combinedLocal = mergeContactsLists(localMatches, deviceMatches, false);
+  const rankedLocal = rankContactsForQuery(combinedLocal, trimmed);
+  if (rankedLocal.length > 0) return rankedLocal;
+  if (local.length > 0 || isContactsSynced()) return [];
 
-  if (!hasGoogleToken) {
-    const rankedLocal = rankContactsForQuery(combinedLocal, trimmed);
-    if (rankedLocal.length > 0) return rankedLocal;
-    if (isNativeApp() && !devicePermissionRequired) {
-      return [];
-    }
-    if (local.length > 0) return [];
-    throw new ContactsAuthError(
-      'not_signed_in',
-      isNativeApp()
-        ? 'Allow Contacts permission in Settings → Android Permissions so JARVIS can search your phonebook.'
-        : 'Import phone contacts or sign in with Google Contacts so JARVIS can search contacts.'
-    );
-  }
-
-  try {
-    const googleMatches = await searchGoogleContacts(trimmed);
-    const merged = mergeContactsLists(googleMatches, combinedLocal, false);
-    return rankContactsForQuery(merged, trimmed);
-  } catch (err) {
-    const rankedLocal = rankContactsForQuery(combinedLocal, trimmed);
-    if (rankedLocal.length > 0) return rankedLocal;
-    throw err;
-  }
+  throw new ContactsAuthError(
+    'not_signed_in',
+    'Open Contacts and tap Sync Contacts so JARVIS can call or message your contacts.'
+  );
 }
 
 export async function resolveContactForAction(

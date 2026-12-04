@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Search,
   Phone,
@@ -8,7 +8,6 @@ import {
   Pencil,
   Trash2,
   RefreshCw,
-  LogOut,
   Building2,
   AlertCircle,
   ShieldAlert,
@@ -16,33 +15,21 @@ import {
   X,
   Users,
   Smartphone,
-  Copy,
-  Check,
   ExternalLink,
   Upload,
+  Unlink,
 } from 'lucide-react';
 import {
-  GoogleAuthDomainError,
-  signInWithGoogleContacts,
-  signOutGoogleContacts,
-  subscribeGoogleAuth,
-  type GoogleAuthState,
-} from '../lib/firebaseAuth';
-import {
-  ContactsAuthError,
   ContactsTopFrameError,
-  createGoogleContact,
-  deleteGoogleContact,
   deleteLocalContact,
   getLocalContacts,
   getPhoneContactImportMode,
   importContactsFromFile,
   importFromPhoneContactPicker,
+  isContactsSynced,
   isEmbeddedIframe,
-  isPhoneContactPickerSupported,
-  listAllAvailableContacts,
   saveLocalContact,
-  updateGoogleContact,
+  unsyncPhoneContacts,
   type ContactRecord,
   type ContactWriteInput,
 } from '../lib/googleContacts';
@@ -64,9 +51,10 @@ interface GoogleContactsSheetProps {
 }
 
 type PendingMutation =
-  | { kind: 'create'; targetScope: 'google' | 'local'; input: ContactWriteInput }
+  | { kind: 'create'; input: ContactWriteInput }
   | { kind: 'update'; target: ContactRecord; input: ContactWriteInput }
-  | { kind: 'delete'; target: ContactRecord };
+  | { kind: 'delete'; target: ContactRecord }
+  | { kind: 'unsync' };
 
 const EMPTY_FORM: ContactWriteInput = {
   givenName: '',
@@ -77,48 +65,21 @@ const EMPTY_FORM: ContactWriteInput = {
   jobTitle: '',
 };
 
-const GoogleLogoSvg: React.FC = () => (
-  <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
-    <path
-      fill="#4285F4"
-      d="M17.64 9.205c0-.639-.057-1.252-.164-1.841H9v3.481h4.844a4.14 4.14 0 0 1-1.796 2.716v2.259h2.908c1.702-1.567 2.684-3.875 2.684-6.615z"
-    />
-    <path
-      fill="#34A853"
-      d="M9 18c2.43 0 4.467-.806 5.956-2.18l-2.908-2.259c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A8.997 8.997 0 0 0 9 18z"
-    />
-    <path
-      fill="#FBBC05"
-      d="M3.964 10.71A5.41 5.41 0 0 1 3.682 9c0-.593.102-1.17.282-1.71V4.958H.957A8.996 8.996 0 0 0 0 9c0 1.452.348 2.827.957 4.042l3.007-2.332z"
-    />
-    <path
-      fill="#EA4335"
-      d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0A8.997 8.997 0 0 0 .957 4.958L3.964 7.29C4.672 5.163 6.656 3.58 9 3.58z"
-    />
-  </svg>
-);
-
 export const GoogleContactsSheet: React.FC<GoogleContactsSheetProps> = ({
   isOpen,
   onClose,
   initialQuery = '',
 }) => {
-  const [authState, setAuthState] = useState<GoogleAuthState>({
-    user: null,
-    hasAccessToken: false,
-    ready: false,
-  });
   const [contacts, setContacts] = useState<ContactRecord[]>(() => getLocalContacts());
+  const [hasSynced, setHasSynced] = useState<boolean>(() =>
+    isContactsSynced() || getLocalContacts().length > 0
+  );
   const [storedAliases, setStoredAliases] = useState<ContactSpokenAlias[]>(() =>
     getStoredContactAliases()
   );
   const [searchQuery, setSearchQuery] = useState(initialQuery);
-  const [loading, setLoading] = useState(false);
-  const [signingIn, setSigningIn] = useState(false);
-  const [importingPhone, setImportingPhone] = useState(false);
+  const [syncingPhone, setSyncingPhone] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [unauthorizedDomain, setUnauthorizedDomain] = useState<string | null>(null);
-  const [copiedDomain, setCopiedDomain] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
   const [editorMode, setEditorMode] = useState<'closed' | 'create' | 'edit'>('closed');
@@ -129,85 +90,22 @@ export const GoogleContactsSheet: React.FC<GoogleContactsSheetProps> = ({
   const [previewImportHint, setPreviewImportHint] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const isConnected = Boolean(authState.user && authState.hasAccessToken);
   const onAndroid = isAndroidDevice();
-  const pickerSupported = useMemo(() => isPhoneContactPickerSupported(), []);
   const importMode = useMemo(() => getPhoneContactImportMode(), []);
   const inIframe = useMemo(() => isEmbeddedIframe(), []);
-
-  useEffect(() => {
-    return subscribeGoogleAuth(setAuthState);
-  }, []);
+  const isCurrentlySynced = hasSynced || contacts.length > 0;
 
   useEffect(() => {
     if (isOpen) {
+      const localList = getLocalContacts();
+      setContacts(localList);
+      setHasSynced(isContactsSynced() || localList.length > 0);
       setStoredAliases(getStoredContactAliases());
       if (initialQuery) {
         setSearchQuery(initialQuery);
       }
     }
   }, [isOpen, initialQuery]);
-
-  const loadContacts = useCallback(async () => {
-    setLoading(true);
-    setErrorMsg(null);
-    try {
-      const list = await listAllAvailableContacts(150);
-      setContacts(list);
-    } catch (err) {
-      if (err instanceof ContactsAuthError) {
-        setContacts(getLocalContacts());
-      } else {
-        setErrorMsg(err instanceof Error ? err.message : 'Unable to load contacts.');
-        setContacts(getLocalContacts());
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (isOpen) {
-      void loadContacts();
-    }
-  }, [isOpen, authState.user, authState.hasAccessToken, loadContacts]);
-
-  const handleSignIn = async () => {
-    haptics.medium();
-    setSigningIn(true);
-    setErrorMsg(null);
-    setUnauthorizedDomain(null);
-    try {
-      const res = await signInWithGoogleContacts();
-      if (!('redirected' in res && res.redirected)) {
-        haptics.success();
-        setStatusMsg('Connected to Google Contacts.');
-        window.setTimeout(() => setStatusMsg(null), 2800);
-      }
-    } catch (err) {
-      haptics.error();
-      if (err instanceof GoogleAuthDomainError) {
-        setUnauthorizedDomain(err.domain);
-        setErrorMsg(null);
-      } else {
-        setErrorMsg(
-          err instanceof Error ? err.message : 'Google sign-in was cancelled or blocked.'
-        );
-      }
-    } finally {
-      setSigningIn(false);
-    }
-  };
-
-  const handleSignOut = async () => {
-    haptics.light();
-    await signOutGoogleContacts();
-    setContacts(getLocalContacts());
-    setEditorMode('closed');
-    setPendingMutation(null);
-    setStatusMsg('Signed out of Google Contacts (local phone contacts kept).');
-    window.setTimeout(() => setStatusMsg(null), 3200);
-  };
 
   const triggerFileContactPicker = () => {
     setErrorMsg(null);
@@ -223,17 +121,18 @@ export const GoogleContactsSheet: React.FC<GoogleContactsSheetProps> = ({
   const handleContactFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    setImportingPhone(true);
+    setSyncingPhone(true);
     setErrorMsg(null);
     try {
       const result = await importContactsFromFile(file);
-      await loadContacts();
+      setContacts(result.contacts);
+      setHasSynced(true);
       haptics.success();
       setPreviewImportHint(false);
       setStatusMsg(
         result.imported > 0
-          ? `Imported ${result.imported} contact${result.imported === 1 ? '' : 's'} from ${file.name}.`
-          : `All ${result.totalParsed} contact${result.totalParsed === 1 ? '' : 's'} from ${file.name} are already saved.`
+          ? `Synced ${result.imported} new contact${result.imported === 1 ? '' : 's'} from ${file.name}.`
+          : `All ${result.totalParsed} contact${result.totalParsed === 1 ? '' : 's'} are already synced.`
       );
       window.setTimeout(() => setStatusMsg(null), 3600);
     } catch (err) {
@@ -242,59 +141,49 @@ export const GoogleContactsSheet: React.FC<GoogleContactsSheetProps> = ({
         err instanceof Error ? err.message : 'Could not read contacts from that file.'
       );
     } finally {
-      setImportingPhone(false);
+      setSyncingPhone(false);
       e.target.value = '';
     }
   };
 
-  const handleImportFromPhone = async () => {
+  const handleSyncOrResyncContacts = async () => {
     haptics.medium();
     setErrorMsg(null);
 
-    // Inside AI Studio Preview iframe or browsers without top-frame Contact Picker API,
-    // seamlessly open the .vcf / .csv contact file picker instead of triggering a top-frame error.
     if (importMode === 'vcf_file') {
       triggerFileContactPicker();
       return;
     }
 
-    setImportingPhone(true);
+    setSyncingPhone(true);
     try {
+      const wasAlreadySynced = isCurrentlySynced;
       const result = await importFromPhoneContactPicker();
-      await loadContacts();
+      setContacts(result.contacts);
+      setHasSynced(true);
       haptics.success();
       setStatusMsg(
-        result.imported > 0
-          ? result.source === 'native_android'
-            ? `Synced ${result.imported} contact${result.imported === 1 ? '' : 's'} from your phonebook.`
-            : `Imported ${result.imported} phone contact${result.imported === 1 ? '' : 's'} to JARVIS.`
-          : 'Your phone contacts are already up to date.'
+        wasAlreadySynced
+          ? result.imported > 0
+            ? `Resynced phonebook · ${result.imported} new contact${result.imported === 1 ? '' : 's'} added (${result.contacts.length} total).`
+            : `Resynced phonebook · All ${result.contacts.length} contacts are up to date.`
+          : `Synced ${result.contacts.length} contact${result.contacts.length === 1 ? '' : 's'} from your phone.`
       );
       window.setTimeout(() => setStatusMsg(null), 3200);
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') {
-        // User dismissed the Android Contact Picker sheet — no error needed
+        // User dismissed picker
       } else if (err instanceof ContactsTopFrameError) {
         triggerFileContactPicker();
       } else {
         haptics.error();
         setErrorMsg(
-          err instanceof Error ? err.message : 'Could not import phone contacts.'
+          err instanceof Error ? err.message : 'Could not sync phone contacts.'
         );
       }
     } finally {
-      setImportingPhone(false);
+      setSyncingPhone(false);
     }
-  };
-
-  const handleCopyDomain = () => {
-    if (!unauthorizedDomain) return;
-    haptics.light();
-    if (navigator.clipboard) {
-      void navigator.clipboard.writeText(unauthorizedDomain);
-    }
-    setCopiedDomain(true);
-    window.setTimeout(() => setCopiedDomain(false), 1800);
   };
 
   const handleRemoveAlias = (aliasKey: string) => {
@@ -345,7 +234,6 @@ export const GoogleContactsSheet: React.FC<GoogleContactsSheetProps> = ({
     } else {
       setPendingMutation({
         kind: 'create',
-        targetScope: isConnected ? 'google' : 'local',
         input: { ...form },
       });
     }
@@ -356,59 +244,33 @@ export const GoogleContactsSheet: React.FC<GoogleContactsSheetProps> = ({
     setMutating(true);
     setErrorMsg(null);
     try {
-      if (pendingMutation.kind === 'create') {
-        if (pendingMutation.targetScope === 'google' && isConnected) {
-          const created = await createGoogleContact(pendingMutation.input);
-          setContacts((prev) =>
-            [created, ...prev].sort((a, b) => a.displayName.localeCompare(b.displayName))
-          );
-          setStatusMsg(`Saved "${created.displayName}" to Google Contacts.`);
-        } else {
-          const created = saveLocalContact(pendingMutation.input);
-          setContacts((prev) =>
-            [created, ...prev].sort((a, b) => a.displayName.localeCompare(b.displayName))
-          );
-          setStatusMsg(`Saved "${created.displayName}" on this device.`);
-        }
+      if (pendingMutation.kind === 'unsync') {
+        unsyncPhoneContacts();
+        setContacts([]);
+        setHasSynced(false);
+        setSearchQuery('');
+        setStatusMsg('Contacts unsynced. You can tap Sync Contacts anytime to sync again.');
+      } else if (pendingMutation.kind === 'create') {
+        const created = saveLocalContact(pendingMutation.input);
+        const nextList = getLocalContacts();
+        setContacts(nextList);
+        setHasSynced(true);
+        setStatusMsg(`Saved "${created.displayName}" to contacts.`);
       } else if (pendingMutation.kind === 'update') {
-        if (pendingMutation.target.source === 'local') {
-          const updated = saveLocalContact(
-            pendingMutation.input,
-            pendingMutation.target.resourceName
-          );
-          setContacts((prev) =>
-            prev
-              .map((c) => (c.resourceName === updated.resourceName ? updated : c))
-              .sort((a, b) => a.displayName.localeCompare(b.displayName))
-          );
-          setStatusMsg(`Updated "${updated.displayName}".`);
-        } else {
-          const updated = await updateGoogleContact(
-            pendingMutation.target.resourceName,
-            pendingMutation.target.etag,
-            pendingMutation.input
-          );
-          setContacts((prev) =>
-            prev
-              .map((c) => (c.resourceName === updated.resourceName ? updated : c))
-              .sort((a, b) => a.displayName.localeCompare(b.displayName))
-          );
-          setStatusMsg(`Updated "${updated.displayName}".`);
-        }
+        const updated = saveLocalContact(
+          pendingMutation.input,
+          pendingMutation.target.resourceName
+        );
+        setContacts(getLocalContacts());
+        setStatusMsg(`Updated "${updated.displayName}".`);
       } else if (pendingMutation.kind === 'delete') {
-        if (pendingMutation.target.source === 'local') {
-          deleteLocalContact(pendingMutation.target.resourceName);
-          setContacts((prev) =>
-            prev.filter((c) => c.resourceName !== pendingMutation.target.resourceName)
-          );
-          setStatusMsg(`Removed "${pendingMutation.target.displayName}" from device contacts.`);
-        } else {
-          await deleteGoogleContact(pendingMutation.target.resourceName);
-          setContacts((prev) =>
-            prev.filter((c) => c.resourceName !== pendingMutation.target.resourceName)
-          );
-          setStatusMsg(`Deleted "${pendingMutation.target.displayName}" from Google Contacts.`);
+        deleteLocalContact(pendingMutation.target.resourceName);
+        const remaining = getLocalContacts();
+        setContacts(remaining);
+        if (remaining.length === 0) {
+          setHasSynced(false);
         }
+        setStatusMsg(`Removed "${pendingMutation.target.displayName}" from contacts.`);
       }
       haptics.success();
       setPendingMutation(null);
@@ -430,11 +292,9 @@ export const GoogleContactsSheet: React.FC<GoogleContactsSheetProps> = ({
       onClose={onClose}
       title="Contacts"
       subtitle={
-        isConnected && authState.user?.email
-          ? `Google synced · ${contacts.length} contacts`
-          : contacts.length > 0
-            ? `${contacts.length} contact${contacts.length === 1 ? '' : 's'} ready for calls & WhatsApp`
-            : 'Phone & Google directory for voice calls'
+        isCurrentlySynced
+          ? `${contacts.length} contact${contacts.length === 1 ? '' : 's'} synced for calls & WhatsApp`
+          : 'Not synced · Tap Sync Contacts whenever you want'
       }
     >
       <input
@@ -446,8 +306,8 @@ export const GoogleContactsSheet: React.FC<GoogleContactsSheetProps> = ({
         aria-hidden="true"
       />
       <div className="space-y-3.5">
-        {/* Connection & Import Toolbar */}
-        {!isConnected ? (
+        {/* Manual Sync / Resync / Unsync Toolbar */}
+        {!isCurrentlySynced ? (
           <div className="rounded-3xl clay-card p-4 space-y-3.5">
             <div className="flex items-start gap-3">
               <div className="w-10 h-10 rounded-2xl clay-inset flex items-center justify-center text-[#2C6769] dark:text-[#63BEB9] shrink-0">
@@ -455,40 +315,13 @@ export const GoogleContactsSheet: React.FC<GoogleContactsSheetProps> = ({
               </div>
               <div className="min-w-0">
                 <h3 className="font-display text-sm font-semibold text-[#1F1B18] dark:text-[#F4EEE6]">
-                  Connect Contacts for Voice Calling
+                  Sync Phone Contacts When You Choose
                 </h3>
                 <p className="text-xs text-[#6B6259] dark:text-[#A89C8E] mt-0.5 leading-relaxed">
-                  Import directly from your phone without signing in, or connect Google Contacts so JARVIS can call &amp; WhatsApp people by name.
+                  Your contacts are never synced automatically on install. Tap <strong>Sync Contacts</strong> below whenever you want JARVIS to call or WhatsApp people by name.
                 </p>
               </div>
             </div>
-
-            {/* Actionable Firebase Authorized Domain Fix Card */}
-            {unauthorizedDomain && (
-              <div className="rounded-2xl bg-[#FDF1EE] dark:bg-[#2F1B18] border border-[#E5B0A4] dark:border-[#6B332C] p-3 text-xs text-[#8E2A1C] dark:text-[#F5B4A8] space-y-2">
-                <div className="flex items-start gap-2">
-                  <AlertCircle size={15} className="shrink-0 mt-0.5 text-[#C94B30] dark:text-[#F07A5B]" />
-                  <div className="min-w-0 space-y-1">
-                    <p className="font-semibold">Domain not yet authorized in Firebase</p>
-                    <p className="text-[11px] leading-relaxed opacity-90">
-                      To enable Google Sign-In on this website, add this domain in{' '}
-                      <strong>Firebase Console &rarr; Authentication &rarr; Settings &rarr; Authorized domains</strong>. You can still use <strong>Import from Phone</strong> or <strong>Add Contact</strong> right now.
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleCopyDomain}
-                  className="w-full min-h-[40px] rounded-xl bg-[#FFFDF9] dark:bg-[#221614] border border-[#E5B0A4]/80 dark:border-[#6B332C] px-3 flex items-center justify-between gap-2 text-[11px] font-mono text-[#1F1B18] dark:text-[#F4EEE6]"
-                >
-                  <span className="truncate">{unauthorizedDomain}</span>
-                  <span className="inline-flex items-center gap-1 text-[#C94B30] dark:text-[#F07A5B] font-sans font-semibold shrink-0">
-                    {copiedDomain ? <Check size={12} /> : <Copy size={12} />}
-                    <span>{copiedDomain ? 'Copied' : 'Copy'}</span>
-                  </span>
-                </button>
-              </div>
-            )}
 
             {errorMsg && (
               <div className="rounded-2xl bg-[#FDF1EE] dark:bg-[#2F1B18] border border-[#E5B0A4] dark:border-[#6B332C] px-3.5 py-2.5 text-xs text-[#8E2A1C] dark:text-[#F5B4A8] flex items-start gap-2 text-left">
@@ -526,130 +359,80 @@ export const GoogleContactsSheet: React.FC<GoogleContactsSheetProps> = ({
               </div>
             )}
 
-            {/* Quick Local / Phone Picker Actions (Work with zero login!) */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {pickerSupported && (
-                <button
-                  type="button"
-                  disabled={importingPhone}
-                  onClick={() => void handleImportFromPhone()}
-                  className="min-h-[44px] px-3.5 rounded-2xl clay-btn-teal text-xs font-semibold flex items-center justify-center gap-2 whitespace-nowrap disabled:opacity-60"
-                >
-                  {importingPhone ? (
-                    <Loader2 size={14} className="animate-spin" />
-                  ) : importMode === 'vcf_file' ? (
-                    <Upload size={14} />
-                  ) : (
-                    <Smartphone size={14} />
-                  )}
-                  <span>
-                    {importingPhone
-                      ? 'Importing...'
-                      : importMode === 'native_android'
-                        ? 'Sync Phonebook'
-                        : importMode === 'vcf_file'
-                          ? 'Import Contacts File'
-                          : 'Import from Phone'}
-                  </span>
-                </button>
-              )}
+              <button
+                type="button"
+                disabled={syncingPhone}
+                onClick={() => void handleSyncOrResyncContacts()}
+                className="min-h-[44px] px-3.5 rounded-2xl clay-btn-teal text-xs font-semibold flex items-center justify-center gap-2 whitespace-nowrap disabled:opacity-60"
+              >
+                {syncingPhone ? (
+                  <Loader2 size={14} className="animate-spin" />
+                ) : (
+                  <Smartphone size={14} />
+                )}
+                <span>{syncingPhone ? 'Syncing...' : 'Sync Contacts'}</span>
+              </button>
               <button
                 type="button"
                 onClick={openCreateForm}
-                className={`min-h-[44px] px-3.5 rounded-2xl clay-btn-soft text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6] flex items-center justify-center gap-1.5 whitespace-nowrap ${
-                  !pickerSupported ? 'sm:col-span-2' : ''
-                }`}
+                className="min-h-[44px] px-3.5 rounded-2xl clay-btn-soft text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6] flex items-center justify-center gap-1.5 whitespace-nowrap"
               >
                 <UserPlus size={14} className="text-[#2C6769] dark:text-[#63BEB9]" />
                 <span>Add Contact</span>
               </button>
             </div>
-
-            {/* Official Google Sign-In Button */}
-            <div className="flex justify-center pt-0.5">
-              <button
-                type="button"
-                disabled={signingIn}
-                onClick={() => void handleSignIn()}
-                className="w-full inline-flex items-center justify-center gap-3 min-h-[44px] px-5 rounded-full bg-[#FFFFFF] hover:bg-[#F8F9FA] active:bg-[#F1F3F4] border border-[#747775] text-[#1F1F1F] dark:bg-[#131314] dark:hover:bg-[#1F1F21] dark:active:bg-[#2A2A2D] dark:border-[#8E918F] dark:text-[#E3E3E3] text-sm font-medium shadow-sm transition-colors disabled:opacity-60"
-              >
-                {signingIn ? (
-                  <Loader2 size={16} className="animate-spin text-[#4285F4]" />
-                ) : (
-                  <GoogleLogoSvg />
-                )}
-                <span>{signingIn ? 'Signing in...' : 'Sign in with Google'}</span>
-              </button>
-            </div>
           </div>
         ) : (
-          <div className="rounded-2xl clay-card px-3.5 py-2.5 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5 min-w-0">
-              {authState.user?.photoURL ? (
-                <img
-                  src={authState.user.photoURL}
-                  alt={authState.user.displayName || 'Google account'}
-                  referrerPolicy="no-referrer"
-                  className="w-8 h-8 rounded-full object-cover shrink-0 border border-[#1F1B18]/10 dark:border-[#F4EEE6]/14"
-                />
-              ) : (
-                <div className="w-8 h-8 rounded-full clay-inset flex items-center justify-center text-xs font-bold text-[#2C6769] dark:text-[#63BEB9] shrink-0">
-                  {(authState.user?.displayName || 'G').slice(0, 1).toUpperCase()}
+          <div className="rounded-3xl clay-card p-3.5 space-y-3">
+            <div className="flex items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-2xl clay-inset flex items-center justify-center text-[#2C6769] dark:text-[#63BEB9] shrink-0">
+                  <Smartphone size={16} />
                 </div>
-              )}
-              <div className="min-w-0">
-                <p className="text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate">
-                  {authState.user?.displayName || 'Google Account'}
-                </p>
-                <p className="text-[11px] text-[#6B6259] dark:text-[#A89C8E] truncate">
-                  {contacts.length} contacts synced
-                </p>
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate">
+                    Phone Contacts Synced
+                  </p>
+                  <p className="text-[11px] text-[#6B6259] dark:text-[#A89C8E] truncate">
+                    {contacts.length} contact{contacts.length === 1 ? '' : 's'} available
+                  </p>
+                </div>
               </div>
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              {pickerSupported && (
-                <button
-                  type="button"
-                  disabled={importingPhone}
-                  onClick={() => void handleImportFromPhone()}
-                  aria-label="Import from phone contacts"
-                  className="min-h-[38px] min-w-[38px] rounded-xl clay-btn-soft flex items-center justify-center text-[#2C6769] dark:text-[#63BEB9]"
-                >
-                  {importingPhone ? (
-                    <Loader2 size={14} className="animate-spin" />
-                  ) : (
-                    <Smartphone size={14} />
-                  )}
-                </button>
-              )}
+
               <button
                 type="button"
                 onClick={openCreateForm}
                 aria-label="New contact"
-                className="min-h-[38px] px-2.5 rounded-xl clay-btn-teal text-xs font-semibold flex items-center gap-1"
+                className="min-h-[36px] px-3 rounded-xl clay-btn-soft text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6] flex items-center gap-1.5 shrink-0"
               >
-                <UserPlus size={13} />
+                <UserPlus size={13} className="text-[#2C6769] dark:text-[#63BEB9]" />
                 <span>Add</span>
               </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
+                disabled={syncingPhone}
+                onClick={() => void handleSyncOrResyncContacts()}
+                className="min-h-[40px] px-3 rounded-2xl clay-btn-teal text-xs font-semibold flex items-center justify-center gap-1.5 disabled:opacity-60"
+              >
+                <RefreshCw size={13} className={syncingPhone ? 'animate-spin' : ''} />
+                <span>{syncingPhone ? 'Resyncing...' : 'Resync Contacts'}</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={syncingPhone || mutating}
                 onClick={() => {
                   haptics.light();
-                  void loadContacts();
+                  setPendingMutation({ kind: 'unsync' });
                 }}
-                disabled={loading}
-                aria-label="Refresh contacts"
-                className="min-h-[38px] min-w-[38px] rounded-xl clay-btn-soft flex items-center justify-center text-[#5A5148] dark:text-[#C9BEB0]"
+                className="min-h-[40px] px-3 rounded-2xl clay-btn-soft text-xs font-semibold text-[#8E2A1C] dark:text-[#F27D76] flex items-center justify-center gap-1.5 disabled:opacity-60"
               >
-                <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleSignOut()}
-                aria-label="Sign out"
-                className="min-h-[38px] min-w-[38px] rounded-xl clay-btn-soft flex items-center justify-center text-[#5A5148] hover:text-[#B93232] dark:text-[#C9BEB0] dark:hover:text-[#F27D76]"
-              >
-                <LogOut size={14} />
+                <Unlink size={13} />
+                <span>Unsync Contacts</span>
               </button>
             </div>
           </div>
@@ -661,44 +444,46 @@ export const GoogleContactsSheet: React.FC<GoogleContactsSheetProps> = ({
           </div>
         )}
 
-        {isConnected && errorMsg && (
+        {isCurrentlySynced && errorMsg && (
           <div className="rounded-2xl bg-[#FDF1EE] dark:bg-[#2F1B18] border border-[#E5B0A4] dark:border-[#6B332C] px-3.5 py-2.5 text-xs text-[#8E2A1C] dark:text-[#F5B4A8] flex items-start gap-2">
             <AlertCircle size={15} className="shrink-0 mt-0.5 text-[#C94B30] dark:text-[#F07A5B]" />
             <span>{errorMsg}</span>
           </div>
         )}
 
-        {/* Mandatory Confirmation Banner for Create / Update / Delete */}
+        {/* Confirmation Banner for Create / Update / Delete / Unsync */}
         {pendingMutation && (
           <div className="rounded-3xl bg-[#FCF5EC] dark:bg-[#2E2318] border border-[#E5B0A4] dark:border-[#6B4230] p-4 space-y-3 shadow-sm">
             <div className="flex items-start gap-2.5">
               <ShieldAlert size={18} className="text-[#C94B30] dark:text-[#F07A5B] shrink-0 mt-0.5" />
               <div className="min-w-0 flex-1 space-y-1">
                 <p className="text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6]">
-                  {pendingMutation.kind === 'delete'
-                    ? `Delete "${pendingMutation.target.displayName}"?`
-                    : pendingMutation.kind === 'update'
-                      ? `Confirm updating "${pendingMutation.target.displayName}"?`
-                      : `Confirm saving "${[
-                          pendingMutation.input.givenName,
-                          pendingMutation.input.familyName,
-                        ]
-                          .filter(Boolean)
-                          .join(' ')}"?`}
+                  {pendingMutation.kind === 'unsync'
+                    ? 'Unsync all contacts from JARVIS?'
+                    : pendingMutation.kind === 'delete'
+                      ? `Delete "${pendingMutation.target.displayName}"?`
+                      : pendingMutation.kind === 'update'
+                        ? `Confirm updating "${pendingMutation.target.displayName}"?`
+                        : `Confirm saving "${[
+                            pendingMutation.input.givenName,
+                            pendingMutation.input.familyName,
+                          ]
+                            .filter(Boolean)
+                            .join(' ')}"?`}
                 </p>
                 <p className="text-[11px] text-[#6B5A4C] dark:text-[#D1C0AE] leading-relaxed">
-                  {pendingMutation.kind === 'delete'
-                    ? pendingMutation.target.source === 'local'
-                      ? 'This will remove the contact from your JARVIS on-device contacts.'
-                      : 'This will remove the contact from your Google Contacts account.'
-                    : [
-                        pendingMutation.input.phone && `Phone: ${pendingMutation.input.phone}`,
-                        pendingMutation.input.email && `Email: ${pendingMutation.input.email}`,
-                        pendingMutation.input.organization &&
-                          `Org: ${pendingMutation.input.organization}`,
-                      ]
-                        .filter(Boolean)
-                        .join(' · ') || 'Name-only contact entry.'}
+                  {pendingMutation.kind === 'unsync'
+                    ? 'This will remove synced contacts from JARVIS (your phone contacts remain untouched). You can tap Sync Contacts anytime to sync again.'
+                    : pendingMutation.kind === 'delete'
+                      ? 'This will remove the contact from your JARVIS synced contacts.'
+                      : [
+                          pendingMutation.input.phone && `Phone: ${pendingMutation.input.phone}`,
+                          pendingMutation.input.email && `Email: ${pendingMutation.input.email}`,
+                          pendingMutation.input.organization &&
+                            `Org: ${pendingMutation.input.organization}`,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ') || 'Name-only contact entry.'}
                 </p>
               </div>
             </div>
@@ -708,12 +493,18 @@ export const GoogleContactsSheet: React.FC<GoogleContactsSheetProps> = ({
                 disabled={mutating}
                 onClick={() => void handleExecuteConfirmedMutation()}
                 className={`min-h-[40px] px-4 rounded-xl text-xs font-semibold flex items-center gap-1.5 disabled:opacity-60 ${
-                  pendingMutation.kind === 'delete' ? 'clay-btn-danger' : 'clay-btn-primary'
+                  pendingMutation.kind === 'delete' || pendingMutation.kind === 'unsync'
+                    ? 'clay-btn-danger'
+                    : 'clay-btn-primary'
                 }`}
               >
                 {mutating ? <Loader2 size={13} className="animate-spin" /> : null}
                 <span>
-                  {pendingMutation.kind === 'delete' ? 'Confirm Delete' : 'Confirm & Save'}
+                  {pendingMutation.kind === 'unsync'
+                    ? 'Confirm Unsync'
+                    : pendingMutation.kind === 'delete'
+                      ? 'Confirm Delete'
+                      : 'Confirm & Save'}
                 </span>
               </button>
               <button
@@ -736,11 +527,7 @@ export const GoogleContactsSheet: React.FC<GoogleContactsSheetProps> = ({
           <form onSubmit={handleRequestSave} className="rounded-3xl clay-card p-4 space-y-2.5">
             <div className="flex items-center justify-between">
               <p className="text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6]">
-                {editorMode === 'edit'
-                  ? 'Edit Contact'
-                  : isConnected
-                    ? 'New Google Contact'
-                    : 'New Device Contact'}
+                {editorMode === 'edit' ? 'Edit Contact' : 'New Contact'}
               </p>
               <button
                 type="button"
@@ -809,8 +596,8 @@ export const GoogleContactsSheet: React.FC<GoogleContactsSheetProps> = ({
           </form>
         )}
 
-        {/* Unified Contacts Search & List (shown whenever connected OR local contacts exist) */}
-        {(isConnected || contacts.length > 0) && (
+        {/* Contacts Search & List (shown when synced) */}
+        {isCurrentlySynced && (
           <>
             <div className="relative">
               <Search
@@ -821,30 +608,25 @@ export const GoogleContactsSheet: React.FC<GoogleContactsSheetProps> = ({
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search contacts by name, phone, or email"
+                placeholder="Search synced contacts by name, phone, or email"
                 className="w-full min-h-[44px] rounded-2xl clay-inset pl-10 pr-4 text-xs text-[#1F1B18] dark:text-[#F4EEE6] placeholder-[#8A8075] dark:placeholder-[#8E8275] outline-none"
               />
             </div>
 
-            {loading ? (
-              <div className="py-10 flex items-center justify-center gap-2 text-xs text-[#6B6259] dark:text-[#A89C8E]">
-                <Loader2 size={16} className="animate-spin text-[#2C6769] dark:text-[#63BEB9]" />
-                <span>Loading Contacts...</span>
-              </div>
-            ) : filteredContacts.length === 0 ? (
+            {filteredContacts.length === 0 ? (
               <div className="py-8 text-center rounded-3xl clay-inset px-4">
                 <p className="text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6]">
-                  {searchQuery.trim() ? 'No matching contacts found' : 'No contacts saved yet'}
+                  {searchQuery.trim() ? 'No matching contacts found' : 'No contacts synced yet'}
                 </p>
                 <p className="text-[11px] text-[#6B6259] dark:text-[#A89C8E] mt-1">
                   {searchQuery.trim()
-                    ? 'Try another name, phone number, or email.'
-                    : 'Import from your phone or tap Add above.'}
+                    ? 'Try another name or tap Resync Contacts above.'
+                    : 'Tap Resync Contacts or Add above.'}
                 </p>
               </div>
             ) : (
               <div className="space-y-2 max-h-[50vh] overflow-y-auto pr-0.5 custom-scrollbar">
-                {filteredContacts.slice(0, 80).map((contact) => {
+                {filteredContacts.slice(0, 120).map((contact) => {
                   const primaryPhone = contact.phones[0]?.value || '';
                   const cleanDigits = primaryPhone.replace(/[^\d]/g, '');
                   const waHref = cleanDigits
@@ -880,11 +662,6 @@ export const GoogleContactsSheet: React.FC<GoogleContactsSheetProps> = ({
                             <p className="text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate">
                               {contact.displayName}
                             </p>
-                            {(contact.source === 'local' || contact.source === 'device') && (
-                              <span className="text-[9px] font-medium px-1.5 py-0.5 rounded-md bg-[#EDE7DC] dark:bg-[#2E2620] text-[#6B6259] dark:text-[#B5A99B] shrink-0">
-                                {contact.source === 'device' ? 'Device' : 'Phone'}
-                              </span>
-                            )}
                             {showPhoneticBadge && (
                               <span className="text-[9px] font-medium px-1.5 py-0.5 rounded-md bg-[#2C6769]/12 dark:bg-[#63BEB9]/16 text-[#2C6769] dark:text-[#63BEB9] shrink-0">
                                 Sound match

@@ -1145,7 +1145,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = React.memo(
                 Start a conversation
               </h2>
               <p className="text-xs text-[#6B6259] dark:text-[#A89C8E] max-w-xs mt-1.5 leading-relaxed">
-                Ask anything in Hinglish or English, attach photos or videos, or swipe right to use Voice Hub.
+                Ask anything in Hindi, Bengali, or English, attach photos or videos, or swipe right to use Voice Hub.
               </p>
             </div>
           ) : (

@@ -2510,9 +2510,9 @@ export async function executeAutomationAction(
           summary: `Unsupported language "${requested || 'unknown'}". Locked to ${activeMeta.label}.`,
           response: {
             status: 'rejected_unsupported_language',
-            activeLanguage: active,
-            allowedLanguages: ['hinglish', 'english', 'benglish'],
-            directive: `LANGUAGE LOCK UNCHANGED (${active.toUpperCase()}). "${requested}" is NOT permitted. Politely decline in ${activeMeta.label} and offer only Hinglish, English, or Benglish.`,
+            activeLanguage: activeMeta.label,
+            allowedLanguages: ['Hindi', 'English', 'Bengali'],
+            directive: `LANGUAGE LOCK UNCHANGED (${activeMeta.label.toUpperCase()}). "${requested}" is NOT permitted. Politely decline in ${activeMeta.label} and offer only Hindi, English, or Bengali. NEVER say the technical terms "Hinglish" or "Benglish".`,
           },
         };
       }
@@ -2524,14 +2524,14 @@ export async function executeAutomationAction(
         summary: `Language permanently locked to ${meta.label}`,
         response: {
           status: 'success',
-          lockedLanguage: saved,
+          lockedLanguage: meta.label,
           label: meta.label,
           directive:
             saved === 'benglish'
-              ? 'SYSTEM LANGUAGE LOCK UPDATED TO BENGLISH. From this exact word onward, reply and speak EXCLUSIVELY in natural Roman-script Benglish (never Bengali Unicode script, never Hindi/Hinglish, never pure English) until the user explicitly switches.'
+              ? 'SYSTEM LANGUAGE LOCK UPDATED TO BENGLISH (Roman-script conversational Bengali + English). From this exact word onward, always talk and reply in natural Roman-script Benglish (never Bengali Unicode script). CRITICAL: In your confirmation sentence to the user, say the language name as "Bengali" instead of the technical word "Benglish" (e.g., "Nishchoi Sir, ekhon theke ami aapnar sathe Bengali tei kotha bolbo").'
               : saved === 'english'
                 ? 'SYSTEM LANGUAGE LOCK UPDATED TO ENGLISH. From this exact word onward, reply and speak EXCLUSIVELY in polished, concise Butler English until the user explicitly switches.'
-                : 'SYSTEM LANGUAGE LOCK UPDATED TO HINGLISH. From this exact word onward, reply and speak EXCLUSIVELY in natural Roman-script Hinglish (never Devanagari Unicode script, never Benglish, never pure English) until the user explicitly switches.',
+                : 'SYSTEM LANGUAGE LOCK UPDATED TO HINGLISH (Roman-script conversational Hindi + English). From this exact word onward, always talk and reply in natural Roman-script Hinglish (never Devanagari Unicode script). CRITICAL: In your confirmation sentence to the user, say the language name as "Hindi" instead of the technical word "Hinglish" (e.g., "Bilkul Sir, ab main aap se Hindi mein hi baat karunga").',
         },
       };
     }

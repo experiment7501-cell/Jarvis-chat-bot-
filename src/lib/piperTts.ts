@@ -15,7 +15,7 @@ import {
 } from './hinglishPhonetics';
 
 export const PIPER_VOICE_ID = 'hi_IN-pratham-medium';
-export const PIPER_VOICE_LABEL = 'hi_IN-pratham-medium (Hindi / Hinglish)';
+export const PIPER_VOICE_LABEL = 'hi_IN-pratham-medium (Hindi)';
 export const PIPER_MODEL_APPROX_BYTES = 63_516_050;
 
 const RHASSPY_PIPER_BASE = 'https://huggingface.co/rhasspy/piper-voices/resolve/main';

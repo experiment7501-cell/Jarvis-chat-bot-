@@ -61,6 +61,13 @@ jobs:
       - name: Make Gradle wrapper executable
         run: chmod +x android/gradlew
 
+      - name: Restore permanent Android APK signing keystore
+        run: |
+          if [ -f android/app/jarvis-signing.keystore.base64 ]; then
+            tr -d '\r\n ' < android/app/jarvis-signing.keystore.base64 | base64 -d > android/app/jarvis-signing.keystore
+            ls -lh android/app/jarvis-signing.keystore
+          fi
+
       - name: Build installable Android APK
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon
