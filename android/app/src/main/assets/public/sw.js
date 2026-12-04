@@ -90,7 +90,7 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "revision": "1d857da3195e5ad308c5ac2d0fdd5a8e"
   }, {
     "url": "index.html",
-    "revision": "1e591dbf1a5a07882051fa0962a591bc"
+    "revision": "df4f2765ca9601fb43cf18bd0530d5da"
   }, {
     "url": "icon.svg",
     "revision": "7ec90d59071d0af944f32975f9986810"
@@ -110,10 +110,10 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "url": "apple-touch-icon.png",
     "revision": "ea924cee90603e6d4a4a61331e39434e"
   }, {
-    "url": "assets/web-D5OjFrhh.js",
+    "url": "assets/web-DQVzutfv.js",
     "revision": null
   }, {
-    "url": "assets/web-CuexfaYc.js",
+    "url": "assets/web-CJK69z1B.js",
     "revision": null
   }, {
     "url": "assets/vendor-motion-DNzNwbgK.js",
@@ -122,7 +122,7 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "url": "assets/vendor-markdown-DlWhhWyK.js",
     "revision": null
   }, {
-    "url": "assets/vendor-icons-BFYecJ1H.js",
+    "url": "assets/vendor-icons-K3QAu6V4.js",
     "revision": null
   }, {
     "url": "assets/vendor-genai-CtOmp5a-.js",
@@ -131,7 +131,7 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "url": "assets/vendor-firebase-WEcXRABl.js",
     "revision": null
   }, {
-    "url": "assets/pcBridgeScript-gBI7PWYn.js",
+    "url": "assets/pcBridgeScript-o7jDmTZf.js",
     "revision": null
   }, {
     "url": "assets/ort.wasm.bundle.min-DHez3PoD.js",
@@ -140,28 +140,28 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "url": "assets/liveAudioEngine-D4WnYgK8.js",
     "revision": null
   }, {
-    "url": "assets/index-BhuJTE0W.css",
+    "url": "assets/index-DDtrKETS.js",
     "revision": null
   }, {
-    "url": "assets/index-BD8ovklZ.js",
+    "url": "assets/index-BPj-AR7a.css",
     "revision": null
   }, {
-    "url": "assets/googleContacts-g53AIctJ.js",
+    "url": "assets/googleContacts-D3tJUYhb.js",
     "revision": null
   }, {
     "url": "assets/contactMatcher-DhgVuWuZ.js",
     "revision": null
   }, {
-    "url": "assets/SettingsSheetContent-D-goT_zR.js",
+    "url": "assets/SettingsSheetContent-4WRBJIrl.js",
     "revision": null
   }, {
-    "url": "assets/LiveVoiceMode-DtfiJ8AK.js",
+    "url": "assets/LiveVoiceMode-D_wxlDb1.js",
     "revision": null
   }, {
-    "url": "assets/LiveVisionMode-CAyUIcMF.js",
+    "url": "assets/LiveVisionMode-BBepK82R.js",
     "revision": null
   }, {
-    "url": "assets/GoogleContactsSheet-CcKJ6K1t.js",
+    "url": "assets/GoogleContactsSheet-BBGu9RoY.js",
     "revision": null
   }, {
     "url": "assets/aistudio/Screenshot_20261204-155557_Chrome_7980e221.png",
@@ -199,7 +199,7 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
   }], {});
   workbox.cleanupOutdatedCaches();
   workbox.registerRoute(new workbox.NavigationRoute(workbox.createHandlerBoundToURL("index.html"), {
-    denylist: [/^\/api\//, /^\/piper\//]
+    denylist: [/^\/api\//, /^\/piper\//, /\.ps1$/i, /\.py$/i]
   }));
   workbox.registerRoute(/^\/piper\/.*/i, new workbox.CacheFirst({
     "cacheName": "local-piper-wasm-cache",

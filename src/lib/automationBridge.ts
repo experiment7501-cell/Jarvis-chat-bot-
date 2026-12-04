@@ -43,25 +43,67 @@ export function getBridgeUrl(): string {
   }
 }
 
-export function setBridgeUrl(rawUrl: string): { ok: boolean; value: string; error?: string } {
-  const trimmed = rawUrl.trim() || DEFAULT_LOCAL_BRIDGE_URL;
-  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) && !/^https?:\/\//i.test(trimmed)) {
-    return { ok: false, value: '', error: 'Use an http:// or https:// Local OS Bridge URL.' };
+export function isPrivateLanIpv4Host(hostname: string): boolean {
+  const clean = hostname.trim();
+  if (/^192\.168\.\d{1,3}\.\d{1,3}$/.test(clean)) return true;
+  if (/^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(clean)) return true;
+  const m172 = /^172\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/.exec(clean);
+  if (m172) {
+    const second = Number(m172[1]);
+    return second >= 16 && second <= 31;
   }
-  const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `http://${trimmed}`;
+  return false;
+}
+
+export function normalizeBridgeUrl(rawUrl: string): { ok: boolean; value: string; error?: string } {
+  let trimmed = (rawUrl || '').trim();
+  if (!trimmed) {
+    return { ok: true, value: DEFAULT_LOCAL_BRIDGE_URL };
+  }
+  // Handle spoken/typed shorthand like "local host" or "local host:8765"
+  trimmed = trimmed.replace(/^local\s+host\b/i, 'localhost');
+
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) && !/^https?:\/\//i.test(trimmed)) {
+    return { ok: false, value: '', error: 'Use an http:// or https:// Desktop Bridge URL.' };
+  }
+  const hasExplicitScheme = /^https?:\/\//i.test(trimmed);
+  const withScheme = hasExplicitScheme ? trimmed : `http://${trimmed}`;
   try {
     const parsed = new URL(withScheme);
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-      return { ok: false, value: '', error: 'Use an http:// or https:// Local OS Bridge URL.' };
+      return { ok: false, value: '', error: 'Use an http:// or https:// Desktop Bridge URL.' };
+    }
+    const lowerHost = parsed.hostname.toLowerCase();
+    const isLoopback = lowerHost === 'localhost' || lowerHost === '127.0.0.1';
+    const isLanIp = isPrivateLanIpv4Host(lowerHost);
+
+    // Canonicalize localhost -> 127.0.0.1 to avoid 300ms Windows IPv6 ::1 fallback latency
+    if (lowerHost === 'localhost') {
+      parsed.hostname = '127.0.0.1';
+    }
+    // Auto-append default bridge port 8765 when omitted on localhost / 127.0.0.1 / private LAN IP
+    if (!parsed.port && parsed.protocol === 'http:' && (isLoopback || isLanIp)) {
+      parsed.port = '8765';
     }
     const clean = parsed.origin.replace(/\/+$/, '');
-    if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
-      localStorage.setItem(STORAGE_BRIDGE_URL_KEY, clean);
-    }
     return { ok: true, value: clean };
   } catch {
-    return { ok: false, value: '', error: 'Enter a valid Local OS Bridge URL (e.g. http://127.0.0.1:8765).' };
+    return {
+      ok: false,
+      value: '',
+      error: 'Enter a valid PC Bridge address (e.g. http://192.168.1.10:8765 or localhost).',
+    };
   }
+}
+
+export function setBridgeUrl(rawUrl: string): { ok: boolean; value: string; error?: string } {
+  const normalized = normalizeBridgeUrl(rawUrl);
+  if (!normalized.ok) return normalized;
+  if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+    localStorage.setItem(STORAGE_BRIDGE_URL_KEY, normalized.value);
+  }
+  invalidateBridgeHealthCache();
+  return normalized;
 }
 
 export function getBridgeToken(): string {
@@ -318,6 +360,19 @@ export interface AndroidAutomationPluginInterface {
     success: boolean;
     json?: string;
     message?: string;
+  }>;
+  bridgeHttpRequest(options: {
+    url: string;
+    method: 'GET' | 'POST';
+    token?: string;
+    body?: string;
+    timeoutMs?: number;
+  }): Promise<{
+    success: boolean;
+    status: number;
+    body?: string;
+    timeout?: boolean;
+    error?: string;
   }>;
   addListener(
     eventName: 'nativeBackgroundCommand',
@@ -1037,6 +1092,11 @@ export interface BridgeHealthResult {
   version?: string;
   mcpEnabled?: boolean;
   capabilities?: Record<string, boolean>;
+  localIps?: string[];
+  universalUrl?: string;
+  lanMode?: boolean;
+  routeMode?: 'direct' | 'same_pc_loopback' | 'native_android_lan';
+  normalizedUrl?: string;
   error?: string;
 }
 
@@ -1222,9 +1282,130 @@ export function isSensitiveBridgeAction(
 const BRIDGE_HEALTH_CACHE_TTL_MS = 4000;
 let cachedBridgeHealth: { key: string; at: number; result: BridgeHealthResult } | null = null;
 let inflightBridgeHealth: { key: string; promise: Promise<BridgeHealthResult> } | null = null;
+// Maps verified same-PC LAN origin (e.g. "http://192.168.1.12:8765") -> "http://127.0.0.1:8765"
+// ONLY populated after /health on loopback proves localIps contains that exact LAN IP.
+const verifiedSamePcLoopbackMap = new Map<string, string>();
 
 export function invalidateBridgeHealthCache(): void {
   cachedBridgeHealth = null;
+  verifiedSamePcLoopbackMap.clear();
+}
+
+interface RawBridgeHttpResponse {
+  ok: boolean;
+  status: number;
+  text: string;
+  timeout?: boolean;
+  networkError?: string;
+}
+
+function getHttpsLanLoopbackCandidate(baseUrl: string): { lanHost: string; loopbackOrigin: string } | null {
+  if (isNativeApp() || typeof window === 'undefined') return null;
+  if (window.location.protocol !== 'https:') return null;
+  try {
+    const parsed = new URL(baseUrl);
+    if (parsed.protocol !== 'http:') return null;
+    if (!isPrivateLanIpv4Host(parsed.hostname)) return null;
+    const port = parsed.port || '8765';
+    return {
+      lanHost: parsed.hostname,
+      loopbackOrigin: `http://127.0.0.1:${port}`,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function rawBridgeHttpCall(options: {
+  url: string;
+  method: 'GET' | 'POST';
+  token?: string;
+  body?: string;
+  timeoutMs: number;
+}): Promise<RawBridgeHttpResponse> {
+  // 1. Native Android APK -> Java HttpURLConnection (bypasses WebView allowMixedContent=false safely)
+  if (isNativeApp()) {
+    try {
+      const res = await AndroidAutomation.bridgeHttpRequest({
+        url: options.url,
+        method: options.method,
+        ...(options.token ? { token: options.token } : {}),
+        ...(options.body !== undefined ? { body: options.body } : {}),
+        timeoutMs: options.timeoutMs,
+      });
+      if (res.status === 0) {
+        return {
+          ok: false,
+          status: 0,
+          text: '',
+          timeout: Boolean(res.timeout),
+          networkError: res.error || 'Could not reach PC Bridge over Wi-Fi.',
+        };
+      }
+      return {
+        ok: Boolean(res.success),
+        status: res.status,
+        text: res.body || '',
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        status: 0,
+        text: '',
+        networkError: err instanceof Error ? err.message : 'Native Android bridge transport error.',
+      };
+    }
+  }
+
+  // 2. Browser / Desktop Web -> standard fetch with AbortController
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), options.timeoutMs);
+  try {
+    const headers: Record<string, string> = {};
+    if (options.method === 'POST') {
+      headers['Content-Type'] = 'application/json';
+    }
+    if (options.token) {
+      headers['X-Bridge-Token'] = options.token;
+    }
+    const res = await fetch(options.url, {
+      method: options.method,
+      headers,
+      signal: controller.signal,
+      ...(options.method === 'POST' ? { body: options.body ?? '{}' } : {}),
+    });
+    const text = await res.text().catch(() => '');
+    return {
+      ok: res.ok,
+      status: res.status,
+      text,
+    };
+  } catch (err) {
+    const isAbort = err instanceof Error && err.name === 'AbortError';
+    return {
+      ok: false,
+      status: 0,
+      text: '',
+      timeout: isAbort,
+      networkError: err instanceof Error ? err.message : 'Network error',
+    };
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+interface ParsedBridgeHealthJson {
+  status?: string;
+  platform?: string;
+  hostname?: string;
+  version?: string;
+  mcp?: boolean;
+  port?: number;
+  lanMode?: boolean;
+  localIps?: string[];
+  universalUrl?: string;
+  capabilities?: Record<string, boolean>;
+  message?: string;
 }
 
 export async function testLocalBridgeHealth(
@@ -1232,7 +1413,16 @@ export async function testLocalBridgeHealth(
   overrideToken?: string,
   options?: { forceFresh?: boolean }
 ): Promise<BridgeHealthResult> {
-  const baseUrl = (overrideUrl ?? getBridgeUrl()).trim().replace(/\/+$/, '');
+  const rawInput = (overrideUrl ?? getBridgeUrl()).trim();
+  const normalized = normalizeBridgeUrl(rawInput);
+  if (!normalized.ok) {
+    return {
+      online: false,
+      latencyMs: 1,
+      error: normalized.error || 'Enter a valid Desktop Bridge URL.',
+    };
+  }
+  const baseUrl = normalized.value;
   const token = (overrideToken ?? getBridgeToken()).trim();
   const cacheKey = `${baseUrl}|${token}`;
   const forceFresh = options?.forceFresh ?? overrideUrl !== undefined;
@@ -1252,76 +1442,163 @@ export async function testLocalBridgeHealth(
 
   const probePromise = (async (): Promise<BridgeHealthResult> => {
     const started = performance.now();
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 2600);
 
     try {
-      const headers: Record<string, string> = {};
-      if (token) headers['X-Bridge-Token'] = token;
-
-      const res = await fetch(`${baseUrl}/health`, {
-        method: 'GET',
-        headers,
-        signal: controller.signal,
-      });
-      const latencyMs = Math.max(1, Math.round(performance.now() - started));
-
-      if (!res.ok) {
+      // Android APK cannot reach a PC via loopback (127.0.0.1 on Android means the phone itself)
+      if (isNativeApp() && /^https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?$/i.test(baseUrl)) {
         const fail: BridgeHealthResult = {
           online: false,
-          latencyMs,
-          error: `Bridge responded with HTTP ${res.status}.`,
+          latencyMs: 1,
+          normalizedUrl: baseUrl,
+          error:
+            'Paste your PC Universal Address (e.g. http://192.168.1.x:8765) and Bridge Token shown by the PowerShell setup.',
         };
         cachedBridgeHealth = { key: cacheKey, at: Date.now(), result: fail };
         return fail;
       }
 
-      const data = (await res.json().catch(() => ({}))) as {
-        status?: string;
-        platform?: string;
-        hostname?: string;
-        version?: string;
-        mcp?: boolean;
-        capabilities?: Record<string, boolean>;
-      };
+      // Same-PC HTTPS Website with a private LAN IPv4 (e.g. http://192.168.1.12:8765):
+      // Browsers block HTTPS -> HTTP LAN IP (Mixed Content), so verify identity on 127.0.0.1:<port>/health.
+      const lanLoopbackCandidate = getHttpsLanLoopbackCandidate(baseUrl);
+      if (lanLoopbackCandidate) {
+        const localRes = await rawBridgeHttpCall({
+          url: `${lanLoopbackCandidate.loopbackOrigin}/health`,
+          method: 'GET',
+          token,
+          timeoutMs: 2600,
+        });
+        const latencyMs = Math.max(1, Math.round(performance.now() - started));
+
+        if (localRes.status === 401) {
+          const authFail: BridgeHealthResult = {
+            online: false,
+            latencyMs,
+            normalizedUrl: baseUrl,
+            error: 'Invalid Bridge Token — paste the exact Bridge Token printed by PowerShell.',
+          };
+          cachedBridgeHealth = { key: cacheKey, at: Date.now(), result: authFail };
+          return authFail;
+        }
+
+        if (localRes.ok) {
+          const data = (() => {
+            try {
+              return JSON.parse(localRes.text) as ParsedBridgeHealthJson;
+            } catch {
+              return {} as ParsedBridgeHealthJson;
+            }
+          })();
+          const reportedIps = Array.isArray(data.localIps) ? data.localIps : [];
+          if (reportedIps.includes(lanLoopbackCandidate.lanHost)) {
+            verifiedSamePcLoopbackMap.set(baseUrl, lanLoopbackCandidate.loopbackOrigin);
+            const okResult: BridgeHealthResult = {
+              online: true,
+              latencyMs,
+              platform: data.platform || 'Desktop OS',
+              hostname: data.hostname,
+              version: data.version || '4.2',
+              mcpEnabled: Boolean(data.mcp),
+              capabilities: data.capabilities,
+              localIps: reportedIps,
+              universalUrl: data.universalUrl || baseUrl,
+              lanMode: Boolean(data.lanMode),
+              routeMode: 'same_pc_loopback',
+              normalizedUrl: baseUrl,
+            };
+            cachedBridgeHealth = { key: cacheKey, at: Date.now(), result: okResult };
+            return okResult;
+          }
+
+          verifiedSamePcLoopbackMap.delete(baseUrl);
+          const mismatchFail: BridgeHealthResult = {
+            online: false,
+            latencyMs,
+            normalizedUrl: baseUrl,
+            error:
+              reportedIps.length > 0
+                ? `This PC's active address is http://${reportedIps[0]}:${data.port || 8765}, not ${baseUrl}. Use this PC's address or control remote PCs from the JARVIS Android APK.`
+                : 'Address points to another PC on the network. From an HTTPS website, use the JARVIS Android APK or an HTTPS tunnel for remote PCs.',
+          };
+          cachedBridgeHealth = { key: cacheKey, at: Date.now(), result: mismatchFail };
+          return mismatchFail;
+        }
+
+        verifiedSamePcLoopbackMap.delete(baseUrl);
+        const offlineSamePc: BridgeHealthResult = {
+          online: false,
+          latencyMs,
+          normalizedUrl: baseUrl,
+          error: localRes.timeout
+            ? 'Timed out reaching Desktop Bridge on this PC (2.6s).'
+            : 'Desktop Bridge is offline on this PC. Run the 1-line PowerShell setup above, then tap Test Bridge.',
+        };
+        cachedBridgeHealth = { key: cacheKey, at: Date.now(), result: offlineSamePc };
+        return offlineSamePc;
+      }
+
+      // Direct path (PC localhost / HTTPS tunnel / Native Android APK via Java HttpURLConnection)
+      const res = await rawBridgeHttpCall({
+        url: `${baseUrl}/health`,
+        method: 'GET',
+        token,
+        timeoutMs: 3200,
+      });
+      const latencyMs = Math.max(1, Math.round(performance.now() - started));
+
+      if (res.status === 401) {
+        const authFail: BridgeHealthResult = {
+          online: false,
+          latencyMs,
+          normalizedUrl: baseUrl,
+          error: 'Invalid Bridge Token — paste the exact Bridge Token printed by PowerShell.',
+        };
+        cachedBridgeHealth = { key: cacheKey, at: Date.now(), result: authFail };
+        return authFail;
+      }
+
+      if (!res.ok) {
+        const fail: BridgeHealthResult = {
+          online: false,
+          latencyMs,
+          normalizedUrl: baseUrl,
+          error:
+            res.status > 0
+              ? `Bridge responded with HTTP ${res.status}.`
+              : res.timeout
+                ? 'Timed out reaching PC Bridge. Make sure PC & phone are on the same Wi-Fi and Windows Firewall allows port 8765.'
+                : isNativeApp()
+                  ? 'Could not reach PC Bridge over Wi-Fi. Confirm both devices are on the same Wi-Fi, the PC Bridge is running, and Windows Firewall allows port 8765.'
+                  : 'Desktop Bridge is offline. Run the 1-line PowerShell setup above on your PC.',
+        };
+        cachedBridgeHealth = { key: cacheKey, at: Date.now(), result: fail };
+        return fail;
+      }
+
+      const data = (() => {
+        try {
+          return JSON.parse(res.text) as ParsedBridgeHealthJson;
+        } catch {
+          return {} as ParsedBridgeHealthJson;
+        }
+      })();
+
       const okResult: BridgeHealthResult = {
         online: true,
         latencyMs,
         platform: data.platform || 'Desktop OS',
         hostname: data.hostname,
-        version: data.version || '4.1',
+        version: data.version || '4.2',
         mcpEnabled: Boolean(data.mcp),
         capabilities: data.capabilities,
+        localIps: Array.isArray(data.localIps) ? data.localIps : undefined,
+        universalUrl: data.universalUrl,
+        lanMode: Boolean(data.lanMode),
+        routeMode: isNativeApp() ? 'native_android_lan' : 'direct',
+        normalizedUrl: baseUrl,
       };
       cachedBridgeHealth = { key: cacheKey, at: Date.now(), result: okResult };
       return okResult;
-    } catch (err) {
-      const latencyMs = Math.max(1, Math.round(performance.now() - started));
-      const isMixedContent =
-        !isNativeApp() &&
-        typeof window !== 'undefined' &&
-        window.location.protocol === 'https:' &&
-        baseUrl.startsWith('http://') &&
-        !baseUrl.includes('127.0.0.1') &&
-        !baseUrl.includes('localhost');
-      const isLoopbackOnMobile =
-        isNativeApp() && (baseUrl.includes('127.0.0.1') || baseUrl.includes('localhost'));
-
-      const offlineResult: BridgeHealthResult = {
-        online: false,
-        latencyMs,
-        error: isMixedContent
-          ? 'HTTPS page cannot reach a remote HTTP LAN address directly unless localhost or tunneled.'
-          : isLoopbackOnMobile
-            ? 'Set your PC Wi-Fi LAN IP (e.g. http://192.168.1.x:8765) in Desktop Bridge URL and run `python jarvis_os_bridge.py` on your PC.'
-            : err instanceof Error && err.name === 'AbortError'
-              ? 'Timed out reaching Desktop Bridge (2.6s).'
-              : 'Desktop Bridge is offline. Run `python jarvis_os_bridge.py` on your PC.',
-      };
-      cachedBridgeHealth = { key: cacheKey, at: Date.now(), result: offlineResult };
-      return offlineResult;
     } finally {
-      window.clearTimeout(timer);
       if (inflightBridgeHealth?.key === cacheKey) {
         inflightBridgeHealth = null;
       }
@@ -1384,64 +1661,59 @@ export async function executeBridgeCommand(
   action: string,
   params: Record<string, unknown> = {}
 ): Promise<AutomationExecutionResult> {
-  const baseUrl = getBridgeUrl();
+  const normalized = normalizeBridgeUrl(getBridgeUrl());
+  const baseUrl = normalized.ok ? normalized.value : DEFAULT_LOCAL_BRIDGE_URL;
   const token = getBridgeToken();
   const normalizedParams = normalizeBridgeParams(action, params);
   const timeoutMs = getBridgeActionTimeoutMs(action);
-  const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
 
-  try {
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (token) headers['X-Bridge-Token'] = token;
-
-    const res = await fetch(`${baseUrl}/execute`, {
-      method: 'POST',
-      headers,
-      signal: controller.signal,
-      body: JSON.stringify({ action, params: normalizedParams }),
-    });
-
-    const data = (await res.json().catch(() => ({}))) as {
-      status?: string;
-      message?: string;
-      data?: Record<string, unknown>;
-      inlineImageBase64?: string;
-    };
-
-    if (!res.ok || data.status === 'error') {
-      const errMsg = data.message || `Bridge execution failed (HTTP ${res.status}).`;
-      return {
-        ok: false,
-        tier: 'pc_bridge',
-        summary: errMsg,
-        response: { status: 'error', message: errMsg },
-      };
+  // Resolve verified same-PC loopback transport when HTTPS desktop website uses PC's Universal LAN IP
+  let targetOrigin = baseUrl;
+  const lanLoopbackCandidate = getHttpsLanLoopbackCandidate(baseUrl);
+  if (lanLoopbackCandidate) {
+    const cachedLoopback = verifiedSamePcLoopbackMap.get(baseUrl);
+    if (cachedLoopback) {
+      targetOrigin = cachedLoopback;
+    } else {
+      const verified = await testLocalBridgeHealth(baseUrl, token, { forceFresh: true });
+      if (!verified.online) {
+        return {
+          ok: false,
+          tier: 'pc_bridge',
+          summary: verified.error || 'Desktop Bridge is offline.',
+          response: { status: 'offline', message: verified.error || 'Desktop Bridge is offline.' },
+          launchAction: {
+            uri: '#open_desktop_bridge_settings',
+            label: 'Open Desktop Bridge Settings',
+            requiresTap: true,
+            actionType: 'open_settings',
+          },
+        };
+      }
+      targetOrigin = verifiedSamePcLoopbackMap.get(baseUrl) || baseUrl;
     }
+  }
 
-    const summary = data.message || `Executed ${action} on local PC.`;
-    return {
-      ok: true,
-      tier: 'pc_bridge',
-      summary,
-      response: {
-        status: 'success',
-        message: summary,
-        ...(data.data ? { data: data.data } : {}),
-      },
-      ...(data.inlineImageBase64 ? { inlineImageBase64: data.inlineImageBase64 } : {}),
-    };
-  } catch (err) {
+  const res = await rawBridgeHttpCall({
+    url: `${targetOrigin}/execute`,
+    method: 'POST',
+    token,
+    body: JSON.stringify({ action, params: normalizedParams }),
+    timeoutMs,
+  });
+
+  if (res.status === 0) {
     invalidateBridgeHealthCache();
-    const isAbort = err instanceof Error && err.name === 'AbortError';
-    const offlineMsg = isAbort
+    const offlineMsg = res.timeout
       ? `Desktop Bridge timed out running ${action}.`
-      : 'Desktop Bridge is offline on port 8765. Start `python jarvis_os_bridge.py` on your PC (downloadable in Settings → Desktop Bridge).';
+      : isNativeApp()
+        ? 'Could not reach your PC Bridge over Wi-Fi. Confirm PC Bridge is running and both devices share the same Wi-Fi.'
+        : 'Desktop Bridge is offline on port 8765. Run the 1-line PowerShell setup in Settings → Desktop PC Automation.';
     return {
       ok: false,
       tier: 'pc_bridge',
       summary: offlineMsg,
-      response: { status: isAbort ? 'timeout' : 'offline', message: offlineMsg },
+      response: { status: res.timeout ? 'timeout' : 'offline', message: offlineMsg },
       launchAction: {
         uri: '#open_desktop_bridge_settings',
         label: 'Open Desktop Bridge Settings',
@@ -1449,9 +1721,51 @@ export async function executeBridgeCommand(
         actionType: 'open_settings',
       },
     };
-  } finally {
-    window.clearTimeout(timer);
   }
+
+  const data = (() => {
+    try {
+      return JSON.parse(res.text) as {
+        status?: string;
+        message?: string;
+        data?: Record<string, unknown>;
+        inlineImageBase64?: string;
+      };
+    } catch {
+      return {} as {
+        status?: string;
+        message?: string;
+        data?: Record<string, unknown>;
+        inlineImageBase64?: string;
+      };
+    }
+  })();
+
+  if (!res.ok || data.status === 'error') {
+    const errMsg =
+      res.status === 401
+        ? 'Invalid Bridge Token. Update your token in Settings → Desktop PC Automation.'
+        : data.message || `Bridge execution failed (HTTP ${res.status}).`;
+    return {
+      ok: false,
+      tier: 'pc_bridge',
+      summary: errMsg,
+      response: { status: 'error', message: errMsg },
+    };
+  }
+
+  const summary = data.message || `Executed ${action} on local PC.`;
+  return {
+    ok: true,
+    tier: 'pc_bridge',
+    summary,
+    response: {
+      status: 'success',
+      message: summary,
+      ...(data.data ? { data: data.data } : {}),
+    },
+    ...(data.inlineImageBase64 ? { inlineImageBase64: data.inlineImageBase64 } : {}),
+  };
 }
 
 // ============================================================================

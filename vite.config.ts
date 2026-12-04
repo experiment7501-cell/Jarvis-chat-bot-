@@ -102,7 +102,7 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
         globIgnores: ['**/piper/**'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-        navigateFallbackDenylist: [/^\/api\//, /^\/piper\//],
+        navigateFallbackDenylist: [/^\/api\//, /^\/piper\//, /\.ps1$/i, /\.py$/i],
         runtimeCaching: [
           {
             urlPattern: /^\/piper\/.*/i,

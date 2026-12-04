@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-JARVIS Local OS Companion Bridge & PC Home MCP Server (jarvis_os_bridge.py v4.1)
+JARVIS Local OS Companion Bridge & PC Home MCP Server (jarvis_os_bridge.py v4.2)
 --------------------------------------------------------------------------------
 Production-grade native Windows / macOS / Linux desktop automation for JARVIS:
   - App Launch & Smart Termination (75+ OS aliases, Start Menu/Desktop .lnk, UWP)
@@ -10,13 +10,15 @@ Production-grade native Windows / macOS / Linux desktop automation for JARVIS:
   - Audio, Media & Brightness (exact 0-100% CoreAudio/Win32 volume, brightness up/down/set, media transport)
   - Live PC Screen Vision & Inspection (mss/PIL fast screenshot + resolution + active window + visible windows + cursor)
   - Safe File System & Clipboard (Desktop/Downloads/Documents shortcuts, list, search, exists, read, write, move, recycle)
+  - Universal Single-Address Mode (works identically in Website JARVIS on same PC & Android APK over Wi-Fi)
   - Chrome/Edge Private Network Access (PNA) + CORS + HTTP/1.1 Keep-Alive + TCP_NODELAY for ultra-low latency
   - MCP JSON-RPC 2.0 Server (/mcp endpoint compatible with pchomemcp & MCP clients)
 
 Quick Start:
-  1. Optional recommended packages (all core Windows controls work even without them):
+  1. Recommended one-command Windows setup from JARVIS Settings -> Desktop PC Automation
+  2. Manual packages (optional on Windows; all core controls work even without them):
      pip install pyautogui psutil pyperclip pygetwindow pillow mss pycaw comtypes screen-brightness-control
-  2. Run:
+  3. Run:
      python jarvis_os_bridge.py
 """
 
@@ -24,6 +26,7 @@ import base64
 import ctypes
 import ctypes.wintypes
 import io
+import ipaddress
 import json
 import os
 import platform
@@ -37,13 +40,71 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-HOST = os.environ.get("JARVIS_BRIDGE_HOST", "127.0.0.1")
-PORT = int(os.environ.get("JARVIS_BRIDGE_PORT", "8765"))
-BRIDGE_TOKEN = os.environ.get("JARVIS_BRIDGE_TOKEN", "").strip()
 OS_NAME = platform.system().lower()
 IS_WINDOWS = OS_NAME.startswith("win")
 IS_MAC = OS_NAME == "darwin"
-BRIDGE_VERSION = "4.1"
+BRIDGE_VERSION = "4.2"
+
+
+def _get_bridge_data_dir() -> Path:
+    script_dir = Path(__file__).resolve().parent
+    if (script_dir / "config.json").exists():
+        return script_dir
+    if IS_WINDOWS:
+        base = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
+        return Path(base) / "JarvisPCBridge"
+    return Path.home() / ".config" / "jarvis-pc-bridge"
+
+
+def _setup_windowless_streams() -> None:
+    """Prevents AttributeError crashes when launched silently via pythonw.exe (stdout/stderr are None)."""
+    if sys.stdout is not None and sys.stderr is not None:
+        return
+    try:
+        log_dir = _get_bridge_data_dir()
+        log_dir.mkdir(parents=True, exist_ok=True)
+        log_file = log_dir / "bridge.log"
+        # Keep log file compact across reboots (truncate if > 256KB)
+        mode = "w" if (log_file.exists() and log_file.stat().st_size > 262144) else "a"
+        stream = open(log_file, mode, encoding="utf-8", errors="replace", buffering=1)
+        if sys.stdout is None:
+            sys.stdout = stream
+        if sys.stderr is None:
+            sys.stderr = stream
+    except Exception:
+        devnull = open(os.devnull, "w", encoding="utf-8")
+        if sys.stdout is None:
+            sys.stdout = devnull
+        if sys.stderr is None:
+            sys.stderr = devnull
+
+
+_setup_windowless_streams()
+
+
+def _load_persisted_config() -> dict:
+    candidates = [
+        Path(__file__).resolve().parent / "config.json",
+        _get_bridge_data_dir() / "config.json",
+    ]
+    for cfg_path in candidates:
+        try:
+            if cfg_path.exists() and cfg_path.is_file():
+                data = json.loads(cfg_path.read_text(encoding="utf-8-sig"))
+                if isinstance(data, dict):
+                    return data
+        except Exception:
+            pass
+    return {}
+
+
+_SAVED_CFG = _load_persisted_config()
+HOST = (os.environ.get("JARVIS_BRIDGE_HOST") or str(_SAVED_CFG.get("host") or "127.0.0.1")).strip()
+try:
+    PORT = int(os.environ.get("JARVIS_BRIDGE_PORT") or _SAVED_CFG.get("port") or 8765)
+except Exception:
+    PORT = 8765
+BRIDGE_TOKEN = (os.environ.get("JARVIS_BRIDGE_TOKEN") or str(_SAVED_CFG.get("token") or "")).strip()
 STATIC_OS_LABEL = f"{platform.system()} {platform.release()}"
 STATIC_HOSTNAME = socket.gethostname()
 STATIC_ARCH = platform.machine()
@@ -1645,6 +1706,55 @@ MCP_TOOLS = [
 ]
 
 
+def get_local_lan_ips() -> list[str]:
+    """Returns active non-loopback, non-link-local IPv4 addresses for this PC (primary Wi-Fi/LAN IP first)."""
+    ordered: list[str] = []
+
+    def _add_if_valid(ip_str: str) -> None:
+        clean = (ip_str or "").strip()
+        if not clean or clean in ordered:
+            return
+        try:
+            addr = ipaddress.IPv4Address(clean)
+            if addr.is_loopback or addr.is_link_local or addr.is_unspecified or addr.is_multicast:
+                return
+            ordered.append(clean)
+        except Exception:
+            pass
+
+    # 1. Primary outbound route IP (most reliable active Wi-Fi/Ethernet adapter)
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.settimeout(0.4)
+        s.connect(("8.8.8.8", 80))
+        _add_if_valid(s.getsockname()[0])
+        s.close()
+    except Exception:
+        pass
+
+    # 2. psutil interface enumeration (if installed)
+    if psutil is not None:
+        try:
+            for if_name, addrs in psutil.net_if_addrs().items():
+                lower_if = if_name.lower()
+                if any(v in lower_if for v in ("vethernet", "vmware", "virtualbox", "wsl", "docker", "loopback")):
+                    continue
+                for a in addrs:
+                    if getattr(a, "family", None) == socket.AF_INET:
+                        _add_if_valid(a.address)
+        except Exception:
+            pass
+
+    # 3. Hostname resolution fallback
+    try:
+        for ip in socket.gethostbyname_ex(STATIC_HOSTNAME)[2]:
+            _add_if_valid(ip)
+    except Exception:
+        pass
+
+    return ordered[:6]
+
+
 def get_bridge_capabilities() -> dict:
     return {
         "screenVision": bool(mss_lib or ImageGrab or pyautogui or IS_WINDOWS or IS_MAC),
@@ -1675,8 +1785,12 @@ class JarvisBridgeHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
     def log_message(self, format: str, *args):
-        # Keep console output clean and concise
-        sys.stdout.write(f"[JARVIS Bridge] {self.command} {self.path} -> {args[1] if len(args) > 1 else ''}\n")
+        # Keep console output clean and safe under windowless pythonw.exe
+        if sys.stdout is not None:
+            try:
+                sys.stdout.write(f"[JARVIS Bridge] {self.command} {self.path} -> {args[1] if len(args) > 1 else ''}\n")
+            except Exception:
+                pass
 
     def _send_cors(self):
         origin = self.headers.get("Origin") or "*"
@@ -1716,12 +1830,21 @@ class JarvisBridgeHandler(BaseHTTPRequestHandler):
             if not self._check_auth():
                 self._send_json(401, {"status": "error", "message": "Invalid X-Bridge-Token"})
                 return
+            lan_ips = get_local_lan_ips()
+            lan_enabled = HOST in ("0.0.0.0", "::", "")
+            universal_url = (
+                f"http://{lan_ips[0]}:{PORT}" if (lan_enabled and lan_ips) else f"http://127.0.0.1:{PORT}"
+            )
             self._send_json(200, {
                 "status": "ok",
                 "version": BRIDGE_VERSION,
                 "mcp": True,
                 "platform": STATIC_OS_LABEL,
                 "hostname": STATIC_HOSTNAME,
+                "port": PORT,
+                "lanMode": lan_enabled,
+                "localIps": lan_ips,
+                "universalUrl": universal_url,
                 "capabilities": get_bridge_capabilities(),
             })
         elif self.path.startswith("/mcp"):
@@ -1815,7 +1938,20 @@ class JarvisBridgeHandler(BaseHTTPRequestHandler):
             self._send_json(500, {"status": "error", "message": str(exc)})
 
 
+def _write_pid_file() -> None:
+    try:
+        pid_dir = _get_bridge_data_dir()
+        pid_dir.mkdir(parents=True, exist_ok=True)
+        (pid_dir / "bridge.pid").write_text(str(os.getpid()), encoding="utf-8")
+    except Exception:
+        pass
+
+
 if __name__ == "__main__":
+    _write_pid_file()
+    lan_ips = get_local_lan_ips()
     print(f"JARVIS Local OS Bridge & PC Home MCP v{BRIDGE_VERSION} listening on http://{HOST}:{PORT}")
-    print(f"Platform: {STATIC_OS_LABEL} | MCP Endpoint: http://{HOST}:{PORT}/mcp")
+    if HOST in ("0.0.0.0", "::", "") and lan_ips:
+        print(f"Universal Address (PC Website + Android APK): http://{lan_ips[0]}:{PORT}")
+    print(f"Platform: {STATIC_OS_LABEL} | MCP Endpoint: http://127.0.0.1:{PORT}/mcp")
     FastJarvisHTTPServer((HOST, PORT), JarvisBridgeHandler).serve_forever()

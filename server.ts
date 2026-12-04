@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import express from 'express';
+import fs from 'fs';
 import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -1994,6 +1995,23 @@ async function startServer() {
       },
     })
   );
+
+  // Serve PC automation installer & Python companion bridge cleanly as plain text
+  // with no-cache headers so PowerShell Invoke-RestMethod always gets fresh script source.
+  const servePublicCompanionScript = (routePath: string, fileName: string) => {
+    app.get(routePath, (_req, res, next) => {
+      const candidate = path.join(__dirname, 'public', fileName);
+      if (!fs.existsSync(candidate)) {
+        next();
+        return;
+      }
+      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      res.sendFile(candidate);
+    });
+  };
+  servePublicCompanionScript('/install-jarvis-pc.ps1', 'install-jarvis-pc.ps1');
+  servePublicCompanionScript('/jarvis_os_bridge.py', 'jarvis_os_bridge.py');
 
   if (!isProd) {
     const { createServer: createViteServer } = await import('vite');

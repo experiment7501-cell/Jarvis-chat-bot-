@@ -8,9 +8,18 @@
       "maxDuration": 60
     }
   },
+  "headers": [
+    {
+      "source": "/(install-jarvis-pc\\.ps1|jarvis_os_bridge\\.py)",
+      "headers": [
+        { "key": "Content-Type", "value": "text/plain; charset=utf-8" },
+        { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
+      ]
+    }
+  ],
   "rewrites": [
     {
-      "source": "/((?!api/).*)",
+      "source": "/((?!api/|install-jarvis-pc\\.ps1|jarvis_os_bridge\\.py).*)",
       "destination": "/index.html"
     }
   ]

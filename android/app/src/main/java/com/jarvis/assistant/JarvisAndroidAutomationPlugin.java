@@ -4404,6 +4404,115 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
         });
     }
 
+    /**
+     * Native HTTP transport for Desktop PC Bridge (/health and /execute) so the Android APK
+     * (running on https://localhost with allowMixedContent=false) can seamlessly reach the
+     * user's PC Bridge over Wi-Fi LAN (http://192.168.x.x:8765) using the exact same address
+     * used by the PC Website.
+     */
+    @PluginMethod
+    public void bridgeHttpRequest(PluginCall call) {
+        final String rawUrl = call.getString("url", "").trim();
+        final String rawMethod = call.getString("method", "GET").trim().toUpperCase(Locale.ROOT);
+        final String token = call.getString("token", "").trim();
+        final String body = call.getString("body", "");
+        final int requestedTimeout = call.getInt("timeoutMs", 8000);
+        final int timeoutMs = Math.max(1000, Math.min(25000, requestedTimeout));
+
+        if (rawUrl.isEmpty()) {
+            resolveFailure(call, "Missing PC Bridge URL.");
+            return;
+        }
+
+        final String method = "POST".equals(rawMethod) ? "POST" : "GET";
+
+        bgExecutor.execute(() -> {
+            java.net.HttpURLConnection conn = null;
+            try {
+                java.net.URL parsed = new java.net.URL(rawUrl);
+                String protocol = parsed.getProtocol() != null ? parsed.getProtocol().toLowerCase(Locale.ROOT) : "";
+                String path = parsed.getPath() != null ? parsed.getPath() : "";
+                if (!"http".equals(protocol) && !"https".equals(protocol)) {
+                    resolveFailure(call, "Only http:// or https:// PC Bridge URLs are allowed.");
+                    return;
+                }
+                if (!path.startsWith("/health") && !path.startsWith("/execute")) {
+                    resolveFailure(call, "Bridge transport only permits /health and /execute endpoints.");
+                    return;
+                }
+
+                conn = (java.net.HttpURLConnection) parsed.openConnection();
+                conn.setRequestMethod(method);
+                conn.setConnectTimeout(Math.min(timeoutMs, 4000));
+                conn.setReadTimeout(timeoutMs);
+                conn.setUseCaches(false);
+                conn.setDoInput(true);
+                conn.setRequestProperty("Accept", "application/json");
+                if (!token.isEmpty()) {
+                    conn.setRequestProperty("X-Bridge-Token", token);
+                }
+
+                if ("POST".equals(method)) {
+                    byte[] payload = (body != null ? body : "{}").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                    conn.setDoOutput(true);
+                    conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                    conn.setFixedLengthStreamingMode(payload.length);
+                    try (java.io.OutputStream os = conn.getOutputStream()) {
+                        os.write(payload);
+                        os.flush();
+                    }
+                }
+
+                int statusCode = conn.getResponseCode();
+                java.io.InputStream stream = (statusCode >= 200 && statusCode < 400)
+                        ? conn.getInputStream()
+                        : conn.getErrorStream();
+
+                String responseBody = "";
+                if (stream != null) {
+                    try (java.io.InputStream in = stream;
+                         java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream()) {
+                        byte[] buf = new byte[8192];
+                        int total = 0;
+                        final int maxBytes = 8 * 1024 * 1024;
+                        int n;
+                        while ((n = in.read(buf)) > 0) {
+                            total += n;
+                            if (total > maxBytes) {
+                                break;
+                            }
+                            bos.write(buf, 0, n);
+                        }
+                        responseBody = new String(bos.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
+                    }
+                }
+
+                JSObject ret = new JSObject();
+                ret.put("success", statusCode >= 200 && statusCode < 300);
+                ret.put("status", statusCode);
+                ret.put("body", responseBody);
+                call.resolve(ret);
+            } catch (java.net.SocketTimeoutException te) {
+                JSObject ret = new JSObject();
+                ret.put("success", false);
+                ret.put("status", 0);
+                ret.put("timeout", true);
+                ret.put("error", "Timed out connecting to PC Bridge.");
+                call.resolve(ret);
+            } catch (Exception e) {
+                JSObject ret = new JSObject();
+                ret.put("success", false);
+                ret.put("status", 0);
+                ret.put("error", e.getMessage() != null ? e.getMessage() : "Could not reach PC Bridge.");
+                call.resolve(ret);
+            } finally {
+                if (conn != null) {
+                    conn.disconnect();
+                }
+            }
+        });
+    }
+
     private void resolveSuccess(PluginCall call, String message) {
         JSObject ret = new JSObject();
         ret.put("success", true);
