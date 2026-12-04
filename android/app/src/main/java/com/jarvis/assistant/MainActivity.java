@@ -286,9 +286,7 @@ public class MainActivity extends BridgeActivity {
                 return false;
             }
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            if (intent.resolveActivity(getPackageManager()) != null) {
-                startActivity(intent);
-            }
+            startActivity(intent);
             return true;
         } catch (Exception ignored) {
             return true;

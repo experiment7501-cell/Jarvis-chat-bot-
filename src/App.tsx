@@ -2041,6 +2041,7 @@ function JarvisShell() {
             onOpenLiveVoice={handleOpenLiveVoice}
             onOpenLiveVision={handleOpenLiveVision}
             onOpenChat={handleOpenChatPane}
+            onOpenSettings={handleOpenSettings}
             onSelectSuggestion={handleSelectSuggestion}
           />
         </section>

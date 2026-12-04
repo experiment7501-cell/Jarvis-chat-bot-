@@ -59,7 +59,10 @@ import java.util.concurrent.Executors;
     name = "AndroidAutomation",
     permissions = {
         @Permission(strings = { Manifest.permission.CALL_PHONE }, alias = "callPhone"),
-        @Permission(strings = { Manifest.permission.READ_CONTACTS }, alias = "contacts")
+        @Permission(strings = { Manifest.permission.READ_CONTACTS }, alias = "contacts"),
+        @Permission(strings = { Manifest.permission.RECORD_AUDIO }, alias = "microphone"),
+        @Permission(strings = { Manifest.permission.CAMERA }, alias = "camera"),
+        @Permission(strings = { Manifest.permission.POST_NOTIFICATIONS }, alias = "notifications")
     }
 )
 public class JarvisAndroidAutomationPlugin extends Plugin {
@@ -371,10 +374,27 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
         boolean screenShareActive = mpRunning || accStreamRunning;
         String screenShareMode = mpRunning ? "media_projection" : (accStreamRunning ? "accessibility" : "none");
 
+        boolean microphone = ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO)
+                == PackageManager.PERMISSION_GRANTED;
+        boolean camera = ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA)
+                == PackageManager.PERMISSION_GRANTED;
+        boolean notifications = true;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            notifications = ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS)
+                    == PackageManager.PERMISSION_GRANTED;
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+            notifications = nm == null || nm.areNotificationsEnabled();
+        }
+        String manufacturer = Build.MANUFACTURER != null ? Build.MANUFACTURER.trim() : "Android";
+
         JSObject ret = new JSObject();
         ret.put("accessibility", accessibility);
         ret.put("callPhone", callPhone);
         ret.put("contacts", contacts);
+        ret.put("microphone", microphone);
+        ret.put("camera", camera);
+        ret.put("notifications", notifications);
         ret.put("overlay", overlay);
         ret.put("dndPolicy", dndPolicy);
         ret.put("writeSettings", writeSettings);
@@ -382,7 +402,21 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
         ret.put("screenShareActive", screenShareActive);
         ret.put("screenShareMode", screenShareMode);
         ret.put("canAccessibilityScreenshot", JarvisAccessibilityService.canTakeNativeAccessibilityScreenshot());
+        ret.put("manufacturer", manufacturer);
+        ret.put("oemSkin", detectOemSkinLabel(manufacturer));
         call.resolve(ret);
+    }
+
+    private String detectOemSkinLabel(String manufacturer) {
+        String m = manufacturer != null ? manufacturer.toLowerCase(Locale.ROOT) : "";
+        if (m.contains("xiaomi") || m.contains("redmi") || m.contains("poco")) return "MIUI / HyperOS";
+        if (m.contains("samsung")) return "Samsung OneUI";
+        if (m.contains("oppo") || m.contains("realme") || m.contains("oneplus")) return "ColorOS / OxygenOS";
+        if (m.contains("vivo") || m.contains("iqoo")) return "FuntouchOS / OriginOS";
+        if (m.contains("motorola") || m.contains("moto")) return "Motorola Hello UI";
+        if (m.contains("nothing")) return "Nothing OS";
+        if (m.contains("asus")) return "ROG / ZenUI";
+        return "Android";
     }
 
     @PluginMethod
@@ -470,17 +504,48 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
         call.resolve(ret);
     }
 
+    private void startSettingsIntentSafely(Context ctx, Intent primary, Intent fallback) {
+        if (primary != null) {
+            try {
+                primary.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(primary);
+                return;
+            } catch (Exception ignored) {
+            }
+        }
+        if (fallback != null) {
+            try {
+                fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(fallback);
+                return;
+            } catch (Exception ignored) {
+            }
+        }
+        try {
+            Intent appDetails = new Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:" + ctx.getPackageName())
+            );
+            appDetails.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(appDetails);
+        } catch (Exception ignored) {
+            Intent genericSettings = new Intent(Settings.ACTION_SETTINGS);
+            genericSettings.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(genericSettings);
+        }
+    }
+
     @PluginMethod
     public void openOverlaySettings(PluginCall call) {
         try {
             Context ctx = getContext();
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(ctx)) {
-                Intent intent = new Intent(
+                Intent primary = new Intent(
                     Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                     Uri.parse("package:" + ctx.getPackageName())
                 );
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                ctx.startActivity(intent);
+                Intent fallback = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION);
+                startSettingsIntentSafely(ctx, primary, fallback);
                 resolveSuccess(call, "Opened Display Over Other Apps permission screen.");
                 return;
             }
@@ -495,9 +560,9 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
         try {
             Context ctx = getContext();
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                Intent intent = new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS);
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                ctx.startActivity(intent);
+                Intent primary = new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS);
+                Intent fallback = new Intent(Settings.ACTION_SOUND_SETTINGS);
+                startSettingsIntentSafely(ctx, primary, fallback);
                 resolveSuccess(call, "Opened Do Not Disturb access settings.");
                 return;
             }
@@ -512,18 +577,183 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
         try {
             Context ctx = getContext();
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.System.canWrite(ctx)) {
-                Intent intent = new Intent(
+                Intent primary = new Intent(
                     Settings.ACTION_MANAGE_WRITE_SETTINGS,
                     Uri.parse("package:" + ctx.getPackageName())
                 );
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                ctx.startActivity(intent);
+                Intent fallback = new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS);
+                startSettingsIntentSafely(ctx, primary, fallback);
                 resolveSuccess(call, "Opened Modify System Settings permission screen.");
                 return;
             }
             resolveSuccess(call, "Modify System Settings permission already granted.");
         } catch (Exception e) {
             resolveFailure(call, "Could not open Write Settings permission: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void requestMicrophonePermission(PluginCall call) {
+        Context ctx = getContext();
+        if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO)
+                == PackageManager.PERMISSION_GRANTED) {
+            JSObject ret = new JSObject();
+            ret.put("success", true);
+            ret.put("granted", true);
+            ret.put("message", "Microphone permission is already granted.");
+            call.resolve(ret);
+            return;
+        }
+        requestPermissionForAlias("microphone", call, "requestMicrophonePermsCallback");
+    }
+
+    @PermissionCallback
+    private void requestMicrophonePermsCallback(PluginCall call) {
+        Context ctx = getContext();
+        boolean granted = ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO)
+                == PackageManager.PERMISSION_GRANTED;
+        if (granted && JarvisVoiceService.isKeepAliveRequested() && !JarvisVoiceService.isServiceRunning()) {
+            try {
+                Intent startIntent = JarvisVoiceService.buildPendingStartIntent(ctx);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    ctx.startForegroundService(startIntent);
+                } else {
+                    ctx.startService(startIntent);
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        JSObject ret = new JSObject();
+        ret.put("success", granted);
+        ret.put("granted", granted);
+        ret.put("message", granted ? "Microphone permission granted." : "Microphone permission denied.");
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void requestCameraPermission(PluginCall call) {
+        Context ctx = getContext();
+        if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA)
+                == PackageManager.PERMISSION_GRANTED) {
+            JSObject ret = new JSObject();
+            ret.put("success", true);
+            ret.put("granted", true);
+            ret.put("message", "Camera permission is already granted.");
+            call.resolve(ret);
+            return;
+        }
+        requestPermissionForAlias("camera", call, "requestCameraPermsCallback");
+    }
+
+    @PermissionCallback
+    private void requestCameraPermsCallback(PluginCall call) {
+        boolean granted = ContextCompat.checkSelfPermission(getContext(), Manifest.permission.CAMERA)
+                == PackageManager.PERMISSION_GRANTED;
+        JSObject ret = new JSObject();
+        ret.put("success", granted);
+        ret.put("granted", granted);
+        ret.put("message", granted ? "Camera permission granted." : "Camera permission denied.");
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void requestNotificationPermission(PluginCall call) {
+        Context ctx = getContext();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS)
+                    == PackageManager.PERMISSION_GRANTED) {
+                JSObject ret = new JSObject();
+                ret.put("success", true);
+                ret.put("granted", true);
+                ret.put("message", "Notifications permission is already granted.");
+                call.resolve(ret);
+                return;
+            }
+            requestPermissionForAlias("notifications", call, "requestNotificationsPermsCallback");
+            return;
+        }
+        try {
+            Intent intent = new Intent();
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                intent.setAction(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+                intent.putExtra(Settings.EXTRA_APP_PACKAGE, ctx.getPackageName());
+            } else {
+                intent.setAction(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                intent.setData(Uri.parse("package:" + ctx.getPackageName()));
+            }
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(intent);
+            JSObject ret = new JSObject();
+            ret.put("success", true);
+            ret.put("granted", true);
+            ret.put("message", "Opened Notification Settings.");
+            call.resolve(ret);
+        } catch (Exception e) {
+            resolveFailure(call, "Could not open Notification settings: " + e.getMessage());
+        }
+    }
+
+    @PermissionCallback
+    private void requestNotificationsPermsCallback(PluginCall call) {
+        boolean granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
+                || ContextCompat.checkSelfPermission(getContext(), Manifest.permission.POST_NOTIFICATIONS)
+                        == PackageManager.PERMISSION_GRANTED;
+        JSObject ret = new JSObject();
+        ret.put("success", granted);
+        ret.put("granted", granted);
+        ret.put("message", granted ? "Notification permission granted." : "Notification permission denied.");
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void openOemAutoStartSettings(PluginCall call) {
+        Context ctx = getContext();
+        String pkg = ctx.getPackageName();
+        android.content.ComponentName[] oemComponents = new android.content.ComponentName[]{
+            // Xiaomi MIUI / HyperOS
+            new android.content.ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"),
+            new android.content.ComponentName("com.miui.powerkeeper", "com.miui.powerkeeper.ui.HiddenAppsConfigActivity"),
+            // OPPO / Realme / OnePlus ColorOS & OxygenOS
+            new android.content.ComponentName("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"),
+            new android.content.ComponentName("com.oplus.safecenter", "com.oplus.safecenter.permission.startup.StartupAppListActivity"),
+            new android.content.ComponentName("com.coloros.oppoguardelf", "com.coloros.powermanager.fuelgaue.PowerUsageModelActivity"),
+            new android.content.ComponentName("com.oneplus.security", "com.oneplus.security.chainlaunch.view.ChainLaunchAppListActivity"),
+            // Vivo / iQOO FuntouchOS & OriginOS
+            new android.content.ComponentName("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"),
+            new android.content.ComponentName("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity"),
+            // Samsung OneUI Device Care
+            new android.content.ComponentName("com.samsung.android.lool", "com.samsung.android.sm.battery.ui.BatteryActivity"),
+            new android.content.ComponentName("com.samsung.android.sm", "com.samsung.android.sm.battery.ui.BatteryActivity"),
+            // ASUS / Huawei
+            new android.content.ComponentName("com.asus.mobilemanager", "com.asus.mobilemanager.autostart.AutoStartActivity"),
+            new android.content.ComponentName("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity")
+        };
+
+        for (android.content.ComponentName cn : oemComponents) {
+            try {
+                Intent oemIntent = new Intent();
+                oemIntent.setComponent(cn);
+                oemIntent.putExtra("package_name", pkg);
+                oemIntent.putExtra("pkg_name", pkg);
+                oemIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                if (oemIntent.resolveActivity(ctx.getPackageManager()) != null) {
+                    ctx.startActivity(oemIntent);
+                    resolveSuccess(call, "Opened OEM Background Autostart & Battery Protection settings.");
+                    return;
+                }
+            } catch (Exception ignored) {
+            }
+        }
+
+        // Universal fallback: App Info screen where user can set Battery -> Unrestricted
+        try {
+            Intent appDetails = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+            appDetails.setData(Uri.parse("package:" + pkg));
+            appDetails.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(appDetails);
+            resolveSuccess(call, "Opened App Settings (Set Battery to Unrestricted).");
+        } catch (Exception e) {
+            resolveFailure(call, "Could not open App Settings: " + e.getMessage());
         }
     }
 
@@ -2313,6 +2543,19 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
         }
 
         if (phone.isEmpty()) {
+            if (!contactName.isEmpty()) {
+                try {
+                    Intent dialerIntent = new Intent(Intent.ACTION_DIAL);
+                    dialerIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    getContext().startActivity(dialerIntent);
+                    String reason = getPermissionState("contacts") != PermissionState.GRANTED
+                        ? "Opened Phone Dialer for \"" + contactName + "\" (Grant Contacts permission in Settings for direct calling)."
+                        : "Could not find \"" + contactName + "\" in Contacts; opened Phone Dialer.";
+                    resolveSuccess(call, reason);
+                    return;
+                } catch (Exception ignored) {
+                }
+            }
             resolveFailure(call, "Missing phone number to call.");
             return;
         }
@@ -2856,52 +3099,50 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                 case "wifi_settings":
                 case "wifi_toggle":
                 case "wifi": {
-                    Intent panelIntent;
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        panelIntent = new Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY);
-                    } else {
-                        panelIntent = new Intent(Settings.ACTION_WIFI_SETTINGS);
-                    }
-                    panelIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    ctx.startActivity(panelIntent);
+                    Intent panelIntent = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+                        ? new Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY)
+                        : new Intent(Settings.ACTION_WIFI_SETTINGS);
+                    startSettingsIntentSafely(ctx, panelIntent, new Intent(Settings.ACTION_WIFI_SETTINGS));
                     resolveSuccess(call, "Opened Wi-Fi & Internet panel");
                     return;
                 }
                 case "volume_panel": {
-                    Intent panelIntent;
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        panelIntent = new Intent(Settings.Panel.ACTION_VOLUME);
-                    } else {
-                        panelIntent = new Intent(Settings.ACTION_SOUND_SETTINGS);
-                    }
-                    panelIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    ctx.startActivity(panelIntent);
+                    Intent panelIntent = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+                        ? new Intent(Settings.Panel.ACTION_VOLUME)
+                        : new Intent(Settings.ACTION_SOUND_SETTINGS);
+                    startSettingsIntentSafely(ctx, panelIntent, new Intent(Settings.ACTION_SOUND_SETTINGS));
                     resolveSuccess(call, "Opened Android Volume panel");
                     return;
                 }
                 case "bluetooth_settings":
                 case "bluetooth_toggle":
                 case "bluetooth": {
-                    Intent btIntent = new Intent(Settings.ACTION_BLUETOOTH_SETTINGS);
-                    btIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    ctx.startActivity(btIntent);
+                    startSettingsIntentSafely(
+                        ctx,
+                        new Intent(Settings.ACTION_BLUETOOTH_SETTINGS),
+                        new Intent(Settings.ACTION_WIRELESS_SETTINGS)
+                    );
                     resolveSuccess(call, "Opened Bluetooth Settings");
                     return;
                 }
                 case "hotspot_settings":
                 case "hotspot": {
-                    Intent hsIntent = new Intent(Settings.ACTION_WIRELESS_SETTINGS);
-                    hsIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    ctx.startActivity(hsIntent);
+                    startSettingsIntentSafely(
+                        ctx,
+                        new Intent(Settings.ACTION_WIRELESS_SETTINGS),
+                        new Intent(Settings.ACTION_WIFI_SETTINGS)
+                    );
                     resolveSuccess(call, "Opened Hotspot & Wireless Settings");
                     return;
                 }
                 case "location_settings":
                 case "gps_settings":
                 case "location": {
-                    Intent locIntent = new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS);
-                    locIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    ctx.startActivity(locIntent);
+                    startSettingsIntentSafely(
+                        ctx,
+                        new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS),
+                        new Intent(Settings.ACTION_SECURITY_SETTINGS)
+                    );
                     resolveSuccess(call, "Opened Location Settings");
                     return;
                 }
@@ -2926,31 +3167,31 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                         resolveSuccess(call, "Screen brightness set to " + pct + "%");
                         return;
                     }
-                    Intent dispIntent = new Intent(Settings.ACTION_DISPLAY_SETTINGS);
-                    dispIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    ctx.startActivity(dispIntent);
+                    startSettingsIntentSafely(
+                        ctx,
+                        new Intent(Settings.ACTION_DISPLAY_SETTINGS),
+                        new Intent(Settings.ACTION_SETTINGS)
+                    );
                     resolveSuccess(call, "Opened Display & Brightness Settings");
                     return;
                 }
                 case "sound_settings":
                 case "sound": {
-                    Intent sndIntent = new Intent(Settings.ACTION_SOUND_SETTINGS);
-                    sndIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    ctx.startActivity(sndIntent);
+                    startSettingsIntentSafely(
+                        ctx,
+                        new Intent(Settings.ACTION_SOUND_SETTINGS),
+                        new Intent(Settings.ACTION_SETTINGS)
+                    );
                     resolveSuccess(call, "Opened Sound Settings");
                     return;
                 }
                 case "battery_settings":
                 case "battery": {
-                    Intent batIntent = new Intent(Intent.ACTION_POWER_USAGE_SUMMARY);
-                    batIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    if (batIntent.resolveActivity(ctx.getPackageManager()) != null) {
-                        ctx.startActivity(batIntent);
-                    } else {
-                        Intent fallbackBat = new Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS);
-                        fallbackBat.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                        ctx.startActivity(fallbackBat);
-                    }
+                    startSettingsIntentSafely(
+                        ctx,
+                        new Intent(Intent.ACTION_POWER_USAGE_SUMMARY),
+                        new Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS)
+                    );
                     resolveSuccess(call, "Opened Battery Settings");
                     return;
                 }
@@ -2981,23 +3222,21 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                         resolveSuccess(call, turnOn ? "Do Not Disturb turned ON" : "Do Not Disturb turned OFF");
                         return;
                     }
-                    Intent notifIntent = new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS);
-                    notifIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    if (notifIntent.resolveActivity(ctx.getPackageManager()) != null) {
-                        ctx.startActivity(notifIntent);
-                    } else {
-                        Intent dndIntent = new Intent(Settings.ACTION_ZEN_MODE_PRIORITY_SETTINGS);
-                        dndIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                        ctx.startActivity(dndIntent);
-                    }
+                    startSettingsIntentSafely(
+                        ctx,
+                        new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS),
+                        new Intent(Settings.ACTION_SOUND_SETTINGS)
+                    );
                     resolveSuccess(call, "Opened Do Not Disturb Access Settings");
                     return;
                 }
                 case "airplane_settings":
                 case "airplane_mode": {
-                    Intent airIntent = new Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS);
-                    airIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    ctx.startActivity(airIntent);
+                    startSettingsIntentSafely(
+                        ctx,
+                        new Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS),
+                        new Intent(Settings.ACTION_WIRELESS_SETTINGS)
+                    );
                     resolveSuccess(call, "Opened Airplane Mode Settings");
                     return;
                 }
@@ -3006,31 +3245,40 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                     Intent nfcIntent = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
                         ? new Intent(Settings.Panel.ACTION_NFC)
                         : new Intent(Settings.ACTION_NFC_SETTINGS);
-                    nfcIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    ctx.startActivity(nfcIntent);
+                    startSettingsIntentSafely(
+                        ctx,
+                        nfcIntent,
+                        new Intent(Settings.ACTION_WIRELESS_SETTINGS)
+                    );
                     resolveSuccess(call, "Opened NFC Settings");
                     return;
                 }
                 case "cast_settings":
                 case "screen_cast": {
-                    Intent castIntent = new Intent(Settings.ACTION_CAST_SETTINGS);
-                    castIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    ctx.startActivity(castIntent);
+                    startSettingsIntentSafely(
+                        ctx,
+                        new Intent(Settings.ACTION_CAST_SETTINGS),
+                        new Intent(Settings.ACTION_DISPLAY_SETTINGS)
+                    );
                     resolveSuccess(call, "Opened Screen Cast Settings");
                     return;
                 }
                 case "camera":
                 case "take_photo": {
-                    Intent camIntent = new Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA);
-                    camIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    ctx.startActivity(camIntent);
+                    startSettingsIntentSafely(
+                        ctx,
+                        new Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA),
+                        new Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+                    );
                     resolveSuccess(call, "Launched Android Camera");
                     return;
                 }
                 case "record_video": {
-                    Intent vidIntent = new Intent(MediaStore.INTENT_ACTION_VIDEO_CAMERA);
-                    vidIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    ctx.startActivity(vidIntent);
+                    startSettingsIntentSafely(
+                        ctx,
+                        new Intent(MediaStore.INTENT_ACTION_VIDEO_CAMERA),
+                        new Intent(MediaStore.ACTION_VIDEO_CAPTURE)
+                    );
                     resolveSuccess(call, "Launched Android Video Camera");
                     return;
                 }
@@ -3041,8 +3289,8 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                         if (pm != null && !pm.isIgnoringBatteryOptimizations(pkg)) {
                             Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
                             intent.setData(Uri.parse("package:" + pkg));
-                            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                            ctx.startActivity(intent);
+                            Intent fallback = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+                            startSettingsIntentSafely(ctx, intent, fallback);
                             resolveSuccess(call, "Requested unrestricted background battery access for JARVIS");
                             return;
                         }
@@ -3444,7 +3692,11 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                     }
                 }
 
-                java.io.File fallbackFile = new java.io.File(context.getExternalFilesDir(null), fileName);
+                java.io.File baseDir = context.getExternalFilesDir(null);
+                if (baseDir == null) {
+                    baseDir = context.getFilesDir();
+                }
+                java.io.File fallbackFile = new java.io.File(baseDir, fileName);
                 try (java.io.FileOutputStream fos = new java.io.FileOutputStream(fallbackFile, false)) {
                     fos.write(jsonPayload.getBytes(java.nio.charset.StandardCharsets.UTF_8));
                     fos.flush();
@@ -3501,21 +3753,28 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                     }
                 }
 
-                java.io.File fallbackFile = new java.io.File(context.getExternalFilesDir(null), fileName);
-                if (fallbackFile.exists()) {
-                    try (java.io.FileInputStream fis = new java.io.FileInputStream(fallbackFile)) {
-                        java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
-                        byte[] buf = new byte[4096];
-                        int n;
-                        while ((n = fis.read(buf)) > 0) {
-                            bos.write(buf, 0, n);
+                java.io.File[] fallbackDirs = new java.io.File[] {
+                    context.getExternalFilesDir(null),
+                    context.getFilesDir()
+                };
+                for (java.io.File dir : fallbackDirs) {
+                    if (dir == null) continue;
+                    java.io.File fallbackFile = new java.io.File(dir, fileName);
+                    if (fallbackFile.exists()) {
+                        try (java.io.FileInputStream fis = new java.io.FileInputStream(fallbackFile)) {
+                            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                            byte[] buf = new byte[4096];
+                            int n;
+                            while ((n = fis.read(buf)) > 0) {
+                                bos.write(buf, 0, n);
+                            }
+                            String content = new String(bos.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
+                            JSObject ret = new JSObject();
+                            ret.put("success", true);
+                            ret.put("json", content);
+                            call.resolve(ret);
+                            return;
                         }
-                        String content = new String(bos.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
-                        JSObject ret = new JSObject();
-                        ret.put("success", true);
-                        ret.put("json", content);
-                        call.resolve(ret);
-                        return;
                     }
                 }
 

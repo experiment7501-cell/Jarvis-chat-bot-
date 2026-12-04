@@ -9,14 +9,28 @@ import {
   BatteryCharging,
   ShieldCheck,
   Eye,
+  Mic,
+  Camera,
+  Phone,
+  Users,
+  Bell,
+  BellOff,
+  Cpu,
 } from 'lucide-react';
 import { isNativeApp } from '../lib/apiConfig';
 import {
   getAutoScreenVisionEnabled,
   getNativePermissionsStatus,
   openNativeAccessibilitySettings,
+  openNativeDndPolicySettings,
+  openNativeOemAutoStartSettings,
   openNativeOverlaySettings,
   openNativeWriteSettingsPermission,
+  requestNativeCallPermission,
+  requestNativeCameraPermission,
+  requestNativeContactsPermission,
+  requestNativeMicrophonePermission,
+  requestNativeNotificationPermission,
   requestNativeUnrestrictedBattery,
   setAutoScreenVisionEnabled,
   startNativeScreenShare,
@@ -31,6 +45,9 @@ const DEFAULT_PERMS: NativePermissionsStatus = {
   accessibility: false,
   callPhone: false,
   contacts: false,
+  microphone: false,
+  camera: false,
+  notifications: false,
   overlay: false,
   dndPolicy: false,
   writeSettings: false,
@@ -38,10 +55,12 @@ const DEFAULT_PERMS: NativePermissionsStatus = {
   screenShareActive: false,
   screenShareMode: 'none',
   canAccessibilityScreenshot: false,
+  manufacturer: 'Android',
+  oemSkin: 'Android',
 };
 
 /**
- * Native Android APK permission & Live Screen Vision controls.
+ * Centralized Native Android Permission & OEM Health Manager.
  * Returns null outside the native Android APK so Settings stays uncluttered on desktop/web.
  */
 export const MobileAutomationBridgeCard: React.FC = () => {
@@ -52,7 +71,9 @@ export const MobileAutomationBridgeCard: React.FC = () => {
 
   const refreshStatus = useCallback(() => {
     if (!isNativeApk) return;
-    void getNativePermissionsStatus().then(setPerms);
+    void getNativePermissionsStatus().then((res) => {
+      if (res) setPerms((prev) => ({ ...prev, ...res }));
+    });
   }, [isNativeApk]);
 
   useEffect(() => {
@@ -78,12 +99,19 @@ export const MobileAutomationBridgeCard: React.FC = () => {
     return null;
   }
 
-  const grantedCoreCount = [
-    perms.accessibility,
-    perms.overlay,
-    perms.writeSettings,
-    perms.batteryUnrestricted,
-  ].filter(Boolean).length;
+  const allChecks = [
+    Boolean(perms.accessibility),
+    Boolean(perms.microphone),
+    Boolean(perms.camera),
+    Boolean(perms.contacts),
+    Boolean(perms.callPhone),
+    Boolean(perms.notifications),
+    Boolean(perms.overlay),
+    Boolean(perms.dndPolicy),
+    Boolean(perms.writeSettings),
+    Boolean(perms.batteryUnrestricted),
+  ];
+  const grantedTotalCount = allChecks.filter(Boolean).length;
 
   const handleToggleScreenShare = async () => {
     haptics.medium();
@@ -139,15 +167,17 @@ export const MobileAutomationBridgeCard: React.FC = () => {
           </div>
           <div className="min-w-0">
             <p className="text-sm font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate">
-              Android Native Control
+              Permission &amp; OEM Health Manager
             </p>
             <p className="text-xs text-[#6B6259] dark:text-[#A89C8E] truncate">
-              Screen vision, app launching &amp; system access
+              {perms.oemSkin && perms.oemSkin !== 'Android'
+                ? `${perms.oemSkin} · Screen vision, voice & system control`
+                : 'Screen vision, app launching & background resilience'}
             </p>
           </div>
         </div>
         <span className="text-[11px] font-mono tabular-nums font-semibold px-2.5 py-1 rounded-xl clay-inset text-[#2C6769] dark:text-[#63BEB9] shrink-0">
-          {grantedCoreCount}/4
+          {grantedTotalCount}/10
         </span>
       </div>
 
@@ -230,7 +260,7 @@ export const MobileAutomationBridgeCard: React.FC = () => {
         </button>
       </div>
 
-      {/* System Permissions List */}
+      {/* System & Runtime Permissions List */}
       <div className="rounded-2xl clay-inset divide-y divide-[#1F1B18]/[0.06] dark:divide-[#F4EEE6]/[0.08] overflow-hidden">
         {/* 1. Accessibility */}
         <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
@@ -263,7 +293,162 @@ export const MobileAutomationBridgeCard: React.FC = () => {
           </button>
         </div>
 
-        {/* 2. Display Over Other Apps */}
+        {/* 2. Microphone */}
+        <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Mic size={15} className="text-[#2C6769] dark:text-[#63BEB9] shrink-0" />
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate">
+                Microphone &amp; All-Time Listening
+              </p>
+              <p className="text-[11px] text-[#6B6259] dark:text-[#A89C8E] truncate">
+                {perms.microphone
+                  ? 'Continuous background & foreground voice unlocked'
+                  : 'Required for voice commands & background service'}
+              </p>
+            </div>
+          </div>
+          {perms.microphone ? (
+            <StatusBadge active />
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                haptics.light();
+                void requestNativeMicrophonePermission().then(() => refreshStatus());
+              }}
+              className="min-h-[36px] px-3 rounded-xl clay-btn-primary text-[11px] font-semibold whitespace-nowrap shrink-0"
+            >
+              Allow
+            </button>
+          )}
+        </div>
+
+        {/* 3. Camera */}
+        <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Camera size={15} className="text-[#2C6769] dark:text-[#63BEB9] shrink-0" />
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate">
+                Camera &amp; Live Vision
+              </p>
+              <p className="text-[11px] text-[#6B6259] dark:text-[#A89C8E] truncate">
+                {perms.camera
+                  ? 'Live Camera HUD & visual analysis active'
+                  : 'Allow JARVIS to see through your camera'}
+              </p>
+            </div>
+          </div>
+          {perms.camera ? (
+            <StatusBadge active />
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                haptics.light();
+                void requestNativeCameraPermission().then(() => refreshStatus());
+              }}
+              className="min-h-[36px] px-3 rounded-xl clay-btn-soft text-[11px] font-semibold text-[#1F1B18] dark:text-[#F4EEE6] whitespace-nowrap shrink-0"
+            >
+              Allow
+            </button>
+          )}
+        </div>
+
+        {/* 4. Contacts */}
+        <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Users size={15} className="text-[#2C6769] dark:text-[#63BEB9] shrink-0" />
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate">
+                Contacts Directory
+              </p>
+              <p className="text-[11px] text-[#6B6259] dark:text-[#A89C8E] truncate">
+                {perms.contacts
+                  ? 'Name-to-number matching active for calls & WhatsApp'
+                  : 'Match spoken contact names for calls & WhatsApp'}
+              </p>
+            </div>
+          </div>
+          {perms.contacts ? (
+            <StatusBadge active />
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                haptics.light();
+                void requestNativeContactsPermission().then(() => refreshStatus());
+              }}
+              className="min-h-[36px] px-3 rounded-xl clay-btn-soft text-[11px] font-semibold text-[#1F1B18] dark:text-[#F4EEE6] whitespace-nowrap shrink-0"
+            >
+              Allow
+            </button>
+          )}
+        </div>
+
+        {/* 5. Direct Phone Calls */}
+        <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Phone size={15} className="text-[#2C6769] dark:text-[#63BEB9] shrink-0" />
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate">
+                Direct Phone Calling
+              </p>
+              <p className="text-[11px] text-[#6B6259] dark:text-[#A89C8E] truncate">
+                {perms.callPhone
+                  ? 'Hands-free direct SIM calling active'
+                  : 'Place phone calls directly without tapping dial'}
+              </p>
+            </div>
+          </div>
+          {perms.callPhone ? (
+            <StatusBadge active />
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                haptics.light();
+                void requestNativeCallPermission().then(() => refreshStatus());
+              }}
+              className="min-h-[36px] px-3 rounded-xl clay-btn-soft text-[11px] font-semibold text-[#1F1B18] dark:text-[#F4EEE6] whitespace-nowrap shrink-0"
+            >
+              Allow
+            </button>
+          )}
+        </div>
+
+        {/* 6. Foreground Service Notifications */}
+        <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Bell size={15} className="text-[#2C6769] dark:text-[#63BEB9] shrink-0" />
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate">
+                Service Notifications
+              </p>
+              <p className="text-[11px] text-[#6B6259] dark:text-[#A89C8E] truncate">
+                {perms.notifications
+                  ? 'Foreground service status & timers enabled'
+                  : 'Required on Android 13+ for background service badge'}
+              </p>
+            </div>
+          </div>
+          {perms.notifications ? (
+            <StatusBadge active />
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                haptics.light();
+                void requestNativeNotificationPermission().then(() => refreshStatus());
+              }}
+              className="min-h-[36px] px-3 rounded-xl clay-btn-soft text-[11px] font-semibold text-[#1F1B18] dark:text-[#F4EEE6] whitespace-nowrap shrink-0"
+            >
+              Allow
+            </button>
+          )}
+        </div>
+
+        {/* 7. Display Over Other Apps */}
         <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <Layers size={15} className="text-[#2C6769] dark:text-[#63BEB9] shrink-0" />
@@ -294,7 +479,38 @@ export const MobileAutomationBridgeCard: React.FC = () => {
           )}
         </div>
 
-        {/* 3. Modify System Settings */}
+        {/* 8. Do Not Disturb Policy Access */}
+        <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <BellOff size={15} className="text-[#2C6769] dark:text-[#63BEB9] shrink-0" />
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate">
+                Do Not Disturb Control
+              </p>
+              <p className="text-[11px] text-[#6B6259] dark:text-[#A89C8E] truncate">
+                {perms.dndPolicy
+                  ? 'Hands-free DND & silent mode switching active'
+                  : 'Allow JARVIS to toggle Do Not Disturb mode'}
+              </p>
+            </div>
+          </div>
+          {perms.dndPolicy ? (
+            <StatusBadge active />
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                haptics.light();
+                void openNativeDndPolicySettings();
+              }}
+              className="min-h-[36px] px-3 rounded-xl clay-btn-soft text-[11px] font-semibold text-[#1F1B18] dark:text-[#F4EEE6] whitespace-nowrap shrink-0"
+            >
+              Allow
+            </button>
+          )}
+        </div>
+
+        {/* 9. Modify System Settings */}
         <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <SlidersHorizontal size={15} className="text-[#2C6769] dark:text-[#63BEB9] shrink-0" />
@@ -304,8 +520,8 @@ export const MobileAutomationBridgeCard: React.FC = () => {
               </p>
               <p className="text-[11px] text-[#6B6259] dark:text-[#A89C8E] truncate">
                 {perms.writeSettings
-                  ? 'System-level device settings access active'
-                  : 'Allow JARVIS to adjust device system settings'}
+                  ? 'Direct screen brightness & system settings active'
+                  : 'Allow JARVIS to set exact screen brightness'}
               </p>
             </div>
           </div>
@@ -325,13 +541,13 @@ export const MobileAutomationBridgeCard: React.FC = () => {
           )}
         </div>
 
-        {/* 4. Background Battery */}
+        {/* 10. Background Battery & OEM Autostart Protection */}
         <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <BatteryCharging size={15} className="text-[#2C6769] dark:text-[#63BEB9] shrink-0" />
             <div className="min-w-0">
               <p className="text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate">
-                Background Battery
+                Unrestricted Battery
               </p>
               <p className="text-[11px] text-[#6B6259] dark:text-[#A89C8E] truncate">
                 {perms.batteryUnrestricted
@@ -354,6 +570,31 @@ export const MobileAutomationBridgeCard: React.FC = () => {
               Allow
             </button>
           )}
+        </div>
+
+        {/* 11. OEM Autostart & Background Keeper (MIUI/HyperOS, OneUI, ColorOS, FuntouchOS, Hello UI) */}
+        <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Cpu size={15} className="text-[#2C6769] dark:text-[#63BEB9] shrink-0" />
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate">
+                OEM Background Autostart
+              </p>
+              <p className="text-[11px] text-[#6B6259] dark:text-[#A89C8E] truncate">
+                Prevent {perms.oemSkin && perms.oemSkin !== 'Android' ? perms.oemSkin : 'OEM'} task killer from stopping JARVIS
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              haptics.light();
+              void openNativeOemAutoStartSettings();
+            }}
+            className="min-h-[36px] px-3 rounded-xl clay-btn-soft text-[11px] font-semibold text-[#1F1B18] dark:text-[#F4EEE6] whitespace-nowrap shrink-0"
+          >
+            Configure
+          </button>
         </div>
       </div>
     </div>

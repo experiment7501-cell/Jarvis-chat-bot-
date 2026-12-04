@@ -425,17 +425,40 @@ private long screenshotStartedAtMs = 0L;
     public int[] getRealScreenSize() {
         try {
             WindowManager wm = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
-            DisplayMetrics dm = new DisplayMetrics();
-            if (wm != null && wm.getDefaultDisplay() != null) {
-                wm.getDefaultDisplay().getRealMetrics(dm);
-                if (dm.widthPixels > 0 && dm.heightPixels > 0) {
-                    return new int[]{dm.widthPixels, dm.heightPixels};
+            if (wm != null) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    android.view.WindowMetrics windowMetrics = wm.getMaximumWindowMetrics();
+                    if (windowMetrics != null && windowMetrics.getBounds() != null) {
+                        int mw = windowMetrics.getBounds().width();
+                        int mh = windowMetrics.getBounds().height();
+                        if (mw > 0 && mh > 0) {
+                            return new int[]{mw, mh};
+                        }
+                    }
+                }
+                DisplayMetrics dm = new DisplayMetrics();
+                if (wm.getDefaultDisplay() != null) {
+                    wm.getDefaultDisplay().getRealMetrics(dm);
+                    if (dm.widthPixels > 0 && dm.heightPixels > 0) {
+                        return new int[]{dm.widthPixels, dm.heightPixels};
+                    }
                 }
             }
         } catch (Exception ignored) {
         }
         DisplayMetrics fallback = getResources().getDisplayMetrics();
         return new int[]{Math.max(1, fallback.widthPixels), Math.max(1, fallback.heightPixels)};
+    }
+
+    public float getScreenDensity() {
+        try {
+            DisplayMetrics dm = getResources().getDisplayMetrics();
+            if (dm != null && dm.density > 0f) {
+                return dm.density;
+            }
+        } catch (Exception ignored) {
+        }
+        return 2.0f;
     }
 
     public void captureScreenshotBase64(@NonNull ScreenshotCallback callback) {
@@ -675,13 +698,59 @@ private long screenshotStartedAtMs = 0L;
         }
         InspectedElement target = snap.elements.get(index - 1);
         String label = !target.text.isEmpty() ? target.text : (!target.desc.isEmpty() ? target.desc : target.id);
-        boolean tapped = dispatchTapGesture(target.cx, target.cy, 65L);
+        boolean tapped = trySemanticClickAtBounds(target.cx, target.cy, target.id, label);
+        if (!tapped) {
+            tapped = dispatchTapGesture(target.cx, target.cy, 65L);
+        }
         return new ActionOutcome(
             tapped,
             tapped
                 ? "Tapped element #" + index + " (\"" + label + "\") at (" + target.cx + ", " + target.cy + ")"
                 : "Failed to tap element #" + index
         );
+    }
+
+    private boolean trySemanticClickAtBounds(int cx, int cy, @Nullable String shortId, @Nullable String label) {
+        AccessibilityNodeInfo root = getRootInActiveWindow();
+        if (root == null) return false;
+        try {
+            if (shortId != null && !shortId.isEmpty()) {
+                AccessibilityNodeInfo byId = findNodeByViewIdSuffix(root, ":id/" + shortId);
+                if (byId != null) {
+                    try {
+                        Rect r = new Rect();
+                        byId.getBoundsInScreen(r);
+                        if (r.contains(cx, cy) && performClickOnNodeOrParent(byId)) {
+                            return true;
+                        }
+                    } finally {
+                        safeRecycleIfNotRoot(byId, root);
+                    }
+                }
+            }
+            if (label != null && !label.isEmpty()) {
+                AccessibilityNodeInfo byLabel = findNodeByExactOrDesc(
+                    root,
+                    new String[]{label.trim().toLowerCase(Locale.ROOT)}
+                );
+                if (byLabel != null) {
+                    try {
+                        Rect r = new Rect();
+                        byLabel.getBoundsInScreen(r);
+                        if (r.contains(cx, cy) && performClickOnNodeOrParent(byLabel)) {
+                            return true;
+                        }
+                    } finally {
+                        safeRecycleIfNotRoot(byLabel, root);
+                    }
+                }
+            }
+            return false;
+        } catch (Exception ignored) {
+            return false;
+        } finally {
+            safeRecycle(root);
+        }
     }
 
     public ActionOutcome tapAtCoordinates(float rawX, float rawY, boolean normalized1000) {
@@ -1622,16 +1691,25 @@ private long screenshotStartedAtMs = 0L;
             int[] size = getRealScreenSize();
             int sw = size[0];
             int sh = size[1];
-            int minTopPx = (int) (sh * 0.16f);
-            int maxTopPx = (int) (sh * 0.72f);
+            float density = getScreenDensity();
+            int minTopPx = (int) (sh * 0.14f);
+            int maxTopPx = (int) (sh * 0.78f);
+            int minCardWidthPx = Math.max(Math.round(96f * density), (int) (sw * 0.28f));
+            int minCardHeightPx = Math.max(Math.round(56f * density), (int) (sh * 0.08f));
 
-            AccessibilityNodeInfo videoNode = findYouTubeFirstVideoNode(root, sw, minTopPx, maxTopPx);
+            AccessibilityNodeInfo videoNode = findYouTubeFirstVideoNode(
+                root,
+                minCardWidthPx,
+                minCardHeightPx,
+                minTopPx,
+                maxTopPx
+            );
             if (videoNode != null) {
                 try {
                     if (performClickOnNodeOrParent(videoNode)) return true;
                     Rect r = new Rect();
                     videoNode.getBoundsInScreen(r);
-                    if (r.width() > 200 && r.height() > 120) {
+                    if (r.width() >= minCardWidthPx && r.height() >= minCardHeightPx) {
                         return dispatchTapGesture(r.centerX(), r.centerY(), 60L);
                     }
                 } finally {
@@ -1648,7 +1726,8 @@ private long screenshotStartedAtMs = 0L;
 
     private AccessibilityNodeInfo findYouTubeFirstVideoNode(
         AccessibilityNodeInfo node,
-        int sw,
+        int minCardWidthPx,
+        int minCardHeightPx,
         int minTopPx,
         int maxTopPx
     ) {
@@ -1658,8 +1737,8 @@ private long screenshotStartedAtMs = 0L;
             node.getBoundsInScreen(bounds);
             if (bounds.top >= minTopPx &&
                 bounds.top <= maxTopPx &&
-                bounds.height() >= 140 &&
-                bounds.width() >= (int) (sw * 0.48f)) {
+                bounds.height() >= minCardHeightPx &&
+                bounds.width() >= minCardWidthPx) {
                 CharSequence desc = node.getContentDescription();
                 CharSequence txt = node.getText();
                 String combined = ((desc != null ? desc.toString() : "") + " " + (txt != null ? txt.toString() : ""))
@@ -1676,7 +1755,13 @@ private long screenshotStartedAtMs = 0L;
         for (int i = 0; i < childCount; i++) {
             AccessibilityNodeInfo child = node.getChild(i);
             if (child != null) {
-                AccessibilityNodeInfo match = findYouTubeFirstVideoNode(child, sw, minTopPx, maxTopPx);
+                AccessibilityNodeInfo match = findYouTubeFirstVideoNode(
+                    child,
+                    minCardWidthPx,
+                    minCardHeightPx,
+                    minTopPx,
+                    maxTopPx
+                );
                 if (match != null) {
                     if (match != child) safeRecycle(child);
                     return match;
@@ -1763,6 +1848,10 @@ private long screenshotStartedAtMs = 0L;
     }
 
     private void dispatchSingleSwipe(String dir) {
+        // 1. Try semantic Accessibility scrollable node action first on non-Reel/Shorts standard scrollable lists
+        if (trySemanticScrollIfAppropriate(dir)) {
+            return;
+        }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return;
         try {
             int[] size = getRealScreenSize();
@@ -1816,6 +1905,58 @@ private long screenshotStartedAtMs = 0L;
             dispatchGesture(gesture, null, null);
         } catch (Exception ignored) {
         }
+    }
+
+    private boolean trySemanticScrollIfAppropriate(String dir) {
+        // Keep physical swipe gesture for short-video/reel apps where gesture velocity triggers pager snapping
+        AccessibilityNodeInfo root = getRootInActiveWindow();
+        if (root == null) return false;
+        try {
+            CharSequence pkgSeq = root.getPackageName();
+            String pkg = pkgSeq != null ? pkgSeq.toString() : "";
+            if ("com.instagram.android".equals(pkg)
+                    || "com.google.android.youtube".equals(pkg)
+                    || "com.zhiliaoapp.musically".equals(pkg)
+                    || "com.ss.android.ugc.trill".equals(pkg)) {
+                return false;
+            }
+            int action = ("down".equals(dir) || "right".equals(dir))
+                ? AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+                : AccessibilityNodeInfo.ACTION_SCROLL_FORWARD;
+            AccessibilityNodeInfo scrollable = findLargestScrollableNode(root);
+            if (scrollable != null) {
+                try {
+                    return scrollable.performAction(action);
+                } finally {
+                    safeRecycleIfNotRoot(scrollable, root);
+                }
+            }
+            return false;
+        } catch (Exception ignored) {
+            return false;
+        } finally {
+            safeRecycle(root);
+        }
+    }
+
+    private AccessibilityNodeInfo findLargestScrollableNode(AccessibilityNodeInfo node) {
+        if (node == null) return null;
+        if (node.isVisibleToUser() && node.isScrollable()) {
+            return node;
+        }
+        int childCount = node.getChildCount();
+        for (int i = 0; i < childCount; i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            if (child != null) {
+                AccessibilityNodeInfo match = findLargestScrollableNode(child);
+                if (match != null) {
+                    if (match != child) safeRecycle(child);
+                    return match;
+                }
+                safeRecycle(child);
+            }
+        }
+        return null;
     }
 
     public boolean typeText(String text, boolean submit) {

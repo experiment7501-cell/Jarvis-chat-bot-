@@ -1,6 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Mic, MicOff, Phone, Camera, MessageSquare, ChevronRight, Volume2, Radio, Download } from 'lucide-react';
+import { Mic, MicOff, Phone, Camera, MessageSquare, ChevronRight, Volume2, Radio, Download, ShieldCheck } from 'lucide-react';
+import { isNativeApp } from '../lib/apiConfig';
+import { getNativePermissionsStatus, type NativePermissionsStatus } from '../lib/automationBridge';
 import { haptics } from '../lib/haptics';
 import { EASE_OUT_EXPO, SPRING_GENTLE, SPRING_SMOOTH, SPRING_SNAPPY } from '../lib/motion';
 import {
@@ -41,6 +43,7 @@ interface VoiceHubProps {
   onOpenLiveVoice: () => void;
   onOpenLiveVision: () => void;
   onOpenChat: () => void;
+  onOpenSettings?: () => void;
   onSelectSuggestion: (prompt: string) => void;
 }
 
@@ -66,16 +69,44 @@ export const VoiceHub: React.FC<VoiceHubProps> = React.memo(({
   onOpenLiveVoice,
   onOpenLiveVision,
   onOpenChat,
+  onOpenSettings,
   onSelectSuggestion,
 }) => {
   const prefersReducedMotion = Boolean(useReducedMotion());
+  const isNativeApk = isNativeApp();
+  const [nativePerms, setNativePerms] = useState<NativePermissionsStatus | null>(null);
   const [piperState, setPiperState] = useState<PiperEngineSnapshot>(() =>
     getPiperEngineSnapshot()
   );
 
+  const refreshNativePerms = useCallback(() => {
+    if (!isNativeApk) return;
+    void getNativePermissionsStatus().then((res) => {
+      if (res) setNativePerms(res);
+    });
+  }, [isNativeApk]);
+
   useEffect(() => {
     return subscribePiperEngine(setPiperState);
   }, []);
+
+  useEffect(() => {
+    if (!isNativeApk) return;
+    refreshNativePerms();
+    window.addEventListener('focus', refreshNativePerms);
+    document.addEventListener('visibilitychange', refreshNativePerms);
+    return () => {
+      window.removeEventListener('focus', refreshNativePerms);
+      document.removeEventListener('visibilitychange', refreshNativePerms);
+    };
+  }, [isNativeApk, refreshNativePerms]);
+
+  const missingCorePerms: string[] = [];
+  if (isNativeApk && nativePerms) {
+    if (!nativePerms.accessibility) missingCorePerms.push('Screen Control');
+    if (nativePerms.microphone === false) missingCorePerms.push('Microphone');
+    if (!nativePerms.batteryUnrestricted) missingCorePerms.push('Unrestricted Battery');
+  }
 
   const isIntroBoot = introPhase === 'boot';
   const isIntroActive = introPhase !== 'done';
@@ -249,6 +280,30 @@ export const VoiceHub: React.FC<VoiceHubProps> = React.memo(({
                 />
               </div>
             </motion.div>
+          )}
+        </AnimatePresence>
+
+        <AnimatePresence initial={false}>
+          {missingCorePerms.length > 0 && onOpenSettings && (
+            <motion.button
+              key="native-missing-perms-banner"
+              type="button"
+              initial={{ opacity: 0, y: -4, scale: 0.97 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -4, scale: 0.97 }}
+              transition={{ duration: 0.16, ease: EASE_OUT_EXPO }}
+              onClick={() => {
+                haptics.light();
+                onOpenSettings();
+              }}
+              className="min-h-[34px] px-3 rounded-2xl clay-btn-soft text-[11px] font-semibold text-[#C94B30] dark:text-[#F07A5B] flex items-center gap-1.5 max-w-xs"
+            >
+              <ShieldCheck size={13} className="shrink-0" />
+              <span className="truncate">
+                Enable {missingCorePerms.join(', ')} in Settings
+              </span>
+              <ChevronRight size={13} className="shrink-0 opacity-75" />
+            </motion.button>
           )}
         </AnimatePresence>
       </motion.div>

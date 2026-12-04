@@ -165,15 +165,33 @@ public class JarvisScreenShareService extends Service {
             }
 
             WindowManager wm = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
-            DisplayMetrics metrics = new DisplayMetrics();
-            if (wm != null && wm.getDefaultDisplay() != null) {
-                wm.getDefaultDisplay().getRealMetrics(metrics);
-            } else {
-                metrics = getResources().getDisplayMetrics();
+            DisplayMetrics metrics = getResources().getDisplayMetrics();
+            int resolvedW = Math.max(1, metrics.widthPixels);
+            int resolvedH = Math.max(1, metrics.heightPixels);
+            if (wm != null) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    android.view.WindowMetrics windowMetrics = wm.getMaximumWindowMetrics();
+                    if (windowMetrics != null && windowMetrics.getBounds() != null) {
+                        int mw = windowMetrics.getBounds().width();
+                        int mh = windowMetrics.getBounds().height();
+                        if (mw > 0 && mh > 0) {
+                            resolvedW = mw;
+                            resolvedH = mh;
+                        }
+                    }
+                } else if (wm.getDefaultDisplay() != null) {
+                    DisplayMetrics realMetrics = new DisplayMetrics();
+                    wm.getDefaultDisplay().getRealMetrics(realMetrics);
+                    if (realMetrics.widthPixels > 0 && realMetrics.heightPixels > 0) {
+                        resolvedW = realMetrics.widthPixels;
+                        resolvedH = realMetrics.heightPixels;
+                        metrics = realMetrics;
+                    }
+                }
             }
 
-            fullScreenWidth = Math.max(1, metrics.widthPixels);
-            fullScreenHeight = Math.max(1, metrics.heightPixels);
+            fullScreenWidth = resolvedW;
+            fullScreenHeight = resolvedH;
             int densityDpi = metrics.densityDpi > 0 ? metrics.densityDpi : DisplayMetrics.DENSITY_DEFAULT;
 
             // Scale capture resolution cleanly so max dimension <= 720px (fast JPEG, low memory)

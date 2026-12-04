@@ -11,7 +11,12 @@ import {
 
 const STORAGE_BRIDGE_URL_KEY = 'jarvis_local_bridge_url_v1';
 const STORAGE_BRIDGE_TOKEN_KEY = 'jarvis_local_bridge_token_v1';
-export const DEFAULT_LOCAL_BRIDGE_URL = 'http://127.0.0.1:8765';
+const ENV_LOCAL_BRIDGE_URL = (
+  (import.meta.env?.VITE_LOCAL_BRIDGE_URL as string | undefined) || ''
+)
+  .trim()
+  .replace(/\/+$/, '');
+export const DEFAULT_LOCAL_BRIDGE_URL = ENV_LOCAL_BRIDGE_URL || 'http://127.0.0.1:8765';
 
 // Purge any legacy webhook localStorage keys from older versions on startup
 if (typeof window !== 'undefined') {
@@ -35,6 +40,9 @@ export function getBridgeUrl(): string {
 
 export function setBridgeUrl(rawUrl: string): { ok: boolean; value: string; error?: string } {
   const trimmed = rawUrl.trim() || DEFAULT_LOCAL_BRIDGE_URL;
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) && !/^https?:\/\//i.test(trimmed)) {
+    return { ok: false, value: '', error: 'Use an http:// or https:// Local OS Bridge URL.' };
+  }
   const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `http://${trimmed}`;
   try {
     const parsed = new URL(withScheme);
@@ -42,7 +50,9 @@ export function setBridgeUrl(rawUrl: string): { ok: boolean; value: string; erro
       return { ok: false, value: '', error: 'Use an http:// or https:// Local OS Bridge URL.' };
     }
     const clean = parsed.origin.replace(/\/+$/, '');
-    localStorage.setItem(STORAGE_BRIDGE_URL_KEY, clean);
+    if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+      localStorage.setItem(STORAGE_BRIDGE_URL_KEY, clean);
+    }
     return { ok: true, value: clean };
   } catch {
     return { ok: false, value: '', error: 'Enter a valid Local OS Bridge URL (e.g. http://127.0.0.1:8765).' };
@@ -112,6 +122,9 @@ export interface NativePermissionsStatus {
   accessibility: boolean;
   callPhone: boolean;
   contacts: boolean;
+  microphone?: boolean;
+  camera?: boolean;
+  notifications?: boolean;
   overlay: boolean;
   dndPolicy: boolean;
   writeSettings: boolean;
@@ -119,6 +132,8 @@ export interface NativePermissionsStatus {
   screenShareActive: boolean;
   screenShareMode: 'media_projection' | 'accessibility' | 'none';
   canAccessibilityScreenshot: boolean;
+  manufacturer?: string;
+  oemSkin?: string;
 }
 
 export interface NativeScreenElement {
@@ -241,9 +256,13 @@ export interface AndroidAutomationPluginInterface {
   requestCallPermission(): Promise<{ success: boolean; granted: boolean; message?: string }>;
   isContactsPermissionGranted(): Promise<{ granted: boolean; message?: string }>;
   requestContactsPermission(): Promise<{ success: boolean; granted: boolean; message?: string }>;
+  requestMicrophonePermission(): Promise<{ success: boolean; granted: boolean; message?: string }>;
+  requestCameraPermission(): Promise<{ success: boolean; granted: boolean; message?: string }>;
+  requestNotificationPermission(): Promise<{ success: boolean; granted: boolean; message?: string }>;
   openOverlaySettings(): Promise<NativeAndroidResult>;
   openDndPolicySettings(): Promise<NativeAndroidResult>;
   openWriteSettingsPermission(): Promise<NativeAndroidResult>;
+  openOemAutoStartSettings(): Promise<NativeAndroidResult>;
   startScreenShare(options?: {
     mode?: 'auto' | 'media_projection' | 'accessibility';
     intervalMs?: number;
@@ -557,6 +576,46 @@ export async function openNativeWriteSettingsPermission(): Promise<boolean> {
   if (!isNativeApp()) return false;
   try {
     const res = await AndroidAutomation.openWriteSettingsPermission();
+    return Boolean(res?.success);
+  } catch {
+    return false;
+  }
+}
+
+export async function requestNativeMicrophonePermission(): Promise<boolean> {
+  if (!isNativeApp()) return false;
+  try {
+    const res = await AndroidAutomation.requestMicrophonePermission();
+    return Boolean(res?.granted);
+  } catch {
+    return false;
+  }
+}
+
+export async function requestNativeCameraPermission(): Promise<boolean> {
+  if (!isNativeApp()) return false;
+  try {
+    const res = await AndroidAutomation.requestCameraPermission();
+    return Boolean(res?.granted);
+  } catch {
+    return false;
+  }
+}
+
+export async function requestNativeNotificationPermission(): Promise<boolean> {
+  if (!isNativeApp()) return false;
+  try {
+    const res = await AndroidAutomation.requestNotificationPermission();
+    return Boolean(res?.granted ?? res?.success);
+  } catch {
+    return false;
+  }
+}
+
+export async function openNativeOemAutoStartSettings(): Promise<boolean> {
+  if (!isNativeApp()) return false;
+  try {
+    const res = await AndroidAutomation.openOemAutoStartSettings();
     return Boolean(res?.success);
   } catch {
     return false;
@@ -1158,20 +1217,25 @@ export async function testLocalBridgeHealth(
     } catch (err) {
       const latencyMs = Math.max(1, Math.round(performance.now() - started));
       const isMixedContent =
+        !isNativeApp() &&
         typeof window !== 'undefined' &&
         window.location.protocol === 'https:' &&
         baseUrl.startsWith('http://') &&
         !baseUrl.includes('127.0.0.1') &&
         !baseUrl.includes('localhost');
+      const isLoopbackOnMobile =
+        isNativeApp() && (baseUrl.includes('127.0.0.1') || baseUrl.includes('localhost'));
 
       const offlineResult: BridgeHealthResult = {
         online: false,
         latencyMs,
         error: isMixedContent
           ? 'HTTPS page cannot reach a remote HTTP LAN address directly unless localhost or tunneled.'
-          : err instanceof Error && err.name === 'AbortError'
-            ? 'Timed out reaching Desktop Bridge (2.6s).'
-            : 'Desktop Bridge is offline. Run `python jarvis_os_bridge.py` on your PC.',
+          : isLoopbackOnMobile
+            ? 'Set your PC Wi-Fi LAN IP (e.g. http://192.168.1.x:8765) in Desktop Bridge URL and run `python jarvis_os_bridge.py` on your PC.'
+            : err instanceof Error && err.name === 'AbortError'
+              ? 'Timed out reaching Desktop Bridge (2.6s).'
+              : 'Desktop Bridge is offline. Run `python jarvis_os_bridge.py` on your PC.',
       };
       cachedBridgeHealth = { key: cacheKey, at: Date.now(), result: offlineResult };
       return offlineResult;
