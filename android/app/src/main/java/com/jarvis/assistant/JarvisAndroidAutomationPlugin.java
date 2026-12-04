@@ -349,7 +349,7 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
     @PluginMethod
     public void getPermissionsStatus(PluginCall call) {
         Context ctx = getContext();
-        boolean accessibility = JarvisAccessibilityService.isConnected();
+        boolean accessibility = JarvisAccessibilityService.isConnected(ctx);
         boolean callPhone = getPermissionState("callPhone") == PermissionState.GRANTED;
         boolean contacts = getPermissionState("contacts") == PermissionState.GRANTED;
 
@@ -421,7 +421,7 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
 
     @PluginMethod
     public void isAccessibilityEnabled(PluginCall call) {
-        boolean connected = JarvisAccessibilityService.isConnected();
+        boolean connected = JarvisAccessibilityService.isConnected(getContext());
         JSObject ret = new JSObject();
         ret.put("enabled", connected);
         ret.put("message", connected ? "JARVIS Screen Control is active." : "JARVIS Screen Control is not enabled.");
@@ -1882,6 +1882,88 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                         }
                         break;
                     }
+                    case "double_tap": {
+                        if (xCoord != null && yCoord != null) {
+                            JarvisAccessibilityService.ActionOutcome res = acc.doubleTapAtCoordinates(
+                                xCoord.floatValue(),
+                                yCoord.floatValue(),
+                                normalized
+                            );
+                            ok = res.success;
+                            msg = res.message;
+                        } else if (!target.isEmpty() || !text.isEmpty()) {
+                            String clickNeedle = !target.isEmpty() ? target : text;
+                            JarvisAccessibilityService.ActionOutcome first = acc.clickByTextDetailed(clickNeedle);
+                            try { Thread.sleep(90); } catch (InterruptedException ignored) {}
+                            JarvisAccessibilityService.ActionOutcome second = acc.clickByTextDetailed(clickNeedle);
+                            ok = first.success || second.success;
+                            msg = ok ? "Double-tapped \"" + clickNeedle + "\"" : first.message;
+                        } else {
+                            JarvisAccessibilityService.ActionOutcome res = acc.doubleTapAtCoordinates(0.5f, 0.5f, true);
+                            ok = res.success;
+                            msg = res.message;
+                        }
+                        break;
+                    }
+                    case "drag": {
+                        Double toX = call.getDouble("toX");
+                        Double toY = call.getDouble("toY");
+                        if (xCoord != null && yCoord != null && toX != null && toY != null) {
+                            JarvisAccessibilityService.ActionOutcome res = acc.dragCoordinates(
+                                xCoord.floatValue(),
+                                yCoord.floatValue(),
+                                toX.floatValue(),
+                                toY.floatValue(),
+                                normalized
+                            );
+                            ok = res.success;
+                            msg = res.message;
+                        } else {
+                            resolveFailure(call, "Provide x, y, toX, and toY coordinates for drag.");
+                            return;
+                        }
+                        break;
+                    }
+                    case "zoom_in":
+                    case "pinch_in":
+                    case "pinch_zoom_in": {
+                        JarvisAccessibilityService.ActionOutcome res = acc.pinchZoomGesture(true);
+                        ok = res.success;
+                        msg = res.message;
+                        break;
+                    }
+                    case "zoom_out":
+                    case "pinch_out":
+                    case "pinch_zoom_out": {
+                        JarvisAccessibilityService.ActionOutcome res = acc.pinchZoomGesture(false);
+                        ok = res.success;
+                        msg = res.message;
+                        break;
+                    }
+                    case "toggle_quick_tile":
+                    case "quick_tile": {
+                        String tileName = !target.isEmpty() ? target : text;
+                        if (tileName.isEmpty()) {
+                            resolveFailure(call, "Specify a Quick Settings tile name (e.g. Wi-Fi, Bluetooth, Hotspot, Dark mode).");
+                            return;
+                        }
+                        JarvisAccessibilityService.ActionOutcome res = acc.toggleQuickSettingsTile(tileName);
+                        ok = res.success;
+                        msg = res.message;
+                        break;
+                    }
+                    case "read_notifications": {
+                        String summary = acc.readActiveNotificationsFromShade();
+                        ok = true;
+                        msg = summary;
+                        break;
+                    }
+                    case "clear_notifications": {
+                        JarvisAccessibilityService.ActionOutcome res = acc.clearAllNotificationsFromShade();
+                        ok = res.success;
+                        msg = res.message;
+                        break;
+                    }
                     case "long_press": {
                         if (xCoord != null && yCoord != null) {
                             JarvisAccessibilityService.ActionOutcome res = acc.longPressAtCoordinates(
@@ -1938,6 +2020,8 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                     case "quick_settings":
                     case "lock_screen":
                     case "screenshot":
+                    case "split_screen":
+                    case "power_dialog":
                         ok = acc.performGlobalNav(command);
                         msg = ok ? "Executed " + command.replace("_", " ") : "System navigation action failed";
                         break;
@@ -3011,13 +3095,40 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                 }
                 case "notifications":
                 case "quick_settings":
-                case "screenshot": {
+                case "screenshot":
+                case "split_screen":
+                case "power_dialog": {
                     JarvisAccessibilityService acc = JarvisAccessibilityService.getInstance();
                     if (acc != null && acc.performGlobalNav(action)) {
                         resolveSuccess(call, "Executed " + action.replace("_", " "));
                         return;
                     }
                     resolveFailure(call, "Enable JARVIS Screen Control in Settings -> Android Permissions.");
+                    return;
+                }
+                case "read_notifications": {
+                    JarvisAccessibilityService acc = JarvisAccessibilityService.getInstance();
+                    if (acc != null) {
+                        bgExecutor.execute(() -> {
+                            String summary = acc.readActiveNotificationsFromShade();
+                            resolveSuccess(call, summary);
+                        });
+                        return;
+                    }
+                    resolveFailure(call, "Enable JARVIS Screen Control in Android Accessibility Settings to read notifications.");
+                    return;
+                }
+                case "clear_notifications": {
+                    JarvisAccessibilityService acc = JarvisAccessibilityService.getInstance();
+                    if (acc != null) {
+                        bgExecutor.execute(() -> {
+                            JarvisAccessibilityService.ActionOutcome res = acc.clearAllNotificationsFromShade();
+                            if (res.success) resolveSuccess(call, res.message);
+                            else resolveFailure(call, res.message);
+                        });
+                        return;
+                    }
+                    resolveFailure(call, "Enable JARVIS Screen Control in Android Accessibility Settings to clear notifications.");
                     return;
                 }
                 case "volume_up": {
@@ -3065,6 +3176,37 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                     resolveSuccess(call, "Audio unmuted");
                     return;
                 }
+                case "ringer_silent":
+                case "ringer_vibrate":
+                case "ringer_normal": {
+                    AudioManager audio = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
+                    if (audio != null) {
+                        try {
+                            int mode = AudioManager.RINGER_MODE_NORMAL;
+                            String label = "Normal";
+                            if ("ringer_silent".equals(action)) {
+                                mode = AudioManager.RINGER_MODE_SILENT;
+                                label = "Silent";
+                            } else if ("ringer_vibrate".equals(action)) {
+                                mode = AudioManager.RINGER_MODE_VIBRATE;
+                                label = "Vibrate";
+                            }
+                            audio.setRingerMode(mode);
+                            resolveSuccess(call, "Ringer mode set to " + label);
+                            return;
+                        } catch (SecurityException se) {
+                            startSettingsIntentSafely(
+                                ctx,
+                                new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS),
+                                new Intent(Settings.ACTION_SOUND_SETTINGS)
+                            );
+                            resolveSuccess(call, "Opened Sound & Do Not Disturb Access Settings");
+                            return;
+                        }
+                    }
+                    resolveFailure(call, "AudioManager unavailable");
+                    return;
+                }
                 case "media_play_pause":
                 case "media_play":
                 case "media_pause":
@@ -3096,8 +3238,31 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                     resolveSuccess(call, "Device vibrated");
                     return;
                 }
+                case "wifi_toggle": {
+                    JarvisAccessibilityService acc = JarvisAccessibilityService.getInstance();
+                    if (acc != null) {
+                        bgExecutor.execute(() -> {
+                            JarvisAccessibilityService.ActionOutcome res = acc.toggleQuickSettingsTile("wifi");
+                            if (res.success) {
+                                resolveSuccess(call, res.message);
+                            } else {
+                                Intent panelIntent = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+                                    ? new Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY)
+                                    : new Intent(Settings.ACTION_WIFI_SETTINGS);
+                                startSettingsIntentSafely(ctx, panelIntent, new Intent(Settings.ACTION_WIFI_SETTINGS));
+                                resolveSuccess(call, "Opened Wi-Fi & Internet panel");
+                            }
+                        });
+                        return;
+                    }
+                    Intent panelIntent = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+                        ? new Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY)
+                        : new Intent(Settings.ACTION_WIFI_SETTINGS);
+                    startSettingsIntentSafely(ctx, panelIntent, new Intent(Settings.ACTION_WIFI_SETTINGS));
+                    resolveSuccess(call, "Opened Wi-Fi & Internet panel");
+                    return;
+                }
                 case "wifi_settings":
-                case "wifi_toggle":
                 case "wifi": {
                     Intent panelIntent = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
                         ? new Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY)
@@ -3114,8 +3279,33 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                     resolveSuccess(call, "Opened Android Volume panel");
                     return;
                 }
+                case "bluetooth_toggle": {
+                    JarvisAccessibilityService acc = JarvisAccessibilityService.getInstance();
+                    if (acc != null) {
+                        bgExecutor.execute(() -> {
+                            JarvisAccessibilityService.ActionOutcome res = acc.toggleQuickSettingsTile("bluetooth");
+                            if (res.success) {
+                                resolveSuccess(call, res.message);
+                            } else {
+                                startSettingsIntentSafely(
+                                    ctx,
+                                    new Intent(Settings.ACTION_BLUETOOTH_SETTINGS),
+                                    new Intent(Settings.ACTION_WIRELESS_SETTINGS)
+                                );
+                                resolveSuccess(call, "Opened Bluetooth Settings");
+                            }
+                        });
+                        return;
+                    }
+                    startSettingsIntentSafely(
+                        ctx,
+                        new Intent(Settings.ACTION_BLUETOOTH_SETTINGS),
+                        new Intent(Settings.ACTION_WIRELESS_SETTINGS)
+                    );
+                    resolveSuccess(call, "Opened Bluetooth Settings");
+                    return;
+                }
                 case "bluetooth_settings":
-                case "bluetooth_toggle":
                 case "bluetooth": {
                     startSettingsIntentSafely(
                         ctx,
@@ -3123,6 +3313,32 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                         new Intent(Settings.ACTION_WIRELESS_SETTINGS)
                     );
                     resolveSuccess(call, "Opened Bluetooth Settings");
+                    return;
+                }
+                case "hotspot_toggle": {
+                    JarvisAccessibilityService acc = JarvisAccessibilityService.getInstance();
+                    if (acc != null) {
+                        bgExecutor.execute(() -> {
+                            JarvisAccessibilityService.ActionOutcome res = acc.toggleQuickSettingsTile("hotspot");
+                            if (res.success) {
+                                resolveSuccess(call, res.message);
+                            } else {
+                                startSettingsIntentSafely(
+                                    ctx,
+                                    new Intent(Settings.ACTION_WIRELESS_SETTINGS),
+                                    new Intent(Settings.ACTION_WIFI_SETTINGS)
+                                );
+                                resolveSuccess(call, "Opened Hotspot & Wireless Settings");
+                            }
+                        });
+                        return;
+                    }
+                    startSettingsIntentSafely(
+                        ctx,
+                        new Intent(Settings.ACTION_WIRELESS_SETTINGS),
+                        new Intent(Settings.ACTION_WIFI_SETTINGS)
+                    );
+                    resolveSuccess(call, "Opened Hotspot & Wireless Settings");
                     return;
                 }
                 case "hotspot_settings":
@@ -3135,6 +3351,61 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                     resolveSuccess(call, "Opened Hotspot & Wireless Settings");
                     return;
                 }
+                case "mobile_data_toggle": {
+                    JarvisAccessibilityService acc = JarvisAccessibilityService.getInstance();
+                    if (acc != null) {
+                        bgExecutor.execute(() -> {
+                            JarvisAccessibilityService.ActionOutcome res = acc.toggleQuickSettingsTile("mobile data");
+                            if (res.success) {
+                                resolveSuccess(call, res.message);
+                            } else {
+                                Intent panelIntent = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+                                    ? new Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY)
+                                    : new Intent(Settings.ACTION_DATA_ROAMING_SETTINGS);
+                                startSettingsIntentSafely(ctx, panelIntent, new Intent(Settings.ACTION_WIRELESS_SETTINGS));
+                                resolveSuccess(call, "Opened Mobile Data panel");
+                            }
+                        });
+                        return;
+                    }
+                    Intent panelIntent = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+                        ? new Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY)
+                        : new Intent(Settings.ACTION_DATA_ROAMING_SETTINGS);
+                    startSettingsIntentSafely(ctx, panelIntent, new Intent(Settings.ACTION_WIRELESS_SETTINGS));
+                    resolveSuccess(call, "Opened Mobile Data panel");
+                    return;
+                }
+                case "auto_rotate_toggle":
+                case "dark_mode_toggle":
+                case "battery_saver_toggle":
+                case "location_toggle":
+                case "airplane_toggle": {
+                    String tileQuery = action.replace("_toggle", "").replace("_", " ");
+                    JarvisAccessibilityService acc = JarvisAccessibilityService.getInstance();
+                    if (acc != null) {
+                        bgExecutor.execute(() -> {
+                            JarvisAccessibilityService.ActionOutcome res = acc.toggleQuickSettingsTile(tileQuery);
+                            if (res.success) {
+                                resolveSuccess(call, res.message);
+                            } else {
+                                startSettingsIntentSafely(
+                                    ctx,
+                                    new Intent(Settings.ACTION_SETTINGS),
+                                    new Intent(Settings.ACTION_DISPLAY_SETTINGS)
+                                );
+                                resolveSuccess(call, "Opened Android Settings for " + tileQuery);
+                            }
+                        });
+                        return;
+                    }
+                    startSettingsIntentSafely(
+                        ctx,
+                        new Intent(Settings.ACTION_SETTINGS),
+                        new Intent(Settings.ACTION_DISPLAY_SETTINGS)
+                    );
+                    resolveSuccess(call, "Opened Android Settings for " + tileQuery);
+                    return;
+                }
                 case "location_settings":
                 case "gps_settings":
                 case "location": {
@@ -3144,6 +3415,79 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                         new Intent(Settings.ACTION_SECURITY_SETTINGS)
                     );
                     resolveSuccess(call, "Opened Location Settings");
+                    return;
+                }
+                case "brightness_up":
+                case "brightness_down": {
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.System.canWrite(ctx)) {
+                        int cur255 = Settings.System.getInt(ctx.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, 128);
+                        int curPct = Math.round((cur255 / 255.0f) * 100);
+                        int nextPct = "brightness_up".equals(action)
+                            ? Math.min(100, curPct + 20)
+                            : Math.max(5, curPct - 20);
+                        int next255 = Math.round((nextPct / 100.0f) * 255);
+                        Settings.System.putInt(
+                            ctx.getContentResolver(),
+                            Settings.System.SCREEN_BRIGHTNESS_MODE,
+                            Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
+                        );
+                        Settings.System.putInt(
+                            ctx.getContentResolver(),
+                            Settings.System.SCREEN_BRIGHTNESS,
+                            next255
+                        );
+                        resolveSuccess(call, "Screen brightness set to " + nextPct + "%");
+                        return;
+                    }
+                    startSettingsIntentSafely(
+                        ctx,
+                        new Intent(Settings.ACTION_DISPLAY_SETTINGS),
+                        new Intent(Settings.ACTION_SETTINGS)
+                    );
+                    resolveSuccess(call, "Opened Display & Brightness Settings");
+                    return;
+                }
+                case "clipboard_get": {
+                    Activity act = getActivity();
+                    Runnable readClipTask = () -> {
+                        try {
+                            android.content.ClipboardManager cm = (android.content.ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
+                            String clipText = "";
+                            if (cm != null && cm.hasPrimaryClip() && cm.getPrimaryClip() != null && cm.getPrimaryClip().getItemCount() > 0) {
+                                CharSequence cs = cm.getPrimaryClip().getItemAt(0).coerceToText(ctx);
+                                if (cs != null) clipText = cs.toString();
+                            }
+                            JSObject ret = new JSObject();
+                            ret.put("success", true);
+                            ret.put("clipboard", clipText);
+                            ret.put("message", clipText.isEmpty() ? "Clipboard is empty" : "Clipboard text: " + clipText);
+                            call.resolve(ret);
+                        } catch (Exception ex) {
+                            resolveFailure(call, "Clipboard read failed: " + ex.getMessage());
+                        }
+                    };
+                    if (act != null) act.runOnUiThread(readClipTask);
+                    else readClipTask.run();
+                    return;
+                }
+                case "clipboard_set": {
+                    String clipPayload = call.getString("text", "");
+                    Activity act = getActivity();
+                    Runnable writeClipTask = () -> {
+                        try {
+                            android.content.ClipboardManager cm = (android.content.ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
+                            if (cm != null) {
+                                cm.setPrimaryClip(android.content.ClipData.newPlainText("JARVIS", clipPayload));
+                                resolveSuccess(call, "Copied to Android clipboard");
+                            } else {
+                                resolveFailure(call, "ClipboardManager unavailable");
+                            }
+                        } catch (Exception ex) {
+                            resolveFailure(call, "Clipboard write failed: " + ex.getMessage());
+                        }
+                    };
+                    if (act != null) act.runOnUiThread(writeClipTask);
+                    else writeClipTask.run();
                     return;
                 }
                 case "display_settings":

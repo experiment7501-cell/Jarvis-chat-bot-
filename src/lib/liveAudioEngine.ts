@@ -511,6 +511,10 @@ export class LiveAudioEngine {
     this.savedOnInputLevel?.(0);
   }
 
+  hasMicCallback(): boolean {
+    return Boolean(this.savedOnAudioChunk);
+  }
+
   async resumeMicCapture(): Promise<void> {
     if (this.disposed || !this.micSuspended || !this.savedOnAudioChunk) return;
     this.micSuspended = false;

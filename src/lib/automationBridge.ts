@@ -236,7 +236,7 @@ export interface AndroidAutomationPluginInterface {
     pattern?: number[];
   }): Promise<NativeAndroidResult>;
   shareText(options: { title?: string; text: string }): Promise<NativeAndroidResult>;
-  systemControl(options: { action: string; value?: number }): Promise<NativeAndroidResult>;
+  systemControl(options: { action: string; value?: number; text?: string }): Promise<NativeAndroidResult>;
   uiAutomation(options: {
     command: string;
     target?: string;
@@ -247,6 +247,8 @@ export interface AndroidAutomationPluginInterface {
     elementIndex?: number;
     x?: number;
     y?: number;
+    toX?: number;
+    toY?: number;
     normalized?: boolean;
   }): Promise<NativeAndroidResult>;
   getPermissionsStatus(): Promise<NativePermissionsStatus>;
@@ -1113,27 +1115,19 @@ export function isSensitiveBridgeAction(
   args?: Record<string, unknown>
 ): boolean {
   if (actionName === 'run_custom_script') return true;
-  if (actionName === 'create_contact' || actionName === 'delete_contact') return true;
+  if (actionName === 'delete_contact') return true;
   if (actionName === 'system_control') {
     const cmd = String(args?.command || args?.action || '').toLowerCase();
     return (
       cmd === 'shutdown' ||
       cmd === 'restart' ||
-      cmd === 'empty_recycle_bin'
+      cmd === 'empty_recycle_bin' ||
+      cmd === 'kill_process'
     );
   }
   if (actionName === 'file_operation') {
     const op = String(args?.operation || '').trim().toLowerCase();
-    return op === 'write' || op === 'write_text' || op === 'delete' || op === 'trash' || op === 'recycle';
-  }
-  if (actionName === 'send_sms') return true;
-  if (actionName === 'run_android_os_action') {
-    const act = String(args?.action || '').trim().toLowerCase();
-    return act === 'lock_screen';
-  }
-  if (actionName === 'android_system_control') {
-    const cmd = String(args?.command || args?.action || '').trim().toLowerCase();
-    return cmd === 'lock_screen';
+    return op === 'delete' || op === 'trash' || op === 'recycle';
   }
   return false;
 }
@@ -3715,6 +3709,14 @@ export async function executeAutomationAction(
           : undefined;
       const xCoord = args.x !== undefined && !Number.isNaN(Number(args.x)) ? Number(args.x) : undefined;
       const yCoord = args.y !== undefined && !Number.isNaN(Number(args.y)) ? Number(args.y) : undefined;
+      const toXCoord =
+        (args.toX ?? args.to_x) !== undefined && !Number.isNaN(Number(args.toX ?? args.to_x))
+          ? Number(args.toX ?? args.to_x)
+          : undefined;
+      const toYCoord =
+        (args.toY ?? args.to_y) !== undefined && !Number.isNaN(Number(args.toY ?? args.to_y))
+          ? Number(args.toY ?? args.to_y)
+          : undefined;
       const normalized = Boolean(args.normalized);
 
       const validCommands = new Set([
@@ -3730,7 +3732,17 @@ export async function executeAutomationAction(
         'tap_element',
         'tap_coordinates',
         'tap',
+        'double_tap',
         'long_press',
+        'drag',
+        'zoom_in',
+        'zoom_out',
+        'pinch_in',
+        'pinch_out',
+        'toggle_quick_tile',
+        'quick_tile',
+        'read_notifications',
+        'clear_notifications',
         'type',
         'search',
         'back',
@@ -3740,12 +3752,15 @@ export async function executeAutomationAction(
         'quick_settings',
         'lock_screen',
         'screenshot',
+        'split_screen',
+        'power_dialog',
         'enter',
       ]);
 
       // Normalize natural aliases (e.g. "next_reel" -> "swipe_up")
       let command = rawCmd;
       if (command === 'press') command = 'click';
+      else if (command === 'double_click') command = 'double_tap';
       else if (command === 'see_screen' || command === 'read_screen' || command === 'capture_screen') command = 'inspect_screen';
       else if (command === 'next_reel' || command === 'next_short' || command === 'next_video') command = 'swipe_up';
       else if (command === 'prev_reel' || command === 'previous_reel' || command === 'prev_short') command = 'swipe_down';
@@ -3805,6 +3820,8 @@ export async function executeAutomationAction(
               ...(typeof elementIndex === 'number' && Number.isFinite(elementIndex) ? { elementIndex } : {}),
               ...(typeof xCoord === 'number' && Number.isFinite(xCoord) ? { x: xCoord } : {}),
               ...(typeof yCoord === 'number' && Number.isFinite(yCoord) ? { y: yCoord } : {}),
+              ...(typeof toXCoord === 'number' && Number.isFinite(toXCoord) ? { toX: toXCoord } : {}),
+              ...(typeof toYCoord === 'number' && Number.isFinite(toYCoord) ? { toY: toYCoord } : {}),
               ...(normalized ? { normalized: true } : {}),
               count,
               submit,
@@ -3824,6 +3841,8 @@ export async function executeAutomationAction(
                 elementIndex,
                 x: xCoord,
                 y: yCoord,
+                toX: toXCoord,
+                toY: toYCoord,
                 message: uiRes.message,
               },
             };
@@ -3923,9 +3942,11 @@ export async function executeAutomationAction(
             };
           }
 
+          const clipText = String(args.text || '').trim();
           const res = await AndroidAutomation.systemControl({
             action,
             ...(numericVal !== undefined ? { value: numericVal } : {}),
+            ...(clipText ? { text: clipText } : {}),
           });
           return {
             ok: res.success,
@@ -4039,7 +4060,16 @@ export async function executeAutomationAction(
     }
 
     case 'open_pc_app': {
-      if (androidDevice) {
+      // Allow cross-device Android-to-PC app launch when a LAN PC Companion Bridge URL is configured
+      // or when the user explicitly mentioned PC/Computer/Laptop/Desktop
+      const currentBridgeUrl = getBridgeUrl();
+      const hasCustomLanBridge =
+        Boolean(currentBridgeUrl) &&
+        !/^https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?$/i.test(currentBridgeUrl);
+      const explicitPcMention = /\b(?:pc|computer|laptop|desktop|windows|mac)\b/i.test(
+        callbacks?.userUtterance || ''
+      );
+      if (androidDevice && !hasCustomLanBridge && !explicitPcMention) {
         const appName = String(args.app_name || args.appName || '').trim();
         if (appName) {
           return openAndroidAppSmart(appName, undefined, callbacks?.userUtterance);

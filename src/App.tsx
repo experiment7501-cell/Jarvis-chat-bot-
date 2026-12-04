@@ -93,7 +93,6 @@ import {
   INTRO_SKIP_RELOAD_SESSION_KEY,
   useNativeAndroid,
 } from './hooks/useNativeAndroid';
-import { useWakeWord } from './hooks/useWakeWord';
 import { useTheme } from './hooks/useTheme';
 import {
   formatAcousticVerifyTag,
@@ -1643,12 +1642,6 @@ function JarvisShell() {
     [dispatchSpokenCommand]
   );
 
-  const handleWakeCommand = useCallback(
-    (command: string, meta?: SpeechDictationMeta) =>
-      dispatchSpokenCommand(command, true, meta),
-    [dispatchSpokenCommand]
-  );
-
   const dictation = useSpeechDictation({
     onInterim: (interim) => setLiveTranscript(interim),
     onFinal: handleVoiceFinal,
@@ -1659,18 +1652,7 @@ function JarvisShell() {
     },
   });
 
-  // Legacy SpeechRecognition wake loop is disabled because settings.wakeWord now drives
-  // unified always-on Background Live Voice directly (preventing double microphone locks).
-  const wakeWord = useWakeWord({
-    enabled: false,
-    keepAwake: false,
-    isPaused: true,
-    onCommand: handleWakeCommand,
-  });
-
-  const wakeWordRef = useRef(wakeWord);
   const dictationRef = useRef(dictation);
-  wakeWordRef.current = wakeWord;
   dictationRef.current = dictation;
 
   // Detect URL Launch Triggers (?listen=true / #listen, ?live=true / #live, ?shortcut=voice|camera, #app_not_installed=...)

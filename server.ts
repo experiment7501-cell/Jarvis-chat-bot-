@@ -288,14 +288,14 @@ const automationToolDeclarations: FunctionDeclaration[] = [
   {
     name: 'android_ui_automation',
     description:
-      'Controls on-screen UI interactions inside any open Android app via the Native Android Accessibility Service: inspect_screen, click_index (tap element by exact index from android_inspect_screen), tap_coordinates (tap exact x, y), long_press, click (by visible text/description), scroll_down, scroll_up, swipe_up, swipe_down, swipe_left, swipe_right, type, search, back, home, recents, enter, notifications, quick_settings, lock_screen, screenshot.',
+      'Controls on-screen UI interactions inside any open Android app via the Native Android Accessibility Service: inspect_screen, click_index (tap element by exact index from android_inspect_screen), tap_coordinates (tap exact x, y), double_tap, long_press, drag, zoom_in, zoom_out, toggle_quick_tile, read_notifications, clear_notifications, click (by visible text/description), scroll_down, scroll_up, swipe_up, swipe_down, swipe_left, swipe_right, type, search, back, home, recents, enter, notifications, quick_settings, lock_screen, screenshot, split_screen, power_dialog.',
     parameters: {
       type: Type.OBJECT,
       properties: {
         action: {
           type: Type.STRING,
           description:
-            'One of: inspect_screen, click_index, tap_coordinates, long_press, click, scroll_down, scroll_up, swipe_up, swipe_down, swipe_left, swipe_right, type, search, back, home, recents, enter, notifications, quick_settings, lock_screen, screenshot.',
+            'One of: inspect_screen, click_index, tap_coordinates, double_tap, long_press, drag, zoom_in, zoom_out, toggle_quick_tile, read_notifications, clear_notifications, click, scroll_down, scroll_up, swipe_up, swipe_down, swipe_left, swipe_right, type, search, back, home, recents, enter, notifications, quick_settings, lock_screen, screenshot, split_screen, power_dialog.',
         },
         element_index: {
           type: Type.INTEGER,
@@ -303,20 +303,28 @@ const automationToolDeclarations: FunctionDeclaration[] = [
         },
         x: {
           type: Type.INTEGER,
-          description: 'X coordinate for tap_coordinates or long_press (pixels, or 0-1000 when normalized=true).',
+          description: 'X coordinate for tap_coordinates, double_tap, long_press, or drag (pixels, or 0-1000 when normalized=true).',
         },
         y: {
           type: Type.INTEGER,
-          description: 'Y coordinate for tap_coordinates or long_press (pixels, or 0-1000 when normalized=true).',
+          description: 'Y coordinate for tap_coordinates, double_tap, long_press, or drag (pixels, or 0-1000 when normalized=true).',
+        },
+        toX: {
+          type: Type.INTEGER,
+          description: 'Destination X coordinate for drag (pixels, or 0-1000 when normalized=true).',
+        },
+        toY: {
+          type: Type.INTEGER,
+          description: 'Destination Y coordinate for drag (pixels, or 0-1000 when normalized=true).',
         },
         normalized: {
           type: Type.BOOLEAN,
-          description: 'If true, x and y are normalized 0-1000 screen coordinates scaled automatically to screen size.',
+          description: 'If true, x/y/toX/toY are normalized 0-1000 screen coordinates scaled automatically to screen size.',
         },
         target: {
           type: Type.STRING,
           description:
-            'Visible button/element text to click (for action="click", e.g. "Subscribe", "Like", "Skip Ad", "Search", "Send").',
+            'Visible button/element text to click (for action="click" or "double_tap", e.g. "Subscribe", "Like", "Skip Ad", "Search", "Send") or Quick Settings tile name (for action="toggle_quick_tile", e.g. "Wi-Fi", "Bluetooth", "Hotspot", "Dark mode").',
         },
         text: {
           type: Type.STRING,
@@ -347,19 +355,23 @@ const automationToolDeclarations: FunctionDeclaration[] = [
   {
     name: 'android_system_control',
     description:
-      'Controls native Android OS hardware, flashlight/torch brightness intensity, quick panels, media playback, and system settings directly on the device: flashlight_on, flashlight_off, flashlight_toggle, flashlight_set, flashlight_intensity, flashlight_up, flashlight_down, flashlight_status, torch_on, torch_off, torch_set, torch_up, torch_down, volume_up, volume_down, mute, unmute, set_volume, brightness_set, dnd_on, dnd_off, lock_screen, wifi_toggle, bluetooth_toggle, notifications, quick_settings, screenshot, media_play_pause, media_next, media_previous, battery_status, device_status, share_text, wifi_settings, bluetooth_settings, hotspot_settings, airplane_settings, dnd_settings, display_settings, sound_settings, location_settings, battery_settings, cast_settings, settings.',
+      'Controls native Android OS hardware, flashlight/torch brightness intensity, hands-free Quick Settings tiles, notifications, clipboard, ringer modes, media playback, and system settings directly on the device: flashlight_on, flashlight_off, flashlight_toggle, flashlight_set, flashlight_intensity, flashlight_up, flashlight_down, flashlight_status, torch_on, torch_off, torch_set, torch_up, torch_down, volume_up, volume_down, mute, unmute, set_volume, ringer_silent, ringer_vibrate, ringer_normal, brightness_set, brightness_up, brightness_down, dnd_on, dnd_off, lock_screen, wifi_toggle, bluetooth_toggle, hotspot_toggle, mobile_data_toggle, airplane_toggle, auto_rotate_toggle, dark_mode_toggle, battery_saver_toggle, location_toggle, notifications, read_notifications, clear_notifications, quick_settings, screenshot, split_screen, power_dialog, clipboard_get, clipboard_set, media_play_pause, media_next, media_previous, battery_status, device_status, share_text, wifi_settings, bluetooth_settings, hotspot_settings, airplane_settings, dnd_settings, display_settings, sound_settings, location_settings, battery_settings, cast_settings, settings.',
     parameters: {
       type: Type.OBJECT,
       properties: {
         command: {
           type: Type.STRING,
           description:
-            'One of: flashlight_on, flashlight_off, flashlight_toggle, flashlight_set, flashlight_intensity, flashlight_up, flashlight_down, flashlight_status, torch_on, torch_off, torch_set, torch_up, torch_down, volume_up, volume_down, mute, unmute, set_volume, brightness_set, dnd_on, dnd_off, lock_screen, wifi_toggle, bluetooth_toggle, notifications, quick_settings, screenshot, media_play_pause, media_next, media_previous, battery_status, device_status, share_text, wifi_settings, bluetooth_settings, hotspot_settings, airplane_settings, dnd_settings, display_settings, sound_settings, location_settings, battery_settings, cast_settings, settings.',
+            'One of: flashlight_on, flashlight_off, flashlight_toggle, flashlight_set, flashlight_intensity, flashlight_up, flashlight_down, flashlight_status, torch_on, torch_off, torch_set, torch_up, torch_down, volume_up, volume_down, mute, unmute, set_volume, ringer_silent, ringer_vibrate, ringer_normal, brightness_set, brightness_up, brightness_down, dnd_on, dnd_off, lock_screen, wifi_toggle, bluetooth_toggle, hotspot_toggle, mobile_data_toggle, airplane_toggle, auto_rotate_toggle, dark_mode_toggle, battery_saver_toggle, location_toggle, notifications, read_notifications, clear_notifications, quick_settings, screenshot, split_screen, power_dialog, clipboard_get, clipboard_set, media_play_pause, media_next, media_previous, battery_status, device_status, share_text, wifi_settings, bluetooth_settings, hotspot_settings, airplane_settings, dnd_settings, display_settings, sound_settings, location_settings, battery_settings, cast_settings, settings.',
         },
         value: {
           type: Type.STRING,
           description:
             'Optional value: percentage (0-100) for flashlight_set/flashlight_intensity/flashlight_on (0 turns off, 1-100 sets flashlight LED brightness), set_volume, or screen brightness_set; or text to share for share_text.',
+        },
+        text: {
+          type: Type.STRING,
+          description: 'Optional text payload when command is "clipboard_set".',
         },
       },
       required: ['command'],
@@ -390,13 +402,13 @@ const automationToolDeclarations: FunctionDeclaration[] = [
   },
   {
     name: 'window_control',
-    description: 'Controls desktop windows on the user’s PC via the Local OS Bridge: list open windows, focus/bring to front, minimize, maximize, restore, close, show_desktop, or snap_left/snap_right.',
+    description: 'Controls desktop windows on the user’s PC via the Local OS Bridge: list open windows, focus/bring to front, minimize, maximize, restore, close, show_desktop, snap_left, snap_right, switch_window, always_on_top, or unpin.',
     parameters: {
       type: Type.OBJECT,
       properties: {
         operation: {
           type: Type.STRING,
-          description: 'One of: list, focus, minimize, maximize, restore, close, show_desktop, snap_left, snap_right.',
+          description: 'One of: list, focus, minimize, maximize, restore, close, show_desktop, snap_left, snap_right, switch_window, always_on_top, unpin.',
         },
         title: { type: Type.STRING, description: 'Optional window title substring to target.' },
       },
@@ -431,16 +443,17 @@ const automationToolDeclarations: FunctionDeclaration[] = [
   {
     name: 'system_control',
     description:
-      'Runs a PC OS control command via the Local OS Bridge: volume_up, volume_down, mute, unmute, set_volume, brightness_up, brightness_down, set_brightness, media_play_pause, media_next, media_previous, screenshot, show_desktop, task_manager, empty_recycle_bin, lock, sleep, shutdown, restart.',
+      'Runs a PC OS control command via the Local OS Bridge: volume_up, volume_down, mute, unmute, set_volume, brightness_up, brightness_down, set_brightness, media_play_pause, media_next, media_previous, screenshot, show_desktop, task_manager, list_processes, kill_process, network_info, empty_recycle_bin, lock, sleep, hibernate, shutdown, restart.',
     parameters: {
       type: Type.OBJECT,
       properties: {
         command: {
           type: Type.STRING,
           description:
-            'One of: volume_up, volume_down, mute, unmute, set_volume, brightness_up, brightness_down, set_brightness, media_play_pause, media_next, media_previous, screenshot, show_desktop, task_manager, empty_recycle_bin, lock, sleep, shutdown, restart.',
+            'One of: volume_up, volume_down, mute, unmute, set_volume, brightness_up, brightness_down, set_brightness, media_play_pause, media_next, media_previous, screenshot, show_desktop, task_manager, list_processes, kill_process, network_info, empty_recycle_bin, lock, sleep, hibernate, shutdown, restart.',
         },
         value: { type: Type.INTEGER, description: 'Optional percentage (0-100) for set_volume or set_brightness.' },
+        target: { type: Type.STRING, description: 'Optional process name or PID when command is "kill_process".' },
       },
       required: ['command'],
     },

@@ -1,21 +1,21 @@
 import { Capacitor } from '@capacitor/core';
 
-const STORAGE_CUSTOM_BACKEND_URL = 'jarvis_custom_backend_url_v2';
+const LEGACY_CUSTOM_BACKEND_URL_V2 = 'jarvis_custom_backend_url_v2';
 const LEGACY_BACKEND_URL_KEY = 'jarvis_backend_url_v1';
 const STORAGE_GEMINI_API_KEY = 'jarvis_gemini_api_key_v1';
 
-// Purge any legacy v1 custom backend URL saved from older builds
+// Purge any legacy custom backend URL saved from older builds
 if (typeof window !== 'undefined') {
   try {
     localStorage.removeItem(LEGACY_BACKEND_URL_KEY);
+    localStorage.removeItem(LEGACY_CUSTOM_BACKEND_URL_V2);
   } catch {
     // ignore storage errors
   }
 }
 
 /**
- * Default cloud API origin used when running inside the standalone native Android APK.
- * Configured at build time via VITE_API_BASE_URL, with a runtime Settings override via getCustomBackendUrl().
+ * Built-in cloud API origin used when running inside the standalone native Android APK.
  */
 const ENV_CONFIGURED_BACKEND_URL = (import.meta.env?.VITE_API_BASE_URL as string | undefined)
   ?.trim()
@@ -42,57 +42,6 @@ export function getNativePlatform(): string {
     return Capacitor.getPlatform();
   } catch {
     return 'web';
-  }
-}
-
-/* -------------------------------------------------------------------------- */
-/* Custom Backend Server URL Override (localStorage)                          */
-/* -------------------------------------------------------------------------- */
-
-export function getCustomBackendUrl(): string {
-  if (typeof window === 'undefined') return '';
-  try {
-    return (localStorage.getItem(STORAGE_CUSTOM_BACKEND_URL) || '').trim();
-  } catch {
-    return '';
-  }
-}
-
-export function setCustomBackendUrl(rawUrl: string): { ok: boolean; value: string; error?: string } {
-  const trimmed = rawUrl.trim();
-  if (!trimmed) {
-    clearCustomBackendUrl();
-    return { ok: true, value: '' };
-  }
-  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) && !/^https?:\/\//i.test(trimmed)) {
-    return { ok: false, value: '', error: 'Enter a valid http:// or https:// Server URL.' };
-  }
-  const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
-  try {
-    const parsed = new URL(withScheme);
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-      return { ok: false, value: '', error: 'Enter a valid http:// or https:// Server URL.' };
-    }
-    const clean = `${parsed.origin}${parsed.pathname}`.replace(/\/+$/, '');
-    if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
-      localStorage.setItem(STORAGE_CUSTOM_BACKEND_URL, clean);
-    }
-    return { ok: true, value: clean };
-  } catch {
-    return {
-      ok: false,
-      value: '',
-      error: 'Enter a valid Cloud / LAN Server URL (e.g. https://your-jarvis-api.run.app).',
-    };
-  }
-}
-
-export function clearCustomBackendUrl(): void {
-  if (typeof window === 'undefined') return;
-  try {
-    localStorage.removeItem(STORAGE_CUSTOM_BACKEND_URL);
-  } catch {
-    // ignore storage errors
   }
 }
 
@@ -129,7 +78,9 @@ export function setCustomApiKey(rawKey: string): { ok: boolean; value: string; e
   }
 
   try {
-    localStorage.setItem(STORAGE_GEMINI_API_KEY, trimmed);
+    if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+      localStorage.setItem(STORAGE_GEMINI_API_KEY, trimmed);
+    }
   } catch {
     return {
       ok: false,
@@ -164,15 +115,10 @@ export function getApiRequestHeaders(extra: Record<string, string> = {}): Record
 
 /**
  * Returns the active API origin:
- * - Runtime override via getCustomBackendUrl() when configured in Settings
- * - On native Android/iOS (Capacitor): DEFAULT_NATIVE_BACKEND_URL (env-injected or hosted default)
+ * - On native Android/iOS (Capacitor): DEFAULT_NATIVE_BACKEND_URL
  * - On web/PWA: '' (relative same-origin requests)
  */
 export function getApiBaseUrl(): string {
-  const customUrl = getCustomBackendUrl();
-  if (customUrl) {
-    return customUrl;
-  }
   if (isNativeApp()) {
     return DEFAULT_NATIVE_BACKEND_URL;
   }

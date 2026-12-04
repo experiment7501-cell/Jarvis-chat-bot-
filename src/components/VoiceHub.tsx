@@ -104,7 +104,6 @@ export const VoiceHub: React.FC<VoiceHubProps> = React.memo(({
   const missingCorePerms: string[] = [];
   if (isNativeApk && nativePerms) {
     if (!nativePerms.accessibility) missingCorePerms.push('Screen Control');
-    if (nativePerms.microphone === false) missingCorePerms.push('Microphone');
     if (!nativePerms.batteryUnrestricted) missingCorePerms.push('Unrestricted Battery');
   }
 

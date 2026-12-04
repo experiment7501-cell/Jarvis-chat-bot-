@@ -792,6 +792,14 @@ def control_pc_window(operation: str, title: str = "") -> tuple[str, dict]:
         elif cmd in ("switch_window", "alt_tab"):
             win32_hotkey(["alt", "tab"])
             return "Switched active window (Alt+Tab).", {}
+        elif cmd in ("always_on_top", "pin", "topmost"):
+            # HWND_TOPMOST = -1, SWP_NOMOVE | SWP_NOSIZE = 0x0003
+            user32.SetWindowPos(target_hwnd, -1, 0, 0, 0, 0, 0x0003)
+            return f"Pinned '{matched_title or 'active window'}' always on top.", {"title": matched_title, "alwaysOnTop": True}
+        elif cmd in ("unpin", "not_topmost", "normal_z"):
+            # HWND_NOTOPMOST = -2, SWP_NOMOVE | SWP_NOSIZE = 0x0003
+            user32.SetWindowPos(target_hwnd, -2, 0, 0, 0, 0, 0x0003)
+            return f"Unpinned '{matched_title or 'active window'}' from always on top.", {"title": matched_title, "alwaysOnTop": False}
         elif cmd in ("close", "close_active"):
             user32.PostMessageW(target_hwnd, 0x0010, 0, 0)  # WM_CLOSE
             return f"Closed '{matched_title or 'active window'}'.", {"title": matched_title}
@@ -1276,6 +1284,81 @@ def dispatch_bridge_action(action: str, params: dict) -> tuple[str, dict, str | 
             else:
                 subprocess.Popen(["systemctl", "suspend"])
             return "Put PC to sleep.", {}, None
+        elif cmd == "hibernate":
+            if IS_WINDOWS:
+                subprocess.Popen(["shutdown", "/h"])
+            elif IS_MAC:
+                subprocess.Popen(["pmset", "sleepnow"])
+            else:
+                subprocess.Popen(["systemctl", "hibernate"])
+            return "Put PC into hibernation.", {}, None
+        elif cmd in ("list_processes", "top_processes", "processes"):
+            procs_out = []
+            if psutil is not None:
+                for p in psutil.process_iter(["pid", "name", "cpu_percent", "memory_info"]):
+                    try:
+                        mem_mb = round((p.info["memory_info"].rss if p.info.get("memory_info") else 0) / (1024 * 1024), 1)
+                        procs_out.append({
+                            "pid": p.info["pid"],
+                            "name": p.info["name"] or "unknown",
+                            "cpuPercent": p.info.get("cpu_percent") or 0.0,
+                            "memoryMb": mem_mb,
+                        })
+                    except Exception:
+                        pass
+                procs_out.sort(key=lambda x: (x["memoryMb"], x["cpuPercent"]), reverse=True)
+                top_procs = procs_out[:20]
+                names_preview = ", ".join(f"{x['name']} ({x['memoryMb']}MB)" for x in top_procs[:6])
+                return f"Top running PC processes: {names_preview}.", {"processes": top_procs}, None
+            elif IS_WINDOWS:
+                res = subprocess.run(["tasklist", "/FO", "CSV", "/NH"], capture_output=True, text=True, timeout=6)
+                lines = [ln.strip() for ln in (res.stdout or "").splitlines() if ln.strip()][:20]
+                return f"Listed {len(lines)} running Windows processes.", {"raw": lines}, None
+            else:
+                res = subprocess.run(["ps", "-eo", "pid,comm,%mem,%cpu", "--sort=-%mem"], capture_output=True, text=True, timeout=6)
+                lines = [ln.strip() for ln in (res.stdout or "").splitlines() if ln.strip()][:20]
+                return f"Listed {len(lines)} running processes.", {"raw": lines}, None
+        elif cmd == "kill_process":
+            target_proc = str(params.get("target") or params.get("appName") or params.get("name") or val or "").strip()
+            if not target_proc:
+                raise ValueError("Provide a process name or PID to terminate.")
+            if target_proc.isdigit():
+                pid_num = int(target_proc)
+                if psutil is not None:
+                    psutil.Process(pid_num).kill()
+                    return f"Terminated process PID {pid_num}.", {"pid": pid_num}, None
+                elif IS_WINDOWS:
+                    subprocess.run(["taskkill", "/PID", str(pid_num), "/F"], capture_output=True)
+                    return f"Terminated Windows PID {pid_num}.", {"pid": pid_num}, None
+                else:
+                    subprocess.run(["kill", "-9", str(pid_num)], capture_output=True)
+                    return f"Terminated PID {pid_num}.", {"pid": pid_num}, None
+            msg = close_pc_app(target_proc, force=True)
+            return msg, {"target": target_proc}, None
+        elif cmd in ("network_info", "ip_address", "network_status"):
+            local_ips = []
+            try:
+                s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                s.connect(("8.8.8.8", 80))
+                local_ips.append(s.getsockname()[0])
+                s.close()
+            except Exception:
+                pass
+            if not local_ips:
+                try:
+                    local_ips = [ip for ip in socket.gethostbyname_ex(STATIC_HOSTNAME)[2] if not ip.startswith("127.")]
+                except Exception:
+                    pass
+            net_payload = {
+                "hostname": STATIC_HOSTNAME,
+                "localIps": local_ips,
+                "bridgeUrl": f"http://{local_ips[0]}:{PORT}" if local_ips else f"http://127.0.0.1:{PORT}",
+            }
+            return (
+                f"PC Host: {STATIC_HOSTNAME} | LAN IP: {', '.join(local_ips) or '127.0.0.1'} (Port {PORT}).",
+                net_payload,
+                None,
+            )
         elif cmd == "empty_recycle_bin":
             if IS_WINDOWS:
                 ctypes.windll.shell32.SHEmptyRecycleBinW(None, None, 1 | 2 | 4)

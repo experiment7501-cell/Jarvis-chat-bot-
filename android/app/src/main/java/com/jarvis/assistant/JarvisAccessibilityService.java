@@ -253,6 +253,57 @@ private long screenshotStartedAtMs = 0L;
         return instance != null;
     }
 
+    public static boolean isConnected(@Nullable Context ctx) {
+        if (instance != null) return true;
+        if (ctx == null) return false;
+        try {
+            android.view.accessibility.AccessibilityManager am =
+                (android.view.accessibility.AccessibilityManager) ctx.getSystemService(Context.ACCESSIBILITY_SERVICE);
+            if (am != null) {
+                List<android.accessibilityservice.AccessibilityServiceInfo> enabledList =
+                    am.getEnabledAccessibilityServiceList(android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK);
+                if (enabledList != null) {
+                    String pkg = ctx.getPackageName();
+                    for (android.accessibilityservice.AccessibilityServiceInfo info : enabledList) {
+                        if (info == null) continue;
+                        String id = info.getId();
+                        if (id != null && id.contains(pkg) && id.contains("JarvisAccessibilityService")) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        try {
+            int enabled = android.provider.Settings.Secure.getInt(
+                ctx.getContentResolver(),
+                android.provider.Settings.Secure.ACCESSIBILITY_ENABLED,
+                0
+            );
+            if (enabled == 1) {
+                String services = android.provider.Settings.Secure.getString(
+                    ctx.getContentResolver(),
+                    android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+                );
+                if (services != null) {
+                    String pkg = ctx.getPackageName();
+                    String full = pkg + "/" + JarvisAccessibilityService.class.getName();
+                    String shortName = pkg + "/.JarvisAccessibilityService";
+                    for (String entry : services.split(":")) {
+                        if (entry.equalsIgnoreCase(full)
+                                || entry.equalsIgnoreCase(shortName)
+                                || (entry.contains(pkg) && entry.contains("JarvisAccessibilityService"))) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return false;
+    }
+
     public static boolean canTakeNativeAccessibilityScreenshot() {
         return instance != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R;
     }
@@ -2066,6 +2117,14 @@ private long screenshotStartedAtMs = 0L;
                 return performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS);
             case "quick_settings":
                 return performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS);
+            case "split_screen":
+            case "toggle_split_screen":
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                    return performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN);
+                }
+                return false;
+            case "power_dialog":
+                return performGlobalAction(GLOBAL_ACTION_POWER_DIALOG);
             case "lock_screen":
             case "lock":
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -2081,6 +2140,292 @@ private long screenshotStartedAtMs = 0L;
             default:
                 return false;
         }
+    }
+
+    public ActionOutcome doubleTapAtCoordinates(float rawX, float rawY, boolean normalized1000) {
+        int[] size = getRealScreenSize();
+        int sw = size[0];
+        int sh = size[1];
+        float px = normalized1000 ? (rawX / 1000f) * sw : rawX;
+        float py = normalized1000 ? (rawY / 1000f) * sh : rawY;
+        float clampedX = Math.max(4f, Math.min(sw - 4f, px));
+        float clampedY = Math.max(4f, Math.min(sh - 4f, py));
+        boolean ok = dispatchDoubleTapGesture(clampedX, clampedY);
+        return new ActionOutcome(
+            ok,
+            ok
+                ? "Double-tapped at (" + Math.round(clampedX) + ", " + Math.round(clampedY) + ")"
+                : "Double-tap failed"
+        );
+    }
+
+    private boolean dispatchDoubleTapGesture(float x, float y) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return false;
+        try {
+            Path p1 = new Path();
+            p1.moveTo(x, y);
+            Path p2 = new Path();
+            p2.moveTo(x, y);
+            GestureDescription.StrokeDescription s1 = new GestureDescription.StrokeDescription(p1, 0L, 45L);
+            GestureDescription.StrokeDescription s2 = new GestureDescription.StrokeDescription(p2, 115L, 45L);
+            GestureDescription gesture = new GestureDescription.Builder()
+                .addStroke(s1)
+                .addStroke(s2)
+                .build();
+            return dispatchGesture(gesture, null, null);
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    public ActionOutcome dragCoordinates(
+        float rawStartX,
+        float rawStartY,
+        float rawEndX,
+        float rawEndY,
+        boolean normalized1000
+    ) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
+            return new ActionOutcome(false, "Gesture drag requires Android 7.0+");
+        }
+        int[] size = getRealScreenSize();
+        int sw = size[0];
+        int sh = size[1];
+        float sx = normalized1000 ? (rawStartX / 1000f) * sw : rawStartX;
+        float sy = normalized1000 ? (rawStartY / 1000f) * sh : rawStartY;
+        float ex = normalized1000 ? (rawEndX / 1000f) * sw : rawEndX;
+        float ey = normalized1000 ? (rawEndY / 1000f) * sh : rawEndY;
+        sx = Math.max(4f, Math.min(sw - 4f, sx));
+        sy = Math.max(4f, Math.min(sh - 4f, sy));
+        ex = Math.max(4f, Math.min(sw - 4f, ex));
+        ey = Math.max(4f, Math.min(sh - 4f, ey));
+        try {
+            Path path = new Path();
+            path.moveTo(sx, sy);
+            path.lineTo(ex, ey);
+            GestureDescription.StrokeDescription stroke =
+                new GestureDescription.StrokeDescription(path, 0L, 360L);
+            GestureDescription gesture = new GestureDescription.Builder()
+                .addStroke(stroke)
+                .build();
+            boolean ok = dispatchGesture(gesture, null, null);
+            return new ActionOutcome(
+                ok,
+                ok
+                    ? "Dragged from (" + Math.round(sx) + ", " + Math.round(sy) + ") to (" + Math.round(ex) + ", " + Math.round(ey) + ")"
+                    : "Drag gesture failed"
+            );
+        } catch (Exception e) {
+            return new ActionOutcome(false, "Drag error: " + e.getMessage());
+        }
+    }
+
+    public ActionOutcome pinchZoomGesture(boolean zoomIn) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
+            return new ActionOutcome(false, "Pinch zoom requires Android 7.0+");
+        }
+        int[] size = getRealScreenSize();
+        float cx = size[0] * 0.5f;
+        float cy = size[1] * 0.5f;
+        float nearOffset = Math.min(size[0], size[1]) * 0.08f;
+        float farOffset = Math.min(size[0], size[1]) * 0.30f;
+
+        float f1StartX = cx - (zoomIn ? nearOffset : farOffset);
+        float f1StartY = cy - (zoomIn ? nearOffset : farOffset);
+        float f1EndX = cx - (zoomIn ? farOffset : nearOffset);
+        float f1EndY = cy - (zoomIn ? farOffset : nearOffset);
+
+        float f2StartX = cx + (zoomIn ? nearOffset : farOffset);
+        float f2StartY = cy + (zoomIn ? nearOffset : farOffset);
+        float f2EndX = cx + (zoomIn ? farOffset : nearOffset);
+        float f2EndY = cy + (zoomIn ? farOffset : nearOffset);
+
+        try {
+            Path p1 = new Path();
+            p1.moveTo(f1StartX, f1StartY);
+            p1.lineTo(f1EndX, f1EndY);
+
+            Path p2 = new Path();
+            p2.moveTo(f2StartX, f2StartY);
+            p2.lineTo(f2EndX, f2EndY);
+
+            GestureDescription gesture = new GestureDescription.Builder()
+                .addStroke(new GestureDescription.StrokeDescription(p1, 0L, 320L))
+                .addStroke(new GestureDescription.StrokeDescription(p2, 0L, 320L))
+                .build();
+            boolean ok = dispatchGesture(gesture, null, null);
+            return new ActionOutcome(ok, ok ? (zoomIn ? "Zoomed in on screen" : "Zoomed out on screen") : "Pinch gesture failed");
+        } catch (Exception e) {
+            return new ActionOutcome(false, "Pinch gesture error: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Opens the Android Quick Settings shade, finds the requested Quick Settings tile across OEM skins
+     * (Stock Android, MIUI/HyperOS, Samsung OneUI, ColorOS/OxygenOS, FuntouchOS, Hello UI), toggles it,
+     * and collapses the shade back cleanly.
+     */
+    public ActionOutcome toggleQuickSettingsTile(String rawTileQuery) {
+        String query = rawTileQuery != null ? rawTileQuery.trim().toLowerCase(Locale.ROOT) : "";
+        if (query.isEmpty()) {
+            return new ActionOutcome(false, "Missing Quick Settings tile name to toggle.");
+        }
+        String[] synonyms = resolveQuickTileSynonyms(query);
+
+        if (!performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)) {
+            return new ActionOutcome(false, "Could not open Android Quick Settings shade.");
+        }
+
+        try {
+            Thread.sleep(680L);
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+        }
+
+        boolean toggled = false;
+        String matchedTileLabel = rawTileQuery.trim();
+
+        for (int pass = 0; pass < 2 && !toggled; pass++) {
+            for (String candidate : synonyms) {
+                ActionOutcome res = clickByTextDetailed(candidate);
+                if (res.success) {
+                    toggled = true;
+                    matchedTileLabel = candidate;
+                    break;
+                }
+            }
+            if (!toggled && pass == 0) {
+                // Expand full Quick Settings grid (second swipe down) in case tile is below the first row
+                performSwipe("down", 1);
+                try {
+                    Thread.sleep(520L);
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        }
+
+        try {
+            Thread.sleep(360L);
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+        }
+        performGlobalAction(GLOBAL_ACTION_BACK);
+
+        return new ActionOutcome(
+            toggled,
+            toggled
+                ? "Toggled Quick Settings tile: " + matchedTileLabel
+                : "Opened Quick Settings shade, but could not locate tile \"" + rawTileQuery.trim() + "\"."
+        );
+    }
+
+    private String[] resolveQuickTileSynonyms(String q) {
+        if (q.contains("wifi") || q.contains("wi-fi") || q.contains("internet")) {
+            return new String[]{"wi-fi", "wifi", "internet", "wlan"};
+        }
+        if (q.contains("bluetooth") || q.equals("bt")) {
+            return new String[]{"bluetooth"};
+        }
+        if (q.contains("hotspot") || q.contains("tether")) {
+            return new String[]{"hotspot", "personal hotspot", "mobile hotspot", "wi-fi hotspot"};
+        }
+        if (q.contains("mobile data") || q.equals("data") || q.contains("cellular")) {
+            return new String[]{"mobile data", "cellular data", "internet", "data"};
+        }
+        if (q.contains("airplane") || q.contains("flight")) {
+            return new String[]{"airplane mode", "aeroplane mode", "flight mode", "airplane"};
+        }
+        if (q.contains("rotate") || q.contains("orientation") || q.contains("portrait")) {
+            return new String[]{"auto-rotate", "auto rotate", "portrait", "landscape"};
+        }
+        if (q.contains("dark") || q.contains("night")) {
+            return new String[]{"dark theme", "dark mode", "night mode"};
+        }
+        if (q.contains("battery") || q.contains("power") || q.contains("saver")) {
+            return new String[]{"battery saver", "power saving", "ultra battery saver"};
+        }
+        if (q.contains("location") || q.contains("gps")) {
+            return new String[]{"location", "gps"};
+        }
+        if (q.contains("dnd") || q.contains("disturb")) {
+            return new String[]{"do not disturb", "dnd"};
+        }
+        if (q.contains("torch") || q.contains("flash")) {
+            return new String[]{"flashlight", "torch"};
+        }
+        return new String[]{q};
+    }
+
+    /**
+     * Opens the Android Notification Shade, extracts visible notification titles & messages,
+     * and collapses the shade back so JARVIS can read notifications aloud hands-free.
+     */
+    public ActionOutcome readActiveNotificationsFromShade() {
+        if (!performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)) {
+            return new ActionOutcome(false, "Could not open Android Notification Shade.");
+        }
+        try {
+            Thread.sleep(680L);
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+        }
+
+        ScreenSnapshot snap = inspectCurrentScreen();
+        List<String> lines = new ArrayList<>();
+        for (InspectedElement el : snap.elements) {
+            String txt = !el.text.isEmpty() ? el.text : el.desc;
+            if (txt.isEmpty() || txt.length() < 2) continue;
+            String lower = txt.toLowerCase(Locale.ROOT);
+            if (lower.equals("clear all") || lower.equals("manage") || lower.equals("history")
+                    || lower.equals("silent") || lower.equals("alerting") || lower.equals("notifications")) {
+                continue;
+            }
+            if (!lines.contains(txt)) {
+                lines.add(txt);
+                if (lines.size() >= 18) break;
+            }
+        }
+
+        performGlobalAction(GLOBAL_ACTION_BACK);
+        if (lines.isEmpty()) {
+            return new ActionOutcome(true, "No unread notifications visible in the notification shade.");
+        }
+        StringBuilder sb = new StringBuilder("Active notifications: ");
+        for (int i = 0; i < lines.size(); i++) {
+            if (i > 0) sb.append(" | ");
+            sb.append(lines.get(i));
+        }
+        return new ActionOutcome(true, sb.toString());
+    }
+
+    public ActionOutcome clearAllNotificationsFromShade() {
+        if (!performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)) {
+            return new ActionOutcome(false, "Could not open Android Notification Shade.");
+        }
+        try {
+            Thread.sleep(650L);
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+        }
+
+        String[] clearLabels = new String[]{
+            "clear all", "clear", "dismiss all", "clear notifications", "delete all", "सभी साफ़ करें", "সব মুছুন"
+        };
+        boolean cleared = false;
+        for (String lbl : clearLabels) {
+            if (clickByTextDetailed(lbl).success) {
+                cleared = true;
+                break;
+            }
+        }
+        if (!cleared) {
+            performGlobalAction(GLOBAL_ACTION_BACK);
+        }
+        return new ActionOutcome(
+            true,
+            cleared ? "Cleared all notifications." : "Checked notification shade (no clearable notifications found)."
+        );
     }
 
     // =========================================================================
