@@ -1652,7 +1652,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
 
     // 2. Server /api/live WebSocket bridge (with fast auto-fallback to Speech Loop on Vercel/serverless)
     const memParam = latestMemoryContext?.trim()
-      ? `&memory=${encodeURIComponent(latestMemoryContext.trim().slice(0, 1200))}`
+      ? `&memory=${encodeURIComponent(latestMemoryContext.trim().slice(0, 2800))}`
       : '';
     const langParam = `&lang=${encodeURIComponent(lockedLanguage)}`;
 

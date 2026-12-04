@@ -126,6 +126,105 @@ const automationToolDeclarations: FunctionDeclaration[] = [
     },
   },
   {
+    name: 'view_whatsapp_status',
+    description:
+      'Autonomously opens WhatsApp Status in ONE command via Native Android Accessibility Automation (navigates to Updates/Status tab, skips My status and Channels, and opens either the requested contact’s status or the first friend’s status). ALWAYS call this whenever the user asks to see WhatsApp status ("WhatsApp status dikhao", "status dikhao", "Rahul ka status dikhao").',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        contact_name: {
+          type: Type.STRING,
+          description: 'Optional contact name whose WhatsApp status to open. Omit to open the first friend’s status.',
+        },
+      },
+    },
+  },
+  {
+    name: 'view_instagram_stories',
+    description:
+      'Autonomously opens Instagram Stories in ONE command via Native Android Accessibility Automation (goes to Home top feed, skips Your story, and opens either the requested user’s story or the first unseen friend’s story). ALWAYS call this whenever the user asks to see Instagram stories ("Instagram stories dikhao", "Insta story kholo", "Rahul ki story dikhao").',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        username: {
+          type: Type.STRING,
+          description: 'Optional Instagram username or friend name whose story to open. Omit to open the first unseen friend story.',
+        },
+      },
+    },
+  },
+  {
+    name: 'control_story_status',
+    description:
+      'Reliably skips or navigates WhatsApp Status and Instagram Stories using precision native tap/swipe gestures. Default "skip"/"next" advances ONE slide (`action: "next"`). Use `action: "next_person"` when the user says "next person" / "skip person" / "agle bande ka status/story". Also supports `previous`, `previous_person`, and `close`.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        action: {
+          type: Type.STRING,
+          description:
+            'One of: "next" (default skip — next slide/photo), "previous" (previous slide), "next_person" (jump to next person’s story/status), "previous_person" (jump to previous person’s story/status), "close" (exit story/status viewer).',
+        },
+        count: {
+          type: Type.NUMBER,
+          description: 'Optional repeat count from 1 to 5 (default 1, e.g. "2 status skip karo" -> count: 2).',
+        },
+      },
+      required: ['action'],
+    },
+  },
+  {
+    name: 'save_navigation_guide',
+    description:
+      'Permanently saves a user-taught step-by-step app navigation guide so JARVIS remembers it forever even after closing and restarting the app. Automatically call this whenever the user guides you on where a button/tab/menu is or how to do a task inside any app, OR when the user says "yaad rakhna" / "remember this".',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        app_name: {
+          type: Type.STRING,
+          description: 'App name (e.g. "WhatsApp", "Instagram", "YouTube", "PhonePe", "Settings").',
+        },
+        task_title: {
+          type: Type.STRING,
+          description: 'Short clear title of the task (e.g. "Open Saved Reels", "Check Bank Balance").',
+        },
+        steps: {
+          type: Type.ARRAY,
+          items: { type: Type.STRING },
+          description: 'Ordered list of concrete navigation steps, button labels, locations, or gestures the user taught.',
+        },
+        trigger_phrases: {
+          type: Type.ARRAY,
+          items: { type: Type.STRING },
+          description: 'Optional natural phrases in Hindi/Hinglish/Bengali/English that should trigger this guide.',
+        },
+        notes: {
+          type: Type.STRING,
+          description: 'Optional extra tip or what to avoid tapping.',
+        },
+      },
+      required: ['app_name', 'task_title', 'steps'],
+    },
+  },
+  {
+    name: 'get_navigation_guides',
+    description:
+      'Looks up JARVIS’s permanently saved user-taught app navigation guides by app name or task query.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        app_name: {
+          type: Type.STRING,
+          description: 'Optional app name filter.',
+        },
+        query: {
+          type: Type.STRING,
+          description: 'Optional task keyword to search saved guides.',
+        },
+      },
+    },
+  },
+  {
     name: 'whatsapp_video_call',
     description:
       'Starts a WhatsApp VIDEO CALL directly to a contact or phone number without any confirmation popup. Opens the contact’s WhatsApp chat/profile and automatically taps the Video Call button (NEVER places a regular cellular phone call). ALWAYS use this whenever the user asks for a video call, VC, or WhatsApp video call. Call search_contacts first when given a person’s name; when resolutionMode is "auto_proceed", call whatsapp_video_call immediately without asking.',

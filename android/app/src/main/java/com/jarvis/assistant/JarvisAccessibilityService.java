@@ -1976,7 +1976,9 @@ private long screenshotStartedAtMs = 0L;
             if ("com.instagram.android".equals(pkg)
                     || "com.google.android.youtube".equals(pkg)
                     || "com.zhiliaoapp.musically".equals(pkg)
-                    || "com.ss.android.ugc.trill".equals(pkg)) {
+                    || "com.ss.android.ugc.trill".equals(pkg)
+                    || (("left".equals(dir) || "right".equals(dir))
+                        && ("com.whatsapp".equals(pkg) || "com.whatsapp.w4b".equals(pkg)))) {
                 return false;
             }
             int action = ("down".equals(dir) || "right".equals(dir))
@@ -3089,6 +3091,860 @@ private long screenshotStartedAtMs = 0L;
         } catch (Exception ignored) {
             return false;
         }
+    }
+
+    private boolean dispatchBlockingTap(float x, float y, long durationMs) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return false;
+        try {
+            Path path = new Path();
+            path.moveTo(x, y);
+            long safeDuration = Math.max(35L, Math.min(120L, durationMs));
+            GestureDescription.StrokeDescription stroke =
+                new GestureDescription.StrokeDescription(path, 0L, safeDuration);
+            GestureDescription gesture = new GestureDescription.Builder()
+                .addStroke(stroke)
+                .build();
+
+            final CountDownLatch latch = new CountDownLatch(1);
+            final boolean[] completed = new boolean[]{false};
+            boolean accepted = dispatchGesture(gesture, new GestureResultCallback() {
+                @Override
+                public void onCompleted(GestureDescription gestureDescription) {
+                    completed[0] = true;
+                    latch.countDown();
+                }
+
+                @Override
+                public void onCancelled(GestureDescription gestureDescription) {
+                    completed[0] = false;
+                    latch.countDown();
+                }
+            }, mainHandler);
+
+            if (!accepted) return false;
+            latch.await(safeDuration + 650L, TimeUnit.MILLISECONDS);
+            return completed[0];
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    // =========================================================================
+    // Autonomous WhatsApp Status, Instagram Stories & Precision Story Skipping
+    // =========================================================================
+
+    private static final class StoryItemCandidate {
+        final String label;
+        final String normalized;
+        final Rect bounds;
+        final boolean unseen;
+
+        StoryItemCandidate(String label, Rect bounds, boolean unseen) {
+            this.label = label;
+            this.normalized = label.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9\\u0900-\\u097f\\u0980-\\u09ff]+", " ").trim();
+            this.bounds = bounds;
+            this.unseen = unseen;
+        }
+    }
+
+    private boolean waitForPackageForeground(String[] allowedPackages, long timeoutMs) {
+        long deadline = System.currentTimeMillis() + timeoutMs;
+        while (System.currentTimeMillis() < deadline) {
+            String fg = getForegroundPackageName();
+            for (String pkg : allowedPackages) {
+                if (pkg.equalsIgnoreCase(fg)) return true;
+            }
+            sleepQuietly(180L);
+        }
+        String fg = getForegroundPackageName();
+        for (String pkg : allowedPackages) {
+            if (pkg.equalsIgnoreCase(fg)) return true;
+        }
+        return false;
+    }
+
+    private String normalizePersonQuery(@Nullable String raw) {
+        if (raw == null) return "";
+        return raw
+            .trim()
+            .replaceAll("^@+", "")
+            .toLowerCase(Locale.ROOT)
+            .replaceAll("[^a-z0-9\\u0900-\\u097f\\u0980-\\u09ff]+", " ")
+            .trim();
+    }
+
+    private boolean matchesPersonQuery(StoryItemCandidate item, String normalizedQuery) {
+        if (normalizedQuery.isEmpty()) return true;
+        String hay = item.normalized;
+        if (hay.isEmpty()) return false;
+        if (hay.equals(normalizedQuery) || hay.contains(normalizedQuery)) return true;
+        String compactQuery = normalizedQuery.replace(" ", "");
+        String compactHay = hay.replace(" ", "");
+        if (compactQuery.length() >= 3 && compactHay.contains(compactQuery)) return true;
+        String[] tokens = normalizedQuery.split("\\s+");
+        int matched = 0;
+        for (String tok : tokens) {
+            if (tok.length() >= 2 && hay.contains(tok)) matched++;
+        }
+        return tokens.length > 0 && matched == tokens.length;
+    }
+
+    private boolean hasOverlappingCandidate(List<StoryItemCandidate> existing, Rect bounds) {
+        int cx = bounds.centerX();
+        int cy = bounds.centerY();
+        for (StoryItemCandidate c : existing) {
+            if (Math.abs(c.bounds.centerX() - cx) < 36 && Math.abs(c.bounds.centerY() - cy) < 36) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private String collectNodeCombinedLabel(AccessibilityNodeInfo node) {
+        if (node == null) return "";
+        StringBuilder sb = new StringBuilder();
+        appendNodeLabelsRecursive(node, sb, 0);
+        return sb.toString().replaceAll("\\s+", " ").trim();
+    }
+
+    private void appendNodeLabelsRecursive(AccessibilityNodeInfo node, StringBuilder sb, int depth) {
+        if (node == null || depth > 4 || sb.length() > 160) return;
+        if (node.getText() != null && node.getText().length() > 0) {
+            if (sb.length() > 0) sb.append(' ');
+            sb.append(node.getText());
+        } else if (node.getContentDescription() != null && node.getContentDescription().length() > 0) {
+            if (sb.length() > 0) sb.append(' ');
+            sb.append(node.getContentDescription());
+        }
+        int count = node.getChildCount();
+        for (int i = 0; i < count; i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            if (child != null) {
+                appendNodeLabelsRecursive(child, sb, depth + 1);
+                safeRecycle(child);
+            }
+        }
+    }
+
+    /**
+     * Autonomously opens WhatsApp -> Updates/Status tab -> skips "My status" & "Channels" ->
+     * opens either the requested contact's status or the first friend's status.
+     * MUST be called from a background worker thread.
+     */
+    public ActionOutcome openWhatsAppStatus(@Nullable String contactName) {
+        String[] waPkgs = new String[]{"com.whatsapp", "com.whatsapp.w4b"};
+        if (!waitForPackageForeground(waPkgs, 3400L)) {
+            return new ActionOutcome(false, "WhatsApp did not open in time. Please try again.");
+        }
+        sleepQuietly(450L);
+
+        int[] size = getRealScreenSize();
+        int sw = size[0];
+        int sh = size[1];
+
+        // 1. Ensure Updates / Status tab is visible (back out of an open chat or status if needed)
+        boolean tappedUpdatesTab = false;
+        for (int attempt = 0; attempt < 3; attempt++) {
+            AccessibilityNodeInfo root = getRootInActiveWindow();
+            if (root != null) {
+                try {
+                    AccessibilityNodeInfo tab = findWhatsAppUpdatesTabNode(root, sh);
+                    if (tab != null) {
+                        Rect r = new Rect();
+                        tab.getBoundsInScreen(r);
+                        boolean clicked = performClickOnNodeOrParent(tab);
+                        if (!clicked && !r.isEmpty()) {
+                            clicked = dispatchBlockingTap(r.centerX(), r.centerY(), 55L);
+                        }
+                        safeRecycleIfNotRoot(tab, root);
+                        if (clicked) {
+                            tappedUpdatesTab = true;
+                            break;
+                        }
+                    }
+                } finally {
+                    safeRecycle(root);
+                }
+            }
+            if (attempt < 2) {
+                performGlobalAction(GLOBAL_ACTION_BACK);
+                sleepQuietly(480L);
+            }
+        }
+
+        if (!tappedUpdatesTab) {
+            // Fallback: tap 2nd bottom navigation slot (WhatsApp standard layout: Chats | Updates | Communities | Calls)
+            dispatchBlockingTap(sw * 0.375f, sh * 0.945f, 55L);
+        }
+        sleepQuietly(720L);
+
+        String targetQuery = normalizePersonQuery(contactName);
+        int maxScanRounds = targetQuery.isEmpty() ? 2 : 5;
+
+        for (int round = 0; round < maxScanRounds; round++) {
+            List<StoryItemCandidate> candidates = new ArrayList<>();
+            int[] trayMeta = new int[]{0, 0}; // [hasHorizontalTray, trayCenterY]
+            AccessibilityNodeInfo root = getRootInActiveWindow();
+            if (root != null) {
+                try {
+                    collectWhatsAppStatusCandidates(root, sw, sh, candidates, trayMeta);
+                } finally {
+                    safeRecycle(root);
+                }
+            }
+
+            StoryItemCandidate picked = null;
+            if (!targetQuery.isEmpty()) {
+                for (StoryItemCandidate c : candidates) {
+                    if (matchesPersonQuery(c, targetQuery)) {
+                        picked = c;
+                        break;
+                    }
+                }
+            } else if (!candidates.isEmpty()) {
+                picked = candidates.get(0);
+            }
+
+            if (picked != null) {
+                boolean tapped = dispatchBlockingTap(picked.bounds.centerX(), picked.bounds.centerY(), 55L);
+                if (tapped) {
+                    sleepQuietly(350L);
+                    String cleanName = cleanSnippet(picked.label, 40);
+                    return new ActionOutcome(
+                        true,
+                        cleanName.isEmpty()
+                            ? "Opened WhatsApp status."
+                            : "Opened " + cleanName + "'s WhatsApp status."
+                    );
+                }
+            }
+
+            // If searching for a specific contact, scroll the status tray right or list down
+            if (!targetQuery.isEmpty() && round < maxScanRounds - 1) {
+                if (trayMeta[0] == 1 && trayMeta[1] > 0) {
+                    dispatchBlockingSwipe(sw * 0.85f, trayMeta[1], sw * 0.18f, trayMeta[1], 240L);
+                } else {
+                    dispatchBlockingSwipe(sw * 0.50f, sh * 0.68f, sw * 0.50f, sh * 0.30f, 260L);
+                }
+                sleepQuietly(480L);
+            } else if (round == 0) {
+                sleepQuietly(420L);
+            }
+        }
+
+        if (!targetQuery.isEmpty()) {
+            return new ActionOutcome(
+                false,
+                "Opened WhatsApp Updates, but could not find a status from " + contactName + "."
+            );
+        }
+        return new ActionOutcome(
+            false,
+            "Opened WhatsApp Updates tab, but no friends' statuses were visible to play right now."
+        );
+    }
+
+    private AccessibilityNodeInfo findWhatsAppUpdatesTabNode(AccessibilityNodeInfo root, int sh) {
+        if (root == null) return null;
+        String[] tabLabels = new String[]{
+            "updates", "status", "अपडेट", "स्टेटस", "আপডেট", "স্ট্যাটাস"
+        };
+        return findTabNodeRecursive(root, tabLabels, sh, true);
+    }
+
+    private AccessibilityNodeInfo findTabNodeRecursive(
+        AccessibilityNodeInfo node,
+        String[] labels,
+        int sh,
+        boolean allowTopBar
+    ) {
+        if (node == null) return null;
+        if (node.isVisibleToUser()) {
+            Rect r = new Rect();
+            node.getBoundsInScreen(r);
+            boolean inNavBand = r.centerY() >= sh * 0.82f || (allowTopBar && r.centerY() <= sh * 0.24f);
+            if (inNavBand && !r.isEmpty()) {
+                String txt = node.getText() != null ? node.getText().toString().trim().toLowerCase(Locale.ROOT) : "";
+                String desc = node.getContentDescription() != null
+                    ? node.getContentDescription().toString().trim().toLowerCase(Locale.ROOT)
+                    : "";
+                String resId = node.getViewIdResourceName() != null
+                    ? node.getViewIdResourceName().toLowerCase(Locale.ROOT)
+                    : "";
+                if (resId.contains("updates_tab") || resId.contains("status_tab") || resId.endsWith(":id/feed_tab")) {
+                    return node;
+                }
+                for (String lbl : labels) {
+                    if (txt.equals(lbl)
+                            || desc.equals(lbl)
+                            || desc.startsWith(lbl + ",")
+                            || desc.startsWith(lbl + " ")
+                            || txt.startsWith(lbl + " ")) {
+                        return node;
+                    }
+                }
+            }
+        }
+        int count = node.getChildCount();
+        for (int i = 0; i < count; i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            if (child != null) {
+                AccessibilityNodeInfo match = findTabNodeRecursive(child, labels, sh, allowTopBar);
+                if (match != null) {
+                    if (match != child) safeRecycle(child);
+                    return match;
+                }
+                safeRecycle(child);
+            }
+        }
+        return null;
+    }
+
+    private void collectWhatsAppStatusCandidates(
+        AccessibilityNodeInfo root,
+        int sw,
+        int sh,
+        List<StoryItemCandidate> out,
+        int[] trayMeta
+    ) {
+        // Locate "Channels" section Y boundary so we NEVER click WhatsApp Channels instead of Statuses
+        int channelsTopY = findSectionHeaderTopY(root, new String[]{"channels", "find channels", "चैनल", "চ্যানেল"}, sh);
+        int maxAllowedBottomY = channelsTopY > (int) (sh * 0.24f) ? channelsTopY - 8 : (int) (sh * 0.84f);
+
+        collectWhatsAppStatusNodesRecursive(root, sw, sh, maxAllowedBottomY, out, trayMeta, 0);
+        // Sort nicely: top band left-to-right (horizontal cards), else top-to-bottom
+        Collections.sort(out, (a, b) -> {
+            if (Math.abs(a.bounds.centerY() - b.bounds.centerY()) < sh * 0.08f) {
+                return Integer.compare(a.bounds.centerX(), b.bounds.centerX());
+            }
+            return Integer.compare(a.bounds.top, b.bounds.top);
+        });
+    }
+
+    private int findSectionHeaderTopY(AccessibilityNodeInfo node, String[] headers, int sh) {
+        if (node == null) return sh;
+        int bestY = sh;
+        if (node.isVisibleToUser()) {
+            String txt = node.getText() != null ? node.getText().toString().trim().toLowerCase(Locale.ROOT) : "";
+            for (String h : headers) {
+                if (txt.equals(h)) {
+                    Rect r = new Rect();
+                    node.getBoundsInScreen(r);
+                    if (r.top > sh * 0.16f && r.top < bestY) {
+                        bestY = r.top;
+                    }
+                }
+            }
+        }
+        int count = node.getChildCount();
+        for (int i = 0; i < count; i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            if (child != null) {
+                int y = findSectionHeaderTopY(child, headers, sh);
+                if (y < bestY) bestY = y;
+                safeRecycle(child);
+            }
+        }
+        return bestY;
+    }
+
+    private void collectWhatsAppStatusNodesRecursive(
+        AccessibilityNodeInfo node,
+        int sw,
+        int sh,
+        int maxAllowedBottomY,
+        List<StoryItemCandidate> out,
+        int[] trayMeta,
+        int depth
+    ) {
+        if (node == null || depth > 14 || out.size() >= 24) return;
+        if (!node.isVisibleToUser()) return;
+
+        Rect r = new Rect();
+        node.getBoundsInScreen(r);
+        if (r.isEmpty() || r.bottom <= (int) (sh * 0.11f) || r.top >= maxAllowedBottomY) {
+            // Still traverse containers that overlap the valid zone
+            if (r.top >= maxAllowedBottomY) return;
+        }
+
+        String resId = node.getViewIdResourceName() != null
+            ? node.getViewIdResourceName().toLowerCase(Locale.ROOT)
+            : "";
+
+        // Detect horizontal status tray RecyclerView to know swipe Y coordinate
+        if ((resId.contains("status_list") || resId.contains("updates_list") || resId.contains("status_tray") || resId.contains("recycler"))
+                && r.top >= sh * 0.12f && r.bottom <= maxAllowedBottomY
+                && r.width() >= sw * 0.80f && r.height() >= sh * 0.10f && r.height() <= sh * 0.34f) {
+            trayMeta[0] = 1;
+            trayMeta[1] = r.centerY();
+        }
+
+        boolean inValidBand = r.top >= (int) (sh * 0.12f) && r.bottom <= maxAllowedBottomY;
+        boolean looksLikeStatusCard = inValidBand
+            && node.isClickable()
+            && r.width() >= (int) (sw * 0.15f)
+            && r.height() >= (int) (sh * 0.055f)
+            && r.height() <= (int) (sh * 0.34f);
+
+        if (looksLikeStatusCard) {
+            String label = collectNodeCombinedLabel(node);
+            if (!isExcludedWhatsAppStatusLabel(label, resId)) {
+                if (!hasOverlappingCandidate(out, r)) {
+                    String lower = label.toLowerCase(Locale.ROOT);
+                    boolean unseen = !lower.contains("viewed");
+                    out.add(new StoryItemCandidate(label, new Rect(r), unseen));
+                    if (r.width() < sw * 0.55f && trayMeta[0] == 0) {
+                        trayMeta[0] = 1;
+                        trayMeta[1] = r.centerY();
+                    }
+                    return; // Don't also add child sub-views of this status card
+                }
+            }
+        }
+
+        int count = node.getChildCount();
+        for (int i = 0; i < count; i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            if (child != null) {
+                collectWhatsAppStatusNodesRecursive(child, sw, sh, maxAllowedBottomY, out, trayMeta, depth + 1);
+                safeRecycle(child);
+            }
+        }
+    }
+
+    private boolean isExcludedWhatsAppStatusLabel(String rawLabel, String resId) {
+        if (resId.contains("my_status") || resId.contains("add_status") || resId.contains("fab")
+                || resId.contains("channel") || resId.contains("camera") || resId.contains("search")) {
+            return true;
+        }
+        String lower = rawLabel.toLowerCase(Locale.ROOT).trim();
+        if (lower.isEmpty()) return true;
+        return lower.contains("my status")
+            || lower.contains("add status")
+            || lower.contains("tap to add")
+            || lower.contains("मेरा स्टेटस")
+            || lower.contains("स्टेटस जोड़ें")
+            || lower.contains("আমার স্ট্যাটাস")
+            || lower.equals("status")
+            || lower.equals("updates")
+            || lower.equals("recent updates")
+            || lower.equals("viewed updates")
+            || lower.equals("muted updates")
+            || lower.equals("channels")
+            || lower.equals("explore")
+            || lower.equals("follow")
+            || lower.contains("find channels")
+            || lower.contains("see all")
+            || lower.contains("meta ai")
+            || lower.equals("camera")
+            || lower.equals("search")
+            || lower.equals("more options")
+            || lower.equals("new text status")
+            || lower.equals("new status");
+    }
+
+    /**
+     * Autonomously opens Instagram -> Home tab top feed -> skips "Your story" ->
+     * opens either the requested user's story or the first unseen friend's story.
+     * MUST be called from a background worker thread.
+     */
+    public ActionOutcome openInstagramStories(@Nullable String targetUser) {
+        String[] igPkgs = new String[]{"com.instagram.android"};
+        if (!waitForPackageForeground(igPkgs, 3600L)) {
+            return new ActionOutcome(false, "Instagram did not open in time. Please try again.");
+        }
+        sleepQuietly(500L);
+
+        int[] size = getRealScreenSize();
+        int sw = size[0];
+        int sh = size[1];
+
+        // 1. Ensure we are on Home tab (back out of Story/DM/Modal if bottom nav isn't visible)
+        for (int backAttempt = 0; backAttempt < 2; backAttempt++) {
+            AccessibilityNodeInfo root = getRootInActiveWindow();
+            boolean hasHomeTab = false;
+            if (root != null) {
+                try {
+                    AccessibilityNodeInfo homeTab = findInstagramHomeTabNode(root, sh);
+                    if (homeTab != null) {
+                        hasHomeTab = true;
+                        Rect r = new Rect();
+                        homeTab.getBoundsInScreen(r);
+                        boolean clicked = performClickOnNodeOrParent(homeTab);
+                        if (!clicked && !r.isEmpty()) {
+                            dispatchBlockingTap(r.centerX(), r.centerY(), 55L);
+                        }
+                        safeRecycleIfNotRoot(homeTab, root);
+                    }
+                } finally {
+                    safeRecycle(root);
+                }
+            }
+            if (hasHomeTab) {
+                sleepQuietly(560L);
+                break;
+            }
+            performGlobalAction(GLOBAL_ACTION_BACK);
+            sleepQuietly(480L);
+        }
+
+        // 2. Check if story tray is visible; if user was scrolled down feed, tap Home tab once more to jump to top
+        List<StoryItemCandidate> initialCheck = new ArrayList<>();
+        int[] trayMeta = new int[]{0, (int) (sh * 0.18f)};
+        AccessibilityNodeInfo checkRoot = getRootInActiveWindow();
+        if (checkRoot != null) {
+            try {
+                collectInstagramStoryCandidates(checkRoot, sw, sh, initialCheck, trayMeta);
+            } finally {
+                safeRecycle(checkRoot);
+            }
+        }
+        if (initialCheck.isEmpty()) {
+            AccessibilityNodeInfo root2 = getRootInActiveWindow();
+            if (root2 != null) {
+                try {
+                    AccessibilityNodeInfo homeTab = findInstagramHomeTabNode(root2, sh);
+                    if (homeTab != null) {
+                        performClickOnNodeOrParent(homeTab);
+                        safeRecycleIfNotRoot(homeTab, root2);
+                    } else {
+                        dispatchBlockingTap(sw * 0.10f, sh * 0.95f, 55L);
+                    }
+                } finally {
+                    safeRecycle(root2);
+                }
+            }
+            sleepQuietly(680L);
+        }
+
+        String targetQuery = normalizePersonQuery(targetUser);
+        int maxScanRounds = targetQuery.isEmpty() ? 2 : 5;
+
+        for (int round = 0; round < maxScanRounds; round++) {
+            List<StoryItemCandidate> candidates = new ArrayList<>();
+            AccessibilityNodeInfo root = getRootInActiveWindow();
+            if (root != null) {
+                try {
+                    collectInstagramStoryCandidates(root, sw, sh, candidates, trayMeta);
+                } finally {
+                    safeRecycle(root);
+                }
+            }
+
+            StoryItemCandidate picked = null;
+            if (!targetQuery.isEmpty()) {
+                for (StoryItemCandidate c : candidates) {
+                    if (matchesPersonQuery(c, targetQuery)) {
+                        picked = c;
+                        break;
+                    }
+                }
+            } else if (!candidates.isEmpty()) {
+                // Prefer first unseen story, else first friend story
+                for (StoryItemCandidate c : candidates) {
+                    if (c.unseen) {
+                        picked = c;
+                        break;
+                    }
+                }
+                if (picked == null) {
+                    picked = candidates.get(0);
+                }
+            }
+
+            if (picked != null) {
+                boolean tapped = dispatchBlockingTap(picked.bounds.centerX(), picked.bounds.centerY(), 55L);
+                if (tapped) {
+                    sleepQuietly(360L);
+                    String cleanName = cleanInstagramStoryDisplayName(picked.label);
+                    return new ActionOutcome(
+                        true,
+                        cleanName.isEmpty()
+                            ? "Opened Instagram story."
+                            : "Opened " + cleanName + "'s Instagram story."
+                    );
+                }
+            }
+
+            // Scroll the horizontal story tray left to reveal more stories when looking for a specific user
+            if (!targetQuery.isEmpty() && round < maxScanRounds - 1) {
+                float swipeY = trayMeta[1] > 0 ? trayMeta[1] : sh * 0.18f;
+                dispatchBlockingSwipe(sw * 0.86f, swipeY, sw * 0.16f, swipeY, 220L);
+                sleepQuietly(460L);
+            } else if (round == 0) {
+                sleepQuietly(420L);
+            }
+        }
+
+        // Pro fallback for named Instagram username: open profile directly & tap story avatar ring
+        if (targetUser != null && !targetUser.trim().isEmpty()) {
+            String handle = targetUser.trim().replaceAll("^@+", "");
+            if (!handle.contains(" ")) {
+                try {
+                    Intent profileIntent = new Intent(
+                        Intent.ACTION_VIEW,
+                        Uri.parse("http://instagram.com/_u/" + Uri.encode(handle))
+                    );
+                    profileIntent.setPackage("com.instagram.android");
+                    profileIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(profileIntent);
+                    sleepQuietly(1250L);
+
+                    AccessibilityNodeInfo profileRoot = getRootInActiveWindow();
+                    if (profileRoot != null) {
+                        try {
+                            AccessibilityNodeInfo avatar = findNodeByViewIdSuffix(
+                                profileRoot,
+                                ":id/row_profile_header_imageview"
+                            );
+                            if (avatar != null) {
+                                Rect r = new Rect();
+                                avatar.getBoundsInScreen(r);
+                                safeRecycleIfNotRoot(avatar, profileRoot);
+                                if (!r.isEmpty() && dispatchBlockingTap(r.centerX(), r.centerY(), 55L)) {
+                                    return new ActionOutcome(true, "Opened @" + handle + "'s Instagram story.");
+                                }
+                            }
+                        } finally {
+                            safeRecycle(profileRoot);
+                        }
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+            return new ActionOutcome(
+                false,
+                "Opened Instagram Home stories tray, but could not find an active story from " + targetUser + "."
+            );
+        }
+
+        return new ActionOutcome(
+            false,
+            "Opened Instagram Home feed, but could not locate a friend's story in the top tray."
+        );
+    }
+
+    private AccessibilityNodeInfo findInstagramHomeTabNode(AccessibilityNodeInfo root, int sh) {
+        String[] labels = new String[]{"home", "होम", "হোম"};
+        return findTabNodeRecursive(root, labels, sh, false);
+    }
+
+    private void collectInstagramStoryCandidates(
+        AccessibilityNodeInfo root,
+        int sw,
+        int sh,
+        List<StoryItemCandidate> out,
+        int[] trayMeta
+    ) {
+        AccessibilityNodeInfo tray = findNodeByViewIdSuffix(root, ":id/reel_tray_recycler_view");
+        AccessibilityNodeInfo searchRoot = tray != null ? tray : root;
+        if (tray != null) {
+            Rect tr = new Rect();
+            tray.getBoundsInScreen(tr);
+            if (!tr.isEmpty()) {
+                trayMeta[0] = 1;
+                trayMeta[1] = tr.centerY();
+            }
+        }
+        collectInstagramStoryNodesRecursive(searchRoot, sw, sh, tray != null, out, trayMeta, 0);
+        if (tray != null && tray != root) {
+            safeRecycle(tray);
+        }
+        Collections.sort(out, (a, b) -> Integer.compare(a.bounds.centerX(), b.bounds.centerX()));
+    }
+
+    private void collectInstagramStoryNodesRecursive(
+        AccessibilityNodeInfo node,
+        int sw,
+        int sh,
+        boolean insideKnownTray,
+        List<StoryItemCandidate> out,
+        int[] trayMeta,
+        int depth
+    ) {
+        if (node == null || depth > 10 || out.size() >= 18) return;
+        if (!node.isVisibleToUser()) return;
+
+        Rect r = new Rect();
+        node.getBoundsInScreen(r);
+        if (r.isEmpty()) return;
+
+        // Story tray sits in top third of screen
+        if (!insideKnownTray && r.top > sh * 0.36f) return;
+
+        String desc = node.getContentDescription() != null
+            ? node.getContentDescription().toString().trim()
+            : "";
+        String descLower = desc.toLowerCase(Locale.ROOT);
+        String resId = node.getViewIdResourceName() != null
+            ? node.getViewIdResourceName().toLowerCase(Locale.ROOT)
+            : "";
+
+        boolean inTopStoryBand = r.top >= (int) (sh * 0.06f) && r.bottom <= (int) (sh * 0.38f);
+        boolean goodAvatarSize = r.width() >= (int) (sw * 0.12f)
+            && r.width() <= (int) (sw * 0.36f)
+            && r.height() >= (int) (sh * 0.06f)
+            && r.height() <= (int) (sh * 0.24f);
+
+        boolean looksLikeStoryItem = inTopStoryBand && goodAvatarSize
+            && (descLower.contains("story")
+                || descLower.contains("unseen")
+                || resId.contains("outer_container")
+                || resId.contains("avatar_image_view")
+                || (insideKnownTray && node.isClickable()));
+
+        if (looksLikeStoryItem) {
+            String label = !desc.isEmpty() ? desc : collectNodeCombinedLabel(node);
+            if (!isExcludedInstagramStoryLabel(label)) {
+                if (!hasOverlappingCandidate(out, r)) {
+                    String lower = label.toLowerCase(Locale.ROOT);
+                    boolean unseen = lower.contains("unseen")
+                        || (!lower.contains(", seen") && !lower.endsWith("seen") && !lower.endsWith("seen."));
+                    out.add(new StoryItemCandidate(label, new Rect(r), unseen));
+                    trayMeta[0] = 1;
+                    trayMeta[1] = r.centerY();
+                    return;
+                }
+            }
+        }
+
+        int count = node.getChildCount();
+        for (int i = 0; i < count; i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            if (child != null) {
+                collectInstagramStoryNodesRecursive(child, sw, sh, insideKnownTray, out, trayMeta, depth + 1);
+                safeRecycle(child);
+            }
+        }
+    }
+
+    private boolean isExcludedInstagramStoryLabel(String rawLabel) {
+        String lower = rawLabel.toLowerCase(Locale.ROOT).trim();
+        if (lower.isEmpty()) return true;
+        return lower.contains("your story")
+            || lower.contains("add to your story")
+            || lower.contains("add to story")
+            || lower.contains("आपकी स्टोरी")
+            || lower.contains("আপনার স্টোরি")
+            || lower.equals("instagram")
+            || lower.contains("notifications")
+            || lower.contains("messages")
+            || lower.contains("direct")
+            || lower.contains("messenger")
+            || lower.equals("camera")
+            || lower.equals("create")
+            || lower.equals("home")
+            || lower.equals("search");
+    }
+
+    private String cleanInstagramStoryDisplayName(String raw) {
+        if (raw == null) return "";
+        String cleaned = raw.trim();
+        int apo = cleaned.toLowerCase(Locale.ROOT).indexOf("'s story");
+        if (apo > 0) {
+            cleaned = cleaned.substring(0, apo).trim();
+        }
+        int comma = cleaned.indexOf(',');
+        if (comma > 0) {
+            cleaned = cleaned.substring(0, comma).trim();
+        }
+        return cleanSnippet(cleaned, 36);
+    }
+
+    /**
+     * Precision story/status playback controller for WhatsApp Status, Instagram Stories,
+     * Facebook Stories, and Snapchat Stories.
+     * - next (default "skip"): crisp 55ms tap on right-middle safe edge (88% x, 48% y)
+     * - previous: crisp 55ms tap on left-middle safe edge (12% x, 48% y)
+     * - next_person: fast physical right-to-left swipe (85% -> 14% at 48% y, 165ms)
+     * - previous_person: fast physical left-to-right swipe (15% -> 86% at 48% y, 165ms)
+     * - close: fast downward dismiss swipe (50%, 28% -> 50%, 84%, 180ms)
+     * MUST be called from a background worker thread.
+     */
+    public ActionOutcome controlStoryOrStatus(@Nullable String rawAction, int rawCount) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
+            return new ActionOutcome(false, "Story gesture control requires Android 7.0 or higher.");
+        }
+        String action = rawAction != null ? rawAction.trim().toLowerCase(Locale.ROOT) : "next";
+        int count = Math.max(1, Math.min(5, rawCount));
+        int[] size = getRealScreenSize();
+        float sw = size[0];
+        float sh = size[1];
+
+        // Safe mid-vertical Y avoids top close/mute/3-dot bar AND bottom Reply/Like/DM bar
+        float safeY = sh * 0.48f;
+
+        if ("close".equals(action) || "exit".equals(action) || "dismiss".equals(action)) {
+            boolean ok = dispatchBlockingSwipe(sw * 0.50f, sh * 0.28f, sw * 0.50f, sh * 0.84f, 180L);
+            if (!ok) {
+                performGlobalAction(GLOBAL_ACTION_BACK);
+            }
+            return new ActionOutcome(true, "Closed the current story/status viewer.");
+        }
+
+        int succeeded = 0;
+        String descLabel;
+
+        switch (action) {
+            case "previous":
+            case "prev":
+            case "previous_slide":
+            case "prev_story":
+            case "prev_status":
+                descLabel = "previous slide";
+                for (int i = 0; i < count; i++) {
+                    if (dispatchBlockingTap(sw * 0.12f, safeY, 55L)) succeeded++;
+                    if (i < count - 1) sleepQuietly(330L);
+                }
+                break;
+
+            case "next_person":
+            case "skip_person":
+            case "next_user":
+            case "next_account":
+            case "next_contact":
+                descLabel = "next person's story/status";
+                for (int i = 0; i < count; i++) {
+                    if (dispatchBlockingSwipe(sw * 0.85f, safeY, sw * 0.14f, safeY, 165L)) succeeded++;
+                    if (i < count - 1) sleepQuietly(380L);
+                }
+                break;
+
+            case "previous_person":
+            case "prev_person":
+            case "prev_user":
+            case "prev_account":
+            case "prev_contact":
+                descLabel = "previous person's story/status";
+                for (int i = 0; i < count; i++) {
+                    if (dispatchBlockingSwipe(sw * 0.15f, safeY, sw * 0.86f, safeY, 165L)) succeeded++;
+                    if (i < count - 1) sleepQuietly(380L);
+                }
+                break;
+
+            case "next":
+            case "skip":
+            case "next_slide":
+            case "next_story":
+            case "next_status":
+            default:
+                descLabel = "next slide";
+                for (int i = 0; i < count; i++) {
+                    if (dispatchBlockingTap(sw * 0.88f, safeY, 55L)) succeeded++;
+                    if (i < count - 1) sleepQuietly(330L);
+                }
+                break;
+        }
+
+        if (succeeded == 0) {
+            return new ActionOutcome(false, "Could not dispatch story gesture. Check JARVIS Accessibility permission.");
+        }
+        return new ActionOutcome(
+            true,
+            count == 1
+                ? "Moved to " + descLabel + "."
+                : "Moved to " + descLabel + " (" + succeeded + " times)."
+        );
     }
 
     private void sleepQuietly(long ms) {

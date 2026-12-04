@@ -19,6 +19,18 @@ export interface MemoryItem {
   updatedAt: number;
 }
 
+export interface NavigationGuide {
+  id: string;
+  appName: string;
+  taskTitle: string;
+  triggerPhrases: string[];
+  steps: string[];
+  notes?: string;
+  usageCount: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export type AutomationTier = 'web' | 'android' | 'pc_bridge';
 
 export type AutomationStatus =

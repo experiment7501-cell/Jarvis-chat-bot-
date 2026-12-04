@@ -161,6 +161,129 @@ const automationToolDeclarations: FunctionDeclaration[] = [
     },
   },
   {
+    name: 'view_whatsapp_status',
+    description:
+      'Autonomously opens WhatsApp Status in ONE command via Native Android Accessibility Automation (navigates to Updates/Status tab, skips My status and Channels, and opens either the requested contact’s status or the first friend’s status).',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        contact_name: {
+          type: Type.STRING,
+          description: 'Optional contact name whose WhatsApp status to open. Omit to open the first friend’s status.',
+        },
+      },
+    },
+  },
+  {
+    name: 'view_instagram_stories',
+    description:
+      'Autonomously opens Instagram Stories in ONE command via Native Android Accessibility Automation (goes to Home top feed, skips Your story, and opens either the requested user’s story or the first unseen friend’s story).',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        username: {
+          type: Type.STRING,
+          description: 'Optional Instagram username or friend name whose story to open. Omit to open the first unseen friend story.',
+        },
+      },
+    },
+  },
+  {
+    name: 'control_story_status',
+    description:
+      'Reliably skips or navigates WhatsApp Status and Instagram Stories using precision native tap/swipe gestures. Default "skip"/"next" advances ONE slide (`action: "next"`). Use `action: "next_person"` when the user asks for the next person’s story/status.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        action: {
+          type: Type.STRING,
+          description:
+            'One of: "next" (default skip — next slide), "previous" (previous slide), "next_person" (skip to next person), "previous_person" (go to previous person), "close" (exit story/status viewer).',
+        },
+        count: {
+          type: Type.NUMBER,
+          description: 'Optional repeat count from 1 to 5 (default 1).',
+        },
+      },
+      required: ['action'],
+    },
+  },
+  {
+    name: 'save_navigation_guide',
+    description:
+      'Permanently saves a user-taught step-by-step app navigation guide so JARVIS remembers it forever even after closing and restarting the app.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        app_name: {
+          type: Type.STRING,
+          description: 'App name (e.g. "WhatsApp", "Instagram", "YouTube", "PhonePe").',
+        },
+        task_title: {
+          type: Type.STRING,
+          description: 'Short clear title of the task.',
+        },
+        steps: {
+          type: Type.ARRAY,
+          items: { type: Type.STRING },
+          description: 'Ordered list of concrete navigation steps, button labels, locations, or gestures.',
+        },
+        trigger_phrases: {
+          type: Type.ARRAY,
+          items: { type: Type.STRING },
+          description: 'Optional natural trigger phrases.',
+        },
+        notes: {
+          type: Type.STRING,
+          description: 'Optional extra notes.',
+        },
+      },
+      required: ['app_name', 'task_title', 'steps'],
+    },
+  },
+  {
+    name: 'get_navigation_guides',
+    description: 'Looks up JARVIS’s permanently saved user-taught app navigation guides.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        app_name: { type: Type.STRING, description: 'Optional app name filter.' },
+        query: { type: Type.STRING, description: 'Optional task keyword.' },
+      },
+    },
+  },
+  {
+    name: 'close_android_app',
+    description:
+      'Closes or kills a specific background/recent Android app via Native Android Accessibility Recents dismissal and Force Stop fallback. Always requires explicit user confirmation first.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        app_name: { type: Type.STRING, description: 'Name of the Android app to close.' },
+        package_name: { type: Type.STRING, description: 'Optional Android package name.' },
+        user_confirmed: {
+          type: Type.BOOLEAN,
+          description: 'Set true ONLY after the user explicitly confirms closing this app.',
+        },
+      },
+      required: ['app_name'],
+    },
+  },
+  {
+    name: 'clear_recent_apps',
+    description:
+      'Clears/closes all other recent background Android apps while keeping JARVIS running. Always requires explicit user confirmation first.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        user_confirmed: {
+          type: Type.BOOLEAN,
+          description: 'Set true ONLY after the user explicitly confirms clearing all recent apps.',
+        },
+      },
+    },
+  },
+  {
     name: 'whatsapp_video_call',
     description:
       'Starts a WhatsApp VIDEO CALL directly to a contact or phone number without any confirmation popup. Opens the contact’s WhatsApp chat/profile and automatically taps the Video Call button (NEVER places a normal cellular phone call). ALWAYS use this whenever the user asks for a video call, VC, or WhatsApp video call. Call search_contacts first if given a contact name; if 1 clear contact matches, call whatsapp_video_call immediately without asking.',

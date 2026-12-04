@@ -8,6 +8,11 @@ import {
   normalizeAssistantLanguage,
   setLockedAssistantLanguage,
 } from './assistantPersonality';
+import {
+  loadNavigationGuides,
+  searchNavigationGuides,
+  upsertNavigationGuide,
+} from './navigationGuides';
 
 const STORAGE_BRIDGE_URL_KEY = 'jarvis_local_bridge_url_v1';
 const STORAGE_BRIDGE_TOKEN_KEY = 'jarvis_local_bridge_token_v1';
@@ -212,6 +217,9 @@ export interface AndroidAutomationPluginInterface {
     contactName?: string;
   }): Promise<NativeAndroidResult>;
   sendInstagram(options: { username?: string; text: string; autoSend?: boolean }): Promise<NativeAndroidResult>;
+  openWhatsAppStatus(options?: { contactName?: string }): Promise<NativeAndroidResult & { requiresAccessibility?: boolean }>;
+  openInstagramStories(options?: { username?: string }): Promise<NativeAndroidResult & { requiresAccessibility?: boolean }>;
+  controlStoryViewer(options: { action: string; count?: number }): Promise<NativeAndroidResult & { requiresAccessibility?: boolean }>;
   makeCall(options: {
     phoneNumber?: string;
     contactName?: string;
@@ -1055,7 +1063,10 @@ const TIER_MAP: Record<string, AutomationTier> = {
   search_youtube: 'android',
   send_whatsapp: 'android',
   whatsapp_video_call: 'android',
+  view_whatsapp_status: 'android',
   send_instagram: 'android',
+  view_instagram_stories: 'android',
+  control_story_status: 'android',
   make_call: 'android',
   send_sms: 'android',
   copy_to_clipboard: 'web',
@@ -1086,6 +1097,8 @@ const TIER_MAP: Record<string, AutomationTier> = {
   create_contact: 'web',
   delete_contact: 'web',
   set_assistant_language: 'web',
+  save_navigation_guide: 'web',
+  get_navigation_guides: 'web',
 };
 
 const ACTION_DISPLAY_LABELS: Record<string, string> = {
@@ -1096,7 +1109,10 @@ const ACTION_DISPLAY_LABELS: Record<string, string> = {
   search_youtube: 'Playing on YouTube',
   send_whatsapp: 'Sending WhatsApp message',
   whatsapp_video_call: 'Starting WhatsApp video call',
+  view_whatsapp_status: 'Opening WhatsApp Status',
   send_instagram: 'Sending Instagram message',
+  view_instagram_stories: 'Opening Instagram Stories',
+  control_story_status: 'Controlling Story / Status',
   make_call: 'Connecting phone call',
   send_sms: 'Opening native SMS composer',
   copy_to_clipboard: 'Copying to system clipboard',
@@ -1127,6 +1143,8 @@ const ACTION_DISPLAY_LABELS: Record<string, string> = {
   create_contact: 'Creating Contact',
   delete_contact: 'Deleting Contact',
   set_assistant_language: 'Updating language lock',
+  save_navigation_guide: 'Saving learned navigation guide',
+  get_navigation_guides: 'Recalling saved navigation guides',
 };
 
 export function getAutomationTier(actionName: string): AutomationTier {
@@ -3327,6 +3345,257 @@ export async function executeAutomationAction(
         tier: 'web',
         summary,
         response: { status: 'success', username: rawUsername, text },
+      };
+    }
+
+    case 'view_whatsapp_status': {
+      const contactName = String(
+        args.contact_name || args.contactName || args.name || args.person || ''
+      ).trim();
+
+      if (native) {
+        try {
+          const res = await AndroidAutomation.openWhatsAppStatus({ contactName });
+          if (res.success) {
+            return {
+              ok: true,
+              tier: 'android',
+              summary: res.message || 'Opened WhatsApp status.',
+              response: {
+                status: 'success',
+                app: 'WhatsApp',
+                contactName: contactName || undefined,
+                message: res.message,
+              },
+            };
+          }
+          return {
+            ok: false,
+            tier: 'android',
+            summary: res.message || 'Could not open WhatsApp status.',
+            response: {
+              status: res.requiresAccessibility ? 'accessibility_required' : 'error',
+              message: res.message,
+            },
+          };
+        } catch (err) {
+          return {
+            ok: false,
+            tier: 'android',
+            summary: err instanceof Error ? err.message : 'WhatsApp Status automation failed.',
+            response: { status: 'error', message: err instanceof Error ? err.message : 'Failed' },
+          };
+        }
+      }
+
+      return {
+        ok: false,
+        tier: 'android',
+        summary: 'Opening WhatsApp Status automatically requires the JARVIS Android APK with Screen Control enabled.',
+        response: {
+          status: 'native_apk_required',
+          message: 'Use the JARVIS Android APK to open WhatsApp Status hands-free.',
+        },
+      };
+    }
+
+    case 'view_instagram_stories': {
+      const username = String(
+        args.username || args.handle || args.name || args.person || ''
+      )
+        .trim()
+        .replace(/^@+/, '');
+
+      if (native) {
+        try {
+          const res = await AndroidAutomation.openInstagramStories({ username });
+          if (res.success) {
+            return {
+              ok: true,
+              tier: 'android',
+              summary: res.message || 'Opened Instagram story.',
+              response: {
+                status: 'success',
+                app: 'Instagram',
+                username: username || undefined,
+                message: res.message,
+              },
+            };
+          }
+          return {
+            ok: false,
+            tier: 'android',
+            summary: res.message || 'Could not open Instagram stories.',
+            response: {
+              status: res.requiresAccessibility ? 'accessibility_required' : 'error',
+              message: res.message,
+            },
+          };
+        } catch (err) {
+          return {
+            ok: false,
+            tier: 'android',
+            summary: err instanceof Error ? err.message : 'Instagram Stories automation failed.',
+            response: { status: 'error', message: err instanceof Error ? err.message : 'Failed' },
+          };
+        }
+      }
+
+      return {
+        ok: false,
+        tier: 'android',
+        summary: 'Opening Instagram Stories automatically requires the JARVIS Android APK with Screen Control enabled.',
+        response: {
+          status: 'native_apk_required',
+          message: 'Use the JARVIS Android APK to open Instagram Stories hands-free.',
+        },
+      };
+    }
+
+    case 'control_story_status': {
+      const rawAction = String(args.action || args.command || 'next').trim().toLowerCase();
+      const rawCount = Number(args.count ?? 1);
+      const count = Number.isFinite(rawCount) ? Math.max(1, Math.min(5, Math.round(rawCount))) : 1;
+
+      if (native) {
+        try {
+          const res = await AndroidAutomation.controlStoryViewer({
+            action: rawAction || 'next',
+            count,
+          });
+          if (res.success) {
+            return {
+              ok: true,
+              tier: 'android',
+              summary: res.message || `Story control (${rawAction}) completed.`,
+              response: {
+                status: 'success',
+                action: rawAction,
+                count,
+                message: res.message,
+              },
+            };
+          }
+          return {
+            ok: false,
+            tier: 'android',
+            summary: res.message || 'Could not control story/status playback.',
+            response: {
+              status: res.requiresAccessibility ? 'accessibility_required' : 'error',
+              message: res.message,
+            },
+          };
+        } catch (err) {
+          return {
+            ok: false,
+            tier: 'android',
+            summary: err instanceof Error ? err.message : 'Story control failed.',
+            response: { status: 'error', message: err instanceof Error ? err.message : 'Failed' },
+          };
+        }
+      }
+
+      return {
+        ok: false,
+        tier: 'android',
+        summary: 'Story and status skipping requires the JARVIS Android APK with Screen Control enabled.',
+        response: {
+          status: 'native_apk_required',
+          message: 'Use the JARVIS Android APK to skip stories and statuses.',
+        },
+      };
+    }
+
+    case 'save_navigation_guide': {
+      const appName = String(args.app_name || args.appName || args.app || 'Android').trim();
+      const taskTitle = String(args.task_title || args.taskTitle || args.task || args.title || '').trim();
+      const rawSteps = args.steps;
+      const steps: string[] = Array.isArray(rawSteps)
+        ? rawSteps.map((s) => String(s || '').trim()).filter(Boolean)
+        : typeof rawSteps === 'string'
+          ? rawSteps
+              .split(/\r?\n|->|;/)
+              .map((s) => s.replace(/^\s*(?:\d+[.)\-:]|[-*•])\s*/, '').trim())
+              .filter(Boolean)
+          : [];
+      const rawTriggers = args.trigger_phrases ?? args.triggerPhrases;
+      const triggerPhrases: string[] = Array.isArray(rawTriggers)
+        ? rawTriggers.map((t) => String(t || '').trim()).filter(Boolean)
+        : typeof rawTriggers === 'string'
+          ? rawTriggers
+              .split(',')
+              .map((t) => t.trim())
+              .filter(Boolean)
+          : [];
+      const notes = String(args.notes || '').trim() || undefined;
+
+      if (!taskTitle || steps.length === 0) {
+        return {
+          ok: false,
+          tier: 'web',
+          summary: 'Need a task title and at least one navigation step to save a guide.',
+          response: {
+            status: 'error',
+            message: 'Provide task_title and a non-empty steps array.',
+          },
+        };
+      }
+
+      try {
+        const result = upsertNavigationGuide({
+          appName,
+          taskTitle,
+          steps,
+          triggerPhrases,
+          notes,
+        });
+        const verb = result.updatedExisting ? 'Updated' : 'Saved';
+        return {
+          ok: true,
+          tier: 'web',
+          summary: `${verb} permanent navigation guide for ${result.guide.appName}: ${result.guide.taskTitle}`,
+          response: {
+            status: 'success',
+            updatedExisting: result.updatedExisting,
+            guide: {
+              id: result.guide.id,
+              appName: result.guide.appName,
+              taskTitle: result.guide.taskTitle,
+              steps: result.guide.steps,
+            },
+            message: `${verb} permanently across restarts. You can view or edit it anytime in Settings → Learned Navigation Guides.`,
+          },
+        };
+      } catch (err) {
+        return {
+          ok: false,
+          tier: 'web',
+          summary: err instanceof Error ? err.message : 'Failed to save navigation guide.',
+          response: { status: 'error', message: err instanceof Error ? err.message : 'Save failed' },
+        };
+      }
+    }
+
+    case 'get_navigation_guides': {
+      const query = String(args.query || args.task || '').trim();
+      const appName = String(args.app_name || args.appName || '').trim();
+      const all = loadNavigationGuides();
+      const matched = searchNavigationGuides(all, query, appName).slice(0, 10);
+      return {
+        ok: true,
+        tier: 'web',
+        summary: `Found ${matched.length} saved navigation guide${matched.length === 1 ? '' : 's'}.`,
+        response: {
+          status: 'success',
+          count: matched.length,
+          guides: matched.map((g) => ({
+            appName: g.appName,
+            taskTitle: g.taskTitle,
+            triggerPhrases: g.triggerPhrases,
+            steps: g.steps,
+            notes: g.notes,
+          })),
+        },
       };
     }
 

@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Brain, Plus, Trash2, Check, Pencil, X } from 'lucide-react';
-import type { MemoryCategory, MemoryItem } from '../types';
+import { Brain, Compass, Plus, Trash2, Check, Pencil, X } from 'lucide-react';
+import type { MemoryCategory, MemoryItem, NavigationGuide } from '../types';
 import { MEMORY_CATEGORY_LABELS } from '../lib/memoryBank';
 import { haptics } from '../lib/haptics';
 import { EASE_FLUID, EASE_OUT_EXPO, SPRING_SNAPPY } from '../lib/motion';
 import { ClaySelect, type ClaySelectOption } from './ClaySelect';
+import { NavigationGuidesPanel } from './NavigationGuidesCard';
 
 interface MemoryBankCardProps {
   memories: MemoryItem[];
@@ -16,6 +17,24 @@ interface MemoryBankCardProps {
   ) => void;
   onDeleteMemory: (id: string) => void;
   onClearAll: () => void;
+  navigationGuides: NavigationGuide[];
+  onAddNavigationGuide: (input: {
+    appName: string;
+    taskTitle: string;
+    steps: string[];
+    notes?: string;
+  }) => void;
+  onUpdateNavigationGuide: (
+    id: string,
+    updates: {
+      appName: string;
+      taskTitle: string;
+      steps: string[];
+      notes?: string;
+    }
+  ) => void;
+  onDeleteNavigationGuide: (id: string) => void;
+  onClearNavigationGuides: () => void;
 }
 
 const CATEGORIES: Array<{ id: 'all' | MemoryCategory; label: string }> = [
@@ -57,7 +76,13 @@ export const MemoryBankCard: React.FC<MemoryBankCardProps> = ({
   onUpdateMemory,
   onDeleteMemory,
   onClearAll,
+  navigationGuides,
+  onAddNavigationGuide,
+  onUpdateNavigationGuide,
+  onDeleteNavigationGuide,
+  onClearNavigationGuides,
 }) => {
+  const [activeTab, setActiveTab] = useState<'memories' | 'navigation'>('memories');
   const [filter, setFilter] = useState<'all' | MemoryCategory>('all');
   const [isAdding, setIsAdding] = useState(false);
   const [newCategory, setNewCategory] = useState<MemoryCategory>('user_profile');
@@ -73,6 +98,15 @@ export const MemoryBankCard: React.FC<MemoryBankCardProps> = ({
 
   const visibleMemories =
     filter === 'all' ? memories : memories.filter((m) => m.category === filter);
+
+  const handleSwitchTab = (nextTab: 'memories' | 'navigation') => {
+    if (nextTab === activeTab) return;
+    haptics.light();
+    setActiveTab(nextTab);
+    setIsAdding(false);
+    setEditingId(null);
+    setConfirmClear(false);
+  };
 
   const handleAddSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -123,7 +157,8 @@ export const MemoryBankCard: React.FC<MemoryBankCardProps> = ({
           <div className="min-w-0">
             <p className="text-sm font-semibold text-[#1F1B18] dark:text-[#F4EEE6]">Memory Bank</p>
             <p className="text-xs text-[#6B6259] dark:text-[#A89C8E] mt-0.5 tabular-nums">
-              {memories.length} {memories.length === 1 ? 'entry' : 'entries'} saved
+              {memories.length} {memories.length === 1 ? 'memory' : 'memories'} · {navigationGuides.length}{' '}
+              {navigationGuides.length === 1 ? 'guide' : 'guides'}
             </p>
           </div>
         </div>
@@ -150,13 +185,84 @@ export const MemoryBankCard: React.FC<MemoryBankCardProps> = ({
         </motion.button>
       </div>
 
-      {/* Smooth Collapsible Add Memory Form */}
-      <AnimatePresence initial={false}>
-        {isAdding && (
-          <motion.form
-            key="add-memory-form"
-            initial={{ opacity: 0, height: 0, y: -6 }}
-            animate={{ opacity: 1, height: 'auto', y: 0 }}
+      {/* Unified Section Switcher: Memories vs Learned Navigation */}
+      <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl clay-inset" role="tablist" aria-label="Memory Bank sections">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'memories'}
+          onClick={() => handleSwitchTab('memories')}
+          className={`relative min-h-[36px] px-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+            activeTab === 'memories'
+              ? 'text-[#1F1B18] dark:text-[#F4EEE6]'
+              : 'text-[#6B6259] hover:text-[#1F1B18] dark:text-[#A89C8E] dark:hover:text-[#F4EEE6]'
+          }`}
+        >
+          {activeTab === 'memories' && (
+            <motion.span
+              layoutId="memory-bank-tab-pill"
+              transition={SPRING_SNAPPY}
+              className="absolute inset-0 rounded-xl bg-[#FCFBF8] dark:bg-[#2E2722] shadow-sm"
+              aria-hidden="true"
+            />
+          )}
+          <span className="relative z-10 flex items-center gap-1.5">
+            <Brain size={13} className="text-[#C94B30] dark:text-[#F07A5B]" />
+            <span>Memories</span>
+            <span className="text-[10px] font-mono tabular-nums opacity-75">
+              ({memories.length})
+            </span>
+          </span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'navigation'}
+          onClick={() => handleSwitchTab('navigation')}
+          className={`relative min-h-[36px] px-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+            activeTab === 'navigation'
+              ? 'text-[#1F1B18] dark:text-[#F4EEE6]'
+              : 'text-[#6B6259] hover:text-[#1F1B18] dark:text-[#A89C8E] dark:hover:text-[#F4EEE6]'
+          }`}
+        >
+          {activeTab === 'navigation' && (
+            <motion.span
+              layoutId="memory-bank-tab-pill"
+              transition={SPRING_SNAPPY}
+              className="absolute inset-0 rounded-xl bg-[#FCFBF8] dark:bg-[#2E2722] shadow-sm"
+              aria-hidden="true"
+            />
+          )}
+          <span className="relative z-10 flex items-center gap-1.5">
+            <Compass size={13} className="text-[#2C6769] dark:text-[#63BEB9]" />
+            <span>Navigation</span>
+            <span className="text-[10px] font-mono tabular-nums opacity-75">
+              ({navigationGuides.length})
+            </span>
+          </span>
+        </button>
+      </div>
+
+      {activeTab === 'navigation' ? (
+        <NavigationGuidesPanel
+          guides={navigationGuides}
+          isAdding={isAdding}
+          onSetIsAdding={setIsAdding}
+          onAddGuide={onAddNavigationGuide}
+          onUpdateGuide={onUpdateNavigationGuide}
+          onDeleteGuide={onDeleteNavigationGuide}
+          onClearAll={onClearNavigationGuides}
+        />
+      ) : (
+        <>
+          {/* Smooth Collapsible Add Memory Form */}
+          <AnimatePresence initial={false}>
+            {isAdding && (
+              <motion.form
+                key="add-memory-form"
+                initial={{ opacity: 0, height: 0, y: -6 }}
+                animate={{ opacity: 1, height: 'auto', y: 0 }}
             exit={{ opacity: 0, height: 0, y: -6 }}
             transition={{ duration: 0.26, ease: EASE_OUT_EXPO }}
             onSubmit={handleAddSubmit}
@@ -416,6 +522,8 @@ export const MemoryBankCard: React.FC<MemoryBankCardProps> = ({
             </button>
           )}
         </div>
+      )}
+        </>
       )}
     </div>
   );

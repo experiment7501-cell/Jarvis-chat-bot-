@@ -36,6 +36,119 @@ const MAX_RECONNECT_ATTEMPTS = 3;
 const TRANSPARENT_VIDEO_POSTER =
   'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
+type CameraFacing = 'environment' | 'user';
+
+function sleepMs(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
+function inferLensFacing(track: MediaStreamTrack | undefined, fallback: CameraFacing): CameraFacing {
+  if (!track) return fallback;
+  try {
+    const settings = track.getSettings?.();
+    if (settings?.facingMode === 'user') return 'user';
+    if (settings?.facingMode === 'environment') return 'environment';
+  } catch {
+    // ignore
+  }
+  const label = (track.label || '').toLowerCase();
+  if (
+    label.includes('front') ||
+    label.includes('user') ||
+    label.includes('selfie') ||
+    label.includes('facetime')
+  ) {
+    return 'user';
+  }
+  if (
+    label.includes('back') ||
+    label.includes('rear') ||
+    label.includes('environment') ||
+    label.includes('world')
+  ) {
+    return 'environment';
+  }
+  return fallback;
+}
+
+function isCameraBusyOrAbortError(err: unknown): boolean {
+  if (!(err instanceof DOMException) && !(err instanceof Error)) return false;
+  const name = (err.name || '').toLowerCase();
+  const msg = (err.message || '').toLowerCase();
+  return (
+    name === 'notreadableerror' ||
+    name === 'aborterror' ||
+    name === 'trackstarterror' ||
+    msg.includes('could not start video source') ||
+    msg.includes('device in use') ||
+    msg.includes('starting videoinput failed')
+  );
+}
+
+async function enumerateCandidateVideoDeviceIds(
+  targetMode: CameraFacing,
+  excludeDeviceId: string | null
+): Promise<string[]> {
+  if (!navigator.mediaDevices?.enumerateDevices) return [];
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const videoInputs = devices.filter((d) => d.kind === 'videoinput' && d.deviceId);
+    if (videoInputs.length <= 1) return [];
+
+    const primaryMatches: string[] = [];
+    const secondaryMatches: string[] = [];
+    const otherDistinct: string[] = [];
+
+    for (const dev of videoInputs) {
+      if (excludeDeviceId && dev.deviceId === excludeDeviceId) continue;
+      const label = (dev.label || '').toLowerCase();
+      const looksFront =
+        label.includes('front') ||
+        label.includes('user') ||
+        label.includes('selfie') ||
+        label.includes('facing front');
+      const looksBack =
+        label.includes('back') ||
+        label.includes('rear') ||
+        label.includes('environment') ||
+        label.includes('facing back');
+      const looksAuxiliary =
+        label.includes('macro') ||
+        label.includes('depth') ||
+        label.includes('bokeh') ||
+        label.includes('mono') ||
+        label.includes('tele') ||
+        label.includes('ultra');
+
+      if (targetMode === 'user') {
+        if (looksFront) {
+          primaryMatches.push(dev.deviceId);
+        } else if (!looksBack) {
+          otherDistinct.push(dev.deviceId);
+        }
+      } else {
+        if (looksBack && !looksAuxiliary) {
+          primaryMatches.push(dev.deviceId);
+        } else if (looksBack) {
+          secondaryMatches.push(dev.deviceId);
+        } else if (!looksFront) {
+          otherDistinct.push(dev.deviceId);
+        }
+      }
+    }
+
+    // Fallback: any deviceId that is not the currently open camera
+    const fallbackAnyOther = videoInputs
+      .map((d) => d.deviceId)
+      .filter((id) => id !== excludeDeviceId);
+
+    const ordered = [...primaryMatches, ...secondaryMatches, ...otherDistinct, ...fallbackAnyOther];
+    return Array.from(new Set(ordered));
+  } catch {
+    return [];
+  }
+}
+
 function isFatalLiveReason(reason: string): boolean {
   const lower = reason.toLowerCase();
   return (
@@ -56,9 +169,12 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({
 }) => {
   const [status, setStatus] = useState<SessionState>('connecting');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [cameraNotice, setCameraNotice] = useState<string | null>(null);
   const [isCameraReady, setIsCameraReady] = useState(false);
+  const [isFlippingCamera, setIsFlippingCamera] = useState(false);
+  const [flipSpinDeg, setFlipSpinDeg] = useState(0);
   const [isMuted, setIsMuted] = useState(false);
-  const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
+  const [facingMode, setFacingMode] = useState<CameraFacing>('environment');
   const [torchEnabled, setTorchEnabled] = useState(false);
   const [torchSupported, setTorchSupported] = useState(true);
   const [torchBusy, setTorchBusy] = useState(false);
@@ -67,6 +183,10 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const cameraStreamRef = useRef<MediaStream | null>(null);
+  const activeDeviceIdRef = useRef<string | null>(null);
+  const cameraSwitchGenRef = useRef(0);
+  const isFlippingCameraRef = useRef(false);
+  const cameraNoticeTimerRef = useRef<number | null>(null);
   const frameIntervalRef = useRef<number | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const directSessionRef = useRef<DirectLiveController | null>(null);
@@ -75,7 +195,7 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({
   const intentionalCloseRef = useRef(false);
   const sessionReadyRef = useRef(false);
   const isMutedRef = useRef(false);
-  const facingModeRef = useRef<'environment' | 'user'>('environment');
+  const facingModeRef = useRef<CameraFacing>('environment');
   const torchEnabledRef = useRef(false);
   const torchUsedNativeFallbackRef = useRef(false);
   const reconnectAttemptsRef = useRef(0);
@@ -87,6 +207,21 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({
   useEffect(() => {
     memoryContextRef.current = memoryContext;
   }, [memoryContext]);
+
+  const showCameraNotice = useCallback((message: string, durationMs = 2600) => {
+    if (!mountedRef.current) return;
+    if (cameraNoticeTimerRef.current !== null) {
+      window.clearTimeout(cameraNoticeTimerRef.current);
+      cameraNoticeTimerRef.current = null;
+    }
+    setCameraNotice(message);
+    cameraNoticeTimerRef.current = window.setTimeout(() => {
+      cameraNoticeTimerRef.current = null;
+      if (mountedRef.current) {
+        setCameraNotice(null);
+      }
+    }, durationMs);
+  }, []);
 
   const clearConnectTimeout = useCallback(() => {
     if (connectTimeoutRef.current !== null) {
@@ -136,9 +271,11 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({
     const videoTrack = cameraStreamRef.current?.getVideoTracks()[0];
     if (wasOn && videoTrack && videoTrack.readyState === 'live') {
       try {
-        void videoTrack.applyConstraints({
-          advanced: [{ torch: false } as MediaTrackConstraintSet],
-        }).catch(() => {});
+        void videoTrack
+          .applyConstraints({
+            advanced: [{ torch: false } as MediaTrackConstraintSet],
+          })
+          .catch(() => {});
       } catch {
         // ignore unsupported torch constraint
       }
@@ -160,15 +297,34 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({
       window.clearInterval(frameIntervalRef.current);
       frameIntervalRef.current = null;
     }
-    cameraStreamRef.current?.getTracks().forEach((t) => t.stop());
-    cameraStreamRef.current = null;
+    if (cameraStreamRef.current) {
+      cameraStreamRef.current.getTracks().forEach((t) => {
+        try {
+          t.stop();
+        } catch {
+          // ignore
+        }
+      });
+      cameraStreamRef.current = null;
+    }
     if (videoRef.current) {
+      try {
+        videoRef.current.pause();
+      } catch {
+        // ignore
+      }
       videoRef.current.srcObject = null;
     }
   }, [turnOffTorchSilently]);
 
   const cleanupAll = useCallback(() => {
     intentionalCloseRef.current = true;
+    cameraSwitchGenRef.current += 1;
+    isFlippingCameraRef.current = false;
+    if (cameraNoticeTimerRef.current !== null) {
+      window.clearTimeout(cameraNoticeTimerRef.current);
+      cameraNoticeTimerRef.current = null;
+    }
     clearReconnectTimer();
     stopCameraTracks();
     closeTransportOnly();
@@ -179,27 +335,135 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({
   }, [clearReconnectTimer, stopCameraTracks, closeTransportOnly]);
 
   const startCameraFeed = useCallback(
-    async (mode: 'environment' | 'user') => {
+    async (mode: CameraFacing, options?: { isSwitch?: boolean }) => {
+      const isSwitch = Boolean(options?.isSwitch);
+      const gen = ++cameraSwitchGenRef.current;
+
+      const isStale = () =>
+        !mountedRef.current || intentionalCloseRef.current || gen !== cameraSwitchGenRef.current;
+
+      // Capture current active deviceId & enumerate available cameras BEFORE releasing the stream
+      // so Android WebView exposes full camera labels ("camera2 1, facing front", etc.).
+      const prevTrack = cameraStreamRef.current?.getVideoTracks()[0];
+      const prevDeviceId =
+        prevTrack?.getSettings?.()?.deviceId || activeDeviceIdRef.current || null;
+      const hadActiveStream = Boolean(cameraStreamRef.current);
+      const candidateIds = await enumerateCandidateVideoDeviceIds(mode, isSwitch ? prevDeviceId : null);
+
+      if (isStale()) return;
+
       stopCameraTracks();
-      let stream: MediaStream;
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: mode }, width: { ideal: 1280 }, height: { ideal: 720 } },
+
+      // Android Camera2 HAL releases hardware lenses asynchronously after track.stop().
+      // Waiting ~200ms prevents NotReadableError races that silently bounce back to the rear camera.
+      if (hadActiveStream) {
+        await sleepMs(isNativeApp() ? 220 : 140);
+        if (isStale()) return;
+      }
+
+      const tryAcquire = async (constraints: MediaStreamConstraints): Promise<MediaStream | null> => {
+        for (let attempt = 0; attempt < 2; attempt++) {
+          if (isStale()) return null;
+          try {
+            const s = await navigator.mediaDevices.getUserMedia(constraints);
+            if (isStale()) {
+              s.getTracks().forEach((t) => t.stop());
+              return null;
+            }
+            return s;
+          } catch (err) {
+            if (attempt === 0 && isCameraBusyOrAbortError(err)) {
+              await sleepMs(240);
+              continue;
+            }
+            return null;
+          }
+        }
+        return null;
+      };
+
+      const acceptOrRejectSameLens = (candidate: MediaStream | null): MediaStream | null => {
+        if (!candidate) return null;
+        if (!isSwitch || !prevDeviceId) return candidate;
+        const track = candidate.getVideoTracks()[0];
+        const openedId = track?.getSettings?.()?.deviceId || null;
+        if (openedId && openedId === prevDeviceId && candidateIds.length > 0) {
+          candidate.getTracks().forEach((t) => t.stop());
+          return null;
+        }
+        return candidate;
+      };
+
+      let stream: MediaStream | null = null;
+
+      // Tier 1: Exact facingMode with HD ideal resolution
+      stream = acceptOrRejectSameLens(
+        await tryAcquire({
+          video: { facingMode: { exact: mode }, width: { ideal: 1280 }, height: { ideal: 720 } },
           audio: false,
-        });
-      } catch {
+        })
+      );
+
+      // Tier 2: Exact facingMode without resolution constraints (many Android front sensors reject 720p)
+      if (!stream && !isStale()) {
+        stream = acceptOrRejectSameLens(
+          await tryAcquire({
+            video: { facingMode: { exact: mode } },
+            audio: false,
+          })
+        );
+      }
+
+      // Tier 3: Explicit distinct deviceId from enumerateDevices() (fixes Android WebViews that ignore facingMode)
+      if (!stream && !isStale() && candidateIds.length > 0) {
+        for (const deviceId of candidateIds) {
+          if (isStale()) break;
+          const byId = await tryAcquire({
+            video: { deviceId: { exact: deviceId } },
+            audio: false,
+          });
+          if (byId) {
+            stream = byId;
+            break;
+          }
+        }
+      }
+
+      // Tier 4: Ideal facingMode
+      if (!stream && !isStale()) {
+        stream = acceptOrRejectSameLens(
+          await tryAcquire({
+            video: { facingMode: { ideal: mode } },
+            audio: false,
+          })
+        );
+      }
+
+      // Tier 5: Generic fallback ONLY on initial open (never silently pretend a flip succeeded!)
+      if (!stream && !isStale() && !isSwitch) {
         stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
       }
 
-      if (!mountedRef.current || intentionalCloseRef.current) {
-        stream.getTracks().forEach((t) => t.stop());
+      if (isStale()) {
+        stream?.getTracks().forEach((t) => t.stop());
         return;
+      }
+
+      if (!stream) {
+        throw new Error('Could not acquire requested camera lens.');
       }
 
       cameraStreamRef.current = stream;
 
-      // Detect hardware torch capability on rear camera (or allow native Android fallback)
       const videoTrack = stream.getVideoTracks()[0];
+      const openedDeviceId = videoTrack?.getSettings?.()?.deviceId || null;
+      activeDeviceIdRef.current = openedDeviceId;
+
+      const actualFacing = inferLensFacing(videoTrack, mode);
+      facingModeRef.current = actualFacing;
+      setFacingMode(actualFacing);
+
+      // Detect hardware torch capability on rear camera (or allow native Android fallback)
       let trackHasTorch = false;
       try {
         const caps = videoTrack?.getCapabilities?.() as { torch?: boolean } | undefined;
@@ -207,20 +471,25 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({
       } catch {
         trackHasTorch = false;
       }
-      setTorchSupported(mode === 'environment' && (trackHasTorch || isNativeApp()));
+      setTorchSupported(actualFacing === 'environment' && (trackHasTorch || isNativeApp()));
       torchEnabledRef.current = false;
       setTorchEnabled(false);
 
       if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play().catch(() => {});
-        if (
-          mountedRef.current &&
-          !intentionalCloseRef.current &&
-          videoRef.current &&
-          videoRef.current.readyState >= 2 &&
-          videoRef.current.videoWidth > 0
-        ) {
+        const videoEl = videoRef.current;
+        videoEl.srcObject = stream;
+        await videoEl.play().catch(() => {});
+
+        // Ensure isCameraReady flips true even if onLoadedData/onPlaying already fired before awaiting play()
+        for (let check = 0; check < 12; check++) {
+          if (isStale()) return;
+          if (videoEl.readyState >= 2 && videoEl.videoWidth > 0) {
+            setIsCameraReady(true);
+            break;
+          }
+          await sleepMs(60);
+        }
+        if (!isStale() && videoEl.srcObject === stream) {
           setIsCameraReady(true);
         }
       }
@@ -422,7 +691,7 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({
 
       // Default path when no custom key is saved: use server /api/live WebSocket bridge
       const memParam = latestMemoryContext?.trim()
-        ? `&memory=${encodeURIComponent(latestMemoryContext.trim().slice(0, 1200))}`
+        ? `&memory=${encodeURIComponent(latestMemoryContext.trim().slice(0, 2800))}`
         : '';
       const langParam = `&lang=${encodeURIComponent(lockedLanguage)}`;
       const ws = new WebSocket(resolveWsUrl(`/api/live?mode=camera${langParam}${memParam}`));
@@ -523,7 +792,7 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({
     setCaption('');
 
     try {
-      await startCameraFeed(facingModeRef.current);
+      await startCameraFeed(facingModeRef.current, { isSwitch: false });
 
       const engine = new LiveAudioEngine();
       engine.ensureOutputContext();
@@ -573,7 +842,7 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({
   }, [startSession, cleanupAll]);
 
   const handleToggleTorch = async () => {
-    if (facingModeRef.current !== 'environment' || torchBusy) return;
+    if (facingModeRef.current !== 'environment' || torchBusy || isFlippingCameraRef.current) return;
     haptics.light();
     const nextOn = !torchEnabledRef.current;
     setTorchBusy(true);
@@ -619,21 +888,44 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({
   };
 
   const handleFlipCamera = async () => {
+    if (isFlippingCameraRef.current || intentionalCloseRef.current) return;
+    isFlippingCameraRef.current = true;
+    setIsFlippingCamera(true);
+    setFlipSpinDeg((deg) => deg + 180);
     haptics.light();
     turnOffTorchSilently();
-    const nextMode = facingModeRef.current === 'environment' ? 'user' : 'environment';
-    facingModeRef.current = nextMode;
-    setFacingMode(nextMode);
+
+    const previousMode = facingModeRef.current;
+    const nextMode: CameraFacing = previousMode === 'environment' ? 'user' : 'environment';
+
     try {
-      await startCameraFeed(nextMode);
+      await startCameraFeed(nextMode, { isSwitch: true });
+      if (mountedRef.current && !intentionalCloseRef.current) {
+        showCameraNotice(facingModeRef.current === 'user' ? 'Front camera' : 'Rear camera', 1400);
+      }
     } catch {
-      setErrorMsg('Unable to switch camera on this device.');
+      haptics.error();
+      // Gracefully restore previous camera lens so the user is never left on a blank viewfinder
+      try {
+        await startCameraFeed(previousMode, { isSwitch: false });
+        showCameraNotice('Only one camera available or lens busy', 2600);
+      } catch {
+        if (mountedRef.current) {
+          setStatus('error');
+          setErrorMsg('Unable to switch camera on this device. Tap Retry to restart the camera.');
+        }
+      }
+    } finally {
+      isFlippingCameraRef.current = false;
+      if (mountedRef.current) {
+        setIsFlippingCamera(false);
+      }
     }
   };
 
   const handleToggleMute = () => {
     haptics.light();
-    const next = !isMuted;
+    const next = !isMutedRef.current;
     isMutedRef.current = next;
     setIsMuted(next);
     audioEngineRef.current?.setMuted(next);
@@ -663,102 +955,150 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({
     onClose();
   };
 
+  const stopTouchBubble = (e: React.TouchEvent) => {
+    e.stopPropagation();
+  };
+
   return (
     <motion.div
       initial={{ opacity: 0, scale: 0.985 }}
       animate={{ opacity: 1, scale: 1 }}
       exit={{ opacity: 0, scale: 0.985 }}
-      transition={{ duration: 0.26, ease: EASE_OUT_EXPO }}
-      className="fixed inset-0 z-[100] bg-[#181512] text-white flex flex-col justify-between overflow-hidden"
+      transition={{ duration: 0.24, ease: EASE_OUT_EXPO }}
+      onTouchStart={stopTouchBubble}
+      onTouchMove={stopTouchBubble}
+      onTouchEnd={stopTouchBubble}
+      className="fixed inset-0 z-[100] isolate bg-[#181512] text-white flex flex-col justify-between overflow-hidden select-none"
     >
-      {/* Edge-to-Edge Live Camera Preview */}
-      <video
-        ref={videoRef}
-        poster={TRANSPARENT_VIDEO_POSTER}
-        muted
-        playsInline
-        autoPlay
-        controls={false}
-        disablePictureInPicture
-        onLoadedData={() => {
-          if (videoRef.current && videoRef.current.videoWidth > 0) {
+      {/* Edge-to-Edge Live Camera Preview isolated on z-0 so WebView video surface never steals touches */}
+      <div className="absolute inset-0 z-0 pointer-events-none overflow-hidden">
+        <video
+          ref={videoRef}
+          poster={TRANSPARENT_VIDEO_POSTER}
+          muted
+          playsInline
+          autoPlay
+          controls={false}
+          disablePictureInPicture
+          onLoadedMetadata={() => {
+            if (videoRef.current && videoRef.current.videoWidth > 0) {
+              setIsCameraReady(true);
+            }
+          }}
+          onLoadedData={() => {
+            if (videoRef.current && videoRef.current.videoWidth > 0) {
+              setIsCameraReady(true);
+            }
+          }}
+          onCanPlay={() => {
             setIsCameraReady(true);
-          }
-        }}
-        onPlaying={() => {
-          setIsCameraReady(true);
-        }}
-        className={`absolute inset-0 w-full h-full object-cover pointer-events-none ${
-          facingMode === 'user' ? '-scale-x-100' : ''
-        }`}
-      />
-      <div
-        aria-hidden="true"
-        className={`absolute inset-0 bg-[#181512] pointer-events-none transition-opacity duration-200 ease-out ${
-          isCameraReady ? 'opacity-0' : 'opacity-100'
-        }`}
-      />
+          }}
+          onPlaying={() => {
+            setIsCameraReady(true);
+          }}
+          className={`w-full h-full object-cover pointer-events-none ${
+            facingMode === 'user' ? '-scale-x-100' : ''
+          }`}
+        />
+        <div
+          aria-hidden="true"
+          className={`absolute inset-0 bg-[#181512] pointer-events-none transition-opacity duration-200 ease-out ${
+            isCameraReady ? 'opacity-0' : 'opacity-100'
+          }`}
+        />
+      </div>
       <canvas ref={canvasRef} className="hidden" />
 
       {/* Measured Contrast Scrims (Top & Bottom) */}
-      <div className="absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-black/75 via-black/35 to-transparent pointer-events-none" />
-      <div className="absolute inset-x-0 bottom-0 h-60 bg-gradient-to-t from-black/85 via-black/45 to-transparent pointer-events-none" />
+      <div className="absolute inset-x-0 top-0 z-10 h-36 bg-gradient-to-b from-black/75 via-black/35 to-transparent pointer-events-none" />
+      <div className="absolute inset-x-0 bottom-0 z-10 h-64 bg-gradient-to-t from-black/85 via-black/45 to-transparent pointer-events-none" />
 
-      {/* Top Native Bar with Sculpted Clay Triggers */}
-      <header className="relative z-10 pt-safe px-4 py-3 flex items-center justify-between">
-        <motion.button
+      {/* Top Native Bar with Explicit Safe-Area Inset & Stationary >=48dp Touch Targets */}
+      <header
+        style={{
+          paddingTop: 'calc(max(env(safe-area-inset-top, 0px), 16px) + 10px)',
+          paddingBottom: '12px',
+        }}
+        className="relative z-30 [transform:translate3d(0,0,0)] px-4 flex items-center justify-between gap-2"
+      >
+        <button
           type="button"
-          whileTap={{ scale: 0.92 }}
-          transition={SPRING_SNAPPY}
           onClick={handleClose}
           aria-label="Close live camera"
-          className="min-h-[44px] min-w-[44px] rounded-full clay-btn-soft text-[#1F1B18] dark:text-[#F4EEE6] flex items-center justify-center"
+          className="min-h-[48px] min-w-[48px] rounded-full clay-btn-soft text-[#1F1B18] dark:text-[#F4EEE6] flex items-center justify-center touch-manipulation select-none cursor-pointer"
         >
-          <X size={20} />
-        </motion.button>
+          <X size={20} className="pointer-events-none" />
+        </button>
 
-        <span className="text-xs font-semibold tracking-wide text-[#FFFDF9] drop-shadow-sm">
-          {status === 'connected'
-            ? 'Live Camera · Listening'
-            : status === 'reconnecting'
-              ? 'Reconnecting...'
-              : status === 'connecting'
-                ? 'Connecting camera...'
-                : 'Camera paused'}
+        <span className="text-xs font-semibold tracking-wide text-[#FFFDF9] drop-shadow-sm text-center truncate px-2 pointer-events-none">
+          {isFlippingCamera
+            ? 'Switching camera...'
+            : status === 'connected'
+              ? 'Live Camera · Listening'
+              : status === 'reconnecting'
+                ? 'Reconnecting...'
+                : status === 'connecting'
+                  ? 'Connecting camera...'
+                  : 'Camera paused'}
         </span>
 
-        <div className="flex items-center gap-2">
-          <motion.button
+        <div className="flex items-center gap-2.5">
+          <button
             type="button"
-            whileTap={facingMode === 'environment' && torchSupported ? { scale: 0.92 } : undefined}
-            transition={SPRING_SNAPPY}
             onClick={() => void handleToggleTorch()}
-            disabled={facingMode !== 'environment' || !torchSupported || torchBusy}
+            disabled={facingMode !== 'environment' || !torchSupported || torchBusy || isFlippingCamera}
             aria-label={torchEnabled ? 'Turn flashlight off' : 'Turn flashlight on'}
             aria-pressed={torchEnabled}
-            className={`min-h-[44px] min-w-[44px] rounded-full flex items-center justify-center transition-colors ${
+            className={`min-h-[48px] min-w-[48px] rounded-full flex items-center justify-center transition-colors touch-manipulation select-none ${
               torchEnabled
-                ? 'clay-btn-primary text-white shadow-[0_0_20px_rgba(240,122,91,0.55)]'
-                : facingMode === 'environment' && torchSupported
-                  ? 'clay-btn-soft text-[#1F1B18] dark:text-[#F4EEE6]'
+                ? 'clay-btn-primary text-white shadow-[0_0_20px_rgba(240,122,91,0.55)] cursor-pointer'
+                : facingMode === 'environment' && torchSupported && !isFlippingCamera
+                  ? 'clay-btn-soft text-[#1F1B18] dark:text-[#F4EEE6] cursor-pointer'
                   : 'clay-btn-soft opacity-45 cursor-not-allowed text-[#6B6259] dark:text-[#9A8E80]'
             }`}
           >
-            {torchEnabled ? <Flashlight size={19} /> : <FlashlightOff size={19} />}
-          </motion.button>
+            {torchEnabled ? (
+              <Flashlight size={19} className="pointer-events-none" />
+            ) : (
+              <FlashlightOff size={19} className="pointer-events-none" />
+            )}
+          </button>
 
-          <motion.button
+          <button
             type="button"
-            whileTap={{ scale: 0.92, rotate: 180 }}
-            transition={SPRING_SNAPPY}
-            onClick={handleFlipCamera}
-            aria-label="Flip camera"
-            className="min-h-[44px] min-w-[44px] rounded-full clay-btn-soft text-[#1F1B18] dark:text-[#F4EEE6] flex items-center justify-center"
+            onClick={() => void handleFlipCamera()}
+            disabled={isFlippingCamera}
+            aria-label={facingMode === 'environment' ? 'Switch to front camera' : 'Switch to rear camera'}
+            aria-busy={isFlippingCamera}
+            className={`min-h-[48px] min-w-[48px] rounded-full clay-btn-soft text-[#1F1B18] dark:text-[#F4EEE6] flex items-center justify-center touch-manipulation select-none ${
+              isFlippingCamera ? 'opacity-70 cursor-wait' : 'cursor-pointer'
+            }`}
           >
-            <SwitchCamera size={20} />
-          </motion.button>
+            <motion.span
+              animate={{ rotate: flipSpinDeg }}
+              transition={SPRING_SNAPPY}
+              className="inline-flex items-center justify-center pointer-events-none"
+            >
+              <SwitchCamera size={20} className="pointer-events-none" />
+            </motion.span>
+          </button>
         </div>
       </header>
+
+      {/* Non-blocking Transient Camera Feedback Pill (lens switch / fallback info) */}
+      <AnimatePresence>
+        {cameraNotice && status !== 'error' && (
+          <motion.div
+            initial={{ opacity: 0, y: -6, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -6, scale: 0.96 }}
+            transition={{ duration: 0.18, ease: EASE_OUT_EXPO }}
+            className="relative z-30 mx-auto mt-1 px-3.5 py-1.5 rounded-full bg-black/65 text-[#FFFDF9] text-xs font-medium tracking-wide border border-white/15 pointer-events-none"
+          >
+            {cameraNotice}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Warm Clay Error Recovery Overlay */}
       <AnimatePresence>
@@ -768,16 +1108,18 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 8, scale: 0.96 }}
             transition={{ duration: 0.26, ease: EASE_OUT_EXPO }}
-            className="relative z-20 px-6 my-auto"
+            className="relative z-30 [transform:translate3d(0,0,0)] px-6 my-auto"
           >
             <div className="max-w-xs mx-auto rounded-3xl clay-card p-6 text-center space-y-4">
-              <p className="text-base font-display font-semibold text-[#1F1B18] dark:text-[#F4EEE6]">Camera unavailable</p>
+              <p className="text-base font-display font-semibold text-[#1F1B18] dark:text-[#F4EEE6]">
+                Camera unavailable
+              </p>
               <p className="text-sm text-[#6B6259] dark:text-[#A89C8E] leading-relaxed">{errorMsg}</p>
               <div className="flex gap-2.5 pt-1">
                 <button
                   type="button"
                   onClick={handleClose}
-                  className="flex-1 min-h-[46px] rounded-2xl clay-btn-soft text-sm font-medium text-[#1F1B18] dark:text-[#F4EEE6]"
+                  className="flex-1 min-h-[48px] rounded-2xl clay-btn-soft text-sm font-medium text-[#1F1B18] dark:text-[#F4EEE6] touch-manipulation select-none cursor-pointer"
                 >
                   Close
                 </button>
@@ -787,9 +1129,9 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({
                     haptics.medium();
                     void startSession();
                   }}
-                  className="flex-1 min-h-[46px] rounded-2xl clay-btn-primary text-sm font-semibold flex items-center justify-center gap-1.5"
+                  className="flex-1 min-h-[48px] rounded-2xl clay-btn-primary text-sm font-semibold flex items-center justify-center gap-1.5 touch-manipulation select-none cursor-pointer"
                 >
-                  <RotateCcw size={15} />
+                  <RotateCcw size={15} className="pointer-events-none" />
                   Retry
                 </button>
               </div>
@@ -798,8 +1140,14 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({
         )}
       </AnimatePresence>
 
-      {/* Bottom Floating Caption & Sculpted Clay Controls */}
-      <footer className="relative z-10 pb-safe px-5 pb-7 pt-4 space-y-5">
+      {/* Bottom Floating Caption & Sculpted Clay Controls with Explicit Safe-Area Inset */}
+      <footer
+        style={{
+          paddingTop: '16px',
+          paddingBottom: 'calc(max(env(safe-area-inset-bottom, 0px), 16px) + 16px)',
+        }}
+        className="relative z-30 [transform:translate3d(0,0,0)] px-5 space-y-5"
+      >
         <AnimatePresence>
           {caption && status === 'connected' && (
             <motion.div
@@ -807,7 +1155,7 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 6, scale: 0.98 }}
               transition={{ duration: 0.22, ease: EASE_OUT_EXPO }}
-              className="max-w-md mx-auto rounded-3xl bg-[#FCFBF8]/95 dark:bg-[#231E1A]/95 text-[#1F1B18] dark:text-[#F4EEE6] shadow-xl px-4 py-3 border border-white/80 dark:border-[#3D342C]/80"
+              className="max-w-md mx-auto rounded-3xl bg-[#FCFBF8]/95 dark:bg-[#231E1A]/95 text-[#1F1B18] dark:text-[#F4EEE6] shadow-xl px-4 py-3 border border-white/80 dark:border-[#3D342C]/80 pointer-events-none"
             >
               <p className="text-sm font-medium leading-relaxed">{caption}</p>
             </motion.div>
@@ -815,55 +1163,55 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({
         </AnimatePresence>
 
         <div className="max-w-xs mx-auto flex items-center justify-around">
-          <motion.button
+          <button
             type="button"
-            whileTap={{ scale: 0.92 }}
-            transition={SPRING_SNAPPY}
             onClick={handleToggleMute}
             aria-label={isMuted ? 'Unmute microphone' : 'Mute microphone'}
-            className="flex flex-col items-center gap-1.5"
+            className="min-w-[72px] min-h-[76px] p-1 flex flex-col items-center justify-center gap-1.5 touch-manipulation select-none cursor-pointer"
           >
             <span
-              className={`w-14 h-14 rounded-full flex items-center justify-center ${
+              className={`w-14 h-14 rounded-full flex items-center justify-center pointer-events-none ${
                 isMuted ? 'clay-btn-primary' : 'clay-btn-soft text-[#1F1B18] dark:text-[#F4EEE6]'
               }`}
             >
-              {isMuted ? <MicOff size={20} /> : <Mic size={20} />}
+              {isMuted ? (
+                <MicOff size={20} className="pointer-events-none" />
+              ) : (
+                <Mic size={20} className="pointer-events-none" />
+              )}
             </span>
-            <span className="text-[11px] font-medium text-white/90">
+            <span className="text-[11px] font-medium text-white/90 pointer-events-none">
               {isMuted ? 'Unmute' : 'Mute'}
             </span>
-          </motion.button>
+          </button>
 
           {onCaptureToChat && (
-            <motion.button
+            <button
               type="button"
-              whileTap={{ scale: 0.9 }}
-              transition={SPRING_SNAPPY}
               onClick={handleCaptureSnapshot}
               aria-label="Capture photo to chat"
-              className="flex flex-col items-center gap-1.5"
+              className="min-w-[80px] min-h-[82px] p-1 flex flex-col items-center justify-center gap-1.5 touch-manipulation select-none cursor-pointer"
             >
-              <span className="w-16 h-16 rounded-full clay-btn-primary flex items-center justify-center">
-                <Aperture size={26} />
+              <span className="w-16 h-16 rounded-full clay-btn-primary flex items-center justify-center pointer-events-none">
+                <Aperture size={26} className="pointer-events-none" />
               </span>
-              <span className="text-[11px] text-white font-semibold">Ask Photo</span>
-            </motion.button>
+              <span className="text-[11px] text-white font-semibold pointer-events-none">
+                Ask Photo
+              </span>
+            </button>
           )}
 
-          <motion.button
+          <button
             type="button"
-            whileTap={{ scale: 0.92 }}
-            transition={SPRING_SNAPPY}
             onClick={handleClose}
             aria-label="End live camera session"
-            className="flex flex-col items-center gap-1.5"
+            className="min-w-[72px] min-h-[76px] p-1 flex flex-col items-center justify-center gap-1.5 touch-manipulation select-none cursor-pointer"
           >
-            <span className="w-14 h-14 rounded-full clay-btn-danger flex items-center justify-center">
-              <PhoneOff size={20} />
+            <span className="w-14 h-14 rounded-full clay-btn-danger flex items-center justify-center pointer-events-none">
+              <PhoneOff size={20} className="pointer-events-none" />
             </span>
-            <span className="text-[11px] font-medium text-white/90">End</span>
-          </motion.button>
+            <span className="text-[11px] font-medium text-white/90 pointer-events-none">End</span>
+          </button>
         </div>
       </footer>
     </motion.div>

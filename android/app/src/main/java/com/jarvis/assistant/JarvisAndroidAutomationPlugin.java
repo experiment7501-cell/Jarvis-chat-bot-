@@ -2483,6 +2483,124 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
         }
     }
 
+    @PluginMethod
+    public void openWhatsAppStatus(PluginCall call) {
+        String rawContact = call.getString("contactName", "");
+        final String contactName = rawContact != null ? rawContact.trim() : "";
+        Context ctx = getContext();
+        PackageManager pm = ctx.getPackageManager();
+
+        Intent launchWa = pm.getLaunchIntentForPackage("com.whatsapp");
+        if (launchWa == null) {
+            launchWa = pm.getLaunchIntentForPackage("com.whatsapp.w4b");
+        }
+        if (launchWa == null) {
+            resolveFailure(call, "WhatsApp is not installed on your Android device.");
+            return;
+        }
+
+        try {
+            launchWa.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(launchWa);
+        } catch (Exception e) {
+            resolveFailure(call, "Could not launch WhatsApp: " + e.getMessage());
+            return;
+        }
+
+        bgExecutor.execute(() -> {
+            try {
+                JarvisAccessibilityService acc = JarvisAccessibilityService.getInstance();
+                if (acc == null) {
+                    JSObject ret = new JSObject();
+                    ret.put("success", false);
+                    ret.put("requiresAccessibility", true);
+                    ret.put("message", "Opened WhatsApp. Enable JARVIS Screen Control in Android Accessibility settings so JARVIS can automatically open Statuses.");
+                    call.resolve(ret);
+                    return;
+                }
+                JarvisAccessibilityService.ActionOutcome outcome = acc.openWhatsAppStatus(contactName);
+                JSObject ret = new JSObject();
+                ret.put("success", outcome.success);
+                ret.put("message", outcome.message);
+                call.resolve(ret);
+            } catch (Exception e) {
+                resolveFailure(call, "WhatsApp Status navigation failed: " + e.getMessage());
+            }
+        });
+    }
+
+    @PluginMethod
+    public void openInstagramStories(PluginCall call) {
+        String rawUser = call.getString("username", "");
+        final String username = rawUser != null ? rawUser.trim() : "";
+        Context ctx = getContext();
+        PackageManager pm = ctx.getPackageManager();
+
+        Intent launchIg = pm.getLaunchIntentForPackage("com.instagram.android");
+        if (launchIg == null) {
+            resolveFailure(call, "Instagram is not installed on your Android device.");
+            return;
+        }
+
+        try {
+            launchIg.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(launchIg);
+        } catch (Exception e) {
+            resolveFailure(call, "Could not launch Instagram: " + e.getMessage());
+            return;
+        }
+
+        bgExecutor.execute(() -> {
+            try {
+                JarvisAccessibilityService acc = JarvisAccessibilityService.getInstance();
+                if (acc == null) {
+                    JSObject ret = new JSObject();
+                    ret.put("success", false);
+                    ret.put("requiresAccessibility", true);
+                    ret.put("message", "Opened Instagram. Enable JARVIS Screen Control in Android Accessibility settings so JARVIS can automatically open Stories.");
+                    call.resolve(ret);
+                    return;
+                }
+                JarvisAccessibilityService.ActionOutcome outcome = acc.openInstagramStories(username);
+                JSObject ret = new JSObject();
+                ret.put("success", outcome.success);
+                ret.put("message", outcome.message);
+                call.resolve(ret);
+            } catch (Exception e) {
+                resolveFailure(call, "Instagram Stories navigation failed: " + e.getMessage());
+            }
+        });
+    }
+
+    @PluginMethod
+    public void controlStoryViewer(PluginCall call) {
+        String rawAction = call.getString("action", "next");
+        final String action = rawAction != null ? rawAction.trim() : "next";
+        Integer rawCount = call.getInt("count", 1);
+        final int count = rawCount != null ? Math.max(1, Math.min(5, rawCount)) : 1;
+
+        bgExecutor.execute(() -> {
+            try {
+                JarvisAccessibilityService acc = JarvisAccessibilityService.getInstance();
+                if (acc == null) {
+                    JSObject ret = new JSObject();
+                    ret.put("success", false);
+                    ret.put("requiresAccessibility", true);
+                    ret.put("message", "Enable JARVIS Screen Control in Android Accessibility settings to skip or navigate stories and statuses.");
+                    call.resolve(ret);
+                    return;
+                }
+                JarvisAccessibilityService.ActionOutcome outcome = acc.controlStoryOrStatus(action, count);
+                JSObject ret = new JSObject();
+                ret.put("success", outcome.success);
+                ret.put("message", outcome.message);
+                call.resolve(ret);
+            } catch (Exception e) {
+                resolveFailure(call, "Story control failed: " + e.getMessage());
+            }
+        });
+    }
+
     private String normalizeWhatsAppPhone(String rawPhone) {
         if (rawPhone == null) return "";
         String digits = rawPhone.replaceAll("[^0-9]", "");

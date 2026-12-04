@@ -57,7 +57,10 @@ import {
   formatActionDisplayLabel,
   getAutomationTier,
   isSensitiveBridgeAction,
+  loadNativePersistentBackup,
+  saveNativePersistentBackup,
 } from './lib/automationBridge';
+import { isNativeApp } from './lib/apiConfig';
 import {
   addManualMemory,
   buildMemoryPromptBlock,
@@ -70,6 +73,18 @@ import {
   mergeLearnedMemories,
   updateMemoryById,
 } from './lib/memoryBank';
+import {
+  STORAGE_NAVIGATION_GUIDES_KEY,
+  buildNavigationGuidesPromptBlock,
+  clearAllNavigationGuides,
+  deleteNavigationGuideById,
+  loadNavigationGuides,
+  subscribeNavigationGuides,
+  updateNavigationGuideById,
+  upsertNavigationGuide,
+} from './lib/navigationGuides';
+import { buildBackupBundle } from './components/DataBackupRestoreCard';
+import type { NavigationGuide } from './types';
 import {
   checkPiperModelCached,
   downloadPiperVoiceModel,
@@ -338,6 +353,7 @@ function JarvisShell() {
   const [messages, setMessages] = useState<Message[]>(loadSavedMessages);
   const [settings, setSettings] = useState<AppSettings>(loadSavedSettings);
   const [memories, setMemories] = useState<MemoryItem[]>(loadMemories);
+  const [navigationGuides, setNavigationGuides] = useState<NavigationGuide[]>(loadNavigationGuides);
   const [memoryToast, setMemoryToast] = useState<string | null>(null);
   const [activeTimers, setActiveTimers] = useState<ActiveTimerItem[]>([]);
   const [activePane, setActivePane] = useState<ActivePane>('hub');
@@ -369,6 +385,8 @@ function JarvisShell() {
   const attachmentsRef = useRef(attachments);
   const settingsRef = useRef(settings);
   const memoriesRef = useRef(memories);
+  const navigationGuidesRef = useRef(navigationGuides);
+  const nativeGuidesBackupTimerRef = useRef<number | null>(null);
   const settingsBtnRef = useRef<HTMLButtonElement | null>(null);
   const memoryToastTimerRef = useRef<number | null>(null);
   const dictationHandoffTimerRef = useRef<number | null>(null);
@@ -377,6 +395,73 @@ function JarvisShell() {
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => installGlobalButtonHaptics(), []);
+
+  // Keep Navigation Guides synced across Live Voice / Chat / Settings and mirrored to native Android backup
+  useEffect(() => {
+    navigationGuidesRef.current = navigationGuides;
+  }, [navigationGuides]);
+
+  useEffect(() => {
+    const scheduleNativeBackupSync = () => {
+      if (!isNativeApp()) return;
+      if (nativeGuidesBackupTimerRef.current !== null) {
+        window.clearTimeout(nativeGuidesBackupTimerRef.current);
+      }
+      nativeGuidesBackupTimerRef.current = window.setTimeout(() => {
+        nativeGuidesBackupTimerRef.current = null;
+        try {
+          const json = JSON.stringify(buildBackupBundle());
+          void saveNativePersistentBackup(json).catch(() => {});
+        } catch {
+          // ignore backup serialization errors
+        }
+      }, 900);
+    };
+
+    const unsubscribe = subscribeNavigationGuides((nextGuides) => {
+      const prevCount = navigationGuidesRef.current.length;
+      navigationGuidesRef.current = nextGuides;
+      setNavigationGuides(nextGuides);
+      scheduleNativeBackupSync();
+      if (nextGuides.length > prevCount) {
+        setMemoryToast('Navigation guide saved');
+        if (memoryToastTimerRef.current !== null) {
+          window.clearTimeout(memoryToastTimerRef.current);
+        }
+        memoryToastTimerRef.current = window.setTimeout(() => {
+          setMemoryToast(null);
+          memoryToastTimerRef.current = null;
+        }, 2800);
+      }
+    });
+
+    // Cold-start auto-hydration: if WebView localStorage was cleared, silently recover saved guides from Android Documents backup
+    if (isNativeApp() && navigationGuidesRef.current.length === 0) {
+      void loadNativePersistentBackup()
+        .then((res) => {
+          if (!res.success || !res.json) return;
+          const parsed = JSON.parse(res.json) as { storage?: Record<string, unknown> };
+          const rawGuides = parsed?.storage?.[STORAGE_NAVIGATION_GUIDES_KEY];
+          if (typeof rawGuides === 'string' && rawGuides.trim().startsWith('[')) {
+            window.localStorage.setItem(STORAGE_NAVIGATION_GUIDES_KEY, rawGuides);
+            const restored = loadNavigationGuides();
+            if (restored.length > 0) {
+              navigationGuidesRef.current = restored;
+              setNavigationGuides(restored);
+            }
+          }
+        })
+        .catch(() => {});
+    }
+
+    return () => {
+      unsubscribe();
+      if (nativeGuidesBackupTimerRef.current !== null) {
+        window.clearTimeout(nativeGuidesBackupTimerRef.current);
+        nativeGuidesBackupTimerRef.current = null;
+      }
+    };
+  }, []);
 
   // Debounced + idle-scheduled persistence prevents 60fps synchronous localStorage stalls during streaming
   useEffect(() => {
@@ -627,6 +712,38 @@ function JarvisShell() {
     setMemories(clearMemoryBank());
   }, []);
 
+  const handleAddNavigationGuide = useCallback(
+    (input: { appName: string; taskTitle: string; steps: string[]; notes?: string }) => {
+      try {
+        const res = upsertNavigationGuide(input);
+        setNavigationGuides(res.allGuides);
+        showMemoryToast(res.updatedExisting ? 'Navigation guide updated' : 'Navigation guide saved');
+      } catch {
+        // ignore invalid input
+      }
+    },
+    [showMemoryToast]
+  );
+
+  const handleUpdateNavigationGuide = useCallback(
+    (
+      id: string,
+      updates: { appName: string; taskTitle: string; steps: string[]; notes?: string }
+    ) => {
+      setNavigationGuides(updateNavigationGuideById(id, updates));
+      showMemoryToast('Navigation guide updated');
+    },
+    [showMemoryToast]
+  );
+
+  const handleDeleteNavigationGuide = useCallback((id: string) => {
+    setNavigationGuides(deleteNavigationGuideById(id));
+  }, []);
+
+  const handleClearNavigationGuides = useCallback(() => {
+    setNavigationGuides(clearAllNavigationGuides());
+  }, []);
+
   const updateSetting = useCallback(<K extends keyof AppSettings>(key: K, value: AppSettings[K]) => {
     if (key === 'language') {
       const saved = setLockedAssistantLanguage(value as AssistantLanguage);
@@ -811,6 +928,16 @@ function JarvisShell() {
       const bankBlock = buildMemoryPromptBlock(memoriesRef.current, queryText, 8);
       if (bankBlock) {
         sections.push(bankBlock);
+      }
+
+      // 1b. Always inject matching & recent Learned Navigation Guides so JARVIS remembers app paths across restarts
+      const navGuidesBlock = buildNavigationGuidesPromptBlock(
+        navigationGuidesRef.current,
+        queryText,
+        8
+      );
+      if (navGuidesBlock) {
+        sections.push(navGuidesBlock);
       }
 
       // 2. Also recall older conversation snippets if Conversation Memory is enabled
@@ -1812,7 +1939,14 @@ function JarvisShell() {
     }
   };
 
-  const liveMemoryContext = useMemo(() => buildMemoryPromptBlock(memories, '', 10), [memories]);
+  const liveMemoryContext = useMemo(() => {
+    const parts: string[] = [];
+    const memBlock = buildMemoryPromptBlock(memories, '', 10);
+    if (memBlock) parts.push(memBlock);
+    const navBlock = buildNavigationGuidesPromptBlock(navigationGuides, '', 12);
+    if (navBlock) parts.push(navBlock);
+    return parts.join('\n\n');
+  }, [memories, navigationGuides]);
   const savedUserName = useMemo(() => extractUserNameFromMemories(memories), [memories]);
 
   const latestAiMessage = useMemo(
@@ -2179,12 +2313,17 @@ function JarvisShell() {
             wakeLockActive={screenWakeLockActive}
             savedUserName={savedUserName}
             memories={memories}
+            navigationGuides={navigationGuides}
             onUpdateSetting={updateSetting}
             onPreviewVoice={handlePreviewVoice}
             onAddMemory={handleAddMemory}
             onUpdateMemory={handleUpdateMemory}
             onDeleteMemory={handleDeleteMemory}
             onClearMemories={handleClearMemories}
+            onAddNavigationGuide={handleAddNavigationGuide}
+            onUpdateNavigationGuide={handleUpdateNavigationGuide}
+            onDeleteNavigationGuide={handleDeleteNavigationGuide}
+            onClearNavigationGuides={handleClearNavigationGuides}
             onOpenContacts={handleOpenContactsBlank}
           />
         </Suspense>

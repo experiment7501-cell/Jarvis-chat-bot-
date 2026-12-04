@@ -1,7 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Users, ChevronRight, ChevronDown, ChevronUp, Monitor, Languages } from 'lucide-react';
-import type { AppSettings, AssistantLanguage, MemoryCategory, MemoryItem, VoiceEngineType } from '../types';
+import type {
+  AppSettings,
+  AssistantLanguage,
+  MemoryCategory,
+  MemoryItem,
+  NavigationGuide,
+  VoiceEngineType,
+} from '../types';
 import {
   ALLOWED_ASSISTANT_LANGUAGES,
   ASSISTANT_LANGUAGE_META,
@@ -75,6 +82,7 @@ export interface SettingsSheetContentProps {
   wakeLockActive: boolean;
   savedUserName: string | null;
   memories: MemoryItem[];
+  navigationGuides: NavigationGuide[];
   onUpdateSetting: <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => void;
   onPreviewVoice: (engine: VoiceEngineType) => void;
   onAddMemory: (category: MemoryCategory, content: string, importance: number) => void;
@@ -84,6 +92,23 @@ export interface SettingsSheetContentProps {
   ) => void;
   onDeleteMemory: (id: string) => void;
   onClearMemories: () => void;
+  onAddNavigationGuide: (input: {
+    appName: string;
+    taskTitle: string;
+    steps: string[];
+    notes?: string;
+  }) => void;
+  onUpdateNavigationGuide: (
+    id: string,
+    updates: {
+      appName: string;
+      taskTitle: string;
+      steps: string[];
+      notes?: string;
+    }
+  ) => void;
+  onDeleteNavigationGuide: (id: string) => void;
+  onClearNavigationGuides: () => void;
   onOpenContacts: () => void;
 }
 
@@ -93,12 +118,17 @@ const SettingsSheetContent: React.FC<SettingsSheetContentProps> = ({
   wakeWordPermissionDenied,
   wakeLockActive,
   memories,
+  navigationGuides,
   onUpdateSetting,
   onPreviewVoice,
   onAddMemory,
   onUpdateMemory,
   onDeleteMemory,
   onClearMemories,
+  onAddNavigationGuide,
+  onUpdateNavigationGuide,
+  onDeleteNavigationGuide,
+  onClearNavigationGuides,
   onOpenContacts,
 }) => {
   const isDesktopPc = !isAndroidDevice();
@@ -435,6 +465,11 @@ const SettingsSheetContent: React.FC<SettingsSheetContentProps> = ({
           onUpdateMemory={onUpdateMemory}
           onDeleteMemory={onDeleteMemory}
           onClearAll={onClearMemories}
+          navigationGuides={navigationGuides}
+          onAddNavigationGuide={onAddNavigationGuide}
+          onUpdateNavigationGuide={onUpdateNavigationGuide}
+          onDeleteNavigationGuide={onDeleteNavigationGuide}
+          onClearNavigationGuides={onClearNavigationGuides}
         />
       </section>
 

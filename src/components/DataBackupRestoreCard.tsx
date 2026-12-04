@@ -18,6 +18,8 @@ import {
 
 export const JARVIS_BACKUP_STORAGE_KEYS = [
   'jarvis_memory_bank_v1',
+  'jarvis_memory_bank_v2',
+  'jarvis_navigation_guides_v1',
   'jarvis_chat_history_v1',
   'jarvis_settings_v5',
   'jarvis_assistant_language_v1',
@@ -40,6 +42,7 @@ export interface JarvisBackupBundle {
   exportedAt: string;
   stats: {
     memoriesCount: number;
+    navigationGuidesCount?: number;
     messagesCount: number;
     contactsCount: number;
     hasCustomApiKey: boolean;
@@ -75,7 +78,10 @@ export function buildBackupBundle(): JarvisBackupBundle {
     version: 2,
     exportedAt: new Date().toISOString(),
     stats: {
-      memoriesCount: safeCountJsonArray(storage.jarvis_memory_bank_v1 ?? null),
+      memoriesCount: safeCountJsonArray(
+        storage.jarvis_memory_bank_v2 ?? storage.jarvis_memory_bank_v1 ?? null
+      ),
+      navigationGuidesCount: safeCountJsonArray(storage.jarvis_navigation_guides_v1 ?? null),
       messagesCount: safeCountJsonArray(storage.jarvis_chat_history_v1 ?? null),
       contactsCount: safeCountJsonArray(
         storage.jarvis_local_contacts_v1 ?? storage.jarvis_contacts_vault_v1 ?? null
@@ -125,8 +131,15 @@ export function parseAndRestoreBundle(rawJson: string): {
     }
 
     const memoriesCount = safeCountJsonArray(
-      typeof storageObj.jarvis_memory_bank_v1 === 'string'
-        ? storageObj.jarvis_memory_bank_v1
+      typeof storageObj.jarvis_memory_bank_v2 === 'string'
+        ? storageObj.jarvis_memory_bank_v2
+        : typeof storageObj.jarvis_memory_bank_v1 === 'string'
+          ? storageObj.jarvis_memory_bank_v1
+          : null
+    );
+    const guidesCount = safeCountJsonArray(
+      typeof storageObj.jarvis_navigation_guides_v1 === 'string'
+        ? storageObj.jarvis_navigation_guides_v1
         : null
     );
     const messagesCount = safeCountJsonArray(
@@ -137,7 +150,7 @@ export function parseAndRestoreBundle(rawJson: string): {
 
     return {
       ok: true,
-      message: `Restored ${memoriesCount} memories, ${messagesCount} messages, and all settings.`,
+      message: `Restored ${memoriesCount} memories, ${guidesCount} navigation guides, ${messagesCount} messages, and all settings.`,
     };
   } catch {
     return {
@@ -158,6 +171,7 @@ export async function syncNativeAndroidAutoBackupOnStartup(): Promise<boolean> {
     const bundle = buildBackupBundle();
     const hasLocalData =
       bundle.stats.memoriesCount > 0 ||
+      (bundle.stats.navigationGuidesCount ?? 0) > 0 ||
       bundle.stats.messagesCount > 0 ||
       bundle.stats.contactsCount > 0 ||
       bundle.stats.hasCustomApiKey;
@@ -194,6 +208,7 @@ export const DataBackupRestoreCard: React.FC = () => {
     if (!isNativeApp()) return;
     const hasData =
       bundlePreview.stats.memoriesCount > 0 ||
+      (bundlePreview.stats.navigationGuidesCount ?? 0) > 0 ||
       bundlePreview.stats.messagesCount > 0 ||
       bundlePreview.stats.contactsCount > 0 ||
       bundlePreview.stats.hasCustomApiKey;
@@ -202,6 +217,7 @@ export const DataBackupRestoreCard: React.FC = () => {
     }
   }, [
     bundlePreview.stats.memoriesCount,
+    bundlePreview.stats.navigationGuidesCount,
     bundlePreview.stats.messagesCount,
     bundlePreview.stats.contactsCount,
     bundlePreview.stats.hasCustomApiKey,
