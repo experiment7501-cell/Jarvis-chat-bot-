@@ -3,6 +3,7 @@ package com.jarvis.assistant;
 import android.Manifest;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -29,6 +30,7 @@ import java.util.List;
 
 public class MainActivity extends BridgeActivity {
     private static final int PERMISSION_REQUEST_CODE = 9001;
+    private Bitmap transparentVideoPoster;
     private final Handler keepAliveHandler = new Handler(Looper.getMainLooper());
     private volatile boolean isActivityInBackground = false;
 
@@ -151,6 +153,14 @@ public class MainActivity extends BridgeActivity {
                 : null;
 
             webView.setWebChromeClient(new WebChromeClient() {
+                @Override
+                public Bitmap getDefaultVideoPoster() {
+                    if (transparentVideoPoster == null || transparentVideoPoster.isRecycled()) {
+                        transparentVideoPoster = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888);
+                    }
+                    return transparentVideoPoster;
+                }
+
                 @Override
                 public void onPermissionRequest(final PermissionRequest request) {
                     runOnUiThread(() -> {

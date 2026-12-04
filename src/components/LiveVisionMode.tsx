@@ -33,6 +33,8 @@ interface LiveVisionModeProps {
 type SessionState = 'connecting' | 'connected' | 'reconnecting' | 'error';
 
 const MAX_RECONNECT_ATTEMPTS = 3;
+const TRANSPARENT_VIDEO_POSTER =
+  'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
 function isFatalLiveReason(reason: string): boolean {
   const lower = reason.toLowerCase();
@@ -54,6 +56,7 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({
 }) => {
   const [status, setStatus] = useState<SessionState>('connecting');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [isCameraReady, setIsCameraReady] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
   const [torchEnabled, setTorchEnabled] = useState(false);
@@ -150,12 +153,18 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({
 
   const stopCameraTracks = useCallback(() => {
     turnOffTorchSilently();
+    if (mountedRef.current) {
+      setIsCameraReady(false);
+    }
     if (frameIntervalRef.current !== null) {
       window.clearInterval(frameIntervalRef.current);
       frameIntervalRef.current = null;
     }
     cameraStreamRef.current?.getTracks().forEach((t) => t.stop());
     cameraStreamRef.current = null;
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
   }, [turnOffTorchSilently]);
 
   const cleanupAll = useCallback(() => {
@@ -205,6 +214,15 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
         await videoRef.current.play().catch(() => {});
+        if (
+          mountedRef.current &&
+          !intentionalCloseRef.current &&
+          videoRef.current &&
+          videoRef.current.readyState >= 2 &&
+          videoRef.current.videoWidth > 0
+        ) {
+          setIsCameraReady(true);
+        }
       }
 
       // Stream JPEG frames at 1 FPS once Gemini Live handshake is ready
@@ -638,11 +656,28 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({
       {/* Edge-to-Edge Live Camera Preview */}
       <video
         ref={videoRef}
+        poster={TRANSPARENT_VIDEO_POSTER}
         muted
         playsInline
         autoPlay
-        className={`absolute inset-0 w-full h-full object-cover ${
+        controls={false}
+        disablePictureInPicture
+        onLoadedData={() => {
+          if (videoRef.current && videoRef.current.videoWidth > 0) {
+            setIsCameraReady(true);
+          }
+        }}
+        onPlaying={() => {
+          setIsCameraReady(true);
+        }}
+        className={`absolute inset-0 w-full h-full object-cover pointer-events-none ${
           facingMode === 'user' ? '-scale-x-100' : ''
+        }`}
+      />
+      <div
+        aria-hidden="true"
+        className={`absolute inset-0 bg-[#181512] pointer-events-none transition-opacity duration-200 ease-out ${
+          isCameraReady ? 'opacity-0' : 'opacity-100'
         }`}
       />
       <canvas ref={canvasRef} className="hidden" />

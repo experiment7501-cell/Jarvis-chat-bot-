@@ -22,6 +22,9 @@ import { EASE_OUT_EXPO, SPRING_SNAPPY } from '../lib/motion';
 
 type CaptureMode = 'photo' | 'video';
 
+const TRANSPARENT_VIDEO_POSTER =
+  'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+
 interface CapturedPreview {
   kind: 'photo' | 'video';
   file: File;
@@ -80,6 +83,7 @@ export const ChatCameraCaptureModal: React.FC<ChatCameraCaptureModalProps> = ({
   const [mode, setMode] = useState<CaptureMode>('photo');
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
   const [isInitializing, setIsInitializing] = useState(false);
+  const [isViewfinderReady, setIsViewfinderReady] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [isRecording, setIsRecording] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
@@ -139,6 +143,7 @@ export const ChatCameraCaptureModal: React.FC<ChatCameraCaptureModalProps> = ({
     if (videoRef.current) {
       videoRef.current.srcObject = null;
     }
+    setIsViewfinderReady(false);
     setIsRecording(false);
     setRecordSeconds(0);
     recordSecondsRef.current = 0;
@@ -161,6 +166,7 @@ export const ChatCameraCaptureModal: React.FC<ChatCameraCaptureModalProps> = ({
       const startId = ++activeStartIdRef.current;
       stopStream();
       setIsInitializing(true);
+      setIsViewfinderReady(false);
       setCameraError(null);
 
       if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
@@ -237,6 +243,15 @@ export const ChatCameraCaptureModal: React.FC<ChatCameraCaptureModalProps> = ({
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
         await videoRef.current.play().catch(() => {});
+        if (
+          mountedRef.current &&
+          activeStartIdRef.current === startId &&
+          videoRef.current &&
+          videoRef.current.readyState >= 2 &&
+          videoRef.current.videoWidth > 0
+        ) {
+          setIsViewfinderReady(true);
+        }
       }
       setIsInitializing(false);
     },
@@ -653,20 +668,34 @@ export const ChatCameraCaptureModal: React.FC<ChatCameraCaptureModalProps> = ({
               <>
                 <video
                   ref={videoRef}
+                  poster={TRANSPARENT_VIDEO_POSTER}
                   autoPlay
                   playsInline
                   muted
-                  className={`w-full h-full object-cover ${facingMode === 'user' ? 'scale-x-[-1]' : ''}`}
+                  controls={false}
+                  disablePictureInPicture
+                  onLoadedData={() => {
+                    if (videoRef.current && videoRef.current.videoWidth > 0) {
+                      setIsViewfinderReady(true);
+                    }
+                  }}
+                  onPlaying={() => {
+                    setIsViewfinderReady(true);
+                  }}
+                  className={`w-full h-full object-cover pointer-events-none ${facingMode === 'user' ? 'scale-x-[-1]' : ''}`}
                 />
 
-                {isInitializing && (
-                  <div className="absolute inset-0 bg-[#120F0D]/80 flex flex-col items-center justify-center gap-2.5">
-                    <Loader2 size={26} className="animate-spin text-[#F07A5B]" />
-                    <span className="text-xs font-medium text-[#D4C9BC]">Starting camera...</span>
-                  </div>
-                )}
+                <div
+                  aria-hidden={!isInitializing && isViewfinderReady}
+                  className={`absolute inset-0 bg-[#120F0D] flex flex-col items-center justify-center gap-2.5 pointer-events-none transition-opacity duration-200 ease-out ${
+                    isInitializing || !isViewfinderReady ? 'opacity-100' : 'opacity-0'
+                  }`}
+                >
+                  <Loader2 size={26} className="animate-spin text-[#F07A5B]" />
+                  <span className="text-xs font-medium text-[#D4C9BC]">Starting camera...</span>
+                </div>
 
-                {mode === 'video' && !hasAudioTrack && !isInitializing && (
+                {mode === 'video' && !hasAudioTrack && !isInitializing && isViewfinderReady && (
                   <div className="absolute top-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-black/65 border border-white/15 text-[11px] text-[#E6DACB] flex items-center gap-1.5">
                     <MicOff size={12} className="text-[#F0B46B]" />
                     <span>Recording video without audio</span>

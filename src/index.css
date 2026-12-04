@@ -78,6 +78,19 @@
   button[role="switch"]:not(:disabled).btn-pressed {
     transform: translate3d(0, 1px, 0) scale(0.986);
   }
+
+  /* Prevent Android WebView / Chromium from painting giant overlay play icons on camera viewfinders */
+  video:not([controls])::-webkit-media-controls,
+  video:not([controls])::-webkit-media-controls-enclosure,
+  video:not([controls])::-webkit-media-controls-panel,
+  video:not([controls])::-webkit-media-controls-play-button,
+  video:not([controls])::-webkit-media-controls-start-playback-button,
+  video:not([controls])::-webkit-media-controls-overlay-play-button {
+    display: none !important;
+    -webkit-appearance: none !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+  }
 }
 
 @layer utilities {

@@ -90,7 +90,7 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "revision": "1d857da3195e5ad308c5ac2d0fdd5a8e"
   }, {
     "url": "index.html",
-    "revision": "9a9f7c562a9fcdabd0ab6ef1f5cf304a"
+    "revision": "d81c7d30a956bf595e6a6d410bd239f9"
   }, {
     "url": "icon.svg",
     "revision": "7ec90d59071d0af944f32975f9986810"
@@ -110,10 +110,10 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "url": "apple-touch-icon.png",
     "revision": "ea924cee90603e6d4a4a61331e39434e"
   }, {
-    "url": "assets/web-DRjeO5gp.js",
+    "url": "assets/web-CxWlsAOI.js",
     "revision": null
   }, {
-    "url": "assets/web-CO09jIAJ.js",
+    "url": "assets/web-Ce0rUVmI.js",
     "revision": null
   }, {
     "url": "assets/vendor-motion-DCxcf-aA.js",
@@ -140,28 +140,31 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "url": "assets/liveAudioEngine-Bb-Mvf2o.js",
     "revision": null
   }, {
-    "url": "assets/index-ratO01sc.css",
+    "url": "assets/index-nAXQ34np.css",
     "revision": null
   }, {
-    "url": "assets/index-DVA5-fdw.js",
+    "url": "assets/index-BSL7F7g_.js",
     "revision": null
   }, {
-    "url": "assets/googleContacts-BNGuVyjt.js",
+    "url": "assets/googleContacts-1i8g801U.js",
     "revision": null
   }, {
     "url": "assets/contactMatcher-DhgVuWuZ.js",
     "revision": null
   }, {
-    "url": "assets/SettingsSheetContent-daOObOnS.js",
+    "url": "assets/SettingsSheetContent-Dmi3Tbp0.js",
     "revision": null
   }, {
-    "url": "assets/LiveVoiceMode-ZzY3O8Tv.js",
+    "url": "assets/LiveVoiceMode-DGlkBpbY.js",
     "revision": null
   }, {
-    "url": "assets/LiveVisionMode-DNKqE-Gh.js",
+    "url": "assets/LiveVisionMode-BWbIBaV7.js",
     "revision": null
   }, {
-    "url": "assets/GoogleContactsSheet-Dc08K-px.js",
+    "url": "assets/GoogleContactsSheet-BCGR3n9O.js",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/Screenshot_20261204-090437_JARVIS_AI_Assistant_5c685dad.png",
     "revision": null
   }, {
     "url": "assets/aistudio/Screenshot_20261204-083723_Chrome_c9fa8757.png",
