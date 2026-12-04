@@ -53,6 +53,14 @@ import {
   getLockedAssistantLanguage,
   setLockedAssistantLanguage,
 } from '../lib/assistantPersonality';
+import {
+  formatAcousticVerifyTag,
+  getSpeechRecognitionLocale,
+  isAffirmativeConfirmationUtterance,
+  isSensitiveVoiceToolCall,
+  selectBestSpeechTranscript,
+} from '../lib/speechConfidence';
+import type { SpeechDictationMeta } from '../hooks/useSpeechDictation';
 
 export interface LiveVoiceBackgroundSnapshot {
   status: 'connecting' | 'connected' | 'reconnecting' | 'paused' | 'error' | 'closed';
@@ -176,9 +184,14 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
   const loopRestartTimerRef = useRef<number | null>(null);
   const loopOutputMeterIntervalRef = useRef<number | null>(null);
   const loopInterimTextRef = useRef('');
+  const loopInterimMetaRef = useRef<SpeechDictationMeta | undefined>(undefined);
+  const activeTurnLowConfidenceRef = useRef(false);
+  const pendingHighNoiseToolRef = useRef<{ tool: string; at: number } | null>(null);
   const latestScreenFrameRef = useRef<string | null>(null);
   const isScreenSharingRef = useRef(false);
-  const dispatchSpokenTurnRef = useRef<((spokenText: string) => Promise<void>) | null>(null);
+  const dispatchSpokenTurnRef = useRef<
+    ((spokenText: string, meta?: SpeechDictationMeta) => Promise<void>) | null
+  >(null);
 
   useEffect(() => {
     isScreenSharingRef.current = isScreenSharing;
@@ -396,10 +409,46 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
         inlineImageBase64?: string;
       }> = [];
 
+      const acousticTelemetry = audioEngineRef.current?.getAcousticTelemetry();
+      const uncertainAudio = Boolean(
+        acousticTelemetry?.isHighNoise || activeTurnLowConfidenceRef.current
+      );
+      const nowMs = Date.now();
+      const userConfirmedNow = isAffirmativeConfirmationUtterance(
+        latestUserUtteranceRef.current
+      );
+
       for (const call of calls) {
         const callName = call.name || 'unknown_tool';
         const callArgs = (call.args as Record<string, unknown>) || {};
         const label = formatActionDisplayLabel(callName);
+
+        if (uncertainAudio && isSensitiveVoiceToolCall(callName, callArgs)) {
+          const pendingAsk = pendingHighNoiseToolRef.current;
+          const isPostAskRetry =
+            Boolean(pendingAsk) &&
+            pendingAsk!.tool === callName &&
+            nowMs - pendingAsk!.at >= 1800 &&
+            nowMs - pendingAsk!.at <= 25000;
+
+          if (!userConfirmedNow && !isPostAskRetry) {
+            pendingHighNoiseToolRef.current = { tool: callName, at: nowMs };
+            showTransientToolBanner('Verifying noisy voice command...');
+            responses.push({
+              id: call.id,
+              name: callName,
+              response: {
+                status: 'high_noise_confirmation_required',
+                snr_db: acousticTelemetry?.snrDb ?? null,
+                result:
+                  'Background noise is high or speech clarity is low. Do NOT execute this action yet. Ask the user 1 crisp confirmation sentence in your ACTIVE LOCKED LANGUAGE before proceeding.',
+              },
+            });
+            continue;
+          }
+          pendingHighNoiseToolRef.current = null;
+        }
+
         showTransientToolBanner(`Executing ${label}...`);
         haptics.medium();
 
@@ -560,6 +609,8 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
       stopSpokenReply();
     }
     closeTransportOnly();
+    activeTurnLowConfidenceRef.current = false;
+    pendingHighNoiseToolRef.current = null;
     if (audioEngineRef.current) {
       audioEngineRef.current.dispose();
       audioEngineRef.current = null;
@@ -580,6 +631,8 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
     intentionalCloseRef.current = true;
     speechLoopActiveRef.current = false;
     loopTurnInProgressRef.current = false;
+    activeTurnLowConfidenceRef.current = false;
+    pendingHighNoiseToolRef.current = null;
     clearLoopTimers();
     stopLoopRecognition();
     stopWebScreenShare();
@@ -611,7 +664,10 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
       return;
     }
 
-    const dispatchSpokenTurn = async (spokenText: string) => {
+    const dispatchSpokenTurn = async (
+      spokenText: string,
+      speechMeta?: SpeechDictationMeta
+    ) => {
       const cleaned = spokenText.trim();
       if (
         !cleaned ||
@@ -625,6 +681,8 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
 
       loopTurnInProgressRef.current = true;
       loopInterimTextRef.current = '';
+      loopInterimMetaRef.current = undefined;
+      activeTurnLowConfidenceRef.current = Boolean(speechMeta?.isLowConfidence);
       stopLoopRecognition();
       if (isNativeApp() && document.visibilityState === 'hidden') {
         void setNativeHandsFreeBackgroundService(true, 'JARVIS speaking...', false, true);
@@ -643,7 +701,13 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
       const controller = new AbortController();
       loopChatAbortRef.current = controller;
 
-      const userParts: ChatContentPart[] = [{ text: cleaned }];
+      const shouldTagLowConfidence =
+        Boolean(speechMeta?.isLowConfidence) && !isAffirmativeConfirmationUtterance(cleaned);
+      const modelTurnText = shouldTagLowConfidence
+        ? formatAcousticVerifyTag(cleaned, speechMeta)
+        : cleaned;
+
+      const userParts: ChatContentPart[] = [{ text: modelTurnText }];
       if (isScreenSharingRef.current && latestScreenFrameRef.current) {
         userParts.push({
           inlineData: {
@@ -789,6 +853,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
         if (loopChatAbortRef.current === controller) {
           loopChatAbortRef.current = null;
         }
+        activeTurnLowConfidenceRef.current = false;
         loopTurnInProgressRef.current = false;
         if (
           mountedRef.current &&
@@ -829,11 +894,13 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
 
     stopLoopRecognition();
     loopInterimTextRef.current = '';
+    loopInterimMetaRef.current = undefined;
 
     const rec = new SpeechRec();
     rec.continuous = true;
     rec.interimResults = true;
-    rec.lang = navigator.language?.startsWith('hi') ? 'hi-IN' : 'en-IN';
+    rec.maxAlternatives = 5;
+    rec.lang = getSpeechRecognitionLocale();
     loopRecRef.current = rec;
 
     rec.onstart = () => {
@@ -848,25 +915,43 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
 
       let interim = '';
       let finalChunk = '';
+      let latestMeta: SpeechDictationMeta | undefined;
+
       for (let i = event.resultIndex; i < event.results.length; i += 1) {
-        const t = (event.results[i]?.[0]?.transcript || '').trim();
-        if (!t) continue;
-        if (event.results[i].isFinal) {
-          finalChunk += (finalChunk ? ' ' : '') + t;
+        const res = event.results[i];
+        const selection = selectBestSpeechTranscript(res);
+        if (!selection.transcript) continue;
+
+        if (res.isFinal) {
+          if (selection.isLikelyNoisePhantom) continue;
+          finalChunk += (finalChunk ? ' ' : '') + selection.transcript;
+          latestMeta = {
+            confidence: selection.confidence,
+            hasExplicitConfidence: selection.hasExplicitConfidence,
+            isLowConfidence: selection.isLowConfidence,
+          };
         } else {
-          interim += (interim ? ' ' : '') + t;
+          interim += (interim ? ' ' : '') + selection.transcript;
+          if (!finalChunk) {
+            latestMeta = {
+              confidence: selection.confidence,
+              hasExplicitConfidence: selection.hasExplicitConfidence,
+              isLowConfidence: selection.isLowConfidence,
+            };
+          }
         }
       }
 
       const activeText = (finalChunk || interim).trim();
       if (activeText) {
         loopInterimTextRef.current = activeText;
+        loopInterimMetaRef.current = latestMeta;
         setUserCaption(activeText.slice(-180));
         setInputLevel(0.25 + Math.min(0.65, (activeText.length % 12) * 0.05));
       }
 
       if (finalChunk) {
-        void dispatchSpokenTurn(finalChunk);
+        void dispatchSpokenTurn(finalChunk, latestMeta);
         return;
       }
 
@@ -877,8 +962,9 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
         loopSilenceTimerRef.current = window.setTimeout(() => {
           loopSilenceTimerRef.current = null;
           const pending = loopInterimTextRef.current.trim();
+          const pendingMeta = loopInterimMetaRef.current;
           if (pending) {
-            void dispatchSpokenTurn(pending);
+            void dispatchSpokenTurn(pending, pendingMeta);
           }
         }, 1250);
       }
@@ -914,8 +1000,9 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
       }
 
       const pending = loopInterimTextRef.current.trim();
+      const pendingMeta = loopInterimMetaRef.current;
       if (pending) {
-        void dispatchSpokenTurn(pending);
+        void dispatchSpokenTurn(pending, pendingMeta);
         return;
       }
 

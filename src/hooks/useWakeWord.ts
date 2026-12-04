@@ -6,9 +6,16 @@ import {
   setNativeHandsFreeBackgroundService,
   subscribeNativeBackgroundCommands,
 } from '../lib/automationBridge';
+import {
+  getSpeechRecognitionLocale,
+  selectBestSpeechTranscript,
+  WAKE_PHRASE_MULTILINGUAL_RE,
+} from '../lib/speechConfidence';
+import type { SpeechDictationMeta } from './useSpeechDictation';
 
 interface SpeechRecognitionAlternative {
   transcript: string;
+  confidence?: number;
 }
 
 interface SpeechRecognitionResult {
@@ -34,6 +41,7 @@ interface SpeechRecognitionErrorEvent extends Event {
 interface SpeechRecognitionInstance extends EventTarget {
   continuous: boolean;
   interimResults: boolean;
+  maxAlternatives?: number;
   lang: string;
   onstart: (() => void) | null;
   onresult: ((event: SpeechRecognitionEvent) => void) | null;
@@ -54,9 +62,8 @@ function getRecognitionConstructor(): SpeechRecognitionConstructor | undefined {
   return w.SpeechRecognition || w.webkitSpeechRecognition;
 }
 
-// Match "hey jarvis", "hi jarvis", "ok jarvis", "yo jarvis", "sunno jarvis", "jarvis"
-const WAKE_REGEX =
-  /\b(?:hey\s+jarvis|hi\s+jarvis|hello\s+jarvis|ok(?:ay)?\s+jarvis|yo\s+jarvis|oye\s+jarvis|suno\s+jarvis|jarvis)\b[\s,.:;!?-]*(.*)/i;
+// Match Roman, Devanagari, and Bengali wake phrases
+const WAKE_REGEX = WAKE_PHRASE_MULTILINGUAL_RE;
 
 // Phrases that explicitly end the multi-turn follow-up conversation window and return to standby
 const SLEEP_PHRASE_REGEX =
@@ -71,7 +78,7 @@ export interface UseWakeWordOptions {
   enabled: boolean;
   keepAwake?: boolean;
   isPaused: boolean;
-  onCommand: (commandText: string) => void;
+  onCommand: (commandText: string, meta?: SpeechDictationMeta) => void;
   onWakeOnly?: () => void;
 }
 
@@ -103,6 +110,7 @@ export function useWakeWord({
   const wasPausedRef = useRef(isPaused);
   const lastDispatchedRef = useRef<{ text: string; time: number }>({ text: '', time: 0 });
   const latestInterimCommandRef = useRef<string>('');
+  const latestInterimMetaRef = useRef<SpeechDictationMeta | undefined>(undefined);
   const hasStartedOnceRef = useRef(false);
   const backgroundSuspendedRef = useRef(false);
   const wakeLockRef = useRef<{
@@ -170,7 +178,7 @@ export function useWakeWord({
   }, []);
 
   const triggerCommandDispatch = useCallback(
-    (rawCommand: string) => {
+    (rawCommand: string, meta?: SpeechDictationMeta) => {
       const cleaned = rawCommand.replace(/^[,\s.:;!?-]+/, '').trim();
       if (!cleaned) return;
 
@@ -179,6 +187,7 @@ export function useWakeWord({
         interimCommitTimerRef.current = null;
       }
       latestInterimCommandRef.current = '';
+      latestInterimMetaRef.current = undefined;
 
       // Check if user asked JARVIS to stop listening / thank you / go to sleep
       if (SLEEP_PHRASE_REGEX.test(cleaned)) {
@@ -230,16 +239,17 @@ export function useWakeWord({
         setHeardCommandPreview('');
       }, 420);
 
-      onCommandRef.current(cleaned);
+      onCommandRef.current(cleaned, meta);
     },
     []
   );
 
   const scheduleInterimSilenceCommit = useCallback(
-    (candidateText: string) => {
+    (candidateText: string, meta?: SpeechDictationMeta) => {
       const cleaned = candidateText.replace(/^[,\s.:;!?-]+/, '').trim();
       if (!cleaned) return;
       latestInterimCommandRef.current = cleaned;
+      latestInterimMetaRef.current = meta;
 
       // Refresh follow-up window while user is actively speaking
       if (awaitingFollowUpRef.current) {
@@ -252,8 +262,9 @@ export function useWakeWord({
       interimCommitTimerRef.current = window.setTimeout(() => {
         interimCommitTimerRef.current = null;
         const pending = latestInterimCommandRef.current.trim();
+        const pendingMeta = latestInterimMetaRef.current;
         if (pending && !isPausedRef.current && enabledRef.current) {
-          triggerCommandDispatch(pending);
+          triggerCommandDispatch(pending, pendingMeta);
         }
       }, INTERIM_SILENCE_COMMIT_MS);
     },
@@ -508,7 +519,8 @@ export function useWakeWord({
     const recognition = new Ctor();
     recognition.continuous = true;
     recognition.interimResults = true;
-    recognition.lang = navigator.language?.startsWith('hi') ? 'hi-IN' : 'en-IN';
+    recognition.maxAlternatives = 5;
+    recognition.lang = getSpeechRecognitionLocale();
     recognitionRef.current = recognition;
 
     const safeStart = () => {
@@ -546,11 +558,25 @@ export function useWakeWord({
 
       for (let i = event.resultIndex; i < event.results.length; i += 1) {
         const result = event.results[i];
-        const transcript = (result[0]?.transcript || '').trim();
+        const selection = selectBestSpeechTranscript(result, {
+          wakeRegex: WAKE_REGEX,
+          maxCandidates: 5,
+        });
+        const transcript = selection.transcript;
         if (!transcript) continue;
+
+        const speechMeta: SpeechDictationMeta = {
+          confidence: selection.confidence,
+          hasExplicitConfidence: selection.hasExplicitConfidence,
+          isLowConfidence: selection.isLowConfidence,
+        };
 
         // Case 1: Already in active wake / Gemini-style multi-turn follow-up window
         if (awaitingFollowUpRef.current) {
+          if (result.isFinal && selection.isLikelyNoisePhantom) {
+            continue;
+          }
+
           // Strip optional redundant "hey jarvis" if the user still said it during follow-up
           const matchInFollowUp = transcript.match(WAKE_REGEX);
           const effectiveFollowUp =
@@ -567,10 +593,10 @@ export function useWakeWord({
 
           setHeardCommandPreview(effectiveFollowUp);
           if (result.isFinal) {
-            triggerCommandDispatch(effectiveFollowUp);
+            triggerCommandDispatch(effectiveFollowUp, speechMeta);
             return;
           } else {
-            scheduleInterimSilenceCommit(effectiveFollowUp);
+            scheduleInterimSilenceCommit(effectiveFollowUp, speechMeta);
           }
           continue;
         }
@@ -591,11 +617,11 @@ export function useWakeWord({
           if (trailingCommand.length >= 2) {
             setHeardCommandPreview(trailingCommand);
             if (result.isFinal) {
-              triggerCommandDispatch(trailingCommand);
+              triggerCommandDispatch(trailingCommand, speechMeta);
               return;
             } else {
               awaitingFollowUpRef.current = true;
-              scheduleInterimSilenceCommit(trailingCommand);
+              scheduleInterimSilenceCommit(trailingCommand, speechMeta);
             }
           } else {
             // User said just "Hey Jarvis" or "Jarvis" — open follow-up window
@@ -639,8 +665,9 @@ export function useWakeWord({
 
       // If there was a pending interim command when mobile SpeechRecognition ended, commit it immediately!
       const pendingInterim = latestInterimCommandRef.current.trim();
+      const pendingMeta = latestInterimMetaRef.current;
       if (pendingInterim && awaitingFollowUpRef.current) {
-        triggerCommandDispatch(pendingInterim);
+        triggerCommandDispatch(pendingInterim, pendingMeta);
         return;
       }
 

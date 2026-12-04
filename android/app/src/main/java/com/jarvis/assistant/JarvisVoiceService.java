@@ -43,7 +43,17 @@ public class JarvisVoiceService extends Service {
     public static final String ACTION_LISTEN_NOW = "com.jarvis.assistant.ACTION_LISTEN_NOW";
 
     private static final Pattern WAKE_PATTERN = Pattern.compile(
-        "\\b(?:hey\\s+jarvis|hi\\s+jarvis|hello\\s+jarvis|ok(?:ay)?\\s+jarvis|yo\\s+jarvis|oye\\s+jarvis|suno\\s+jarvis|jarvis)\\b[\\s,.:;!?-]*(.*)",
+        "(?:\\b(?:hey\\s+jarvis|hi\\s+jarvis|hello\\s+jarvis|ok(?:ay)?\\s+jarvis|yo\\s+jarvis|oye\\s+jarvis|suno\\s+jarvis|jarvis)\\b|(?:^|\\s)(?:हे\\s+जार्विस|सुनो\\s+जार्विस|जार्विस|হে\\s+জার্ভিস|জার্ভিস))[\\s,.:;!?-]*(.*)",
+        Pattern.CASE_INSENSITIVE
+    );
+
+    private static final Pattern NOISE_FILLER_PATTERN = Pattern.compile(
+        "^(?:uh+|um+|er+|err+|ah+|eh+|oh+|hm+|hmm+|mm+|shh+|tsk+|mhm+)$",
+        Pattern.CASE_INSENSITIVE
+    );
+
+    private static final Pattern COMMAND_HINT_PATTERN = Pattern.compile(
+        "\\b(?:jarvis|call|phone|whatsapp|instagram|youtube|open|close|play|send|set|timer|alarm|flashlight|torch|volume|battery|screenshot|kholo|karo|kardo|bhejo|bajao)\\b",
         Pattern.CASE_INSENSITIVE
     );
 
@@ -188,9 +198,11 @@ public class JarvisVoiceService extends Service {
                 recognizerIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
                 recognizerIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag());
                 recognizerIntent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
-                recognizerIntent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
-                recognizerIntent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1400L);
-                recognizerIntent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1200L);
+                recognizerIntent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5);
+                recognizerIntent.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false);
+                recognizerIntent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1800L);
+                recognizerIntent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L);
+                recognizerIntent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 350L);
 
                 recognizerListening = true;
                 speechRecognizer.startListening(recognizerIntent);
@@ -253,8 +265,11 @@ public class JarvisVoiceService extends Service {
             ArrayList<String> matches = results != null
                 ? results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                 : null;
+            float[] confidences = results != null
+                ? results.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES)
+                : null;
             if (matches != null && !matches.isEmpty()) {
-                handleRecognizedTranscript(matches.get(0));
+                selectAndDispatchBestMatch(matches, confidences);
             }
             if (isRunning && nativeListenActive) {
                 scheduleNativeListen(450L);
@@ -269,6 +284,57 @@ public class JarvisVoiceService extends Service {
         public void onEvent(int eventType, Bundle params) {
         }
     };
+
+    private void selectAndDispatchBestMatch(
+            ArrayList<String> matches,
+            @Nullable float[] confidences
+    ) {
+        int limit = Math.min(matches.size(), 5);
+        String bestCandidate = null;
+        float bestScore = -1f;
+        float bestConfidence = 0.75f;
+        boolean bestHasConfidence = false;
+
+        for (int i = 0; i < limit; i++) {
+            String raw = matches.get(i);
+            if (raw == null) continue;
+            String candidate = raw.trim().replaceAll("\\s+", " ");
+            if (candidate.length() < 2) continue;
+
+            boolean hasConf = confidences != null && i < confidences.length && confidences[i] >= 0f;
+            float conf = hasConf ? confidences[i] : Math.max(0.46f, 0.78f - i * 0.08f);
+            float score = conf;
+
+            if (WAKE_PATTERN.matcher(candidate).find()) {
+                score += 0.20f;
+            }
+            if (COMMAND_HINT_PATTERN.matcher(candidate).find()) {
+                score += 0.08f;
+            }
+            if (NOISE_FILLER_PATTERN.matcher(candidate).matches()) {
+                score -= 0.35f;
+            }
+
+            if (score > bestScore) {
+                bestScore = score;
+                bestCandidate = candidate;
+                bestConfidence = conf;
+                bestHasConfidence = hasConf;
+            }
+        }
+
+        if (bestCandidate == null) return;
+        if (NOISE_FILLER_PATTERN.matcher(bestCandidate).matches()) return;
+
+        boolean hasWake = WAKE_PATTERN.matcher(bestCandidate).find();
+        int wordCount = bestCandidate.split("\\s+").length;
+        // Drop short single-token ambient noise hallucinations when recognizer confidence is very low
+        if (bestHasConfidence && bestConfidence < 0.42f && !hasWake && wordCount <= 1) {
+            return;
+        }
+
+        handleRecognizedTranscript(bestCandidate);
+    }
 
     private void handleRecognizedTranscript(String rawTranscript) {
         if (rawTranscript == null) return;

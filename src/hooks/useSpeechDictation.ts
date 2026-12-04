@@ -1,8 +1,18 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
+import {
+  getSpeechRecognitionLocale,
+  selectBestSpeechTranscript,
+} from '../lib/speechConfidence';
+
+export interface SpeechDictationMeta {
+  confidence: number;
+  hasExplicitConfidence: boolean;
+  isLowConfidence: boolean;
+}
 
 interface UseSpeechDictationOptions {
   onInterim?: (text: string) => void;
-  onFinal: (text: string) => void;
+  onFinal: (text: string, meta?: SpeechDictationMeta) => void;
   onError?: (message: string) => void;
 }
 
@@ -25,6 +35,11 @@ export function useSpeechDictation({ onInterim, onFinal, onError }: UseSpeechDic
   const isListeningRef = useRef(false);
   const latestInterimRef = useRef('');
   const accumulatedFinalRef = useRef('');
+  const lastMetaRef = useRef<SpeechDictationMeta>({
+    confidence: 0.78,
+    hasExplicitConfidence: false,
+    isLowConfidence: false,
+  });
   const hasDispatchedRef = useRef(false);
   const silenceTimerRef = useRef<number | null>(null);
 
@@ -61,7 +76,7 @@ export function useSpeechDictation({ onInterim, onFinal, onError }: UseSpeechDic
       hasDispatchedRef.current = true;
       latestInterimRef.current = '';
       accumulatedFinalRef.current = '';
-      onFinalRef.current(combined);
+      onFinalRef.current(combined, { ...lastMetaRef.current });
     }
   }, [clearSilenceTimer]);
 
@@ -104,12 +119,18 @@ export function useSpeechDictation({ onInterim, onFinal, onError }: UseSpeechDic
 
     latestInterimRef.current = '';
     accumulatedFinalRef.current = '';
+    lastMetaRef.current = {
+      confidence: 0.78,
+      hasExplicitConfidence: false,
+      isLowConfidence: false,
+    };
     hasDispatchedRef.current = false;
 
     const recognition = new SpeechRec();
     recognition.continuous = false;
     recognition.interimResults = true;
-    recognition.lang = navigator.language?.startsWith('hi') ? 'hi-IN' : 'en-IN';
+    recognition.maxAlternatives = 5;
+    recognition.lang = getSpeechRecognitionLocale();
     recognitionRef.current = recognition;
 
     recognition.onstart = () => {
@@ -122,12 +143,29 @@ export function useSpeechDictation({ onInterim, onFinal, onError }: UseSpeechDic
       let finalChunk = '';
 
       for (let i = event.resultIndex; i < event.results.length; i += 1) {
-        const transcript = (event.results[i]?.[0]?.transcript || '').trim();
-        if (!transcript) continue;
-        if (event.results[i].isFinal) {
-          finalChunk += (finalChunk ? ' ' : '') + transcript;
+        const res = event.results[i];
+        const selection = selectBestSpeechTranscript(res);
+        if (!selection.transcript) continue;
+
+        if (res.isFinal) {
+          if (selection.isLikelyNoisePhantom) {
+            continue;
+          }
+          finalChunk += (finalChunk ? ' ' : '') + selection.transcript;
+          lastMetaRef.current = {
+            confidence: selection.confidence,
+            hasExplicitConfidence: selection.hasExplicitConfidence,
+            isLowConfidence: selection.isLowConfidence,
+          };
         } else {
-          interim += (interim ? ' ' : '') + transcript;
+          interim += (interim ? ' ' : '') + selection.transcript;
+          if (!finalChunk) {
+            lastMetaRef.current = {
+              confidence: selection.confidence,
+              hasExplicitConfidence: selection.hasExplicitConfidence,
+              isLowConfidence: selection.isLowConfidence,
+            };
+          }
         }
       }
 

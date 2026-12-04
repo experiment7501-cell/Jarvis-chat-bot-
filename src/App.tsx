@@ -85,13 +85,21 @@ import {
   type StreamingSpeechSession,
 } from './services/jarvisApi';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
-import { useSpeechDictation } from './hooks/useSpeechDictation';
+import {
+  useSpeechDictation,
+  type SpeechDictationMeta,
+} from './hooks/useSpeechDictation';
 import {
   INTRO_SKIP_RELOAD_SESSION_KEY,
   useNativeAndroid,
 } from './hooks/useNativeAndroid';
 import { useWakeWord } from './hooks/useWakeWord';
 import { useTheme } from './hooks/useTheme';
+import {
+  formatAcousticVerifyTag,
+  isAffirmativeConfirmationUtterance,
+  isSensitiveVoiceToolCall,
+} from './lib/speechConfidence';
 import { JarvisMark } from './components/JarvisMark';
 import { JarvisLaunchIntro } from './components/JarvisLaunchIntro';
 import { VoiceHub, type LaunchIntroPhase, type SuggestionItem } from './components/VoiceHub';
@@ -345,7 +353,6 @@ function JarvisShell() {
   const [introPhase, setIntroPhase] = useState<LaunchIntroPhase>(() =>
     shouldShowIntroOnColdLaunch() ? 'boot' : 'done'
   );
-  const [introReplayKey, setIntroReplayKey] = useState<number>(0);
 
   const messagesRef = useRef(messages);
   const attachmentsRef = useRef(attachments);
@@ -918,8 +925,17 @@ function JarvisShell() {
       targetUserMessage: Message;
       forceSpeakReply?: boolean;
       skipLearningCount?: boolean;
+      modelPromptOverride?: string;
+      requireHighNoiseVerify?: boolean;
     }) => {
-      const { baseMessages, targetUserMessage, forceSpeakReply, skipLearningCount } = params;
+      const {
+        baseMessages,
+        targetUserMessage,
+        forceSpeakReply,
+        skipLearningCount,
+        modelPromptOverride,
+        requireHighNoiseVerify,
+      } = params;
 
       if (!navigator.onLine) {
         haptics.error();
@@ -954,7 +970,9 @@ function JarvisShell() {
       let groundingUrls: GroundingSource[] = [];
 
       try {
-        const currentUserParts: ChatContentPart[] = [{ text: targetUserMessage.text }];
+        const currentUserParts: ChatContentPart[] = [
+          { text: modelPromptOverride?.trim() || targetUserMessage.text },
+        ];
         let usedFilesApi = false;
 
         const targetAttachments = targetUserMessage.attachments || [];
@@ -1138,6 +1156,26 @@ function JarvisShell() {
             const callArgs = call.args || {};
             const logId = createId();
             const tier = getAutomationTier(callName);
+
+            // Pause sensitive spoken commands behind a natural butler confirmation if ASR confidence was low
+            if (
+              requireHighNoiseVerify &&
+              roundTrips === 1 &&
+              isSensitiveVoiceToolCall(callName, callArgs)
+            ) {
+              responseParts.push({
+                functionResponse: {
+                  ...(call.id ? { id: call.id } : {}),
+                  name: callName,
+                  response: {
+                    status: 'high_noise_confirmation_required',
+                    message:
+                      'Low speech confidence / noisy audio detected. Do NOT execute yet. Ask the user 1 brief confirmation question in your active locked language before proceeding.',
+                  },
+                },
+              });
+              continue;
+            }
 
             // Pause sensitive PC, mobile, or Google Contacts mutation commands behind inline user confirmation
             if (isSensitiveBridgeAction(callName, callArgs)) {
@@ -1373,7 +1411,11 @@ function JarvisShell() {
     async (
       text?: string,
       overrideImageBase64?: string | null,
-      options?: { forceSpeakReply?: boolean }
+      options?: {
+        forceSpeakReply?: boolean;
+        modelPromptOverride?: string;
+        requireHighNoiseVerify?: boolean;
+      }
     ) => {
       const promptText = (text ?? '').trim();
       const pendingAttachments =
@@ -1414,6 +1456,8 @@ function JarvisShell() {
         baseMessages,
         targetUserMessage: userMessage,
         forceSpeakReply: options?.forceSpeakReply,
+        modelPromptOverride: options?.modelPromptOverride,
+        requireHighNoiseVerify: options?.requireHighNoiseVerify,
       });
     },
     [executeAssistantTurn]
@@ -1525,48 +1569,63 @@ function JarvisShell() {
   );
 
   const dispatchSpokenCommand = useCallback(
-    (transcript: string, fromWakeWord = false) => {
+    (transcript: string, fromWakeWord = false, meta?: SpeechDictationMeta) => {
       const normalized = transcript.trim().toLowerCase();
       setLiveTranscript('');
 
-      if (/\b(open camera|live camera|camera kholo|live vision|vision mode)\b/.test(normalized)) {
-        haptics.medium();
-        openOverlay('camera');
-        return;
-      }
-      if (/\b(voice call|live call|live voice|call karo)\b/.test(normalized)) {
-        haptics.medium();
-        openOverlay('voice');
-        return;
-      }
-      if (/\b(clear chat|chat clear|sab mita do|nayi chat)\b/.test(normalized)) {
-        haptics.light();
-        handleClearChat();
-        return;
-      }
-      if (/\b(awaaz band|voice band|mute replies|stop speaking)\b/.test(normalized)) {
-        updateSetting('spokenReplies', false);
-        appendSystemNote('Spoken replies muted.');
-        return;
-      }
-      if (/\b(awaaz chalu|voice on|unmute replies|speak replies)\b/.test(normalized)) {
-        updateSetting('spokenReplies', true);
-        appendSystemNote('Spoken replies enabled.');
-        return;
+      const lowConfidenceTurn =
+        Boolean(meta?.isLowConfidence) && !isAffirmativeConfirmationUtterance(transcript);
+
+      if (!lowConfidenceTurn) {
+        if (/\b(open camera|live camera|camera kholo|live vision|vision mode)\b/.test(normalized)) {
+          haptics.medium();
+          openOverlay('camera');
+          return;
+        }
+        if (/\b(voice call|live call|live voice|call karo)\b/.test(normalized)) {
+          haptics.medium();
+          openOverlay('voice');
+          return;
+        }
+        if (/\b(clear chat|chat clear|sab mita do|nayi chat)\b/.test(normalized)) {
+          haptics.light();
+          handleClearChat();
+          return;
+        }
+        if (/\b(awaaz band|voice band|mute replies|stop speaking)\b/.test(normalized)) {
+          updateSetting('spokenReplies', false);
+          appendSystemNote('Spoken replies muted.');
+          return;
+        }
+        if (/\b(awaaz chalu|voice on|unmute replies|speak replies)\b/.test(normalized)) {
+          updateSetting('spokenReplies', true);
+          appendSystemNote('Spoken replies enabled.');
+          return;
+        }
       }
 
-      void sendMessage(transcript, undefined, { forceSpeakReply: true || fromWakeWord });
+      void sendMessage(transcript, undefined, {
+        forceSpeakReply: true || fromWakeWord,
+        ...(lowConfidenceTurn
+          ? {
+              modelPromptOverride: formatAcousticVerifyTag(transcript, meta),
+              requireHighNoiseVerify: true,
+            }
+          : {}),
+      });
     },
     [openOverlay, handleClearChat, updateSetting, appendSystemNote, sendMessage]
   );
 
   const handleVoiceFinal = useCallback(
-    (transcript: string) => dispatchSpokenCommand(transcript, false),
+    (transcript: string, meta?: SpeechDictationMeta) =>
+      dispatchSpokenCommand(transcript, false, meta),
     [dispatchSpokenCommand]
   );
 
   const handleWakeCommand = useCallback(
-    (command: string) => dispatchSpokenCommand(command, true),
+    (command: string, meta?: SpeechDictationMeta) =>
+      dispatchSpokenCommand(command, true, meta),
     [dispatchSpokenCommand]
   );
 
@@ -1786,13 +1845,6 @@ function JarvisShell() {
       isProcessing ||
       isSpeakingTts);
 
-  const handleReplayLaunchIntro = useCallback(() => {
-    closeOverlay();
-    setActivePane('hub');
-    setIntroPhase('boot');
-    setIntroReplayKey((n) => n + 1);
-  }, [closeOverlay]);
-
   const handlePreviewVoice = useCallback(
     (engine: VoiceEngineType) => {
       const name = savedUserName || 'Sir';
@@ -1948,7 +2000,6 @@ function JarvisShell() {
           }`}
         >
           <VoiceHub
-            key={`voice-hub-${introReplayKey}`}
             userName={savedUserName}
             introPhase={introPhase}
             isListening={dictation.isListening}
@@ -2104,7 +2155,6 @@ function JarvisShell() {
             onDeleteMemory={handleDeleteMemory}
             onClearMemories={handleClearMemories}
             onOpenContacts={handleOpenContactsBlank}
-            onReplayIntro={handleReplayLaunchIntro}
           />
         </Suspense>
       </MobileBottomSheet>
@@ -2189,8 +2239,7 @@ function JarvisShell() {
       {/* In-Place Launch Choreography Director & Acoustic Signature (Zero Overlay Cut) */}
       {introPhase !== 'done' && (
         <JarvisLaunchIntro
-          key={`jarvis-launch-intro-${introReplayKey}`}
-          soundEnabled={settings.introSound}
+          soundEnabled={true}
           onPhaseChange={setIntroPhase}
         />
       )}
