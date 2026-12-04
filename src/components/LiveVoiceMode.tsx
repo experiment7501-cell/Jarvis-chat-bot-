@@ -64,6 +64,8 @@ import {
   isAffirmativeConfirmationUtterance,
   isCoherentVoiceCommand,
   isLikelyBackgroundMusicHallucination,
+  isMandatoryAppCloseToolCall,
+  isNegativeCancelUtterance,
   isSensitiveVoiceToolCall,
   selectBestSpeechTranscript,
   shouldAcceptBackgroundUtterance,
@@ -201,6 +203,15 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
   const loopInterimMetaRef = useRef<SpeechDictationMeta | undefined>(undefined);
   const activeTurnLowConfidenceRef = useRef(false);
   const pendingHighNoiseToolRef = useRef<{ tool: string; at: number; utterance: string } | null>(null);
+  const liveTurnSeqRef = useRef(0);
+  const activeAiOutputTextRef = useRef('');
+  const prevTurnAiAskedCloseConfirmAtRef = useRef(0);
+  const pendingAppCloseConfirmRef = useRef<{
+    actionKey: string;
+    displayTarget: string;
+    requestedAt: number;
+    turnSeq: number;
+  } | null>(null);
   const lastInteractionAtRef = useRef(0);
   const liveReplyDuckActiveRef = useRef(false);
   const liveReplyDuckWatchdogRef = useRef<number | null>(null);
@@ -503,6 +514,76 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
         const callArgs = (call.args as Record<string, unknown>) || {};
         const label = formatActionDisplayLabel(callName);
 
+        // MANDATORY PURE VOICE-ONLY CONFIRMATION GATE (Live Voice & Background Live Voice):
+        // Never renders any on-screen confirmation button; strictly requires fresh spoken confirmation every time.
+        const closeGate = isMandatoryAppCloseToolCall(callName, callArgs);
+        if (closeGate.required) {
+          const pending = pendingAppCloseConfirmRef.current;
+          const isMatchingPending =
+            Boolean(pending) &&
+            pending!.actionKey === closeGate.actionKey &&
+            nowMs - pending!.requestedAt <= 30000;
+          const isSubsequentTurn =
+            isMatchingPending &&
+            (liveTurnSeqRef.current > pending!.turnSeq || lastUtteranceAt > pending!.requestedAt);
+
+          if (isMatchingPending && isSubsequentTurn && isNegativeCancelUtterance(utteranceText)) {
+            pendingAppCloseConfirmRef.current = null;
+            responses.push({
+              id: call.id,
+              name: callName,
+              response: {
+                status: 'cancelled_by_user',
+                result:
+                  'The user declined/cancelled closing or clearing apps. Confirm briefly by voice in your ACTIVE LOCKED LANGUAGE that nothing was closed.',
+              },
+            });
+            continue;
+          }
+
+          const priorAiAskedCloseConfirm =
+            prevTurnAiAskedCloseConfirmAtRef.current > 0 &&
+            nowMs - prevTurnAiAskedCloseConfirmAtRef.current <= 30000;
+
+          const confirmedByVoice =
+            !isNegativeCancelUtterance(utteranceText) &&
+            ((isSubsequentTurn &&
+              (userConfirmedNow ||
+                (Boolean(callArgs.user_confirmed) &&
+                  liveTurnSeqRef.current > pending!.turnSeq &&
+                  utteranceText.length === 0))) ||
+              (priorAiAskedCloseConfirm &&
+                (userConfirmedNow || (Boolean(callArgs.user_confirmed) && utteranceText.length === 0))));
+
+          if (!confirmedByVoice) {
+            pendingAppCloseConfirmRef.current = {
+              actionKey: closeGate.actionKey,
+              displayTarget: closeGate.displayTarget,
+              requestedAt: nowMs,
+              turnSeq: liveTurnSeqRef.current,
+            };
+            prevTurnAiAskedCloseConfirmAtRef.current = 0;
+            // Pure voice-only confirmation: explicitly avoid showing any on-screen confirmation button
+            setPendingLaunchAction(null);
+            responses.push({
+              id: call.id,
+              name: callName,
+              response: {
+                status: 'voice_confirmation_required',
+                target: closeGate.displayTarget,
+                result: closeGate.isClearAll
+                  ? 'MANDATORY VOICE-ONLY CONFIRMATION REQUIRED: Do NOT clear recent apps yet and do NOT show or mention any on-screen button. Ask the user ONE brief spoken confirmation question in your ACTIVE LOCKED LANGUAGE (e.g., whether to close all other recent apps while keeping JARVIS running) and wait for their spoken Yes/Haan.'
+                  : `MANDATORY VOICE-ONLY CONFIRMATION REQUIRED: Do NOT close ${closeGate.displayTarget} yet and do NOT show or mention any on-screen button. Ask the user ONE brief spoken confirmation question in your ACTIVE LOCKED LANGUAGE (e.g., whether to close ${closeGate.displayTarget}) and wait for their spoken Yes/Haan.`,
+              },
+            });
+            continue;
+          }
+
+          // Consume single-use confirmation token immediately so the next request ALWAYS confirms again
+          pendingAppCloseConfirmRef.current = null;
+          prevTurnAiAskedCloseConfirmAtRef.current = 0;
+        }
+
         if (uncertainAudio && isSensitiveVoiceToolCall(callName, callArgs)) {
           const pendingAsk = pendingHighNoiseToolRef.current;
           const hasFreshUtterance =
@@ -565,6 +646,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
           launchAct?.actionType === 'open_settings' ||
           launchAct?.actionType === 'open_contacts';
         const shouldShowLaunchButton =
+          !closeGate.required &&
           Boolean(launchAct) &&
           (isInAppLaunch || (launchAct?.requiresTap !== false && isSafeNativeLaunchUri(launchAct?.uri)));
         if (launchAct && shouldShowLaunchButton) {
@@ -801,11 +883,15 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
       }
 
       lastInteractionAtRef.current = Date.now();
+      liveTurnSeqRef.current += 1;
       loopInterimTextRef.current = '';
       loopInterimMetaRef.current = undefined;
       activeTurnLowConfidenceRef.current = Boolean(speechMeta?.isLowConfidence);
       latestUserUtteranceRef.current = cleaned;
       latestUserUtteranceAtRef.current = Date.now();
+      if (isNegativeCancelUtterance(cleaned)) {
+        pendingAppCloseConfirmRef.current = null;
+      }
       setUserCaption(cleaned);
       setAiCaption('');
 
@@ -1493,11 +1579,22 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
           },
           onOutputTranscript: (text) => {
             if (mountedRef.current) {
+              activeAiOutputTextRef.current = `${activeAiOutputTextRef.current}${text}`.slice(-320);
               setAiCaption((prev) => `${prev}${text}`.slice(-240));
             }
           },
           onTurnComplete: () => {
             liveServerTurnDoneRef.current = true;
+            liveTurnSeqRef.current += 1;
+            const spokenOut = activeAiOutputTextRef.current.trim();
+            activeAiOutputTextRef.current = '';
+            if (
+              spokenOut &&
+              /\b(?:close|clear|band\s+kar|bondho|confirm|recent\s+app|background\s+app)\b/i.test(spokenOut) &&
+              /(?:\?|\bkya\s+main\b|\bshould\s+i\b|\bshall\s+i\b|\bconfirm\b|\bki\s+ami\b)/i.test(spokenOut)
+            ) {
+              prevTurnAiAskedCloseConfirmAtRef.current = Date.now();
+            }
             if (!audioEngineRef.current?.hasActiveOutput()) {
               releaseLiveReplyDucking();
             }
@@ -1622,9 +1719,20 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
             return next;
           });
         } else if (msg.type === 'output_transcript' && msg.text) {
+          activeAiOutputTextRef.current = `${activeAiOutputTextRef.current}${msg.text}`.slice(-320);
           setAiCaption((prev) => `${prev}${msg.text}`.slice(-240));
         } else if (msg.type === 'turn_complete') {
           liveServerTurnDoneRef.current = true;
+          liveTurnSeqRef.current += 1;
+          const spokenOut = activeAiOutputTextRef.current.trim();
+          activeAiOutputTextRef.current = '';
+          if (
+            spokenOut &&
+            /\b(?:close|clear|band\s+kar|bondho|confirm|recent\s+app|background\s+app)\b/i.test(spokenOut) &&
+            /(?:\?|\bkya\s+main\b|\bshould\s+i\b|\bshall\s+i\b|\bconfirm\b|\bki\s+ami\b)/i.test(spokenOut)
+          ) {
+            prevTurnAiAskedCloseConfirmAtRef.current = Date.now();
+          }
           if (!audioEngineRef.current?.hasActiveOutput()) {
             releaseLiveReplyDucking();
           }

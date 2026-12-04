@@ -45,13 +45,13 @@ const DIRECT_SHORT_QUESTION_RE =
   /(?:^(?:what|who|when|where|why|how|which|tell\s+me|kya|kaise|kaun|kab|kaha|kitna|kitne|batao|bata|bolo|ki\s+korbo|kothay|kemon)\b|(?:^|\s)(?:क्या|कैसे|कौन|कब|कहां|कहाँ|कितना|कितने|बताओ|की|কি|কেমন|কখন|কোথায়|কত|বলো)(?=$|\s))/i;
 
 const NEGATIVE_CANCEL_RE =
-  /^(?:no|nope|nah|cancel|stop|nahi|nai|naa|mat\s+karo|ruko|thak|না|नहीं)[\s.!?,]*$/i;
+  /(?:^(?:no|nope|nah|cancel|stop|abort|don't|dont|never\s*mind|leave\s+it|nahi|nai|naa|mat\s+karo|mat\s+band\s+karo|rehne\s+do|chhod\s+do|ruko|thak|bondho\s+koro\s+na|lagbe\s+na|না|থাক|নাহ|नहीं|मत\s+करो|रहने\s+दो)[\s.!?,]*$|\b(?:no\s+don't|nahi\s+karna|mat\s+karo|rehne\s+do|cancel\s+karo|cancel\s+it|don't\s+close|do\s+not\s+close|don't\s+clear)\b)/i;
 
 const AFFIRMATIVE_CONFIRM_RE =
-  /^(?:please\s+)?(?:yes|yeah|yep|yup|sure|confirm|confirmed|go\s+ahead|proceed|do\s+it|ok|okay|alright|haan|haa|ha|han|ji|hanji|haan\s+ji|bilkul|theek\s+hai|thik\s+hai|kar\s+do|kardo|karo|bhej\s+do|bhejo|call\s+karo|chalao|hyan|ha\s+koro|koro|kore\s+dao|thik\s+ache|হ্যাঁ|হ্যাঁ\s+করো|করে\s+দাও|हाँ|हां|जी|हाँ\s+जी|ठीक\s+है|कर\s+दो|भेज\s+दो)[\s.!?,]*$/i;
+  /^(?:please\s+)?(?:yes|yeah|yep|yup|sure|confirm|confirmed|go\s+ahead|proceed|do\s+it|ok|okay|alright|haan|haa|ha|han|ji|hanji|haan\s+ji|bilkul|theek\s+hai|thik\s+hai|kar\s+do|kardo|karo|band\s+kar\s+do|band\s+karo|clear\s+kar\s+do|clear\s+karo|close\s+kar\s+do|close\s+karo|bhej\s+do|bhejo|call\s+karo|chalao|hyan|ha\s+koro|koro|kore\s+dao|bondho\s+koro|bondho\s+kore\s+dao|thik\s+ache|হ্যাঁ|হ্যাঁ\s+করো|করে\s+দাও|বন্ধ\s+করো|हाँ|हां|जी|हाँ\s+जी|ठीक\s+है|कर\s+दो|बंद\s+कर\s+दो|क्लियर\s+कर\s+दो|भेज\s+दो)[\s.!?,]*$/i;
 
 const AFFIRMATIVE_INLINE_RE =
-  /(?:\b(?:yes|yeah|yep|confirm|go\s+ahead|proceed|haan|hanji|bilkul|kardo|kar\s+do|bhej\s+do|hyan|kore\s+dao)\b|(?:^|[\s,.:;!?-])(?:হ্যাঁ|हाँ|हां|कर\s+दो)(?=$|[\s,.:;!?-]))/i;
+  /(?:\b(?:yes|yeah|yep|confirm|go\s+ahead|proceed|haan|hanji|bilkul|kardo|kar\s+do|band\s+kar\s+do|clear\s+kar\s+do|close\s+kar\s+do|bhej\s+do|hyan|kore\s+dao|bondho\s+koro|bondho\s+kore\s+dao)\b|(?:^|[\s,.:;!?-])(?:হ্যাঁ|বন্ধ\s+করো|हाँ|हां|कर\s+दो|बंद\s+कर\s+दो)(?=$|[\s,.:;!?-]))/i;
 
 // Wake phrase matcher supporting English, Hinglish Roman, Hindi Devanagari, and Bengali script (plus common far-field variants)
 export const WAKE_PHRASE_MULTILINGUAL_RE =
@@ -66,6 +66,8 @@ const SENSITIVE_VOICE_ACTION_TOOLS = new Set([
   'set_alarm',
   'set_timer_alarm',
   'open_android_app',
+  'close_android_app',
+  'clear_recent_apps',
   'open_url',
   'search_youtube',
   'open_pc_app',
@@ -367,10 +369,76 @@ export function isSensitiveVoiceToolCall(
   return true;
 }
 
+export function isNegativeCancelUtterance(text: string): boolean {
+  const cleaned = text.trim();
+  if (!cleaned) return false;
+  return NEGATIVE_CANCEL_RE.test(cleaned);
+}
+
 export function isAffirmativeConfirmationUtterance(text: string): boolean {
   const cleaned = text.trim();
   if (!cleaned) return false;
-  return AFFIRMATIVE_CONFIRM_RE.test(cleaned) || (cleaned.length <= 48 && AFFIRMATIVE_INLINE_RE.test(cleaned));
+  if (NEGATIVE_CANCEL_RE.test(cleaned)) return false;
+  return AFFIRMATIVE_CONFIRM_RE.test(cleaned) || (cleaned.length <= 56 && AFFIRMATIVE_INLINE_RE.test(cleaned));
+}
+
+export interface MandatoryAppCloseCheck {
+  required: boolean;
+  actionKey: string;
+  displayTarget: string;
+  isClearAll: boolean;
+}
+
+/**
+ * Identifies any tool call that closes an app or clears recent/background apps so
+ * BOTH Live/Background Voice (strictly spoken confirmation, zero UI buttons) and
+ * Chat (inline Confirm button) enforce explicit confirmation every single time.
+ */
+export function isMandatoryAppCloseToolCall(
+  toolName: string,
+  args?: Record<string, unknown>
+): MandatoryAppCloseCheck {
+  if (toolName === 'clear_recent_apps') {
+    return {
+      required: true,
+      actionKey: 'clear_recent_apps',
+      displayTarget: 'all other recent apps',
+      isClearAll: true,
+    };
+  }
+  if (toolName === 'close_android_app' || toolName === 'close_pc_app') {
+    const rawTarget = String(
+      args?.app_name || args?.appName || args?.app || args?.packageName || args?.package_name || 'that app'
+    ).trim();
+    const normKey = rawTarget.toLowerCase().replace(/\s+/g, ' ');
+    return {
+      required: true,
+      actionKey: `${toolName}:${normKey}`,
+      displayTarget: rawTarget || 'that app',
+      isClearAll: false,
+    };
+  }
+  if (toolName === 'android_ui_automation') {
+    const act = String(args?.action || args?.command || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+    if (act === 'clear_recent_apps' || act === 'clear_all_apps') {
+      return {
+        required: true,
+        actionKey: 'clear_recent_apps',
+        displayTarget: 'all other recent apps',
+        isClearAll: true,
+      };
+    }
+    if (act === 'close_app' || act === 'close_recent_app') {
+      const rawTarget = String(args?.target || args?.app || args?.text || 'that app').trim();
+      return {
+        required: true,
+        actionKey: `close_android_app:${rawTarget.toLowerCase().replace(/\s+/g, ' ')}`,
+        displayTarget: rawTarget || 'that app',
+        isClearAll: false,
+      };
+    }
+  }
+  return { required: false, actionKey: '', displayTarget: '', isClearAll: false };
 }
 
 export function formatAcousticVerifyTag(

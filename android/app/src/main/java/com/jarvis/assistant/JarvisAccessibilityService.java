@@ -5,21 +5,25 @@ import android.accessibilityservice.GestureDescription;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.ColorSpace;
 import android.graphics.Path;
 import android.graphics.Rect;
 import android.hardware.HardwareBuffer;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.Settings;
 import android.util.Base64;
 import android.util.DisplayMetrics;
 import android.view.Display;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityWindowInfo;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -27,10 +31,14 @@ import androidx.annotation.Nullable;
 import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Native Android AccessibilityService powering:
@@ -2426,6 +2434,669 @@ private long screenshotStartedAtMs = 0L;
             true,
             cleared ? "Cleared all notifications." : "Checked notification shade (no clearable notifications found)."
         );
+    }
+
+    // =========================================================================
+    // OEM-Aware Background Recent Apps Closer & JARVIS-Safe Clear All Engine
+    // =========================================================================
+
+    private static class RecentsCard {
+        final String label;
+        final String normalizedLabel;
+        final Rect bounds;
+        final boolean isJarvis;
+
+        RecentsCard(String label, Rect bounds, boolean isJarvis) {
+            this.label = label;
+            this.normalizedLabel = label.toLowerCase(Locale.ROOT);
+            this.bounds = bounds;
+            this.isJarvis = isJarvis;
+        }
+    }
+
+    /**
+     * Closes a specific recent/background app via Android Recents Accessibility dismissal,
+     * with an automatic fallback to Android App Info -> Force Stop when the app is not in Recents
+     * or resists swipe dismissal. Strictly refuses to close JARVIS itself.
+     * MUST be called from a background worker thread (never the main UI thread).
+     */
+    public ActionOutcome closeRecentApp(@Nullable String requestedAppName, @Nullable String resolvedPackageName) {
+        String displayName = requestedAppName != null && !requestedAppName.trim().isEmpty()
+            ? requestedAppName.trim()
+            : (resolvedPackageName != null ? resolvedPackageName.trim() : "");
+        String targetLower = displayName.toLowerCase(Locale.ROOT);
+        String targetPkgLower = resolvedPackageName != null ? resolvedPackageName.trim().toLowerCase(Locale.ROOT) : "";
+        String selfPkgLower = getPackageName().toLowerCase(Locale.ROOT);
+
+        if (targetLower.isEmpty() && targetPkgLower.isEmpty()) {
+            return new ActionOutcome(false, "Please specify which app to close.");
+        }
+        if (targetLower.contains("jarvis") || (!targetPkgLower.isEmpty() && targetPkgLower.equals(selfPkgLower))) {
+            return new ActionOutcome(false, "I kept JARVIS running so I can stay listening for you.");
+        }
+
+        boolean wasJarvisForeground = selfPkgLower.equals(getForegroundPackageName().toLowerCase(Locale.ROOT));
+        int[] screenSize = getRealScreenSize();
+        int sw = screenSize[0];
+        int sh = screenSize[1];
+
+        // Stage 1: Open Android Recents & locate/dismiss the target app card
+        if (performGlobalAction(GLOBAL_ACTION_RECENTS)) {
+            sleepQuietly(680L);
+
+            boolean dismissedInRecents = false;
+            boolean isGridLayout = false;
+
+            // Scan initial view, then swipe through Recents up to 6 times (left/right or up/down)
+            for (int sweep = 0; sweep <= 6; sweep++) {
+                List<RecentsCard> cards = collectVisibleRecentsCards(sw, sh);
+                if (cards.isEmpty() && isRecentsEmptyVisible()) {
+                    break;
+                }
+                if (!cards.isEmpty()) {
+                    isGridLayout = detectTwoColumnRecentsGrid(cards, sw);
+                }
+
+                RecentsCard match = findMatchingRecentsCard(cards, targetLower, targetPkgLower);
+                if (match != null && !match.isJarvis) {
+                    boolean swiped = dispatchCardDismissSwipe(match, sw, sh, isGridLayout);
+                    if (swiped) {
+                        sleepQuietly(480L);
+                        // Verify removal; retry one firmer swipe if OEM animation resisted
+                        List<RecentsCard> afterCards = collectVisibleRecentsCards(sw, sh);
+                        RecentsCard stillThere = findMatchingRecentsCard(afterCards, targetLower, targetPkgLower);
+                        if (stillThere != null && !stillThere.isJarvis) {
+                            dispatchCardDismissSwipe(stillThere, sw, sh, isGridLayout);
+                            sleepQuietly(460L);
+                        }
+                        dismissedInRecents = true;
+                        break;
+                    }
+                }
+
+                if (sweep < 6) {
+                    // Browse Recents cards (direction 0..3 goes forward, 4..5 checks opposite side)
+                    if (isGridLayout) {
+                        dispatchBlockingSwipe(sw * 0.50f, sh * 0.72f, sw * 0.50f, sh * 0.28f, 260L);
+                    } else if (sweep < 4) {
+                        dispatchBlockingSwipe(sw * 0.24f, sh * 0.50f, sw * 0.80f, sh * 0.50f, 240L);
+                    } else {
+                        dispatchBlockingSwipe(sw * 0.80f, sh * 0.50f, sw * 0.24f, sh * 0.50f, 240L);
+                    }
+                    sleepQuietly(380L);
+                }
+            }
+
+            if (dismissedInRecents) {
+                returnFromRecentsSafely(wasJarvisForeground);
+                return new ActionOutcome(true, "Closed " + displayName + " from recent apps.");
+            }
+            returnFromRecentsSafely(wasJarvisForeground);
+        }
+
+        // Stage 2 Fallback: Open App Info Settings and perform Accessibility Force Stop
+        if (!targetPkgLower.isEmpty()) {
+            ActionOutcome forceStopOutcome = forceStopPackageViaAppInfo(resolvedPackageName, displayName, wasJarvisForeground);
+            if (forceStopOutcome.success) {
+                return forceStopOutcome;
+            }
+        }
+
+        return new ActionOutcome(
+            false,
+            displayName + " was not found in recent apps and could not be force-stopped automatically."
+        );
+    }
+
+    /**
+     * Dismisses all recent apps EXCEPT JARVIS itself via card-by-card Accessibility Recents gestures,
+     * preserving JARVIS's background voice service and active window across Samsung OneUI, Xiaomi MIUI/HyperOS,
+     * Oppo/Realme/OnePlus ColorOS/OxygenOS, Vivo FuntouchOS, Motorola, and Pixel/Stock Android.
+     * MUST be called from a background worker thread (never the main UI thread).
+     */
+    public ActionOutcome clearAllRecentAppsKeepingJarvis() {
+        String selfPkgLower = getPackageName().toLowerCase(Locale.ROOT);
+        boolean wasJarvisForeground = selfPkgLower.equals(getForegroundPackageName().toLowerCase(Locale.ROOT));
+        int[] screenSize = getRealScreenSize();
+        int sw = screenSize[0];
+        int sh = screenSize[1];
+
+        if (!performGlobalAction(GLOBAL_ACTION_RECENTS)) {
+            return new ActionOutcome(false, "Could not open Android Recents screen. Make sure JARVIS Accessibility is enabled.");
+        }
+        sleepQuietly(700L);
+
+        Set<String> closedNames = new LinkedHashSet<>();
+        int closedCount = 0;
+        int consecutiveMisses = 0;
+        int browseDirectionToggle = 0;
+        final int maxDismissals = 18;
+
+        for (int step = 0; step < maxDismissals; step++) {
+            if (isRecentsEmptyVisible()) {
+                break;
+            }
+            List<RecentsCard> cards = collectVisibleRecentsCards(sw, sh);
+            if (cards.isEmpty()) {
+                consecutiveMisses++;
+                if (consecutiveMisses >= 2) {
+                    break;
+                }
+                sleepQuietly(350L);
+                continue;
+            }
+
+            boolean isGridLayout = detectTwoColumnRecentsGrid(cards, sw);
+            RecentsCard target = pickBestNonJarvisCard(cards, sw, sh);
+
+            if (target != null) {
+                consecutiveMisses = 0;
+                boolean ok = dispatchCardDismissSwipe(target, sw, sh, isGridLayout);
+                if (ok) {
+                    closedCount++;
+                    if (!target.label.isEmpty() && !"Recent app".equalsIgnoreCase(target.label)) {
+                        closedNames.add(target.label);
+                    }
+                    sleepQuietly(430L);
+                } else {
+                    consecutiveMisses++;
+                    if (consecutiveMisses >= 2) break;
+                }
+            } else {
+                // Only JARVIS's card is centered/visible right now — scroll past JARVIS to check for remaining apps
+                consecutiveMisses++;
+                if (consecutiveMisses > 3) {
+                    break;
+                }
+                if (isGridLayout) {
+                    dispatchBlockingSwipe(sw * 0.50f, sh * 0.72f, sw * 0.50f, sh * 0.30f, 250L);
+                } else if (browseDirectionToggle < 2) {
+                    dispatchBlockingSwipe(sw * 0.22f, sh * 0.50f, sw * 0.80f, sh * 0.50f, 240L);
+                } else {
+                    dispatchBlockingSwipe(sw * 0.80f, sh * 0.50f, sw * 0.22f, sh * 0.50f, 240L);
+                }
+                browseDirectionToggle++;
+                sleepQuietly(420L);
+            }
+        }
+
+        returnFromRecentsSafely(wasJarvisForeground);
+
+        if (closedCount == 0) {
+            return new ActionOutcome(true, "No other recent apps were open — JARVIS is still running.");
+        }
+        if (!closedNames.isEmpty()) {
+            StringBuilder joined = new StringBuilder();
+            int shown = 0;
+            for (String name : closedNames) {
+                if (shown >= 5) break;
+                if (shown > 0) joined.append(", ");
+                joined.append(name);
+                shown++;
+            }
+            if (closedNames.size() > shown) {
+                joined.append(" and more");
+            }
+            return new ActionOutcome(
+                true,
+                "Closed " + closedCount + " recent app" + (closedCount == 1 ? "" : "s")
+                    + " (" + joined + ") while keeping JARVIS running."
+            );
+        }
+        return new ActionOutcome(
+            true,
+            "Closed " + closedCount + " recent app" + (closedCount == 1 ? "" : "s")
+                + " while keeping JARVIS running."
+        );
+    }
+
+    private ActionOutcome forceStopPackageViaAppInfo(String packageName, String displayName, boolean returnToJarvis) {
+        try {
+            Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+            intent.setData(Uri.parse("package:" + packageName));
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            startActivity(intent);
+        } catch (Exception e) {
+            return new ActionOutcome(false, "Could not open App Info for " + displayName + ".");
+        }
+
+        sleepQuietly(1050L);
+
+        String[] forceStopLabels = new String[]{
+            "force stop", "stop", "फ़ोर्स स्टॉप", "ज़बरन रोकें", "ফোর্স স্টপ"
+        };
+
+        AccessibilityNodeInfo root = getRootInActiveWindow();
+        if (root == null) {
+            returnFromRecentsSafely(returnToJarvis);
+            return new ActionOutcome(false, "Could not inspect App Info screen for " + displayName + ".");
+        }
+
+        boolean foundDisabledForceStop = false;
+        boolean clickedForceStop = false;
+        try {
+            AccessibilityNodeInfo forceStopNode = findForceStopNode(root, forceStopLabels);
+            if (forceStopNode != null) {
+                if (!forceStopNode.isEnabled()) {
+                    foundDisabledForceStop = true;
+                } else {
+                    clickedForceStop = performClickOnNodeOrParent(forceStopNode);
+                }
+                safeRecycleIfNotRoot(forceStopNode, root);
+            }
+        } finally {
+            safeRecycle(root);
+        }
+
+        if (foundDisabledForceStop) {
+            returnFromRecentsSafely(returnToJarvis);
+            return new ActionOutcome(true, displayName + " is already stopped.");
+        }
+
+        if (clickedForceStop) {
+            sleepQuietly(520L);
+            String[] confirmLabels = new String[]{
+                "ok", "force stop", "stop", "ठीक है", "ओके", "হ্যাঁ", "ওকে"
+            };
+            for (String lbl : confirmLabels) {
+                if (clickByTextDetailed(lbl).success) {
+                    sleepQuietly(380L);
+                    returnFromRecentsSafely(returnToJarvis);
+                    return new ActionOutcome(true, "Force-stopped " + displayName + " cleanly.");
+                }
+            }
+        }
+
+        returnFromRecentsSafely(returnToJarvis);
+        return new ActionOutcome(false, "Could not confirm Force Stop for " + displayName + ".");
+    }
+
+    private AccessibilityNodeInfo findForceStopNode(AccessibilityNodeInfo node, String[] labels) {
+        if (node == null) return null;
+        if (node.isVisibleToUser()) {
+            String txt = node.getText() != null ? node.getText().toString().trim().toLowerCase(Locale.ROOT) : "";
+            String desc = node.getContentDescription() != null
+                ? node.getContentDescription().toString().trim().toLowerCase(Locale.ROOT)
+                : "";
+            for (String lbl : labels) {
+                if (txt.equals(lbl) || desc.equals(lbl) || txt.contains(lbl)) {
+                    return node;
+                }
+            }
+        }
+        int childCount = node.getChildCount();
+        for (int i = 0; i < childCount; i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            if (child != null) {
+                AccessibilityNodeInfo found = findForceStopNode(child, labels);
+                if (found != null) {
+                    if (found != child) safeRecycle(child);
+                    return found;
+                }
+                safeRecycle(child);
+            }
+        }
+        return null;
+    }
+
+    private void returnFromRecentsSafely(boolean returnToJarvis) {
+        if (returnToJarvis) {
+            try {
+                Intent launch = getPackageManager().getLaunchIntentForPackage(getPackageName());
+                if (launch != null) {
+                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                    startActivity(launch);
+                    return;
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        performGlobalAction(GLOBAL_ACTION_HOME);
+    }
+
+    private boolean isRecentsEmptyVisible() {
+        List<AccessibilityNodeInfo> roots = collectInteractiveRoots();
+        try {
+            for (AccessibilityNodeInfo root : roots) {
+                if (containsEmptyRecentsText(root)) {
+                    return true;
+                }
+            }
+            return false;
+        } finally {
+            for (AccessibilityNodeInfo r : roots) safeRecycle(r);
+        }
+    }
+
+    private boolean containsEmptyRecentsText(AccessibilityNodeInfo node) {
+        if (node == null) return false;
+        if (node.isVisibleToUser()) {
+            String txt = node.getText() != null ? node.getText().toString().trim().toLowerCase(Locale.ROOT) : "";
+            String desc = node.getContentDescription() != null
+                ? node.getContentDescription().toString().trim().toLowerCase(Locale.ROOT)
+                : "";
+            String combined = txt + " " + desc;
+            if (combined.contains("no recent") || combined.contains("no recently used") || combined.contains("recently used apps empty")) {
+                return true;
+            }
+        }
+        int childCount = node.getChildCount();
+        for (int i = 0; i < childCount; i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            if (child != null) {
+                boolean match = containsEmptyRecentsText(child);
+                safeRecycle(child);
+                if (match) return true;
+            }
+        }
+        return false;
+    }
+
+    private List<AccessibilityNodeInfo> collectInteractiveRoots() {
+        List<AccessibilityNodeInfo> roots = new ArrayList<>();
+        try {
+            List<AccessibilityWindowInfo> windows = getWindows();
+            if (windows != null) {
+                for (AccessibilityWindowInfo win : windows) {
+                    if (win == null) continue;
+                    int type = win.getType();
+                    if (type == AccessibilityWindowInfo.TYPE_APPLICATION || type == AccessibilityWindowInfo.TYPE_SYSTEM) {
+                        AccessibilityNodeInfo r = win.getRoot();
+                        if (r != null) roots.add(r);
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        if (roots.isEmpty()) {
+            AccessibilityNodeInfo active = getRootInActiveWindow();
+            if (active != null) roots.add(active);
+        }
+        return roots;
+    }
+
+    private List<RecentsCard> collectVisibleRecentsCards(int sw, int sh) {
+        List<RecentsCard> cards = new ArrayList<>();
+        List<AccessibilityNodeInfo> roots = collectInteractiveRoots();
+        String selfPkgLower = getPackageName().toLowerCase(Locale.ROOT);
+        try {
+            for (AccessibilityNodeInfo root : roots) {
+                collectRecentsCardsRecursive(root, sw, sh, selfPkgLower, cards, 0);
+            }
+        } finally {
+            for (AccessibilityNodeInfo r : roots) safeRecycle(r);
+        }
+
+        // Deduplicate heavily overlapping card rectangles (keep the one with richer label)
+        List<RecentsCard> deduped = new ArrayList<>();
+        for (RecentsCard candidate : cards) {
+            boolean merged = false;
+            for (int i = 0; i < deduped.size(); i++) {
+                RecentsCard existing = deduped.get(i);
+                int dx = Math.abs(existing.bounds.centerX() - candidate.bounds.centerX());
+                int dy = Math.abs(existing.bounds.centerY() - candidate.bounds.centerY());
+                if (dx < sw * 0.14f && dy < sh * 0.14f) {
+                    if (candidate.label.length() > existing.label.length() || candidate.isJarvis) {
+                        deduped.set(i, new RecentsCard(
+                            candidate.label.isEmpty() ? existing.label : candidate.label,
+                            existing.bounds.width() * existing.bounds.height() >= candidate.bounds.width() * candidate.bounds.height()
+                                ? existing.bounds : candidate.bounds,
+                            existing.isJarvis || candidate.isJarvis
+                        ));
+                    }
+                    merged = true;
+                    break;
+                }
+            }
+            if (!merged) {
+                deduped.add(candidate);
+            }
+        }
+        return deduped;
+    }
+
+    private void collectRecentsCardsRecursive(
+        AccessibilityNodeInfo node,
+        int sw,
+        int sh,
+        String selfPkgLower,
+        List<RecentsCard> out,
+        int depth
+    ) {
+        if (node == null || depth > 14 || !node.isVisibleToUser()) return;
+
+        Rect rect = new Rect();
+        node.getBoundsInScreen(rect);
+        int w = rect.width();
+        int h = rect.height();
+
+        boolean sizeLooksLikeCard =
+            w >= sw * 0.25f && w <= sw * 0.94f
+                && h >= sh * 0.22f && h <= sh * 0.84f
+                && rect.centerX() >= sw * 0.05f && rect.centerX() <= sw * 0.95f
+                && rect.centerY() >= sh * 0.14f && rect.centerY() <= sh * 0.85f;
+
+        if (sizeLooksLikeCard) {
+            String resId = node.getViewIdResourceName() != null
+                ? node.getViewIdResourceName().toLowerCase(Locale.ROOT)
+                : "";
+            String cls = node.getClassName() != null
+                ? node.getClassName().toString().toLowerCase(Locale.ROOT)
+                : "";
+            String rawDesc = node.getContentDescription() != null
+                ? node.getContentDescription().toString().trim()
+                : "";
+            String rawText = node.getText() != null
+                ? node.getText().toString().trim()
+                : "";
+
+            boolean idOrClassLooksLikeTask =
+                resId.contains("task")
+                    || resId.contains("snapshot")
+                    || resId.contains("recent")
+                    || resId.contains("card")
+                    || cls.contains("taskview")
+                    || cls.contains("recents");
+
+            String bestLabel = cleanRecentsCardLabel(!rawDesc.isEmpty() ? rawDesc : rawText);
+            if (bestLabel.isEmpty() && idOrClassLooksLikeTask) {
+                bestLabel = extractDescendantCardLabel(node, 0);
+            }
+
+            boolean isSystemUtility = isRecentsUtilityButtonLabel(bestLabel);
+            if (!isSystemUtility && (idOrClassLooksLikeTask || (!bestLabel.isEmpty() && node.isClickable()))) {
+                String labelLower = bestLabel.toLowerCase(Locale.ROOT);
+                boolean isJarvis =
+                    labelLower.contains("jarvis")
+                        || labelLower.contains(selfPkgLower)
+                        || descendantContainsKeyword(node, "jarvis", 0);
+                out.add(new RecentsCard(bestLabel.isEmpty() ? "Recent app" : bestLabel, rect, isJarvis));
+                // Do not descend into children of an already matched task card
+                return;
+            }
+        }
+
+        int childCount = node.getChildCount();
+        for (int i = 0; i < childCount; i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            if (child != null) {
+                collectRecentsCardsRecursive(child, sw, sh, selfPkgLower, out, depth + 1);
+                safeRecycle(child);
+            }
+        }
+    }
+
+    private String extractDescendantCardLabel(AccessibilityNodeInfo node, int depth) {
+        if (node == null || depth > 5) return "";
+        String desc = node.getContentDescription() != null ? cleanRecentsCardLabel(node.getContentDescription().toString()) : "";
+        if (!desc.isEmpty() && !isRecentsUtilityButtonLabel(desc)) return desc;
+        String txt = node.getText() != null ? cleanRecentsCardLabel(node.getText().toString()) : "";
+        if (!txt.isEmpty() && !isRecentsUtilityButtonLabel(txt)) return txt;
+
+        int childCount = node.getChildCount();
+        for (int i = 0; i < childCount; i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            if (child != null) {
+                String found = extractDescendantCardLabel(child, depth + 1);
+                safeRecycle(child);
+                if (!found.isEmpty()) return found;
+            }
+        }
+        return "";
+    }
+
+    private boolean descendantContainsKeyword(AccessibilityNodeInfo node, String keywordLower, int depth) {
+        if (node == null || depth > 5) return false;
+        CharSequence t = node.getText();
+        CharSequence d = node.getContentDescription();
+        if (t != null && t.toString().toLowerCase(Locale.ROOT).contains(keywordLower)) return true;
+        if (d != null && d.toString().toLowerCase(Locale.ROOT).contains(keywordLower)) return true;
+        int childCount = node.getChildCount();
+        for (int i = 0; i < childCount; i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            if (child != null) {
+                boolean matched = descendantContainsKeyword(child, keywordLower, depth + 1);
+                safeRecycle(child);
+                if (matched) return true;
+            }
+        }
+        return false;
+    }
+
+    private String cleanRecentsCardLabel(String raw) {
+        if (raw == null) return "";
+        String cleaned = raw.replaceAll("\\s+", " ").trim();
+        // Strip common OEM accessibility suffixes like ", recent app", " unlocked", " app icon"
+        cleaned = cleaned.replaceAll("(?i)[,\\s]*(recent\\s*app|unlocked|locked|app\\s*icon|close|dismiss)$", "").trim();
+        return cleaned;
+    }
+
+    private boolean isRecentsUtilityButtonLabel(String label) {
+        if (label == null || label.isEmpty()) return false;
+        String lower = label.toLowerCase(Locale.ROOT);
+        return lower.equals("clear all")
+            || lower.equals("close all")
+            || lower.equals("screenshot")
+            || lower.equals("select")
+            || lower.equals("split screen")
+            || lower.equals("floating windows")
+            || lower.equals("app info")
+            || lower.equals("search")
+            || lower.contains("clear all")
+            || lower.contains("close all");
+    }
+
+    private boolean detectTwoColumnRecentsGrid(List<RecentsCard> cards, int sw) {
+        if (cards.size() < 2) return false;
+        int narrowCards = 0;
+        for (RecentsCard c : cards) {
+            if (c.bounds.width() < sw * 0.50f) narrowCards++;
+        }
+        return narrowCards >= 2;
+    }
+
+    private RecentsCard findMatchingRecentsCard(
+        List<RecentsCard> cards,
+        String targetLower,
+        String targetPkgLower
+    ) {
+        String compactTarget = targetLower.replace(" ", "");
+        String pkgTail = "";
+        if (!targetPkgLower.isEmpty()) {
+            int dot = targetPkgLower.lastIndexOf('.');
+            pkgTail = dot >= 0 ? targetPkgLower.substring(dot + 1) : targetPkgLower;
+        }
+        for (RecentsCard card : cards) {
+            if (card.isJarvis) continue;
+            String lbl = card.normalizedLabel;
+            String compactLbl = lbl.replace(" ", "");
+            if (lbl.equals(targetLower)
+                    || (!targetLower.isEmpty() && lbl.contains(targetLower))
+                    || (!compactTarget.isEmpty() && compactTarget.length() >= 3 && compactLbl.contains(compactTarget))
+                    || (!pkgTail.isEmpty() && pkgTail.length() >= 4 && lbl.contains(pkgTail))) {
+                return card;
+            }
+        }
+        return null;
+    }
+
+    private RecentsCard pickBestNonJarvisCard(List<RecentsCard> cards, int sw, int sh) {
+        RecentsCard best = null;
+        float bestDist = Float.MAX_VALUE;
+        float screenCx = sw * 0.50f;
+        float screenCy = sh * 0.48f;
+        for (RecentsCard card : cards) {
+            if (card.isJarvis) continue;
+            float dx = card.bounds.centerX() - screenCx;
+            float dy = card.bounds.centerY() - screenCy;
+            float dist = dx * dx + dy * dy;
+            if (dist < bestDist) {
+                bestDist = dist;
+                best = card;
+            }
+        }
+        return best;
+    }
+
+    private boolean dispatchCardDismissSwipe(RecentsCard card, int sw, int sh, boolean isGridLayout) {
+        float cx = Math.max(sw * 0.12f, Math.min(sw * 0.88f, card.bounds.centerX()));
+        float cy = Math.max(sh * 0.22f, Math.min(sh * 0.78f, card.bounds.centerY()));
+
+        if (isGridLayout) {
+            // Xiaomi MIUI / HyperOS 2-column vertical Recents grid dismisses sideways toward nearest edge
+            boolean onLeftSide = cx < sw * 0.50f;
+            float endX = onLeftSide ? sw * 0.02f : sw * 0.98f;
+            return dispatchBlockingSwipe(cx, cy, endX, cy, 210L);
+        }
+
+        // Standard Android horizontal Recents carousel (OneUI, Pixel, Motorola, ColorOS, OxygenOS, Vivo)
+        float startY = Math.min(sh * 0.78f, cy + card.bounds.height() * 0.14f);
+        float endY = Math.max(24f, sh * 0.04f);
+        return dispatchBlockingSwipe(cx, startY, cx, endY, 210L);
+    }
+
+    private boolean dispatchBlockingSwipe(float startX, float startY, float endX, float endY, long durationMs) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return false;
+        try {
+            Path path = new Path();
+            path.moveTo(startX, startY);
+            path.lineTo(endX, endY);
+            GestureDescription.StrokeDescription stroke =
+                new GestureDescription.StrokeDescription(path, 0L, Math.max(120L, durationMs));
+            GestureDescription gesture = new GestureDescription.Builder()
+                .addStroke(stroke)
+                .build();
+
+            final CountDownLatch latch = new CountDownLatch(1);
+            final boolean[] completed = new boolean[]{false};
+            boolean accepted = dispatchGesture(gesture, new GestureResultCallback() {
+                @Override
+                public void onCompleted(GestureDescription gestureDescription) {
+                    completed[0] = true;
+                    latch.countDown();
+                }
+
+                @Override
+                public void onCancelled(GestureDescription gestureDescription) {
+                    completed[0] = false;
+                    latch.countDown();
+                }
+            }, mainHandler);
+
+            if (!accepted) return false;
+            latch.await(durationMs + 700L, TimeUnit.MILLISECONDS);
+            return completed[0];
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private void sleepQuietly(long ms) {
+        try {
+            Thread.sleep(ms);
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     // =========================================================================

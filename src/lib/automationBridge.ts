@@ -236,6 +236,8 @@ export interface AndroidAutomationPluginInterface {
     pattern?: number[];
   }): Promise<NativeAndroidResult>;
   shareText(options: { title?: string; text: string }): Promise<NativeAndroidResult>;
+  closeApp(options: { appName: string; packageName?: string }): Promise<NativeAndroidResult & { requiresAccessibility?: boolean }>;
+  clearRecentApps(): Promise<NativeAndroidResult & { requiresAccessibility?: boolean }>;
   systemControl(options: { action: string; value?: number; text?: string }): Promise<NativeAndroidResult>;
   uiAutomation(options: {
     command: string;
@@ -1060,6 +1062,8 @@ const TIER_MAP: Record<string, AutomationTier> = {
   set_timer_alarm: 'android',
   set_alarm: 'android',
   open_android_app: 'android',
+  close_android_app: 'android',
+  clear_recent_apps: 'android',
   android_system_control: 'android',
   android_ui_automation: 'android',
   android_inspect_screen: 'android',
@@ -1099,6 +1103,8 @@ const ACTION_DISPLAY_LABELS: Record<string, string> = {
   set_timer_alarm: 'Setting native clock timer/alarm',
   set_alarm: 'Setting native Android alarm',
   open_android_app: 'Launching native Android app',
+  close_android_app: 'Closing recent Android app',
+  clear_recent_apps: 'Clearing all recent apps (keeping JARVIS)',
   android_system_control: 'Running Android OS control',
   android_ui_automation: 'Automating Android screen interaction',
   android_inspect_screen: 'Reading live Android screen',
@@ -1168,6 +1174,15 @@ export function isSensitiveBridgeAction(
   actionName: string,
   args?: Record<string, unknown>
 ): boolean {
+  if (actionName === 'close_android_app' || actionName === 'clear_recent_apps' || actionName === 'close_pc_app') {
+    return true;
+  }
+  if (actionName === 'android_ui_automation') {
+    const act = String(args?.action || args?.command || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+    if (act === 'close_app' || act === 'close_recent_app' || act === 'clear_recent_apps' || act === 'clear_all_apps') {
+      return true;
+    }
+  }
   if (actionName === 'run_custom_script') return true;
   if (actionName === 'delete_contact') return true;
   if (actionName === 'system_control') {
@@ -3682,6 +3697,102 @@ export async function executeAutomationAction(
       return openAndroidAppSmart(rawAppName, explicitPkg, callbacks?.userUtterance);
     }
 
+    case 'close_android_app': {
+      const appName = String(args.app_name || args.appName || args.app || '').trim();
+      const packageName = String(args.package_name || args.packageName || '').trim();
+      if (!appName && !packageName) {
+        const msg = 'Please specify which app to close.';
+        return {
+          ok: false,
+          tier: 'android',
+          summary: msg,
+          response: { status: 'error', message: msg },
+        };
+      }
+      if (!native) {
+        const msg = 'Closing Android recent/background apps requires the installed JARVIS Android APK.';
+        return {
+          ok: false,
+          tier: 'android',
+          summary: msg,
+          response: { status: 'native_apk_required', message: msg },
+        };
+      }
+      try {
+        const res = await AndroidAutomation.closeApp({
+          appName,
+          ...(packageName ? { packageName } : {}),
+        });
+        const msg =
+          res.message ||
+          (res.success
+            ? `Closed ${appName || packageName} from recent apps.`
+            : `Could not close ${appName || packageName}.`);
+        return {
+          ok: Boolean(res.success),
+          tier: 'android',
+          summary: msg,
+          response: {
+            status: res.success
+              ? 'closed'
+              : res.requiresAccessibility
+                ? 'accessibility_disabled'
+                : 'failed',
+            message: msg,
+          },
+        };
+      } catch (err) {
+        const errMsg = `Failed to close ${appName || packageName}: ${(err as Error)?.message || 'unknown'}`;
+        return {
+          ok: false,
+          tier: 'android',
+          summary: errMsg,
+          response: { status: 'error', message: errMsg },
+        };
+      }
+    }
+
+    case 'clear_recent_apps': {
+      if (!native) {
+        const msg = 'Clearing Android recent/background apps requires the installed JARVIS Android APK.';
+        return {
+          ok: false,
+          tier: 'android',
+          summary: msg,
+          response: { status: 'native_apk_required', message: msg },
+        };
+      }
+      try {
+        const res = await AndroidAutomation.clearRecentApps();
+        const msg =
+          res.message ||
+          (res.success
+            ? 'Cleared all other recent apps while keeping JARVIS running.'
+            : 'Could not clear recent apps.');
+        return {
+          ok: Boolean(res.success),
+          tier: 'android',
+          summary: msg,
+          response: {
+            status: res.success
+              ? 'cleared'
+              : res.requiresAccessibility
+                ? 'accessibility_disabled'
+                : 'failed',
+            message: msg,
+          },
+        };
+      } catch (err) {
+        const errMsg = `Failed to clear recent apps: ${(err as Error)?.message || 'unknown'}`;
+        return {
+          ok: false,
+          tier: 'android',
+          summary: errMsg,
+          response: { status: 'error', message: errMsg },
+        };
+      }
+    }
+
     case 'android_inspect_screen': {
       const includeScreenshot = args.include_screenshot !== false && args.includeScreenshot !== false;
       if (!native) {
@@ -3809,6 +3920,10 @@ export async function executeAutomationAction(
         'split_screen',
         'power_dialog',
         'enter',
+        'close_app',
+        'close_recent_app',
+        'clear_recent_apps',
+        'clear_all_apps',
       ]);
 
       // Normalize natural aliases (e.g. "next_reel" -> "swipe_up")
@@ -3839,6 +3954,16 @@ export async function executeAutomationAction(
         };
       }
 
+      if (command === 'close_app' || command === 'close_recent_app') {
+        return executeAutomationAction(
+          'close_android_app',
+          { app_name: target || rawApp || text },
+          callbacks
+        );
+      }
+      if (command === 'clear_recent_apps' || command === 'clear_all_apps') {
+        return executeAutomationAction('clear_recent_apps', {}, callbacks);
+      }
       if (command === 'inspect_screen') {
         return executeAutomationAction('android_inspect_screen', args, callbacks);
       }

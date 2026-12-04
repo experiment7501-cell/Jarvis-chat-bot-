@@ -2,6 +2,7 @@ package com.jarvis.assistant;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.ActivityManager;
 import android.app.NotificationManager;
 import android.content.ContentResolver;
 import android.content.Context;
@@ -2212,6 +2213,147 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                 JSObject ret = new JSObject();
                 ret.put("success", false);
                 ret.put("message", "Failed to launch app: " + e.getMessage());
+                call.resolve(ret);
+            }
+        });
+    }
+
+    @PluginMethod
+    public void closeApp(PluginCall call) {
+        String rawName = call.getString("appName", "");
+        String appName = rawName != null ? rawName.trim() : "";
+        String appNameLower = appName.toLowerCase(Locale.ROOT);
+        String explicitPkg = call.getString("packageName", "");
+        String explicitPkgTrim = explicitPkg != null ? explicitPkg.trim() : "";
+
+        Context ctx = getContext();
+        PackageManager pm = ctx.getPackageManager();
+        String selfPkg = ctx.getPackageName();
+
+        if (appNameLower.isEmpty() && explicitPkgTrim.isEmpty()) {
+            JSObject ret = new JSObject();
+            ret.put("success", false);
+            ret.put("message", "Please specify which app to close.");
+            call.resolve(ret);
+            return;
+        }
+
+        if (appNameLower.contains("jarvis") || explicitPkgTrim.equalsIgnoreCase(selfPkg)) {
+            JSObject ret = new JSObject();
+            ret.put("success", false);
+            ret.put("message", "I kept JARVIS running so I can stay listening for you.");
+            call.resolve(ret);
+            return;
+        }
+
+        bgExecutor.execute(() -> {
+            try {
+                JarvisAccessibilityService acc = JarvisAccessibilityService.getInstance();
+                if (acc == null) {
+                    JSObject ret = new JSObject();
+                    ret.put("success", false);
+                    ret.put("requiresAccessibility", true);
+                    ret.put("message", "Enable JARVIS Screen Control in Android Accessibility settings so JARVIS can close background and recent apps without Android OS restrictions.");
+                    call.resolve(ret);
+                    return;
+                }
+
+                String resolvedPkg = !explicitPkgTrim.isEmpty() ? explicitPkgTrim : KNOWN_PACKAGES.get(appNameLower);
+                String displayLabel = !appName.isEmpty() ? appName : explicitPkgTrim;
+
+                if (resolvedPkg == null || resolvedPkg.isEmpty()) {
+                    boolean explicitlyPhone = "phone".equals(appNameLower) || "dialer".equals(appNameLower);
+                    String compactQuery = appNameLower.replace(" ", "");
+                    List<LaunchableEntry> entries = getLaunchableEntriesCached(pm, false);
+                    LaunchableEntry best = findBestLaunchableMatch(entries, appNameLower, explicitPkgTrim, compactQuery, explicitlyPhone);
+                    if (best != null) {
+                        resolvedPkg = best.packageName;
+                        if (!best.rawLabel.isEmpty()) {
+                            displayLabel = best.rawLabel;
+                        }
+                    }
+                } else if (appName.isEmpty()) {
+                    try {
+                        ApplicationInfo info = pm.getApplicationInfo(resolvedPkg, 0);
+                        CharSequence lbl = pm.getApplicationLabel(info);
+                        if (lbl != null && lbl.length() > 0) displayLabel = lbl.toString();
+                    } catch (Exception ignored) {
+                    }
+                }
+
+                JarvisAccessibilityService.ActionOutcome outcome = acc.closeRecentApp(displayLabel, resolvedPkg);
+
+                // Supplemental cached background process cleanup (never kills JARVIS itself)
+                if (resolvedPkg != null && !resolvedPkg.isEmpty() && !resolvedPkg.equalsIgnoreCase(selfPkg)) {
+                    try {
+                        ActivityManager am = (ActivityManager) ctx.getSystemService(Context.ACTIVITY_SERVICE);
+                        if (am != null) {
+                            am.killBackgroundProcesses(resolvedPkg);
+                        }
+                    } catch (Exception ignored) {
+                    }
+                }
+
+                JSObject ret = new JSObject();
+                ret.put("success", outcome.success);
+                ret.put("message", outcome.message);
+                call.resolve(ret);
+            } catch (Exception e) {
+                JSObject ret = new JSObject();
+                ret.put("success", false);
+                ret.put("message", "Failed to close app: " + e.getMessage());
+                call.resolve(ret);
+            }
+        });
+    }
+
+    @PluginMethod
+    public void clearRecentApps(PluginCall call) {
+        Context ctx = getContext();
+        String selfPkg = ctx.getPackageName();
+
+        bgExecutor.execute(() -> {
+            try {
+                JarvisAccessibilityService acc = JarvisAccessibilityService.getInstance();
+                if (acc == null) {
+                    JSObject ret = new JSObject();
+                    ret.put("success", false);
+                    ret.put("requiresAccessibility", true);
+                    ret.put("message", "Enable JARVIS Screen Control in Android Accessibility settings so JARVIS can clear recent apps while keeping itself running.");
+                    call.resolve(ret);
+                    return;
+                }
+
+                JarvisAccessibilityService.ActionOutcome outcome = acc.clearAllRecentAppsKeepingJarvis();
+
+                // Supplemental cached-process cleanup for user-installed apps (strictly excluding JARVIS & system packages)
+                try {
+                    ActivityManager am = (ActivityManager) ctx.getSystemService(Context.ACTIVITY_SERVICE);
+                    if (am != null) {
+                        PackageManager pm = ctx.getPackageManager();
+                        List<LaunchableEntry> entries = getLaunchableEntriesCached(pm, false);
+                        for (LaunchableEntry entry : entries) {
+                            if (entry == null || entry.packageName == null) continue;
+                            String pkg = entry.packageName;
+                            if (pkg.equalsIgnoreCase(selfPkg)) continue;
+                            if (pkg.startsWith("com.android.systemui") || pkg.contains("launcher")) continue;
+                            try {
+                                am.killBackgroundProcesses(pkg);
+                            } catch (Exception ignored) {
+                            }
+                        }
+                    }
+                } catch (Exception ignored) {
+                }
+
+                JSObject ret = new JSObject();
+                ret.put("success", outcome.success);
+                ret.put("message", outcome.message);
+                call.resolve(ret);
+            } catch (Exception e) {
+                JSObject ret = new JSObject();
+                ret.put("success", false);
+                ret.put("message", "Failed to clear recent apps: " + e.getMessage());
                 call.resolve(ret);
             }
         });

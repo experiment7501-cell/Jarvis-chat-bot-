@@ -241,6 +241,46 @@ const automationToolDeclarations: FunctionDeclaration[] = [
     },
   },
   {
+    name: 'close_android_app',
+    description:
+      'Closes or kills a specific recent/background Android app via the Native Android Accessibility Recents & Force-Stop engine (bypasses standard Android background-kill restrictions without root). NEVER closes JARVIS itself. ALWAYS requires explicit user confirmation before executing (spoken voice confirmation in Live Voice / Background Voice, or Confirm button in Chat).',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        app_name: {
+          type: Type.STRING,
+          description:
+            'Name of the Android app to close (e.g. Instagram, YouTube, WhatsApp, Chrome, Spotify, BGMI).',
+        },
+        packageName: {
+          type: Type.STRING,
+          description: 'Optional verified Android package ID if known (e.g. com.instagram.android).',
+        },
+        user_confirmed: {
+          type: Type.BOOLEAN,
+          description:
+            'Set to true ONLY AFTER the user explicitly confirmed closing this app in the immediately preceding turn.',
+        },
+      },
+      required: ['app_name'],
+    },
+  },
+  {
+    name: 'clear_recent_apps',
+    description:
+      'Closes all other recent/background Android apps via the Native Android Accessibility Recents engine while strictly keeping JARVIS running in the background. ALWAYS requires explicit user confirmation before executing (spoken voice confirmation in Live Voice / Background Voice, or Confirm button in Chat).',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        user_confirmed: {
+          type: Type.BOOLEAN,
+          description:
+            'Set to true ONLY AFTER the user explicitly confirmed clearing all recent apps in the immediately preceding turn.',
+        },
+      },
+    },
+  },
+  {
     name: 'android_inspect_screen',
     description:
       'Captures the live Android screen (screenshot + complete indexed accessibility UI tree with exact element indices, labels, and pixel (cx, cy) coordinates). ALWAYS call this BEFORE clicking/tapping uncertain UI controls or reading what is currently displayed on the phone screen so you never click blindly.',

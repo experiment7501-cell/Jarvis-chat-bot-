@@ -1203,8 +1203,17 @@ function JarvisShell() {
               ]
                 .filter(Boolean)
                 .join(' ');
+              const appCloseTarget = String(
+                callArgs.app_name || callArgs.appName || callArgs.app || callArgs.target || 'selected app'
+              ).trim();
               const detail =
-                callName === 'send_sms'
+                callName === 'close_android_app'
+                  ? `Confirm closing recent app: ${appCloseTarget}`
+                  : callName === 'clear_recent_apps'
+                    ? 'Confirm clearing all recent apps (keeping JARVIS running)'
+                    : callName === 'close_pc_app'
+                      ? `Confirm closing PC app: ${appCloseTarget}`
+                      : callName === 'send_sms'
                   ? `Confirm sending SMS to ${phoneTarget || 'recipient'}${
                       smsPreview ? `: "${smsPreview.slice(0, 80)}"` : ''
                     }`
@@ -1223,7 +1232,7 @@ function JarvisShell() {
                           )}`
                         : callName === 'run_custom_script'
                           ? `Confirm running PC command: ${String(callArgs.command || '')}`
-                          : `Confirm sensitive PC action: ${String(callArgs.command || callName)}`;
+                          : `Confirm sensitive action: ${String(callArgs.command || callName)}`;
 
               updateMessageAutomationLog(aiMessageId, {
                 id: logId,
