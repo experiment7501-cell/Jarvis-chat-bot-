@@ -1,6 +1,6 @@
 {
   "name": "JARVIS AI Assistant",
-  "description": "Personal AI assistant with Gemini multimodal chat, photo and video camera upload, live voice & vision, native Android automation, PC companion bridge, and persistent memory.",
+  "description": "Rupam Khan (rupamkhan753) — JARVIS AI Assistant Official Android APK (com.jarvis.assistant) & Personal AI Voice Assistant with Live Voice, Screen Vision, Hindi/Bengali/English support, Android Automation, and PC Script.",
   "requestFramePermissions": [
     "microphone",
     "camera",

@@ -3025,6 +3025,156 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
         }
     }
 
+    @PluginMethod
+    public void savePersistentBackupToDocuments(PluginCall call) {
+        final String jsonPayload = call.getString("json", "");
+        if (jsonPayload == null || jsonPayload.trim().isEmpty()) {
+            resolveFailure(call, "Backup payload is empty.");
+            return;
+        }
+        bgExecutor.execute(() -> {
+            try {
+                Context context = getContext();
+                ContentResolver resolver = context.getContentResolver();
+                String fileName = "JARVIS_AutoBackup_Vault.json";
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    Uri collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+                    String selection = MediaStore.MediaColumns.DISPLAY_NAME + " = ?";
+                    String[] selectionArgs = new String[] { fileName };
+                    try (Cursor cursor = resolver.query(
+                            collection,
+                            new String[] { MediaStore.MediaColumns._ID },
+                            selection,
+                            selectionArgs,
+                            null
+                    )) {
+                        if (cursor != null && cursor.moveToFirst()) {
+                            long id = cursor.getLong(0);
+                            Uri existingUri = android.content.ContentUris.withAppendedId(collection, id);
+                            try (java.io.OutputStream out = resolver.openOutputStream(existingUri, "wt")) {
+                                if (out != null) {
+                                    out.write(jsonPayload.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                                    out.flush();
+                                    JSObject ret = new JSObject();
+                                    ret.put("success", true);
+                                    ret.put("path", "Downloads/" + fileName);
+                                    call.resolve(ret);
+                                    return;
+                                }
+                            } catch (Exception ignored) {
+                                try {
+                                    resolver.delete(existingUri, null, null);
+                                } catch (Exception ignoredDelete) {}
+                            }
+                        }
+                    }
+
+                    android.content.ContentValues values = new android.content.ContentValues();
+                    values.put(MediaStore.MediaColumns.DISPLAY_NAME, fileName);
+                    values.put(MediaStore.MediaColumns.MIME_TYPE, "application/json");
+                    values.put(MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS);
+                    Uri inserted = resolver.insert(collection, values);
+                    if (inserted != null) {
+                        try (java.io.OutputStream out = resolver.openOutputStream(inserted, "wt")) {
+                            if (out != null) {
+                                out.write(jsonPayload.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                                out.flush();
+                                JSObject ret = new JSObject();
+                                ret.put("success", true);
+                                ret.put("path", "Downloads/" + fileName);
+                                call.resolve(ret);
+                                return;
+                            }
+                        }
+                    }
+                }
+
+                java.io.File fallbackFile = new java.io.File(context.getExternalFilesDir(null), fileName);
+                try (java.io.FileOutputStream fos = new java.io.FileOutputStream(fallbackFile, false)) {
+                    fos.write(jsonPayload.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    fos.flush();
+                }
+                JSObject ret = new JSObject();
+                ret.put("success", true);
+                ret.put("path", fallbackFile.getAbsolutePath());
+                call.resolve(ret);
+            } catch (Exception e) {
+                resolveFailure(call, "Failed to save persistent backup: " + e.getMessage());
+            }
+        });
+    }
+
+    @PluginMethod
+    public void loadPersistentBackupFromDocuments(PluginCall call) {
+        bgExecutor.execute(() -> {
+            try {
+                Context context = getContext();
+                ContentResolver resolver = context.getContentResolver();
+                String fileName = "JARVIS_AutoBackup_Vault.json";
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    Uri collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+                    String selection = MediaStore.MediaColumns.DISPLAY_NAME + " LIKE ?";
+                    String[] selectionArgs = new String[] { "JARVIS_AutoBackup_Vault%" };
+                    try (Cursor cursor = resolver.query(
+                            collection,
+                            new String[] { MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DATE_MODIFIED },
+                            selection,
+                            selectionArgs,
+                            MediaStore.MediaColumns.DATE_MODIFIED + " DESC"
+                    )) {
+                        if (cursor != null && cursor.moveToFirst()) {
+                            long id = cursor.getLong(0);
+                            Uri fileUri = android.content.ContentUris.withAppendedId(collection, id);
+                            try (java.io.InputStream in = resolver.openInputStream(fileUri)) {
+                                if (in != null) {
+                                    java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                                    byte[] buf = new byte[4096];
+                                    int n;
+                                    while ((n = in.read(buf)) > 0) {
+                                        bos.write(buf, 0, n);
+                                    }
+                                    String content = new String(bos.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
+                                    JSObject ret = new JSObject();
+                                    ret.put("success", true);
+                                    ret.put("json", content);
+                                    call.resolve(ret);
+                                    return;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                java.io.File fallbackFile = new java.io.File(context.getExternalFilesDir(null), fileName);
+                if (fallbackFile.exists()) {
+                    try (java.io.FileInputStream fis = new java.io.FileInputStream(fallbackFile)) {
+                        java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                        byte[] buf = new byte[4096];
+                        int n;
+                        while ((n = fis.read(buf)) > 0) {
+                            bos.write(buf, 0, n);
+                        }
+                        String content = new String(bos.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
+                        JSObject ret = new JSObject();
+                        ret.put("success", true);
+                        ret.put("json", content);
+                        call.resolve(ret);
+                        return;
+                    }
+                }
+
+                JSObject ret = new JSObject();
+                ret.put("success", false);
+                ret.put("message", "No saved JARVIS backup found in Downloads.");
+                call.resolve(ret);
+            } catch (Exception e) {
+                resolveFailure(call, "Failed to load persistent backup: " + e.getMessage());
+            }
+        });
+    }
+
     private void resolveSuccess(PluginCall call, String message) {
         JSObject ret = new JSObject();
         ret.put("success", true);

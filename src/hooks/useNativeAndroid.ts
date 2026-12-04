@@ -4,6 +4,7 @@ import { StatusBar, Style } from '@capacitor/status-bar';
 import { SplashScreen } from '@capacitor/splash-screen';
 import { isNativeApp } from '../lib/apiConfig';
 import { minimizeNativeAppToBackground } from '../lib/automationBridge';
+import { syncNativeAndroidAutoBackupOnStartup } from '../components/DataBackupRestoreCard';
 
 interface UseNativeAndroidOptions {
   overlay: 'none' | 'voice' | 'camera' | 'settings' | 'history' | 'contacts';
@@ -18,6 +19,7 @@ interface UseNativeAndroidOptions {
  * - Hardware back button: overlay -> chat -> hub -> move task to background (preserving Live Voice & Screen Share)
  * - StatusBar dynamic styling: syncs with Warm Cotton Light, Warm Espresso Dark, and Live Camera
  * - SplashScreen smooth dismissal after React mounts
+ * - Automatic persistent backup & restore across APK installs via Downloads/JARVIS_AutoBackup_Vault.json
  */
 export function useNativeAndroid({
   overlay,
@@ -33,6 +35,13 @@ export function useNativeAndroid({
     if (!isNativeApp()) return;
 
     void SplashScreen.hide().catch(() => {});
+    void syncNativeAndroidAutoBackupOnStartup()
+      .then((restored) => {
+        if (restored) {
+          window.location.reload();
+        }
+      })
+      .catch(() => {});
 
     let listenerHandle: { remove: () => Promise<void> } | null = null;
     void CapApp.addListener('backButton', () => {

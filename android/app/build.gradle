@@ -6,6 +6,9 @@ if ((!keystoreFile.exists() || keystoreFile.length() == 0) && keystoreBase64File
     def cleanBase64 = keystoreBase64File.getText("UTF-8").replaceAll("\\s+", "")
     keystoreFile.bytes = cleanBase64.decodeBase64()
 }
+if (!keystoreFile.exists() || keystoreFile.length() == 0) {
+    throw new GradleException("CRITICAL: jarvis-signing.keystore is missing or empty! APK must be signed with the permanent repository key.")
+}
 
 android {
     namespace "com.jarvis.assistant"
@@ -16,7 +19,7 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         def ciBuildNumber = System.getenv("GITHUB_RUN_NUMBER")?.toInteger() ?: 1
         def ciAttemptNumber = System.getenv("GITHUB_RUN_ATTEMPT")?.toInteger() ?: 1
-        def computedVersionCode = 10000 + (ciBuildNumber * 10) + ciAttemptNumber
+        def computedVersionCode = 200000 + (ciBuildNumber * 100) + ciAttemptNumber
         versionCode computedVersionCode
         versionName "2.${ciBuildNumber}.${ciAttemptNumber}"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
@@ -35,6 +38,8 @@ android {
             storeType "PKCS12"
             v1SigningEnabled true
             v2SigningEnabled true
+            enableV3Signing = true
+            enableV4Signing = true
         }
     }
     buildTypes {

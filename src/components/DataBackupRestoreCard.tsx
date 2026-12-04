@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArchiveRestore,
   Check,
@@ -10,8 +10,13 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { haptics } from '../lib/haptics';
+import { isNativeApp } from '../lib/apiConfig';
+import {
+  loadNativePersistentBackup,
+  saveNativePersistentBackup,
+} from '../lib/automationBridge';
 
-const JARVIS_BACKUP_STORAGE_KEYS = [
+export const JARVIS_BACKUP_STORAGE_KEYS = [
   'jarvis_memory_bank_v1',
   'jarvis_chat_history_v1',
   'jarvis_settings_v5',
@@ -29,7 +34,7 @@ const JARVIS_BACKUP_STORAGE_KEYS = [
   'jarvis_theme_v1',
 ] as const;
 
-interface JarvisBackupBundle {
+export interface JarvisBackupBundle {
   app: 'JARVIS_AI_ASSISTANT';
   version: 2;
   exportedAt: string;
@@ -52,7 +57,7 @@ function safeCountJsonArray(raw: string | null): number {
   }
 }
 
-function buildBackupBundle(): JarvisBackupBundle {
+export function buildBackupBundle(): JarvisBackupBundle {
   const storage: Record<string, string> = {};
   for (const key of JARVIS_BACKUP_STORAGE_KEYS) {
     try {
@@ -81,7 +86,7 @@ function buildBackupBundle(): JarvisBackupBundle {
   };
 }
 
-function parseAndRestoreBundle(rawJson: string): {
+export function parseAndRestoreBundle(rawJson: string): {
   ok: boolean;
   message: string;
 } {
@@ -142,6 +147,39 @@ function parseAndRestoreBundle(rawJson: string): {
   }
 }
 
+/**
+ * Automatically mirrors user data to `Downloads/JARVIS_AutoBackup_Vault.json` on Android
+ * whenever meaningful user data exists, and automatically restores it on a fresh install
+ * if local storage was wiped during a one-time APK signature transition.
+ */
+export async function syncNativeAndroidAutoBackupOnStartup(): Promise<boolean> {
+  if (!isNativeApp() || typeof window === 'undefined') return false;
+  try {
+    const bundle = buildBackupBundle();
+    const hasLocalData =
+      bundle.stats.memoriesCount > 0 ||
+      bundle.stats.messagesCount > 0 ||
+      bundle.stats.contactsCount > 0 ||
+      bundle.stats.hasCustomApiKey;
+
+    if (!hasLocalData) {
+      const loaded = await loadNativePersistentBackup();
+      if (loaded.success && loaded.json) {
+        const res = parseAndRestoreBundle(loaded.json);
+        if (res.ok) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    await saveNativePersistentBackup(JSON.stringify(bundle, null, 2));
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 export const DataBackupRestoreCard: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -152,6 +190,23 @@ export const DataBackupRestoreCard: React.FC = () => {
 
   const bundlePreview = buildBackupBundle();
 
+  useEffect(() => {
+    if (!isNativeApp()) return;
+    const hasData =
+      bundlePreview.stats.memoriesCount > 0 ||
+      bundlePreview.stats.messagesCount > 0 ||
+      bundlePreview.stats.contactsCount > 0 ||
+      bundlePreview.stats.hasCustomApiKey;
+    if (hasData) {
+      void saveNativePersistentBackup(JSON.stringify(bundlePreview, null, 2));
+    }
+  }, [
+    bundlePreview.stats.memoriesCount,
+    bundlePreview.stats.messagesCount,
+    bundlePreview.stats.contactsCount,
+    bundlePreview.stats.hasCustomApiKey,
+  ]);
+
   const handleDownloadBackup = async () => {
     haptics.medium();
     setIsError(false);
@@ -159,6 +214,17 @@ export const DataBackupRestoreCard: React.FC = () => {
     const jsonString = JSON.stringify(bundle, null, 2);
     const dateStamp = new Date().toISOString().slice(0, 10);
     const fileName = `jarvis-backup-${dateStamp}.json`;
+
+    if (isNativeApp()) {
+      const saved = await saveNativePersistentBackup(jsonString);
+      if (saved.success) {
+        haptics.success();
+        setStatusMessage(
+          `Saved backup to ${saved.path || 'Downloads/JARVIS_AutoBackup_Vault.json'} on your phone.`
+        );
+        return;
+      }
+    }
 
     try {
       const blob = new Blob([jsonString], { type: 'application/json' });
@@ -208,6 +274,9 @@ export const DataBackupRestoreCard: React.FC = () => {
     haptics.light();
     setIsError(false);
     const jsonString = JSON.stringify(buildBackupBundle(), null, 2);
+    if (isNativeApp()) {
+      void saveNativePersistentBackup(jsonString);
+    }
     try {
       await navigator.clipboard.writeText(jsonString);
       setCopiedBackup(true);
@@ -244,6 +313,26 @@ export const DataBackupRestoreCard: React.FC = () => {
       setIsError(true);
       setStatusMessage('Failed to read backup file.');
     }
+  };
+
+  const handleRestoreButton = async () => {
+    haptics.light();
+    if (isNativeApp()) {
+      const loaded = await loadNativePersistentBackup();
+      if (loaded.success && loaded.json) {
+        const result = parseAndRestoreBundle(loaded.json);
+        if (result.ok) {
+          haptics.success();
+          setIsError(false);
+          setStatusMessage(`${result.message} Reloading...`);
+          window.setTimeout(() => {
+            window.location.reload();
+          }, 700);
+          return;
+        }
+      }
+    }
+    fileInputRef.current?.click();
   };
 
   const handlePasteRestore = async () => {
@@ -304,13 +393,13 @@ export const DataBackupRestoreCard: React.FC = () => {
       </div>
 
       <p className="text-xs text-[#6B6259] dark:text-[#A89C8E] leading-relaxed">
-        Future GitHub APK updates install directly over this app without losing data. You can also export or copy a full snapshot of your memories, chat history, contacts, API key, and language settings anytime.
+        All future GitHub APK builds share a permanent signing key so they update directly over this version. If your phone still has an older pre-update APK installed from before today, uninstall that old APK <strong>one last time</strong>, install the new APK, and your future updates will always install directly on top without ever showing &ldquo;App not installed&rdquo;.
       </p>
 
       <div className="grid grid-cols-2 gap-2">
         <button
           type="button"
-          onClick={handleDownloadBackup}
+          onClick={() => void handleDownloadBackup()}
           className="min-h-[42px] px-3 py-2 rounded-2xl text-xs font-semibold clay-btn-teal text-white flex items-center justify-center gap-1.5"
         >
           <Download size={14} />
@@ -319,7 +408,7 @@ export const DataBackupRestoreCard: React.FC = () => {
 
         <button
           type="button"
-          onClick={handleCopyBackup}
+          onClick={() => void handleCopyBackup()}
           className="min-h-[42px] px-3 py-2 rounded-2xl text-xs font-semibold clay-btn-soft text-[#1F1B18] dark:text-[#F4EEE6] flex items-center justify-center gap-1.5"
         >
           {copiedBackup ? <Check size={14} /> : <Copy size={14} />}
@@ -328,10 +417,7 @@ export const DataBackupRestoreCard: React.FC = () => {
 
         <button
           type="button"
-          onClick={() => {
-            haptics.light();
-            fileInputRef.current?.click();
-          }}
+          onClick={() => void handleRestoreButton()}
           className="min-h-[42px] px-3 py-2 rounded-2xl text-xs font-semibold clay-btn-soft text-[#1F1B18] dark:text-[#F4EEE6] flex items-center justify-center gap-1.5"
         >
           <FileUp size={14} />

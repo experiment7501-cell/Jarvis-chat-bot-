@@ -267,6 +267,16 @@ export interface AndroidAutomationPluginInterface {
     contacts: NativePhonebookContact[];
     message?: string;
   }>;
+  savePersistentBackupToDocuments(options: { json: string }): Promise<{
+    success: boolean;
+    path?: string;
+    message?: string;
+  }>;
+  loadPersistentBackupFromDocuments(): Promise<{
+    success: boolean;
+    json?: string;
+    message?: string;
+  }>;
   addListener(
     eventName: 'nativeBackgroundCommand',
     listenerFunc: (event: { command?: string; rawTranscript?: string }) => void
@@ -286,6 +296,40 @@ export interface AndroidAutomationPluginInterface {
 }
 
 const AndroidAutomation = registerPlugin<AndroidAutomationPluginInterface>('AndroidAutomation');
+
+export async function saveNativePersistentBackup(
+  json: string
+): Promise<{ success: boolean; path?: string; message?: string }> {
+  if (!isNativeApp()) {
+    return { success: false, message: 'Native Android required.' };
+  }
+  try {
+    return await AndroidAutomation.savePersistentBackupToDocuments({ json });
+  } catch (err) {
+    return {
+      success: false,
+      message: err instanceof Error ? err.message : 'Failed to save persistent backup.',
+    };
+  }
+}
+
+export async function loadNativePersistentBackup(): Promise<{
+  success: boolean;
+  json?: string;
+  message?: string;
+}> {
+  if (!isNativeApp()) {
+    return { success: false, message: 'Native Android required.' };
+  }
+  try {
+    return await AndroidAutomation.loadPersistentBackupFromDocuments();
+  } catch (err) {
+    return {
+      success: false,
+      message: err instanceof Error ? err.message : 'Failed to load persistent backup.',
+    };
+  }
+}
 
 registerNativeHapticDriver(async (options) => {
   try {
