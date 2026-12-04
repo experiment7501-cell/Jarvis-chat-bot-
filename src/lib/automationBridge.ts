@@ -182,6 +182,7 @@ export interface AndroidAutomationPluginInterface {
     commMode?: boolean;
     duckOnly?: boolean;
   }): Promise<NativeAndroidResult>;
+  setReplyAudioDucking(options: { speaking: boolean }): Promise<NativeAndroidResult>;
   minimizeApp(): Promise<NativeAndroidResult>;
   openApp(options: { appName: string; packageName?: string }): Promise<NativeAndroidResult>;
   searchYouTube(options: { query: string; autoPlay?: boolean }): Promise<NativeAndroidResult>;
@@ -295,6 +296,7 @@ export interface AndroidAutomationPluginInterface {
       confidence?: number;
       hasExplicitConfidence?: boolean;
       isLowConfidence?: boolean;
+      mediaActive?: boolean;
     }) => void
   ): Promise<{ remove: () => Promise<void> }>;
   addListener(
@@ -438,6 +440,15 @@ export async function setNativeAudioFocusAndCommMode(options: {
   if (!isNativeApp()) return;
   try {
     await AndroidAutomation.setAudioFocusAndCommMode(options);
+  } catch {
+    // Ignore if plugin method is unavailable on older web builds
+  }
+}
+
+export async function setNativeReplyAudioDucking(speaking: boolean): Promise<void> {
+  if (!isNativeApp()) return;
+  try {
+    await AndroidAutomation.setReplyAudioDucking({ speaking });
   } catch {
     // Ignore if plugin method is unavailable on older web builds
   }
@@ -852,6 +863,7 @@ export interface NativeBackgroundCommandMeta {
   confidence: number;
   hasExplicitConfidence: boolean;
   isLowConfidence: boolean;
+  mediaActive?: boolean;
   rawTranscript?: string;
 }
 
@@ -869,6 +881,7 @@ export function subscribeNativeBackgroundCommands(
       confidence: typeof event?.confidence === 'number' ? event.confidence : 0.75,
       hasExplicitConfidence: Boolean(event?.hasExplicitConfidence),
       isLowConfidence: Boolean(event?.isLowConfidence),
+      mediaActive: Boolean(event?.mediaActive),
       rawTranscript: typeof event?.rawTranscript === 'string' ? event.rawTranscript : undefined,
     };
     onCommand(text, meta);

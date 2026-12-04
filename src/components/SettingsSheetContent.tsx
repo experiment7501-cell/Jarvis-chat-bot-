@@ -242,11 +242,11 @@ const SettingsSheetContent: React.FC<SettingsSheetContentProps> = ({
             </div>
           </div>
           <SettingToggleRow
-            title="Background Live Voice"
+            title="All-Time Background Voice"
             description={
               wakeWordPermissionDenied
                 ? 'Microphone permission blocked'
-                : 'Auto-start live voice in background when JARVIS opens'
+                : 'Always listen across YouTube, Instagram, WhatsApp, JioHotstar & VLC without a wake word'
             }
             checked={settings.wakeWord}
             onChange={(val) => onUpdateSetting('wakeWord', val)}

@@ -103,6 +103,11 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
     private volatile Object pluginAudioFocusRequest = null;
     private volatile int previousAudioMode = -1;
     private final AudioManager.OnAudioFocusChangeListener pluginFocusListener = focusChange -> {};
+    private final android.os.Handler pluginMainHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable pluginAbandonDuckRunnable = this::releaseFallbackPluginReplyDucking;
+    private volatile Object fallbackReplyDuckFocusRequest = null;
+    private volatile boolean hasFallbackReplyDuckFocus = false;
+    private final AudioManager.OnAudioFocusChangeListener fallbackDuckFocusListener = focusChange -> {};
 
     private static final class LaunchableEntry {
         final String packageName;
@@ -275,13 +280,14 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
     @Override
     public void load() {
         super.load();
-        JarvisVoiceService.setCommandListener((command, rawTranscript, confidence, hasExplicitConfidence, isLowConfidence) -> {
+        JarvisVoiceService.setCommandListener((command, rawTranscript, confidence, hasExplicitConfidence, isLowConfidence, mediaActive) -> {
             JSObject payload = new JSObject();
             payload.put("command", command);
             payload.put("rawTranscript", rawTranscript);
             payload.put("confidence", confidence);
             payload.put("hasExplicitConfidence", hasExplicitConfidence);
             payload.put("isLowConfidence", isLowConfidence);
+            payload.put("mediaActive", mediaActive);
             notifyListeners("nativeBackgroundCommand", payload, true);
         });
 
@@ -316,6 +322,8 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
     @Override
     protected void handleOnDestroy() {
         unregisterTorchCallback();
+        pluginMainHandler.removeCallbacks(pluginAbandonDuckRunnable);
+        releaseFallbackPluginReplyDucking();
         releasePluginAudioFocusAndCommMode();
         JarvisVoiceService.setCommandListener(null);
         JarvisScreenShareService.setFrameListener(null);
@@ -1265,10 +1273,10 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
     @PluginMethod
     public void setHandsFreeBackgroundService(PluginCall call) {
         Boolean enabled = call.getBoolean("enabled", true);
-        Boolean nativeListen = call.getBoolean("nativeListen", false);
-        Boolean continuousConversation = call.getBoolean("continuousConversation", false);
+        Boolean nativeListen = call.getBoolean("nativeListen", true);
+        Boolean continuousConversation = call.getBoolean("continuousConversation", true);
         String languageTag = call.getString("languageTag", "");
-        String status = call.getString("status", "Listening for \"Hey Jarvis\" in background");
+        String status = call.getString("status", "All-Time Listening active — no wake word needed");
         Context ctx = getContext();
         try {
             Intent serviceIntent = new Intent(ctx, JarvisVoiceService.class);
@@ -1422,6 +1430,91 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
             }
         } catch (Exception e) {
             resolveFailure(call, "Failed to update audio focus: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void setReplyAudioDucking(PluginCall call) {
+        boolean speaking = Boolean.TRUE.equals(call.getBoolean("speaking", false));
+        Context ctx = getContext();
+        if (JarvisVoiceService.isServiceRunning()) {
+            JarvisVoiceService.setReplySpeakingState(ctx, speaking);
+            pluginMainHandler.removeCallbacks(pluginAbandonDuckRunnable);
+            releaseFallbackPluginReplyDucking();
+        } else {
+            JarvisVoiceService.setReplySpeakingState(null, speaking);
+            handleFallbackPluginReplyDucking(speaking);
+        }
+        resolveSuccess(call, speaking ? "Reply audio ducking engaged" : "Reply audio ducking scheduled for release");
+    }
+
+    private void handleFallbackPluginReplyDucking(boolean speaking) {
+        if (speaking) {
+            pluginMainHandler.removeCallbacks(pluginAbandonDuckRunnable);
+            requestFallbackPluginReplyDucking();
+        } else {
+            pluginMainHandler.removeCallbacks(pluginAbandonDuckRunnable);
+            pluginMainHandler.postDelayed(pluginAbandonDuckRunnable, 300L);
+        }
+    }
+
+    private void requestFallbackPluginReplyDucking() {
+        if (hasFallbackReplyDuckFocus) return;
+        Context ctx = getContext();
+        if (ctx == null) return;
+        AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
+        if (am == null) return;
+        try {
+            int res;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                AudioAttributes attrs = new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build();
+                AudioFocusRequest req = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                    .setAudioAttributes(attrs)
+                    .setAcceptsDelayedFocusGain(false)
+                    .setOnAudioFocusChangeListener(fallbackDuckFocusListener)
+                    .build();
+                fallbackReplyDuckFocusRequest = req;
+                res = am.requestAudioFocus(req);
+            } else {
+                @SuppressWarnings("deprecation")
+                int legacyRes = am.requestAudioFocus(
+                    fallbackDuckFocusListener,
+                    AudioManager.STREAM_MUSIC,
+                    AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
+                );
+                res = legacyRes;
+            }
+            hasFallbackReplyDuckFocus = (res == AudioManager.AUDIOFOCUS_REQUEST_GRANTED);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void releaseFallbackPluginReplyDucking() {
+        if (!hasFallbackReplyDuckFocus) return;
+        hasFallbackReplyDuckFocus = false;
+        Context ctx = getContext();
+        if (ctx == null) {
+            fallbackReplyDuckFocusRequest = null;
+            return;
+        }
+        AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
+        if (am == null) {
+            fallbackReplyDuckFocusRequest = null;
+            return;
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && fallbackReplyDuckFocusRequest instanceof AudioFocusRequest) {
+                am.abandonAudioFocusRequest((AudioFocusRequest) fallbackReplyDuckFocusRequest);
+            } else {
+                @SuppressWarnings("deprecation")
+                int ignored = am.abandonAudioFocus(fallbackDuckFocusListener);
+            }
+        } catch (Exception ignored) {
+        } finally {
+            fallbackReplyDuckFocusRequest = null;
         }
     }
 

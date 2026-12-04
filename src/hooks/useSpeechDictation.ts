@@ -103,7 +103,7 @@ export function useSpeechDictation({ onInterim, onFinal, onError }: UseSpeechDic
       onErrorRef.current?.('Speech recognition is not supported in this browser.');
       return;
     }
-    void setNativeAudioFocusAndCommMode({ active: true, commMode: false, duckOnly: false });
+    void setNativeAudioFocusAndCommMode({ active: true, commMode: false, duckOnly: true });
 
     // Cleanly tear down any previous instance before creating a fresh session
     clearSilenceTimer();

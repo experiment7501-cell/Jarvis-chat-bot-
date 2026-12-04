@@ -110,7 +110,7 @@ export const VoiceHub: React.FC<VoiceHubProps> = React.memo(({
               : bgMuted
                 ? 'Background Live Voice muted · Tap orb to unmute'
                 : bgListening
-                  ? 'Live Voice active in background · Just speak'
+                  ? 'All-Time Listening active · No wake word needed'
                   : bgPaused
                     ? 'Background Live Voice paused · Auto-resumes'
                     : bgConnecting
@@ -164,7 +164,7 @@ export const VoiceHub: React.FC<VoiceHubProps> = React.memo(({
               {wakeWordEnabled ? <Radio size={14} /> : <MicOff size={14} />}
               <span>
                 {!wakeWordEnabled
-                  ? 'Enable “Hey Jarvis”'
+                  ? 'Enable All-Time Voice'
                   : bgPaused
                     ? 'Live Voice Paused'
                     : bgConnecting
@@ -173,7 +173,7 @@ export const VoiceHub: React.FC<VoiceHubProps> = React.memo(({
                         ? 'Live Voice Muted'
                         : bgSpeaking
                           ? 'JARVIS Speaking'
-                          : '“Hey Jarvis” Live'}
+                          : 'All-Time Voice'}
               </span>
             </motion.button>
 

@@ -7,6 +7,7 @@ import {
 import { extractLearnedMemoriesDirect, streamChatDirect } from '../lib/directGemini';
 import type { LearnedMemoryCandidate } from '../lib/memoryBank';
 import { getLockedAssistantLanguage } from '../lib/assistantPersonality';
+import { setNativeReplyAudioDucking } from '../lib/automationBridge';
 
 export class ChatApiError extends Error {
   status?: number;
@@ -317,6 +318,19 @@ let activePlaybackWatchdog: ReturnType<typeof setTimeout> | null = null;
 let activeBrowserKeepAliveTimer: ReturnType<typeof setInterval> | null = null;
 let activeStreamingSessionAbort: (() => void) | null = null;
 let ttsRateLimitedUntil = 0;
+let replyDuckActive = false;
+
+function engageReplyDucking(): void {
+  if (replyDuckActive) return;
+  replyDuckActive = true;
+  void setNativeReplyAudioDucking(true);
+}
+
+function releaseReplyDucking(): void {
+  if (!replyDuckActive) return;
+  replyDuckActive = false;
+  void setNativeReplyAudioDucking(false);
+}
 
 // Client-side LRU cache for Gemini TTS sentence WAV blobs (including in-flight promises for pre-warming)
 const geminiTtsBlobCache = new Map<string, Blob>();
@@ -436,6 +450,7 @@ export function stopSpokenReply(): void {
       // ignore
     }
   }
+  releaseReplyDucking();
   resolveActivePlayback();
 }
 
@@ -1084,6 +1099,7 @@ export function createStreamingSpeechSession(
         if (playIndex < queuedChunks.length) {
           if (!hasNotifiedStart) {
             hasNotifiedStart = true;
+            engageReplyDucking();
             callbacks?.onStartSpeaking?.();
           }
 
@@ -1131,6 +1147,7 @@ export function createStreamingSpeechSession(
       if (activeStreamingSessionAbort === cancelSession) {
         activeStreamingSessionAbort = null;
       }
+      releaseReplyDucking();
       if (hasNotifiedStart) {
         callbacks?.onStopSpeaking?.();
       }
@@ -1233,6 +1250,7 @@ export async function speakReply(
 
   const controller = new AbortController();
   activeTtsAbort = controller;
+  engageReplyDucking();
 
   try {
     await speakChunksWithLookaheadPipeline(
@@ -1244,6 +1262,10 @@ export async function speakReply(
   } catch {
     if (controller.signal.aborted) return;
     await speakWithBrowserSynthesis(cleanedText, controller.signal);
+  } finally {
+    if (activeTtsAbort === controller) {
+      releaseReplyDucking();
+    }
   }
 }
 

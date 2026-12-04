@@ -8,8 +8,8 @@ import {
 } from '../lib/automationBridge';
 import {
   getSpeechRecognitionLocale,
-  isLikelyBackgroundMusicHallucination,
   selectBestSpeechTranscript,
+  shouldAcceptBackgroundUtterance,
   WAKE_PHRASE_MULTILINGUAL_RE,
 } from '../lib/speechConfidence';
 import type { SpeechDictationMeta } from './useSpeechDictation';
@@ -328,10 +328,10 @@ export function useWakeWord({
       void setNativeHandsFreeBackgroundService(
         true,
         isFollowUpMode
-          ? 'Hands-Free conversation active — speak anytime'
-          : 'Listening for "Hey Jarvis" in background',
+          ? 'All-Time Voice active — speak anytime'
+          : 'All-Time Listening active — no wake word needed',
         isNativeApp() && isHiddenNow,
-        false,
+        true,
         getSpeechRecognitionLocale()
       );
     }
@@ -397,7 +397,7 @@ export function useWakeWord({
             artist: isFollowUpMode
               ? 'Listening for command · Speak Now'
               : enabled
-                ? 'Hands-Free Active · Say "Hey Jarvis"'
+                ? 'All-Time Listening Active · No Wake Word'
                 : 'Keep-Awake Active · Ready',
             album: 'JARVIS AI Assistant',
           });
@@ -433,9 +433,9 @@ export function useWakeWord({
         if (enabled && isNativeApp()) {
           void setNativeHandsFreeBackgroundService(
             true,
-            'Hands-Free ready — say "Hey Jarvis"',
+            'All-Time Voice ready — speak anytime',
             false,
-            false,
+            true,
             getSpeechRecognitionLocale()
           );
         }
@@ -451,9 +451,9 @@ export function useWakeWord({
           isRunningRef.current = false;
           void setNativeHandsFreeBackgroundService(
             true,
-            'Listening for "Hey Jarvis" while other apps are open',
+            'All-Time Listening active — no wake word needed',
             true,
-            false,
+            true,
             getSpeechRecognitionLocale()
           );
         }
@@ -475,7 +475,17 @@ export function useWakeWord({
     if (!enabled || !isNativeApp()) return;
     return subscribeNativeBackgroundCommands((commandText, meta) => {
       if (!enabledRef.current) return;
-      if (isLikelyBackgroundMusicHallucination(commandText)) return;
+      if (
+        !shouldAcceptBackgroundUtterance(commandText, {
+          mediaActive: meta?.mediaActive,
+          confidence: meta?.confidence,
+          hasExplicitConfidence: meta?.hasExplicitConfidence,
+          isLowConfidence: meta?.isLowConfidence,
+          rawTranscript: meta?.rawTranscript,
+        })
+      ) {
+        return;
+      }
       triggerCommandDispatch(commandText, meta);
     });
   }, [enabled, triggerCommandDispatch]);

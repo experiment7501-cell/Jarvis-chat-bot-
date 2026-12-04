@@ -136,6 +136,8 @@ const STORAGE_SETTINGS_KEY = 'jarvis_settings_v5';
 const LEGACY_SETTINGS_KEY_V4 = 'jarvis_settings_v4';
 const LEGACY_SETTINGS_KEY_V3 = 'jarvis_settings_v3';
 
+const ALL_TIME_MIGRATION_KEY = 'jarvis_alltime_listening_migrated_v1';
+
 const DEFAULT_SETTINGS: AppSettings = {
   language: getLockedAssistantLanguage(),
   webSearch: false,
@@ -145,7 +147,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   voiceEngine: 'piper',
   haptics: true,
   introSound: true,
-  wakeWord: false,
+  wakeWord: true,
   keepAwake: true,
 };
 
@@ -249,6 +251,15 @@ function loadSavedSettings(): AppSettings {
     const validLanguage: AssistantLanguage =
       normalizeAssistantLanguage(parsed.language) ?? getLockedAssistantLanguage();
     setLockedAssistantLanguage(validLanguage);
+    let resolvedWakeWord = parsed.wakeWord !== undefined ? Boolean(parsed.wakeWord) : true;
+    try {
+      if (localStorage.getItem(ALL_TIME_MIGRATION_KEY) !== '1') {
+        resolvedWakeWord = true;
+        localStorage.setItem(ALL_TIME_MIGRATION_KEY, '1');
+      }
+    } catch {
+      // ignore storage errors
+    }
     return {
       ...DEFAULT_SETTINGS,
       ...parsed,
@@ -256,6 +267,7 @@ function loadSavedSettings(): AppSettings {
       // Ensure users migrating from v3/v4 get automatic spoken replies enabled by default
       spokenReplies: v5Raw ? Boolean(parsed.spokenReplies ?? true) : true,
       introSound: parsed.introSound !== undefined ? Boolean(parsed.introSound) : true,
+      wakeWord: resolvedWakeWord,
       keepAwake: parsed.keepAwake !== undefined ? Boolean(parsed.keepAwake) : true,
       voiceEngine: validEngine,
       haptics: isHapticsEnabled(),

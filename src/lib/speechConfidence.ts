@@ -25,9 +25,27 @@ const PURE_FILLER_NOISE_RE = /^(?:uh+|um+|er+|err+|ah+|eh+|oh+|hm+|hmm+|mm+|shh+
 const MUSIC_LYRIC_NOISE_RE =
   /^(?:\[music\]|\(music\)|♪+|music|(?:(?:la+|na+|da+|oh+|ah+|mm+|hm+|yeah+|ooh+)\s+){1,8}(?:la+|na+|da+|oh+|ah+|mm+|hm+|yeah+|ooh+))$/i;
 
-// High-signal action verbs / command nouns across English, Hinglish/Hindi, and Benglish/Bengali
+// Strong, unambiguous device/app/imperative keywords (English assistant/OS + Hinglish Roman/Devanagari + Benglish/Bengali)
+const STRONG_DEVICE_INTENT_RE =
+  /(?:\b(?:jarvis|jarvish|jarves|jarwis|whatsapp|instagram|insta|youtube|yt|hotstar|jiohotstar|jiocinema|sonyliv|zee5|vlc|spotify|netflix|prime|mx\s*player|chrome|bgmi|flashlight|torch|brightness|battery|screenshot|bluetooth|wifi|dnd|timer|alarm|fullscreen|full\s*screen|subtitle|subtitles|captions|pip|scroll|swipe|unmute|rewind|replay|dubara|vc|video\s+call|reels|reel|kholo|khol|karo|kardo|bhejo|bhej|bajao|lagao|band|chalu|chalao|ghatao|badhao|dikhao|padho|sunao|dhundo|dabao|likho|roko|ruko|koro|kore\s+dao|agla|pichla|awaz|awaaz|tez|dheere|neeche|niche|upar|wapas|samay|mausam)\b|(?:^|[\s,.:;!?-])(?:खोलो|करो|कर\s*दो|भेजो|बजाओ|लगाओ|बंद|चालू|बोलो|बताओ|रोको|आवाज|वॉल्यूम|कॉल|वीडियो|व्हाट्सएप|यूट्यूब|इंस्टाग्राम|हॉटस्टार|जियोहॉटस्टार|वीएलसी|रील|रील्स|स्टेटस|अगला|पिछला|स्क्रॉल|स्किप|फॉरवर्ड|रिवाइंड|प्ले|पॉज|म्यूट|अनम्यूट|कम|ज्यादा|तेज|धीरे|बढ़ाओ|घटाओ|चलाओ|दिखाओ|सुनो|पढ़ो|मैसेज|सर्च|ढूंढो|टाइमर|अलार्म|टॉर्च|फ्लैशलाइट|ब्राइटनेस|बैटरी|स्क्रीनशॉट|कैमरा|बैक|होम|समय|मौसम|হ্যালো|কল|খোলো|করো|পাঠাও|থামাও|বাড়াও|কমাও|ভিডিও|হোয়াটসঅ্যাপ|ইনস্টাগ্রাম|ইউটিউব|হটস্টার|রিল|স্ট্যাটাস|বন্ধ|চালু|পজ|প্লে|মিউট|ভলিউম|আওয়াজ|পরের|আগের|স্ক্রল|মেসেজ|সার্চ|সময়|আবহাওয়া|ফ্ল্যাশলাইট|টর্চ|ব্রাইটনেস|স্ক্রিনশট|ব্যাটারি)(?=$|[\s,.:;!?-]))/i;
+
+// Broader action keywords for quiet-room/short-command detection (includes generic verbs like call/open/pause/back/like)
 const COMMAND_COHERENCE_RE =
-  /(?:\b(?:jarvis|jarvish|jarves|call|phone|video|vc|whatsapp|instagram|insta|sms|message|msg|alarm|timer|youtube|spotify|camera|chrome|bgmi|settings|flashlight|torch|volume|brightness|battery|screenshot|open|close|play|pause|stop|resume|mute|unmute|next|previous|search|send|set|turn|scroll|swipe|back|home|click|tap|lock|dnd|music|song|gana|gaana|kholo|khol|karo|kardo|bhejo|bhej|bajao|lagao|band|chalu|dikhao|padho|sunao|roko|ruko)\b|(?:^|[\s,.:;!?-])(?:खोलो|करो|भेजो|बजाओ|लगाओ|बंद|चालू|হ্যালো|কল|খোলো|করো|পাঠাও)(?=$|[\s,.:;!?-]))/i;
+  /(?:\b(?:jarvis|jarvish|jarves|jarwis|call|phone|video|vc|whatsapp|instagram|insta|sms|message|msg|reply|youtube|yt|hotstar|jiohotstar|jiocinema|sonyliv|zee5|vlc|spotify|netflix|prime|mx\s*player|status|reel|reels|story|stories|shorts|subtitle|subtitles|caption|captions|pip|speed|quality|aage|piche|peeche|alarm|timer|camera|photo|chrome|bgmi|settings|flashlight|torch|volume|awaz|awaaz|sound|tez|dheere|slow|fast|brightness|battery|screenshot|screen|open|close|play|pause|stop|resume|mute|unmute|next|previous|prev|agla|pichla|skip|forward|rewind|replay|dubara|repeat|like|unlike|share|save|search|find|dhundo|batao|send|set|turn|scroll|swipe|niche|neeche|upar|back|home|fullscreen|full\s*screen|exit|wapas|click|tap|dabao|type|likho|lock|unlock|dnd|wifi|bluetooth|music|song|gana|gaana|kholo|khol|karo|kardo|bhejo|bhej|bajao|lagao|band|chalu|chalao|ghatao|badhao|kam|zyada|jyada|dikhao|padho|sunao|suno|roko|ruko|time|samay|weather|mausam)\b|(?:^|[\s,.:;!?-])(?:खोलो|करो|कर\s*दो|भेजो|बजाओ|लगाओ|बंद|चालू|बोलो|बताओ|रोको|आवाज|वॉल्यूम|कॉल|वीडियो|व्हाट्सएप|यूट्यूब|इंस्टाग्राम|हॉटस्टार|जियोहॉटस्टार|वीएलसी|रील|रील्स|स्टेटस|अगला|पिछला|स्क्रॉल|स्किप|फॉरवर्ड|रिवाइंड|प्ले|पॉज|म्यूट|अनम्यूट|कम|ज्यादा|तेज|धीरे|बढ़ाओ|घटाओ|चलाओ|दिखाओ|सुनो|पढ़ो|मैसेज|सर्च|ढूंढो|टाइमर|अलार्म|टॉर्च|फ्लैशलाइट|ब्राइटनेस|बैटरी|स्क्रीनशॉट|कैमरा|बैक|होम|समय|मौसम|হ্যালো|কল|খোলো|করো|পাঠাও|থামাও|বাড়াও|কমাও|ভিডিও|হোয়াটসঅ্যাপ|ইনস্টাগ্রাম|ইউটিউব|হটস্টার|রিল|স্ট্যাটাস|বন্ধ|চালু|পজ|প্লে|মিউট|ভলিউম|আওয়াজ|পরের|আগের|স্ক্রল|মেসেজ|সার্চ|সময়|আবহাওয়া|ফ্ল্যাশলাইট|টর্চ|ব্রাইটনেস|স্ক্রিনশট|ব্যাটারি)(?=$|[\s,.:;!?-]))/i;
+
+// Leading English imperative patterns so clear multi-word English commands still execute during video playback
+const ENGLISH_IMPERATIVE_LEAD_RE =
+  /^(?:please\s+)?(?:open|close|play|pause|stop|mute|unmute|call|video\s+call|message|text|send|set|turn\s+(?:on|off|up|down)|increase|decrease|lower|raise|skip|forward|rewind|replay|scroll|swipe|go\s+back|navigate\s+back|lock|unlock|take\s+a?\s*screenshot|check\s+(?:my\s+)?battery)\b/i;
+
+// Common YouTube/Reels/movie phrases that look superficially like short command words
+const MEDIA_PHRASE_FALSE_POSITIVE_RE =
+  /\b(?:welcome\s+back|come\s+back|call\s+me|subscribe\s+(?:to|now)|like\s+(?:and|&)\s+(?:share|subscribe|comment)|thank\s+you\s+for\s+watching)\b/i;
+
+const DIRECT_SHORT_QUESTION_RE =
+  /(?:^(?:what|who|when|where|why|how|which|tell\s+me|kya|kaise|kaun|kab|kaha|kitna|kitne|batao|bata|bolo|ki\s+korbo|kothay|kemon)\b|(?:^|\s)(?:क्या|कैसे|कौन|कब|कहां|कहाँ|कितना|कितने|बताओ|की|কি|কেমন|কখন|কোথায়|কত|বলো)(?=$|\s))/i;
+
+const NEGATIVE_CANCEL_RE =
+  /^(?:no|nope|nah|cancel|stop|nahi|nai|naa|mat\s+karo|ruko|thak|না|नहीं)[\s.!?,]*$/i;
 
 const AFFIRMATIVE_CONFIRM_RE =
   /^(?:please\s+)?(?:yes|yeah|yep|yup|sure|confirm|confirmed|go\s+ahead|proceed|do\s+it|ok|okay|alright|haan|haa|ha|han|ji|hanji|haan\s+ji|bilkul|theek\s+hai|thik\s+hai|kar\s+do|kardo|karo|bhej\s+do|bhejo|call\s+karo|chalao|hyan|ha\s+koro|koro|kore\s+dao|thik\s+ache|হ্যাঁ|হ্যাঁ\s+করো|করে\s+দাও|हाँ|हां|जी|हाँ\s+जी|ठीक\s+है|कर\s+दो|भेज\s+दो)[\s.!?,]*$/i;
@@ -225,6 +243,106 @@ export function isCoherentVoiceCommand(text: string): boolean {
   const cleaned = text.trim();
   if (!cleaned) return false;
   return COMMAND_COHERENCE_RE.test(cleaned) || WAKE_PHRASE_MULTILINGUAL_RE.test(cleaned);
+}
+
+/**
+ * Wake-word-free universal background utterance gate:
+ * - In quiet / normal rooms (`!mediaActive && !isHighNoise`), accepts commands, questions, and soft far-field speech.
+ * - While YouTube, Instagram Reels, WhatsApp Status, JioHotstar, VLC, or other media is playing,
+ *   filters out video dialogue, movie narration, and song lyrics while executing genuine user instructions.
+ */
+export function shouldAcceptBackgroundUtterance(
+  text: string,
+  options?: {
+    mediaActive?: boolean;
+    isHighNoise?: boolean;
+    confidence?: number;
+    hasExplicitConfidence?: boolean;
+    isLowConfidence?: boolean;
+    withinRecentInteraction?: boolean;
+    rawTranscript?: string;
+  }
+): boolean {
+  const cleaned = text.replace(/\s+/g, ' ').trim();
+  if (!cleaned || isLikelyBackgroundMusicHallucination(cleaned)) {
+    return false;
+  }
+
+  const noisyOrMedia = Boolean(options?.mediaActive || options?.isHighNoise);
+  const raw = (options?.rawTranscript || cleaned).trim();
+  const hasExplicitJarvisName = WAKE_PHRASE_MULTILINGUAL_RE.test(raw);
+  const words = cleaned.split(/\s+/).filter(Boolean);
+  const wordCount = words.length;
+  const hasActionIntent = COMMAND_COHERENCE_RE.test(cleaned);
+  const hasAffirmOrCancel =
+    isAffirmativeConfirmationUtterance(cleaned) || NEGATIVE_CANCEL_RE.test(cleaned);
+
+  if (!noisyOrMedia) {
+    // In quiet rooms, remain ultra-responsive; drop only 1-char scraps or weak 1-word incoherent noise.
+    if (countMeaningfulChars(cleaned) < 2) return false;
+    if (
+      wordCount <= 1 &&
+      !hasExplicitJarvisName &&
+      !hasActionIntent &&
+      !hasAffirmOrCancel &&
+      options?.hasExplicitConfidence &&
+      (options.confidence ?? 1) < 0.52
+    ) {
+      return false;
+    }
+    return true;
+  }
+
+  // Always accept when user explicitly said JARVIS's name
+  if (hasExplicitJarvisName) {
+    return true;
+  }
+
+  // Accept short confirmations or cancellations right after JARVIS asked/spoke
+  if (options?.withinRecentInteraction && hasAffirmOrCancel) {
+    return true;
+  }
+
+  // Drop common YouTube/Reels/movie phrases ("welcome back", "like and share subscribe", "call me")
+  if (MEDIA_PHRASE_FALSE_POSITIVE_RE.test(cleaned)) {
+    return false;
+  }
+
+  // When speaker media is playing, drop monologues/dialogues (>14 words) lacking an explicit JARVIS prefix
+  if (wordCount > 14) {
+    return false;
+  }
+
+  const hasStrongDeviceCue = STRONG_DEVICE_INTENT_RE.test(cleaned);
+  const startsWithCommandVerb = ENGLISH_IMPERATIVE_LEAD_RE.test(cleaned);
+
+  // Require clear command intent (strong cue anywhere, concise <= 5w command, or leading English imperative <= 8w)
+  // or a concise high-confidence direct question
+  const acceptedMediaCommand =
+    hasStrongDeviceCue ||
+    (hasActionIntent && wordCount <= 5) ||
+    (startsWithCommandVerb && wordCount <= 8);
+
+  if (!acceptedMediaCommand) {
+    const isShortDirectQuestion =
+      DIRECT_SHORT_QUESTION_RE.test(cleaned) &&
+      wordCount >= 2 &&
+      wordCount <= 8 &&
+      (!options?.hasExplicitConfidence || (options.confidence ?? 0) >= 0.76);
+    if (!isShortDirectQuestion) {
+      return false;
+    }
+  }
+
+  // Prevent single stray lyric words ("stop", "play", "open", "back") at weak confidence from firing
+  if (wordCount === 1) {
+    const confOk = Boolean(options?.hasExplicitConfidence && (options.confidence ?? 0) >= 0.68);
+    if (!confOk) {
+      return false;
+    }
+  }
+
+  return true;
 }
 
 export function isSensitiveVoiceToolCall(

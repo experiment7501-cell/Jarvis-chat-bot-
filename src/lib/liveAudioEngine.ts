@@ -701,6 +701,10 @@ export class LiveAudioEngine {
     }
   }
 
+  hasActiveOutput(): boolean {
+    return this.activeSources.size > 0;
+  }
+
   dispose(): void {
     this.disposed = true;
     this.micGeneration += 1;
