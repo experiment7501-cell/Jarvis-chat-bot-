@@ -191,6 +191,10 @@ private long screenshotStartedAtMs = 0L;
     private volatile String whatsAppCallMode = ""; // "" = send message, "video" = auto-tap Video Call
     private volatile int whatsAppSearchStage = 0; // 0 = direct/idle, 1 = need search click, 2 = typed search, 3 = chat opened
     private volatile boolean whatsAppTypedMessage = false;
+    private volatile int whatsAppTypeAttemptCount = 0;
+    private volatile int whatsAppSendAttemptCount = 0;
+    private volatile long whatsAppTypedAtMs = 0L;
+    private volatile long whatsAppSendClickedAtMs = 0L;
     private volatile boolean whatsAppVideoButtonClicked = false;
     private volatile boolean whatsAppCallMenuOpened = false;
     private volatile long whatsAppLastStepAtMs = 0L;
@@ -357,14 +361,18 @@ private long screenshotStartedAtMs = 0L;
         whatsAppExpectedMessage = expectedMessage.trim();
         whatsAppFallbackContact = fallbackContactName.trim();
         whatsAppTypedMessage = false;
+        whatsAppTypeAttemptCount = 0;
+        whatsAppSendAttemptCount = 0;
+        whatsAppTypedAtMs = 0L;
+        whatsAppSendClickedAtMs = 0L;
         whatsAppVideoButtonClicked = false;
         whatsAppCallMenuOpened = false;
         whatsAppLastStepAtMs = 0L;
         whatsAppVideoClickedAtMs = 0L;
         whatsAppSearchStage = whatsAppFallbackContact.isEmpty() ? 0 : 1;
-        whatsAppAutoSendExpiresAt = System.currentTimeMillis() + (whatsAppFallbackContact.isEmpty() ? 8500L : 14000L);
+        whatsAppAutoSendExpiresAt = System.currentTimeMillis() + (whatsAppFallbackContact.isEmpty() ? 12000L : 18500L);
         mainHandler.removeCallbacks(whatsAppSendPollRunnable);
-        mainHandler.postDelayed(whatsAppSendPollRunnable, whatsAppFallbackContact.isEmpty() ? 500L : 850L);
+        mainHandler.postDelayed(whatsAppSendPollRunnable, whatsAppFallbackContact.isEmpty() ? 450L : 800L);
     }
 
     private void armWhatsAppVideoCallInternal(String contactName, boolean directPhoneMode) {
@@ -373,6 +381,10 @@ private long screenshotStartedAtMs = 0L;
         whatsAppExpectedMessage = "";
         whatsAppFallbackContact = contactName.trim();
         whatsAppTypedMessage = false;
+        whatsAppTypeAttemptCount = 0;
+        whatsAppSendAttemptCount = 0;
+        whatsAppTypedAtMs = 0L;
+        whatsAppSendClickedAtMs = 0L;
         whatsAppVideoButtonClicked = false;
         whatsAppCallMenuOpened = false;
         whatsAppLastStepAtMs = 0L;
@@ -688,13 +700,29 @@ private long screenshotStartedAtMs = 0L;
                 scratchBounds.top < sh;
 
             if (onScreen) {
-                String txt = cleanSnippet(node.getText(), 90);
-                String desc = cleanSnippet(node.getContentDescription(), 90);
-                String shortId = extractShortId(node.getViewIdResourceName());
                 boolean clickable = node.isClickable();
                 boolean editable = node.isEditable();
                 boolean scrollable = node.isScrollable();
-                boolean meaningful = clickable || editable || !txt.isEmpty() || !desc.isEmpty();
+                String rawTxt = cleanSnippet(node.getText(), 90);
+                String desc = cleanSnippet(node.getContentDescription(), 90);
+                String shortId = extractShortId(node.getViewIdResourceName());
+                String shortIdLower = shortId.toLowerCase(Locale.ROOT);
+                // Never expose WhatsApp's send_container wrapper (its real child — voice_note_btn or send — is exposed directly)
+                boolean skipWrapper = "send_container".equals(shortIdLower);
+                // Do not expose placeholder hint text (e.g. "Message") as filled text on empty editable boxes
+                String txt = rawTxt;
+                if (editable && isEditableNodeEffectivelyEmpty(node)) {
+                    txt = "";
+                    if (desc.isEmpty()) {
+                        String hintLabel = getEditableHintLabel(node);
+                        desc = !hintLabel.isEmpty() ? "[empty input: " + hintLabel + "]" : "[empty input]";
+                    }
+                } else if (shortIdLower.contains("voice_note") || shortIdLower.contains("audio_record")) {
+                    if (desc.isEmpty()) {
+                        desc = "Voice note mic (NOT text send)";
+                    }
+                }
+                boolean meaningful = !skipWrapper && (clickable || editable || !txt.isEmpty() || !desc.isEmpty());
 
                 if (meaningful && (!txt.isEmpty() || !desc.isEmpty() || editable || (clickable && !shortId.isEmpty()))) {
                     // Avoid duplicate identical bounds + labels from wrapper containers
@@ -859,9 +887,16 @@ private long screenshotStartedAtMs = 0L;
         int sw = size[0];
         int sh = size[1];
         String needle = targetText.trim().toLowerCase(Locale.ROOT);
+        CharSequence rootPkgSeq = root.getPackageName();
+        String rootPkg = rootPkgSeq != null ? rootPkgSeq.toString() : "";
 
         BestMatch best = new BestMatch();
         try {
+            // Ironclad WhatsApp Send guard: never let click("Send") match "Hold to record, release to send"
+            if (isWhatsAppPackage(rootPkg) && isSendButtonIntent(needle)) {
+                return clickWhatsAppSendButtonOutcome(root, rootPkg);
+            }
+
             scoreClickableCandidates(root, needle, sw, sh, best, 0, new Rect(), true);
 
             if (best.node != null && best.score > 0) {
@@ -941,23 +976,29 @@ private long screenshotStartedAtMs = 0L;
                 String descL = desc.toLowerCase(Locale.ROOT);
                 String idL = shortId.toLowerCase(Locale.ROOT);
 
+                // Never let a "send" click target a voice-note / mic / record button
+                // (e.g. WhatsApp's "Voice message. Hold to record, release to send")
+                boolean blockedVoiceSendTrap = isSendButtonIntent(needle) && isVoiceOrMediaActionNode(node);
+
                 int score = 0;
                 String matchedLabel = !txt.isEmpty() ? txt : desc;
 
-                if (txtL.equals(needle) || descL.equals(needle)) {
-                    score = 130;
-                } else if (idL.equals(needle)) {
-                    score = 95;
-                    if (matchedLabel.isEmpty()) matchedLabel = shortId;
-                } else if ((!txtL.isEmpty() && txtL.startsWith(needle)) || (!descL.isEmpty() && descL.startsWith(needle))) {
-                    score = 85;
-                } else if (containsWord(txtL, needle) || containsWord(descL, needle)) {
-                    score = 72;
-                } else if ((!txtL.isEmpty() && txtL.contains(needle)) || (!descL.isEmpty() && descL.contains(needle))) {
-                    score = 52;
-                } else if (!idL.isEmpty() && idL.contains(needle)) {
-                    score = 35;
-                    if (matchedLabel.isEmpty()) matchedLabel = shortId;
+                if (!blockedVoiceSendTrap) {
+                    if (txtL.equals(needle) || descL.equals(needle)) {
+                        score = 130;
+                    } else if (idL.equals(needle)) {
+                        score = 95;
+                        if (matchedLabel.isEmpty()) matchedLabel = shortId;
+                    } else if ((!txtL.isEmpty() && txtL.startsWith(needle)) || (!descL.isEmpty() && descL.startsWith(needle))) {
+                        score = 85;
+                    } else if (containsWord(txtL, needle) || containsWord(descL, needle)) {
+                        score = 72;
+                    } else if ((!txtL.isEmpty() && txtL.contains(needle)) || (!descL.isEmpty() && descL.contains(needle))) {
+                        score = 52;
+                    } else if (!idL.isEmpty() && idL.contains(needle)) {
+                        score = 35;
+                        if (matchedLabel.isEmpty()) matchedLabel = shortId;
+                    }
                 }
 
                 if (score > 0) {
@@ -1138,7 +1179,7 @@ private long screenshotStartedAtMs = 0L;
             }
 
             if (whatsAppSearchStage == 2 && !whatsAppFallbackContact.isEmpty()) {
-                // Click matching contact/group chat row
+                // Click matching contact/group chat row (avoiding left profile avatar)
                 if ((now - whatsAppLastStepAtMs) < 420L) {
                     return false;
                 }
@@ -1146,7 +1187,7 @@ private long screenshotStartedAtMs = 0L;
                 AccessibilityNodeInfo chatRow = findWhatsAppContactRow(root, pkg, needle);
                 if (chatRow != null) {
                     try {
-                        if (performClickOnNodeOrParent(chatRow)) {
+                        if (clickWhatsAppContactRowSafely(chatRow)) {
                             whatsAppSearchStage = 3;
                             whatsAppLastStepAtMs = now;
                         }
@@ -1162,26 +1203,116 @@ private long screenshotStartedAtMs = 0L;
                 return tryAdvanceWhatsAppVideoCall(root, pkg);
             }
 
-            // Direct chat or Stage 3 (chat opened): ensure message box has text, then click Send
-            AccessibilityNodeInfo entryBox = findNodeByViewIdSuffix(root, ":id/entry");
-            if (entryBox != null) {
-                try {
-                    if (entryBox.isVisibleToUser()) {
-                        String currentText = entryBox.getText() != null ? entryBox.getText().toString().trim() : "";
-                        if (currentText.isEmpty() && !whatsAppExpectedMessage.isEmpty() && !whatsAppTypedMessage) {
-                            if (setTextOnNodeWithFallback(entryBox, whatsAppExpectedMessage)) {
-                                whatsAppTypedMessage = true;
-                                return false; // Let WhatsApp swap mic button -> Send button before next tick
+            // Direct chat or Stage 3 (chat opened): locate genuine WhatsApp message composer first
+            AccessibilityNodeInfo entryBox = findWhatsAppComposerEntry(root, pkg);
+            if (entryBox == null) {
+                // If we accidentally landed on Contact Info / Profile screen (no composer), click "Message" to enter chat
+                if ((now - whatsAppLastStepAtMs) >= 480L && tryEnterChatFromWhatsAppProfile(root, pkg)) {
+                    whatsAppLastStepAtMs = now;
+                    return false;
+                }
+                // If still transitioning on Chats/Search list after tapping a row, retry tapping the matching row
+                if (whatsAppSearchStage == 3 && !whatsAppFallbackContact.isEmpty()
+                        && isWhatsAppChatOrSearchList(root)
+                        && (now - whatsAppLastStepAtMs) >= 1100L) {
+                    AccessibilityNodeInfo retryRow = findWhatsAppContactRow(root, pkg, whatsAppFallbackContact.toLowerCase(Locale.ROOT));
+                    if (retryRow != null) {
+                        try {
+                            if (clickWhatsAppContactRowSafely(retryRow)) {
+                                whatsAppLastStepAtMs = now;
                             }
+                        } finally {
+                            safeRecycleIfNotRoot(retryRow, root);
                         }
                     }
-                } finally {
-                    safeRecycleIfNotRoot(entryBox, root);
                 }
+                // GOLDEN INVARIANT: Never attempt to click Send when no chat composer is visible
+                return false;
             }
 
-            // Locate genuine WhatsApp Send button (NEVER tap the voice-note mic button)
-            return clickWhatsAppSendButtonVerified(root, pkg);
+            try {
+                // Extract ONLY real non-hint text (never treat placeholder "Message" as typed text!)
+                String realText = getEffectiveEditableText(entryBox);
+
+                // Post-send verification: if we already tapped verified Send and the box is now empty, we are 100% done!
+                if (whatsAppSendClickedAtMs > 0L) {
+                    if (realText.isEmpty()) {
+                        return true;
+                    }
+                    if ((now - whatsAppSendClickedAtMs) < 950L) {
+                        return false; // Wait for WhatsApp to clear the composer
+                    }
+                    // Send click didn't clear the box within 950ms — allow a retry if under cap
+                    if (whatsAppSendAttemptCount >= 3) {
+                        return false;
+                    }
+                    whatsAppSendClickedAtMs = 0L;
+                }
+
+                // Step A: If composer is empty, type the expected message using multi-strategy non-blocking retries.
+                // NEVER fall through to click Send while the composer is empty!
+                if (realText.isEmpty()) {
+                    if (whatsAppExpectedMessage.isEmpty()) {
+                        return false;
+                    }
+                    if (whatsAppTypedAtMs > 0L && (now - whatsAppTypedAtMs) < 380L) {
+                        return false; // Wait for previous typing strategy to settle in WhatsApp's UI
+                    }
+                    if (whatsAppTypeAttemptCount >= 6) {
+                        return false;
+                    }
+                    int attempt = whatsAppTypeAttemptCount++;
+                    whatsAppTypedAtMs = now;
+                    whatsAppTypedMessage = true;
+
+                    if (attempt == 0) {
+                        // Strategy 1: Semantic focus + ACTION_SET_TEXT
+                        setTextViaActionOnly(entryBox, whatsAppExpectedMessage);
+                    } else if (attempt == 1) {
+                        // Strategy 2: Physical tap on composer center to wake OEM EditText focus, then next tick sets text
+                        Rect entryRect = new Rect();
+                        entryBox.getBoundsInScreen(entryRect);
+                        if (entryRect.width() > 12 && entryRect.height() > 12) {
+                            dispatchTapGesture(entryRect.centerX(), entryRect.centerY(), 55L);
+                        } else {
+                            entryBox.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+                        }
+                    } else if (attempt == 2) {
+                        // Strategy 3: Retry ACTION_SET_TEXT now that touch focus is active
+                        setTextViaActionOnly(entryBox, whatsAppExpectedMessage);
+                    } else if (attempt == 3) {
+                        // Strategy 4: Clipboard + ACTION_PASTE fallback
+                        pasteTextIntoNode(entryBox, whatsAppExpectedMessage);
+                    } else if (attempt == 4) {
+                        // Strategy 5: Touch tap + focus again before final paste
+                        Rect entryRect = new Rect();
+                        entryBox.getBoundsInScreen(entryRect);
+                        if (entryRect.width() > 12 && entryRect.height() > 12) {
+                            dispatchTapGesture(entryRect.centerX(), entryRect.centerY(), 55L);
+                        }
+                    } else {
+                        // Strategy 6: Final clipboard paste attempt
+                        pasteTextIntoNode(entryBox, whatsAppExpectedMessage);
+                    }
+                    return false; // Always wait for next tick to verify text landed & Mic swapped -> Send
+                }
+
+                // Step B: Composer genuinely contains real non-hint text!
+                // Wait >= 240ms after typing so WhatsApp finishes animating Voice Note -> Send button swap.
+                if (whatsAppTypedAtMs > 0L && (now - whatsAppTypedAtMs) < 240L) {
+                    return false;
+                }
+
+                // Step C: Click ONLY a verified genuine Send button (NEVER voice_note_btn or send_container!)
+                if (clickWhatsAppSendButtonVerified(root, pkg, entryBox)) {
+                    whatsAppSendClickedAtMs = now;
+                    whatsAppSendAttemptCount++;
+                    return false; // Verify composer cleared on next poll tick
+                }
+                return false;
+            } finally {
+                safeRecycleIfNotRoot(entryBox, root);
+            }
         } catch (Exception ignored) {
             return false;
         } finally {
@@ -1650,67 +1781,586 @@ private long screenshotStartedAtMs = 0L;
         return partialMatch;
     }
 
-    private boolean clickWhatsAppSendButtonVerified(AccessibilityNodeInfo root, String pkg) {
-        int[] size = getRealScreenSize();
-        int minSendY = (int) (size[1] * 0.42f); // Send button is in composer bar (middle/bottom), never top toolbar
+    public static boolean isWhatsAppChatCurrentlyOpen() {
+        JarvisAccessibilityService svc = instance;
+        if (svc == null) return false;
+        AccessibilityNodeInfo root = svc.getRootInActiveWindow();
+        if (root == null) return false;
+        try {
+            CharSequence p = root.getPackageName();
+            String pkg = p != null ? p.toString() : "";
+            if (!isWhatsAppPackage(pkg)) return false;
+            AccessibilityNodeInfo entry = svc.findWhatsAppComposerEntry(root, pkg);
+            if (entry != null) {
+                svc.safeRecycleIfNotRoot(entry, root);
+                return true;
+            }
+            return false;
+        } catch (Exception ignored) {
+            return false;
+        } finally {
+            svc.safeRecycle(root);
+        }
+    }
 
-        String[] sendViewIds = new String[]{
-            pkg + ":id/send",
-            pkg + ":id/send_container"
-        };
-        for (String viewId : sendViewIds) {
-            List<AccessibilityNodeInfo> byId = root.findAccessibilityNodeInfosByViewId(viewId);
-            if (byId != null) {
-                boolean clicked = false;
-                for (AccessibilityNodeInfo node : byId) {
-                    if (node != null && node.isVisibleToUser() && node.isEnabled()) {
-                        Rect r = new Rect();
-                        node.getBoundsInScreen(r);
-                        CharSequence desc = node.getContentDescription();
-                        String descLower = desc != null ? desc.toString().trim().toLowerCase(Locale.ROOT) : "";
-                        // Reject voice-note mic button if WhatsApp reuses container
-                        if (descLower.contains("voice") || descLower.contains("record") || descLower.contains("mic")) {
-                            continue;
-                        }
-                        if (r.top >= minSendY && r.width() > 12 && r.height() > 12) {
-                            if (performClickOnNodeOrParent(node) || dispatchTapGesture(r.centerX(), r.centerY(), 60L)) {
-                                clicked = true;
-                                break;
-                            }
-                        }
-                    }
-                }
-                recycleNodeList(byId, null, root);
-                if (clicked) return true;
+    private static boolean isWhatsAppPackage(@Nullable String pkg) {
+        return "com.whatsapp".equals(pkg) || "com.whatsapp.w4b".equals(pkg);
+    }
+
+    private static boolean isSendButtonIntent(@Nullable String needleLower) {
+        if (needleLower == null) return false;
+        String n = needleLower.trim().toLowerCase(Locale.ROOT);
+        return "send".equals(n)
+            || "send message".equals(n)
+            || "send reply".equals(n)
+            || "send button".equals(n)
+            || "reply".equals(n)
+            || "bhejein".equals(n)
+            || "bhejo".equals(n)
+            || "भेजें".equals(n)
+            || "भेजो".equals(n)
+            || "পাঠান".equals(n)
+            || "পাঠাও".equals(n)
+            || "enviar".equals(n)
+            || "envoyer".equals(n)
+            || "senden".equals(n)
+            || "kirim".equals(n)
+            || "إرسال".equals(n)
+            || "بھیجیں".equals(n)
+            || "पाठवा".equals(n)
+            || "அனுப்பு".equals(n)
+            || "పంపు".equals(n);
+    }
+
+    /**
+     * Strictly detects voice-note / video-note / microphone / attachment / camera / emoji buttons
+     * (including WhatsApp's send_container wrapper and "Hold to record, release to send" voice note button)
+     * so text-send logic NEVER accidentally triggers voice recording on any phone or locale.
+     */
+    private boolean isVoiceOrMediaActionNode(@Nullable AccessibilityNodeInfo node) {
+        if (node == null) return false;
+        String shortId = extractShortId(node.getViewIdResourceName()).toLowerCase(Locale.ROOT);
+        if (!shortId.isEmpty()) {
+            if (shortId.equals("send_container")
+                || shortId.contains("voice")
+                || shortId.contains("audio")
+                || shortId.contains("record")
+                || shortId.contains("mic")
+                || shortId.contains("ptt")
+                || shortId.contains("camera")
+                || shortId.contains("attach")
+                || shortId.contains("emoji")
+                || shortId.contains("sticker")
+                || shortId.contains("gif")
+                || shortId.contains("payment")
+                || shortId.contains("video_note")) {
+                return true;
             }
         }
-
-        AccessibilityNodeInfo sendDescNode = findWhatsAppSendNodeByDescription(root, minSendY);
-        if (sendDescNode != null) {
-            try {
-                if (performClickOnNodeOrParent(sendDescNode)) return true;
-                Rect r = new Rect();
-                sendDescNode.getBoundsInScreen(r);
-                if (r.width() > 12 && r.height() > 12) {
-                    return dispatchTapGesture(r.centerX(), r.centerY(), 60L);
+        String desc = node.getContentDescription() != null
+            ? node.getContentDescription().toString().trim().toLowerCase(Locale.ROOT)
+            : "";
+        String txt = node.getText() != null
+            ? node.getText().toString().trim().toLowerCase(Locale.ROOT)
+            : "";
+        if (containsVoiceOrMediaKeyword(desc) || containsVoiceOrMediaKeyword(txt)) {
+            return true;
+        }
+        // Inspect direct children of small button wrappers (e.g. FrameLayout wrapping voice_note_btn)
+        int childCount = Math.min(node.getChildCount(), 4);
+        for (int i = 0; i < childCount; i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            if (child != null) {
+                try {
+                    if (child.isVisibleToUser()) {
+                        String cId = extractShortId(child.getViewIdResourceName()).toLowerCase(Locale.ROOT);
+                        String cDesc = child.getContentDescription() != null
+                            ? child.getContentDescription().toString().trim().toLowerCase(Locale.ROOT)
+                            : "";
+                        if (cId.contains("voice") || cId.contains("record") || cId.contains("mic")
+                            || cId.contains("ptt") || cId.contains("video_note")
+                            || containsVoiceOrMediaKeyword(cDesc)) {
+                            return true;
+                        }
+                    }
+                } finally {
+                    safeRecycle(child);
                 }
-            } finally {
-                safeRecycleIfNotRoot(sendDescNode, root);
             }
         }
         return false;
     }
 
-    private AccessibilityNodeInfo findWhatsAppSendNodeByDescription(AccessibilityNodeInfo node, int minSendY) {
+    private static boolean containsVoiceOrMediaKeyword(String s) {
+        if (s == null || s.isEmpty()) return false;
+        return s.contains("voice")
+            || s.contains("record")
+            || s.contains("hold to")
+            || s.contains("release to")
+            || s.contains("microphone")
+            || s.equals("mic")
+            || s.contains(" mic")
+            || s.contains("mic ")
+            || s.contains("audio")
+            || s.contains("video message")
+            || s.contains("video note")
+            || s.contains("switch to video")
+            || s.contains("switch to voice")
+            || s.contains("camera")
+            || s.contains("attach")
+            || s.contains("emoji")
+            || s.contains("sticker")
+            || s.contains("वॉइस")
+            || s.contains("ध्वनि")
+            || s.contains("रिकॉर्ड")
+            || s.contains("ऑडियो")
+            || s.contains("ভয়েস")
+            || s.contains("রেকর্ড")
+            || s.contains("অডিও")
+            || s.contains("ভিডিও নোট")
+            || s.contains("رسالة صوتية")
+            || s.contains("nota de voz")
+            || s.contains("mensaje de voz");
+    }
+
+    private static boolean isKnownEmptyComposerPlaceholder(String textLower) {
+        if (textLower == null || textLower.isEmpty()) return true;
+        String clean = textLower.replace("…", "").replace("...", "").trim();
+        return clean.equals("message")
+            || clean.equals("type a message")
+            || clean.equals("write a message")
+            || clean.equals("add a caption")
+            || clean.equals("message (disappearing)")
+            || clean.equals("reply")
+            || clean.equals("type a reply")
+            || clean.equals("send a message")
+            || clean.equals("संदेश")
+            || clean.equals("मैसेज")
+            || clean.equals("मैसेज लिखें")
+            || clean.equals("বার্তা")
+            || clean.equals("মেসেজ")
+            || clean.equals("মেসেজ লিখুন")
+            || clean.equals("mensaje")
+            || clean.equals("escribir un mensaje")
+            || clean.equals("nachricht")
+            || clean.equals("پیغام")
+            || clean.equals("رسالة")
+            || clean.equals("pesan")
+            || clean.equals("ketik pesan");
+    }
+
+    private String getEditableHintLabel(@Nullable AccessibilityNodeInfo node) {
+        if (node == null) return "";
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && node.getHintText() != null) {
+            return cleanSnippet(node.getHintText(), 40);
+        }
+        CharSequence raw = node.getText();
+        return raw != null ? cleanSnippet(raw, 40) : "";
+    }
+
+    /**
+     * Returns ONLY genuine user-typed text inside an editable node, returning "" whenever the node
+     * is empty or merely showing its placeholder hint (e.g. WhatsApp's "Message" hint).
+     */
+    private String getEffectiveEditableText(@Nullable AccessibilityNodeInfo node) {
+        if (node == null) return "";
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try {
+                if (node.isShowingHintText()) {
+                    return "";
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        CharSequence rawSeq = node.getText();
+        if (rawSeq == null) return "";
+        String raw = rawSeq.toString().trim();
+        if (raw.isEmpty()) return "";
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try {
+                CharSequence hintSeq = node.getHintText();
+                if (hintSeq != null) {
+                    String hint = hintSeq.toString().trim();
+                    if (!hint.isEmpty() && raw.equalsIgnoreCase(hint)) {
+                        return "";
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+        }
+
+        // Guard against Android builds/custom EditTexts (like WhatsApp MentionableEntry) that expose hint in getText()
+        if (isKnownEmptyComposerPlaceholder(raw.toLowerCase(Locale.ROOT))) {
+            // Only treat it as genuine text if the user literally asked to send that exact word
+            if (!whatsAppExpectedMessage.isEmpty() && raw.equalsIgnoreCase(whatsAppExpectedMessage.trim())) {
+                return raw;
+            }
+            return "";
+        }
+        return raw;
+    }
+
+    private boolean isEditableNodeEffectivelyEmpty(@Nullable AccessibilityNodeInfo node) {
+        return getEffectiveEditableText(node).isEmpty();
+    }
+
+    /**
+     * Finds the genuine WhatsApp chat composer EditText (never the top Search bar).
+     */
+    @Nullable
+    private AccessibilityNodeInfo findWhatsAppComposerEntry(AccessibilityNodeInfo root, String pkg) {
+        String[] entryIds = new String[]{
+            pkg + ":id/entry",
+            pkg + ":id/caption",
+            pkg + ":id/message_entry"
+        };
+        for (String viewId : entryIds) {
+            List<AccessibilityNodeInfo> nodes = root.findAccessibilityNodeInfosByViewId(viewId);
+            if (nodes != null) {
+                AccessibilityNodeInfo match = null;
+                for (AccessibilityNodeInfo n : nodes) {
+                    if (n != null && n.isVisibleToUser() && n.isEnabled()) {
+                        Rect r = new Rect();
+                        n.getBoundsInScreen(r);
+                        if (r.width() > 24 && r.height() > 16) {
+                            match = n;
+                            break;
+                        }
+                    }
+                }
+                recycleNodeList(nodes, match, root);
+                if (match != null) return match;
+            }
+        }
+
+        // Fallback if WhatsApp renames :id/entry in a future build: editable field in lower portion, excluding search bars
+        int[] size = getRealScreenSize();
+        int minComposerY = (int) (size[1] * 0.25f);
+        return findWhatsAppComposerFallbackRecursive(root, minComposerY);
+    }
+
+    @Nullable
+    private AccessibilityNodeInfo findWhatsAppComposerFallbackRecursive(AccessibilityNodeInfo node, int minComposerY) {
         if (node == null) return null;
-        if (node.isVisibleToUser() && node.isEnabled()) {
+        if (node.isVisibleToUser() && node.isEditable() && node.isEnabled()) {
+            String id = extractShortId(node.getViewIdResourceName()).toLowerCase(Locale.ROOT);
+            if (!id.contains("search")) {
+                Rect r = new Rect();
+                node.getBoundsInScreen(r);
+                if (r.top >= minComposerY && r.width() > 40 && r.height() > 16) {
+                    String desc = node.getContentDescription() != null
+                        ? node.getContentDescription().toString().toLowerCase(Locale.ROOT)
+                        : "";
+                    if (!desc.contains("search")) {
+                        return node;
+                    }
+                }
+            }
+        }
+        int childCount = node.getChildCount();
+        for (int i = 0; i < childCount; i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            if (child != null) {
+                AccessibilityNodeInfo match = findWhatsAppComposerFallbackRecursive(child, minComposerY);
+                if (match != null) {
+                    if (match != child) safeRecycle(child);
+                    return match;
+                }
+                safeRecycle(child);
+            }
+        }
+        return null;
+    }
+
+    private boolean isWhatsAppSearchField(@Nullable AccessibilityNodeInfo node) {
+        if (node == null) return false;
+        String id = extractShortId(node.getViewIdResourceName()).toLowerCase(Locale.ROOT);
+        if (id.contains("search")) return true;
+        String desc = node.getContentDescription() != null
+            ? node.getContentDescription().toString().toLowerCase(Locale.ROOT)
+            : "";
+        if (desc.contains("search")) return true;
+        String hint = getEditableHintLabel(node).toLowerCase(Locale.ROOT);
+        return hint.contains("search") || hint.contains("meta ai");
+    }
+
+    private boolean isWhatsAppChatComposer(@Nullable AccessibilityNodeInfo node, @Nullable String pkg) {
+        if (node == null || !isWhatsAppPackage(pkg)) return false;
+        if (isWhatsAppSearchField(node)) return false;
+        String id = extractShortId(node.getViewIdResourceName()).toLowerCase(Locale.ROOT);
+        if (id.equals("entry") || id.equals("caption") || id.equals("message_entry")) {
+            return true;
+        }
+        if (node.isEditable()) {
             Rect r = new Rect();
             node.getBoundsInScreen(r);
-            if (r.top >= minSendY) {
+            int[] size = getRealScreenSize();
+            return r.top >= (int) (size[1] * 0.25f);
+        }
+        return false;
+    }
+
+    /**
+     * Clicks a WhatsApp contact row safely on the contact name/row body (never on the left profile photo avatar).
+     */
+    private boolean clickWhatsAppContactRowSafely(AccessibilityNodeInfo chatRow) {
+        if (chatRow == null) return false;
+        if (performClickOnNodeOrParent(chatRow)) {
+            return true;
+        }
+        Rect r = new Rect();
+        chatRow.getBoundsInScreen(r);
+        if (r.width() > 20 && r.height() > 16) {
+            // Bias slightly right of the left edge to avoid profile avatar popups
+            float safeX = r.left + r.width() * 0.60f;
+            float safeY = r.centerY();
+            return dispatchTapGesture(safeX, safeY, 60L);
+        }
+        return false;
+    }
+
+    /**
+     * If WhatsApp accidentally opened a Contact Info / Profile screen instead of the Chat conversation,
+     * locate and tap the Contact Info "Message" action button to enter the chat cleanly.
+     */
+    private boolean tryEnterChatFromWhatsAppProfile(AccessibilityNodeInfo root, String pkg) {
+        if (isWhatsAppChatOrSearchList(root)) {
+            return false;
+        }
+        String[] profileMessageIds = new String[]{
+            pkg + ":id/action_message",
+            pkg + ":id/contact_info_message",
+            pkg + ":id/message_button",
+            pkg + ":id/chat_btn"
+        };
+        for (String viewId : profileMessageIds) {
+            List<AccessibilityNodeInfo> nodes = root.findAccessibilityNodeInfosByViewId(viewId);
+            if (nodes != null) {
+                boolean clicked = false;
+                for (AccessibilityNodeInfo n : nodes) {
+                    if (n != null && n.isVisibleToUser() && n.isEnabled()) {
+                        if (performClickOnNodeOrParent(n)) {
+                            clicked = true;
+                            break;
+                        }
+                    }
+                }
+                recycleNodeList(nodes, null, root);
+                if (clicked) return true;
+            }
+        }
+
+        // Only look for a Profile "Message" button if Profile markers (Audio/Video/Search/Mute/Encryption) exist
+        if (treeContainsAnyKeyword(root, new String[]{"encryption", "mute notifications", "media, links", "block", "audio", "video"})) {
+            AccessibilityNodeInfo msgBtn = findNodeByExactOrDesc(root, new String[]{
+                "message", "chat", "संदेश", "मैसेज", "মেসেজ", "বার্তা"
+            });
+            if (msgBtn != null) {
+                try {
+                    if (!msgBtn.isEditable() && performClickOnNodeOrParent(msgBtn)) {
+                        return true;
+                    }
+                } finally {
+                    safeRecycleIfNotRoot(msgBtn, root);
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Checks whether WhatsApp's voice-note/mic button is currently visible at or overlapping the candidate bounds.
+     * When true, WhatsApp is STILL in Voice Note mode and clicking that spot would activate voice recording!
+     */
+    private boolean isVoiceNoteButtonVisibleAtBounds(
+        AccessibilityNodeInfo root,
+        String pkg,
+        @Nullable Rect candidateBounds
+    ) {
+        String[] voiceIds = new String[]{
+            pkg + ":id/voice_note_btn",
+            pkg + ":id/voice_note_button",
+            pkg + ":id/audio_record_btn"
+        };
+        for (String viewId : voiceIds) {
+            List<AccessibilityNodeInfo> nodes = root.findAccessibilityNodeInfosByViewId(viewId);
+            if (nodes != null) {
+                boolean visibleConflict = false;
+                for (AccessibilityNodeInfo n : nodes) {
+                    if (n != null && n.isVisibleToUser()) {
+                        Rect vr = new Rect();
+                        n.getBoundsInScreen(vr);
+                        if (vr.width() > 8 && vr.height() > 8) {
+                            if (candidateBounds == null || Rect.intersects(vr, candidateBounds)) {
+                                visibleConflict = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+                recycleNodeList(nodes, null, root);
+                if (visibleConflict) return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean isAlignedWithComposer(@Nullable Rect candidateRect, @Nullable Rect entryRect, int screenHeight) {
+        if (candidateRect == null || candidateRect.width() <= 12 || candidateRect.height() <= 12) {
+            return false;
+        }
+        // Never click top app toolbar buttons
+        int topToolbarGuard = (int) (screenHeight * 0.22f);
+        if (candidateRect.top < topToolbarGuard) {
+            return false;
+        }
+        if (entryRect != null && entryRect.width() > 20 && entryRect.height() > 16) {
+            int maxVerticalDelta = Math.max(entryRect.height() * 2, (int) (screenHeight * 0.14f));
+            if (Math.abs(candidateRect.centerY() - entryRect.centerY()) > maxVerticalDelta) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private ActionOutcome clickWhatsAppSendButtonOutcome(AccessibilityNodeInfo root, String pkg) {
+        AccessibilityNodeInfo entryBox = findWhatsAppComposerEntry(root, pkg);
+        if (entryBox == null) {
+            return new ActionOutcome(false, "WhatsApp chat message box is not visible on screen yet.");
+        }
+        try {
+            String realText = getEffectiveEditableText(entryBox);
+            if (realText.isEmpty()) {
+                return new ActionOutcome(
+                    false,
+                    "WhatsApp message box is empty — blocked clicking Send so the voice-note microphone button is not pressed. Type the reply first."
+                );
+            }
+            if (clickWhatsAppSendButtonVerified(root, pkg, entryBox)) {
+                return new ActionOutcome(true, "Clicked verified WhatsApp Send button.");
+            }
+            return new ActionOutcome(
+                false,
+                "WhatsApp Send button is not ready yet (voice-note button protected)."
+            );
+        } finally {
+            safeRecycleIfNotRoot(entryBox, root);
+        }
+    }
+
+    private boolean clickWhatsAppSendButtonVerified(
+        AccessibilityNodeInfo root,
+        String pkg,
+        @Nullable AccessibilityNodeInfo preFoundEntry
+    ) {
+        AccessibilityNodeInfo entryBox = preFoundEntry;
+        boolean ownsEntry = false;
+        if (entryBox == null) {
+            entryBox = findWhatsAppComposerEntry(root, pkg);
+            ownsEntry = (entryBox != null);
+        }
+        if (entryBox == null) {
+            return false;
+        }
+
+        try {
+            // HARD INVARIANT #1: Composer MUST contain genuine non-hint text before Send can EVER be clicked.
+            if (isEditableNodeEffectivelyEmpty(entryBox)) {
+                return false;
+            }
+
+            Rect entryRect = new Rect();
+            entryBox.getBoundsInScreen(entryRect);
+            int[] size = getRealScreenSize();
+            int sh = size[1];
+
+            // Pass 1 (Primary, language-independent): ONLY exact `:id/send` (NEVER `:id/send_container`!)
+            List<AccessibilityNodeInfo> bySendId = root.findAccessibilityNodeInfosByViewId(pkg + ":id/send");
+            if (bySendId != null) {
+                boolean clicked = false;
+                for (AccessibilityNodeInfo node : bySendId) {
+                    if (node == null || !node.isVisibleToUser() || !node.isEnabled()) continue;
+                    if (isVoiceOrMediaActionNode(node)) continue;
+                    Rect r = new Rect();
+                    node.getBoundsInScreen(r);
+                    if (!isAlignedWithComposer(r, entryRect, sh)) continue;
+                    // HARD INVARIANT #2: Never tap if voice_note_btn is still visibly occupying this spot!
+                    if (isVoiceNoteButtonVisibleAtBounds(root, pkg, r)) continue;
+
+                    if (node.isClickable() && node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                        clicked = true;
+                        break;
+                    }
+                    if (performClickOnNodeOrParent(node)) {
+                        clicked = true;
+                        break;
+                    }
+                    if (dispatchTapGesture(r.centerX(), r.centerY(), 55L)) {
+                        clicked = true;
+                        break;
+                    }
+                }
+                recycleNodeList(bySendId, null, root);
+                if (clicked) return true;
+            }
+
+            // Pass 2 (Fallback if WhatsApp renames :id/send): Exact multilingual Send button aligned with composer
+            AccessibilityNodeInfo sendDescNode = findWhatsAppSendNodeByDescription(root, entryRect, sh);
+            if (sendDescNode != null) {
+                try {
+                    Rect r = new Rect();
+                    sendDescNode.getBoundsInScreen(r);
+                    if (!isVoiceOrMediaActionNode(sendDescNode) && !isVoiceNoteButtonVisibleAtBounds(root, pkg, r)) {
+                        if (sendDescNode.isClickable() && sendDescNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                            return true;
+                        }
+                        if (performClickOnNodeOrParent(sendDescNode)) {
+                            return true;
+                        }
+                        if (r.width() > 12 && r.height() > 12) {
+                            return dispatchTapGesture(r.centerX(), r.centerY(), 55L);
+                        }
+                    }
+                } finally {
+                    safeRecycleIfNotRoot(sendDescNode, root);
+                }
+            }
+            return false;
+        } finally {
+            if (ownsEntry) {
+                safeRecycleIfNotRoot(entryBox, root);
+            }
+        }
+    }
+
+    private AccessibilityNodeInfo findWhatsAppSendNodeByDescription(
+        AccessibilityNodeInfo node,
+        @Nullable Rect entryRect,
+        int screenHeight
+    ) {
+        if (node == null) return null;
+        if (node.isVisibleToUser() && node.isEnabled() && !node.isEditable() && !isVoiceOrMediaActionNode(node)) {
+            Rect r = new Rect();
+            node.getBoundsInScreen(r);
+            if (isAlignedWithComposer(r, entryRect, screenHeight)) {
                 CharSequence desc = node.getContentDescription();
                 if (desc != null) {
                     String d = desc.toString().trim().toLowerCase(Locale.ROOT);
-                    if ("send".equals(d) || "bhejein".equals(d) || "भेजें".equals(d)) {
+                    if ("send".equals(d)
+                        || "send message".equals(d)
+                        || "bhejein".equals(d)
+                        || "भेजें".equals(d)
+                        || "পাঠান".equals(d)
+                        || "enviar".equals(d)
+                        || "envoyer".equals(d)
+                        || "senden".equals(d)
+                        || "kirim".equals(d)
+                        || "إرسال".equals(d)
+                        || "بھیجیں".equals(d)
+                        || "पाठवा".equals(d)
+                        || "அனுப்பு".equals(d)
+                        || "పంపు".equals(d)) {
                         return node;
                     }
                 }
@@ -1724,7 +2374,7 @@ private long screenshotStartedAtMs = 0L;
         for (int i = 0; i < childCount; i++) {
             AccessibilityNodeInfo child = node.getChild(i);
             if (child != null) {
-                AccessibilityNodeInfo match = findWhatsAppSendNodeByDescription(child, minSendY);
+                AccessibilityNodeInfo match = findWhatsAppSendNodeByDescription(child, entryRect, screenHeight);
                 if (match != null) {
                     if (match != child) safeRecycle(child);
                     return match;
@@ -2021,69 +2671,239 @@ private long screenshotStartedAtMs = 0L;
     }
 
     public boolean typeText(String text, boolean submit) {
-        return typeText(text, submit, null);
+        return typeTextDetailed(text, submit, null).success;
     }
 
     public boolean typeText(String text, boolean submit, @Nullable String targetFieldHint) {
-        if (text == null) return false;
+        return typeTextDetailed(text, submit, targetFieldHint).success;
+    }
+
+    public ActionOutcome typeTextDetailed(String text, boolean submit, @Nullable String targetFieldHint) {
+        if (text == null) {
+            return new ActionOutcome(false, "No text provided to type.");
+        }
         AccessibilityNodeInfo root = getRootInActiveWindow();
-        if (root == null) return false;
+        if (root == null) {
+            return new ActionOutcome(false, "Active screen window is unavailable.");
+        }
+
+        String pkg = root.getPackageName() != null ? root.getPackageName().toString() : "";
+        boolean isWhatsApp = isWhatsAppPackage(pkg);
+        String hintLower = targetFieldHint != null ? targetFieldHint.trim().toLowerCase(Locale.ROOT) : "";
+        boolean explicitlySearching = hintLower.contains("search");
+        boolean typedIntoWhatsAppComposer = false;
+        boolean typed = false;
 
         try {
             AccessibilityNodeInfo target = null;
-            if (targetFieldHint != null && !targetFieldHint.trim().isEmpty()) {
-                target = findMatchingEditableNode(root, targetFieldHint.trim().toLowerCase(Locale.ROOT));
+            if (isWhatsApp && !explicitlySearching) {
+                // Inside WhatsApp chat, prioritize the genuine chat composer (:id/entry) so replies never miss
+                target = findWhatsAppComposerEntry(root, pkg);
+            }
+            if (target == null && !hintLower.isEmpty()) {
+                target = findMatchingEditableNode(root, hintLower);
             }
             if (target == null) {
                 AccessibilityNodeInfo focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
                 if (focused != null && focused.isEditable() && focused.isVisibleToUser()) {
                     target = focused;
+                } else {
+                    safeRecycleIfNotRoot(focused, root);
                 }
             }
             if (target == null) {
                 target = findFirstEditableNode(root);
             }
-            if (target == null) return false;
-
-            boolean typed = setTextOnNodeWithFallback(target, text);
-            if (typed && submit) {
-                triggerSubmitOnNode(root, target);
+            if (target == null) {
+                return new ActionOutcome(false, "No editable input box found on screen.");
             }
-            return typed;
+
+            try {
+                typedIntoWhatsAppComposer = isWhatsAppChatComposer(target, pkg);
+                typed = setTextOnNodeWithFallback(target, text);
+            } finally {
+                safeRecycleIfNotRoot(target, root);
+            }
         } finally {
             safeRecycle(root);
         }
+
+        if (!typed) {
+            return new ActionOutcome(false, "Failed to enter text into the input box.");
+        }
+        if (!submit) {
+            return new ActionOutcome(true, "Typed \"" + text + "\"");
+        }
+
+        // Off-main-thread verified submit on a FRESH accessibility tree (never stale pre-type root!)
+        boolean offMainThread = Looper.myLooper() != Looper.getMainLooper();
+        if (typedIntoWhatsAppComposer) {
+            if (offMainThread) {
+                sleepQuietly(280L); // Allow WhatsApp to finish swapping Voice Note -> Send button
+            }
+            for (int attempt = 0; attempt < 3; attempt++) {
+                AccessibilityNodeInfo freshRoot = getRootInActiveWindow();
+                if (freshRoot != null) {
+                    try {
+                        String freshPkg = freshRoot.getPackageName() != null ? freshRoot.getPackageName().toString() : pkg;
+                        if (isWhatsAppPackage(freshPkg)) {
+                            AccessibilityNodeInfo freshEntry = findWhatsAppComposerEntry(freshRoot, freshPkg);
+                            if (freshEntry != null) {
+                                try {
+                                    // If WhatsApp dropped the text on first attempt, re-apply via clipboard paste
+                                    if (isEditableNodeEffectivelyEmpty(freshEntry) && attempt == 0) {
+                                        pasteTextIntoNode(freshEntry, text);
+                                    } else if (!isEditableNodeEffectivelyEmpty(freshEntry)) {
+                                        if (clickWhatsAppSendButtonVerified(freshRoot, freshPkg, freshEntry)) {
+                                            return new ActionOutcome(true, "Typed and sent WhatsApp message: \"" + text + "\"");
+                                        }
+                                    }
+                                } finally {
+                                    safeRecycleIfNotRoot(freshEntry, freshRoot);
+                                }
+                            }
+                        }
+                    } finally {
+                        safeRecycle(freshRoot);
+                    }
+                }
+                if (!offMainThread) break;
+                sleepQuietly(260L);
+            }
+            return new ActionOutcome(
+                true,
+                "Typed \"" + text + "\" in WhatsApp, but Send button did not appear yet (voice-note button protected)."
+            );
+        }
+
+        // Standard apps (Search bars, Instagram, browsers, etc.): wait briefly and submit on a FRESH tree
+        if (offMainThread) {
+            sleepQuietly(180L);
+        }
+        AccessibilityNodeInfo freshRoot = getRootInActiveWindow();
+        if (freshRoot != null) {
+            try {
+                AccessibilityNodeInfo freshFocused = freshRoot.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+                try {
+                    triggerSubmitOnNode(freshRoot, freshFocused);
+                } finally {
+                    safeRecycleIfNotRoot(freshFocused, freshRoot);
+                }
+            } finally {
+                safeRecycle(freshRoot);
+            }
+        }
+        return new ActionOutcome(true, "Typed \"" + text + "\"");
+    }
+
+    private boolean setTextViaActionOnly(@Nullable AccessibilityNodeInfo node, String text) {
+        if (node == null) return false;
+        node.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
+        node.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+        Bundle args = new Bundle();
+        args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text);
+        return node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
+    }
+
+    private boolean pasteTextIntoNode(@Nullable AccessibilityNodeInfo node, String text) {
+        if (node == null) return false;
+        try {
+            node.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
+            node.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+            ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm == null) return false;
+            cm.setPrimaryClip(ClipData.newPlainText("jarvis_input", text));
+            String existing = getEffectiveEditableText(node);
+            if (!existing.isEmpty()) {
+                Bundle sel = new Bundle();
+                sel.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, 0);
+                sel.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, existing.length());
+                node.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, sel);
+            }
+            return node.performAction(AccessibilityNodeInfo.ACTION_PASTE);
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private boolean verifyNodeHasTypedText(@Nullable AccessibilityNodeInfo node, String expectedText) {
+        if (node == null || expectedText == null || expectedText.trim().isEmpty()) return false;
+        try {
+            node.refresh();
+        } catch (Exception ignored) {
+        }
+        String current = getEffectiveEditableText(node);
+        if (current.isEmpty()) return false;
+        String exp = expectedText.trim();
+        return current.equals(exp) || current.contains(exp) || exp.startsWith(current);
     }
 
     private boolean setTextOnNodeWithFallback(AccessibilityNodeInfo node, String text) {
         if (node == null) return false;
-        node.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
-        node.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+        boolean offMainThread = Looper.myLooper() != Looper.getMainLooper();
 
-        Bundle args = new Bundle();
-        args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text);
-        if (node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
+        // Strategy 1: Semantic focus + ACTION_SET_TEXT
+        boolean setOk = setTextViaActionOnly(node, text);
+        if (offMainThread) {
+            sleepQuietly(75L);
+        }
+        if (setOk && (!offMainThread || text.trim().isEmpty() || verifyNodeHasTypedText(node, text))) {
             return true;
         }
 
-        // Clipboard + ACTION_PASTE fallback for apps/WebViews that ignore ACTION_SET_TEXT
-        try {
-            ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-            if (cm != null) {
-                cm.setPrimaryClip(ClipData.newPlainText("jarvis_input", text));
-                return node.performAction(AccessibilityNodeInfo.ACTION_PASTE);
+        // Strategy 2 (Off main thread): Physical tap on input center to wake OEM EditText focus, then retry ACTION_SET_TEXT
+        if (offMainThread) {
+            Rect r = new Rect();
+            node.getBoundsInScreen(r);
+            if (r.width() > 16 && r.height() > 14) {
+                dispatchBlockingTap(r.centerX(), r.centerY(), 50L);
+                sleepQuietly(150L);
+                try {
+                    node.refresh();
+                } catch (Exception ignored) {
+                }
+                if (setTextViaActionOnly(node, text)) {
+                    sleepQuietly(75L);
+                    if (text.trim().isEmpty() || verifyNodeHasTypedText(node, text)) {
+                        return true;
+                    }
+                }
             }
-        } catch (Exception ignored) {
         }
-        return false;
+
+        // Strategy 3: Clipboard + ACTION_PASTE fallback for custom EditTexts / WebViews
+        boolean pasted = pasteTextIntoNode(node, text);
+        if (offMainThread && pasted) {
+            sleepQuietly(75L);
+            if (text.trim().isEmpty() || verifyNodeHasTypedText(node, text)) {
+                return true;
+            }
+        }
+        return setOk || pasted;
     }
 
     public boolean pressEnterOrSubmit() {
         AccessibilityNodeInfo root = getRootInActiveWindow();
         if (root == null) return false;
         try {
+            String pkg = root.getPackageName() != null ? root.getPackageName().toString() : "";
             AccessibilityNodeInfo focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
-            return triggerSubmitOnNode(root, focused);
+            try {
+                // Inside WhatsApp chat composer, Enter adds a newline by default — tap verified Send instead!
+                if (isWhatsAppPackage(pkg) && (isWhatsAppChatComposer(focused, pkg) || !isWhatsAppSearchField(focused))) {
+                    AccessibilityNodeInfo entry = findWhatsAppComposerEntry(root, pkg);
+                    if (entry != null) {
+                        try {
+                            return clickWhatsAppSendButtonVerified(root, pkg, entry);
+                        } finally {
+                            safeRecycleIfNotRoot(entry, root);
+                        }
+                    }
+                }
+                return triggerSubmitOnNode(root, focused);
+            } finally {
+                safeRecycleIfNotRoot(focused, root);
+            }
         } finally {
             safeRecycle(root);
         }
@@ -3960,6 +4780,10 @@ private long screenshotStartedAtMs = 0L;
     // =========================================================================
 
     private boolean triggerSubmitOnNode(AccessibilityNodeInfo root, AccessibilityNodeInfo focused) {
+        String pkg = root != null && root.getPackageName() != null ? root.getPackageName().toString() : "";
+        if (isWhatsAppPackage(pkg) && isWhatsAppChatComposer(focused, pkg)) {
+            return clickWhatsAppSendButtonVerified(root, pkg, focused);
+        }
         if (focused != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             if (focused.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.getId())) {
                 return true;
@@ -3968,8 +4792,14 @@ private long screenshotStartedAtMs = 0L;
         String[] submitKeywords = new String[]{"search", "send", "go", "submit", "done"};
         for (String kw : submitKeywords) {
             AccessibilityNodeInfo btn = findNodeByExactOrDesc(root, new String[]{kw});
-            if (btn != null && btn != focused && performClickOnNodeOrParent(btn)) {
-                return true;
+            if (btn != null) {
+                try {
+                    if (btn != focused && !isVoiceOrMediaActionNode(btn) && performClickOnNodeOrParent(btn)) {
+                        return true;
+                    }
+                } finally {
+                    safeRecycleIfNotRoot(btn, root);
+                }
             }
         }
         return false;

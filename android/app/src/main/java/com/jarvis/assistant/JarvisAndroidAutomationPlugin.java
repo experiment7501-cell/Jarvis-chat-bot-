@@ -2015,8 +2015,9 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                     case "type": {
                         String typeStr = !text.isEmpty() ? text : target;
                         String fieldHint = !text.isEmpty() ? target : "";
-                        ok = acc.typeText(typeStr, submit, fieldHint);
-                        msg = ok ? "Typed \"" + typeStr + "\"" : "No editable input box found on screen";
+                        JarvisAccessibilityService.ActionOutcome res = acc.typeTextDetailed(typeStr, submit, fieldHint);
+                        ok = res.success;
+                        msg = res.message;
                         break;
                     }
                     case "search": {
@@ -2728,7 +2729,17 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                 }
             }
 
-            // Mode C: Message only without recipient
+            // Mode C: Message without recipient — if a WhatsApp chat is ALREADY open on screen, reply directly in-place!
+            if (Boolean.TRUE.equals(autoSend)
+                && text != null
+                && !text.trim().isEmpty()
+                && JarvisAccessibilityService.isWhatsAppChatCurrentlyOpen()
+                && JarvisAccessibilityService.armWhatsAppAutoSend(text, "")) {
+                resolveSuccess(call, "Typing and sending WhatsApp reply in the currently open chat");
+                return;
+            }
+
+            // Fallback Mode C: Open WhatsApp contact picker with prefilled text
             String url = "whatsapp://send?text=" + Uri.encode(text != null ? text : "");
             Intent genericWa = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
             genericWa.setPackage("com.whatsapp");

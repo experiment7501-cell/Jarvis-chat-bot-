@@ -91,7 +91,7 @@ const automationToolDeclarations: FunctionDeclaration[] = [
   {
     name: 'send_whatsapp',
     description:
-      'Sends a WhatsApp message directly and automatically via Native Android Automation without asking for confirmation. Supports phonetic/spelling-tolerant contact resolution (e.g. spoken "Prabhat" matching saved "Provat"). Call search_contacts first (or pass contact_name); when resolutionMode is "auto_proceed", call send_whatsapp immediately without asking.',
+      'Sends or replies to a WhatsApp message directly and automatically via Native Android Automation without asking for confirmation. Supports phonetic/spelling-tolerant contact resolution (e.g. spoken "Prabhat" matching saved "Provat") AND direct in-place reply if a WhatsApp chat is already open on screen. Call search_contacts first when given a person’s name; when resolutionMode is "auto_proceed", call send_whatsapp immediately without asking.',
     parameters: {
       type: Type.OBJECT,
       properties: {
