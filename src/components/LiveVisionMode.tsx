@@ -301,7 +301,8 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({
       const executeCameraTools = async (calls: ToolCallItem[]) => {
         const responses: Array<{ id?: string; name: string; response: Record<string, unknown> }> = [];
         for (const call of calls) {
-          const name = call.name || 'set_assistant_language';
+          const name = (call.name || '').trim();
+          if (!name) continue;
           const result = await executeAutomationAction(name, call.args || {});
           responses.push({
             ...(call.id ? { id: call.id } : {}),
@@ -365,13 +366,19 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({
               });
             },
             onError: (msg) => {
-              if (!mountedRef.current) return;
+              if (!mountedRef.current || intentionalCloseRef.current) return;
               clearConnectTimeout();
               sessionReadyRef.current = false;
-              receivedFatalError = true;
-              setStatus('error');
-              setErrorMsg(msg || 'Live camera session failed.');
-              haptics.error();
+              const reason = msg || 'Live camera session failed.';
+              if (isFatalLiveReason(reason)) {
+                receivedFatalError = true;
+                setStatus('error');
+                setErrorMsg(reason);
+                haptics.error();
+              } else {
+                closeTransportOnly();
+                scheduleReconnect(reason);
+              }
             },
             onClose: (reason) => {
               if (!mountedRef.current || intentionalCloseRef.current) return;
@@ -399,10 +406,15 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({
             if (!mountedRef.current || intentionalCloseRef.current) return;
             clearConnectTimeout();
             sessionReadyRef.current = false;
-            receivedFatalError = true;
-            setStatus('error');
-            setErrorMsg(err instanceof Error ? err.message : 'Live camera session failed.');
-            haptics.error();
+            const reason = err instanceof Error ? err.message : 'Live camera session failed.';
+            if (isFatalLiveReason(reason)) {
+              receivedFatalError = true;
+              setStatus('error');
+              setErrorMsg(reason);
+              haptics.error();
+            } else {
+              scheduleReconnect(reason);
+            }
           });
 
         return;
@@ -459,10 +471,16 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({
           } else if (msg.type === 'error') {
             clearConnectTimeout();
             sessionReadyRef.current = false;
-            receivedFatalError = true;
-            setStatus('error');
-            setErrorMsg(msg.message || 'Live camera session failed.');
-            haptics.error();
+            const reason = msg.message || 'Live camera session failed.';
+            if (isFatalLiveReason(reason)) {
+              receivedFatalError = true;
+              setStatus('error');
+              setErrorMsg(reason);
+              haptics.error();
+            } else {
+              closeTransportOnly();
+              scheduleReconnect(reason);
+            }
           } else if (msg.type === 'closed') {
             clearConnectTimeout();
             sessionReadyRef.current = false;

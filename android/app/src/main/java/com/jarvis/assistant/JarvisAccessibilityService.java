@@ -940,45 +940,70 @@ private long screenshotStartedAtMs = 0L;
                     searchEdit = findNodeByViewIdSuffix(root, ":id/search_input");
                 }
                 if (searchEdit != null && searchEdit.isVisibleToUser()) {
-                    if (setTextOnNodeWithFallback(searchEdit, whatsAppFallbackContact)) {
-                        whatsAppSearchStage = 2;
-                        whatsAppLastStepAtMs = now;
+                    try {
+                        if (setTextOnNodeWithFallback(searchEdit, whatsAppFallbackContact)) {
+                            whatsAppSearchStage = 2;
+                            whatsAppLastStepAtMs = now;
+                        }
+                    } finally {
+                        safeRecycleIfNotRoot(searchEdit, root);
                     }
                     return false;
                 }
+                safeRecycleIfNotRoot(searchEdit, root);
+
                 // Click Search icon on WhatsApp chats header
                 AccessibilityNodeInfo searchBtn = findNodeByViewIdSuffix(root, ":id/menuitem_search");
                 if (searchBtn == null) {
                     searchBtn = findNodeByExactOrDesc(root, new String[]{"search", "ask meta ai or search"});
                 }
                 if (searchBtn != null) {
-                    if ((now - whatsAppLastStepAtMs) >= 400L && performClickOnNodeOrParent(searchBtn)) {
-                        whatsAppLastStepAtMs = now;
+                    try {
+                        if ((now - whatsAppLastStepAtMs) >= 400L && performClickOnNodeOrParent(searchBtn)) {
+                            whatsAppLastStepAtMs = now;
+                        }
+                    } finally {
+                        safeRecycleIfNotRoot(searchBtn, root);
                     }
                     return false;
                 }
 
-                // If WhatsApp resumed inside an existing chat screen:
+                // If WhatsApp resumed inside an existing chat screen (for BOTH text messaging & video call):
                 // either it's already the target contact's chat (jump to Stage 3), or back out to Chats list.
-                if ("video".equals(whatsAppCallMode)) {
-                    AccessibilityNodeInfo titleNode = findNodeByViewIdSuffix(root, ":id/conversation_contact_name");
-                    if (titleNode != null && titleNode.isVisibleToUser()) {
-                        String titleText = titleNode.getText() != null
-                            ? titleNode.getText().toString().trim().toLowerCase(Locale.ROOT)
-                            : "";
-                        String targetLower = whatsAppFallbackContact.toLowerCase(Locale.ROOT);
-                        if (!titleText.isEmpty() && (titleText.equals(targetLower) || titleText.contains(targetLower))) {
-                            whatsAppSearchStage = 3;
-                            return false;
+                AccessibilityNodeInfo titleNode = findNodeByViewIdSuffix(root, ":id/conversation_contact_name");
+                if (titleNode != null) {
+                    try {
+                        if (titleNode.isVisibleToUser()) {
+                            String titleText = titleNode.getText() != null
+                                ? titleNode.getText().toString().trim().toLowerCase(Locale.ROOT)
+                                : "";
+                            String targetLower = whatsAppFallbackContact.toLowerCase(Locale.ROOT);
+                            if (!titleText.isEmpty() && (titleText.equals(targetLower) || titleText.contains(targetLower))) {
+                                whatsAppSearchStage = 3;
+                                whatsAppLastStepAtMs = now;
+                                return false;
+                            }
+                        }
+                    } finally {
+                        safeRecycleIfNotRoot(titleNode, root);
+                    }
+                }
+                AccessibilityNodeInfo entryVisible = findNodeByViewIdSuffix(root, ":id/entry");
+                boolean insideOtherChat = entryVisible != null && entryVisible.isVisibleToUser();
+                safeRecycleIfNotRoot(entryVisible, root);
+                if (insideOtherChat && (now - whatsAppLastStepAtMs) >= 650L) {
+                    whatsAppLastStepAtMs = now;
+                    AccessibilityNodeInfo backBtn = findNodeByViewIdSuffix(root, ":id/back");
+                    boolean backedOut = false;
+                    if (backBtn != null) {
+                        try {
+                            backedOut = performClickOnNodeOrParent(backBtn);
+                        } finally {
+                            safeRecycleIfNotRoot(backBtn, root);
                         }
                     }
-                    AccessibilityNodeInfo entryVisible = findNodeByViewIdSuffix(root, ":id/entry");
-                    if (entryVisible != null && entryVisible.isVisibleToUser() && (now - whatsAppLastStepAtMs) >= 650L) {
-                        whatsAppLastStepAtMs = now;
-                        AccessibilityNodeInfo backBtn = findNodeByViewIdSuffix(root, ":id/back");
-                        if (backBtn == null || !performClickOnNodeOrParent(backBtn)) {
-                            performGlobalAction(GLOBAL_ACTION_BACK);
-                        }
+                    if (!backedOut) {
+                        performGlobalAction(GLOBAL_ACTION_BACK);
                     }
                 }
                 return false;
@@ -991,10 +1016,15 @@ private long screenshotStartedAtMs = 0L;
                 }
                 String needle = whatsAppFallbackContact.toLowerCase(Locale.ROOT);
                 AccessibilityNodeInfo chatRow = findWhatsAppContactRow(root, pkg, needle);
-                if (chatRow != null && performClickOnNodeOrParent(chatRow)) {
-                    whatsAppSearchStage = 3;
-                    whatsAppLastStepAtMs = now;
-                    return false;
+                if (chatRow != null) {
+                    try {
+                        if (performClickOnNodeOrParent(chatRow)) {
+                            whatsAppSearchStage = 3;
+                            whatsAppLastStepAtMs = now;
+                        }
+                    } finally {
+                        safeRecycleIfNotRoot(chatRow, root);
+                    }
                 }
                 return false;
             }
@@ -1006,13 +1036,19 @@ private long screenshotStartedAtMs = 0L;
 
             // Direct chat or Stage 3 (chat opened): ensure message box has text, then click Send
             AccessibilityNodeInfo entryBox = findNodeByViewIdSuffix(root, ":id/entry");
-            if (entryBox != null && entryBox.isVisibleToUser()) {
-                String currentText = entryBox.getText() != null ? entryBox.getText().toString().trim() : "";
-                if (currentText.isEmpty() && !whatsAppExpectedMessage.isEmpty() && !whatsAppTypedMessage) {
-                    if (setTextOnNodeWithFallback(entryBox, whatsAppExpectedMessage)) {
-                        whatsAppTypedMessage = true;
-                        return false; // Let WhatsApp swap mic button -> Send button before next tick
+            if (entryBox != null) {
+                try {
+                    if (entryBox.isVisibleToUser()) {
+                        String currentText = entryBox.getText() != null ? entryBox.getText().toString().trim() : "";
+                        if (currentText.isEmpty() && !whatsAppExpectedMessage.isEmpty() && !whatsAppTypedMessage) {
+                            if (setTextOnNodeWithFallback(entryBox, whatsAppExpectedMessage)) {
+                                whatsAppTypedMessage = true;
+                                return false; // Let WhatsApp swap mic button -> Send button before next tick
+                            }
+                        }
                     }
+                } finally {
+                    safeRecycleIfNotRoot(entryBox, root);
                 }
             }
 
@@ -1041,9 +1077,15 @@ private long screenshotStartedAtMs = 0L;
 
         AccessibilityNodeInfo entryBox = findNodeByViewIdSuffix(root, ":id/entry");
         boolean inChatScreen = entryBox != null && entryBox.isVisibleToUser();
+        safeRecycleIfNotRoot(entryBox, root);
 
-        // 3. If we already clicked Video Call and left the chat screen without a dialog, call has started
-        if (whatsAppVideoButtonClicked && !inChatScreen && (now - whatsAppVideoClickedAtMs) >= 750L) {
+        // 3. Guard: wait long enough (2600ms) after tapping Video Call so delayed "Start video call?"
+        // dialogs or camera/mic prompts are never skipped by premature disarming.
+        if (whatsAppVideoButtonClicked
+                && !inChatScreen
+                && !isWhatsAppChatOrSearchList(root)
+                && !hasWhatsAppConfirmationDialog(root)
+                && (now - whatsAppVideoClickedAtMs) >= 2_600L) {
             return true;
         }
 
@@ -1051,8 +1093,14 @@ private long screenshotStartedAtMs = 0L;
         if (!inChatScreen && isWhatsAppChatOrSearchList(root)) {
             if (whatsAppSearchStage == 3 && !whatsAppFallbackContact.isEmpty() && (now - whatsAppLastStepAtMs) >= 1100L) {
                 AccessibilityNodeInfo retryRow = findWhatsAppContactRow(root, pkg, whatsAppFallbackContact.toLowerCase(Locale.ROOT));
-                if (retryRow != null && performClickOnNodeOrParent(retryRow)) {
-                    whatsAppLastStepAtMs = now;
+                if (retryRow != null) {
+                    try {
+                        if (performClickOnNodeOrParent(retryRow)) {
+                            whatsAppLastStepAtMs = now;
+                        }
+                    } finally {
+                        safeRecycleIfNotRoot(retryRow, root);
+                    }
                 }
             }
             return false;
@@ -1077,16 +1125,42 @@ private long screenshotStartedAtMs = 0L;
         return false;
     }
 
+    private boolean hasWhatsAppConfirmationDialog(AccessibilityNodeInfo root) {
+        AccessibilityNodeInfo cancelBtn = findNodeByExactOrDesc(root, new String[]{"cancel", "not now", "रद्द करें", "বাতিল"});
+        if (cancelBtn != null) {
+            safeRecycleIfNotRoot(cancelBtn, root);
+            return true;
+        }
+        AccessibilityNodeInfo dialogBtn2 = findNodeByViewIdSuffix(root, "android:id/button2");
+        if (dialogBtn2 != null) {
+            safeRecycleIfNotRoot(dialogBtn2, root);
+            return true;
+        }
+        return false;
+    }
+
     private boolean isWhatsAppChatOrSearchList(AccessibilityNodeInfo root) {
-        return findNodeByViewIdSuffix(root, ":id/search_src_text") != null
-            || findNodeByViewIdSuffix(root, ":id/search_input") != null
-            || findNodeByViewIdSuffix(root, ":id/menuitem_search") != null
-            || findNodeByViewIdSuffix(root, ":id/conversations_row_contact_name") != null;
+        String[] listIds = new String[]{
+            ":id/search_src_text",
+            ":id/search_input",
+            ":id/menuitem_search",
+            ":id/conversations_row_contact_name"
+        };
+        for (String suffix : listIds) {
+            AccessibilityNodeInfo found = findNodeByViewIdSuffix(root, suffix);
+            if (found != null) {
+                safeRecycleIfNotRoot(found, root);
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean isWhatsAppActiveCallScreen(AccessibilityNodeInfo root, String pkg) {
         AccessibilityNodeInfo entryBox = findNodeByViewIdSuffix(root, ":id/entry");
-        if (entryBox != null && entryBox.isVisibleToUser()) {
+        boolean inChat = entryBox != null && entryBox.isVisibleToUser();
+        safeRecycleIfNotRoot(entryBox, root);
+        if (inChat) {
             return false;
         }
         String[] callScreenIds = new String[]{
@@ -1101,20 +1175,31 @@ private long screenshotStartedAtMs = 0L;
         for (String viewId : callScreenIds) {
             List<AccessibilityNodeInfo> nodes = root.findAccessibilityNodeInfosByViewId(viewId);
             if (nodes != null) {
+                boolean matched = false;
                 for (AccessibilityNodeInfo n : nodes) {
                     if (n != null && n.isVisibleToUser()) {
-                        return true;
+                        matched = true;
+                        break;
                     }
                 }
+                recycleNodeList(nodes, null, root);
+                if (matched) return true;
             }
         }
-        return findNodeByExactOrDesc(root, new String[]{"end call", "leave call", "calling…", "calling...", "ringing"}) != null;
+        AccessibilityNodeInfo callStatusNode = findNodeByExactOrDesc(
+            root,
+            new String[]{"end call", "leave call", "calling…", "calling...", "ringing"}
+        );
+        if (callStatusNode != null) {
+            safeRecycleIfNotRoot(callStatusNode, root);
+            return true;
+        }
+        return false;
     }
 
     private boolean tryConfirmWhatsAppVideoDialog(AccessibilityNodeInfo root, String pkg) {
         // Check if this window actually looks like a WhatsApp confirmation dialog (Cancel button or video-call modal)
-        boolean hasCancel = findNodeByExactOrDesc(root, new String[]{"cancel", "not now", "रद्द करें", "বাতিল"}) != null
-            || findNodeByViewIdSuffix(root, "android:id/button2") != null;
+        boolean hasCancel = hasWhatsAppConfirmationDialog(root);
         if (!hasCancel && !whatsAppVideoButtonClicked) {
             return false;
         }
@@ -1135,14 +1220,20 @@ private long screenshotStartedAtMs = 0L;
         for (String viewId : positiveIds) {
             List<AccessibilityNodeInfo> nodes = root.findAccessibilityNodeInfosByViewId(viewId);
             if (nodes != null) {
+                boolean clicked = false;
                 for (AccessibilityNodeInfo n : nodes) {
                     if (n != null && n.isVisibleToUser() && n.isEnabled()) {
                         String txt = n.getText() != null ? n.getText().toString().trim().toLowerCase(Locale.ROOT) : "";
                         if (txt.isEmpty() || txt.contains("call") || txt.contains("start") || txt.contains("continue") || txt.contains("कॉल") || txt.contains("কল")) {
-                            if (performClickOnNodeOrParent(n)) return true;
+                            if (performClickOnNodeOrParent(n)) {
+                                clicked = true;
+                                break;
+                            }
                         }
                     }
                 }
+                recycleNodeList(nodes, null, root);
+                if (clicked) return true;
             }
         }
 
@@ -1150,11 +1241,17 @@ private long screenshotStartedAtMs = 0L;
             AccessibilityNodeInfo confirmBtn = findNodeByExactOrDesc(root, new String[]{
                 "call", "video call", "start", "start video call", "continue", "कॉल करें", "कॉल", "কল করুন"
             });
-            if (confirmBtn != null && confirmBtn.isEnabled()) {
-                CharSequence cls = confirmBtn.getClassName();
-                String clsStr = cls != null ? cls.toString() : "";
-                if (clsStr.endsWith("Button") || confirmBtn.isClickable()) {
-                    return performClickOnNodeOrParent(confirmBtn);
+            if (confirmBtn != null) {
+                try {
+                    if (confirmBtn.isEnabled()) {
+                        CharSequence cls = confirmBtn.getClassName();
+                        String clsStr = cls != null ? cls.toString() : "";
+                        if (clsStr.endsWith("Button") || confirmBtn.isClickable()) {
+                            return performClickOnNodeOrParent(confirmBtn);
+                        }
+                    }
+                } finally {
+                    safeRecycleIfNotRoot(confirmBtn, root);
                 }
             }
         }
@@ -1201,6 +1298,7 @@ private long screenshotStartedAtMs = 0L;
         for (String viewId : videoCallIds) {
             List<AccessibilityNodeInfo> nodes = root.findAccessibilityNodeInfosByViewId(viewId);
             if (nodes != null) {
+                boolean clicked = false;
                 for (AccessibilityNodeInfo node : nodes) {
                     if (node != null && node.isVisibleToUser() && node.isEnabled()) {
                         String desc = node.getContentDescription() != null
@@ -1209,14 +1307,20 @@ private long screenshotStartedAtMs = 0L;
                         if (desc.contains("voice") || desc.contains("audio")) {
                             continue;
                         }
-                        if (performClickOnNodeOrParent(node)) return true;
+                        if (performClickOnNodeOrParent(node)) {
+                            clicked = true;
+                            break;
+                        }
                         Rect r = new Rect();
                         node.getBoundsInScreen(r);
                         if (r.width() > 12 && r.height() > 12 && dispatchTapGesture(r.centerX(), r.centerY(), 60L)) {
-                            return true;
+                            clicked = true;
+                            break;
                         }
                     }
                 }
+                recycleNodeList(nodes, null, root);
+                if (clicked) return true;
             }
         }
 
@@ -1225,11 +1329,15 @@ private long screenshotStartedAtMs = 0L;
         int maxAllowedTopPx = (inChatScreen && !whatsAppCallMenuOpened) ? (int) (sh * 0.28f) : (int) (sh * 0.92f);
         AccessibilityNodeInfo videoNode = findWhatsAppVideoCallNode(root, maxAllowedTopPx, !inChatScreen);
         if (videoNode != null) {
-            if (performClickOnNodeOrParent(videoNode)) return true;
-            Rect r = new Rect();
-            videoNode.getBoundsInScreen(r);
-            if (r.width() > 12 && r.height() > 12 && dispatchTapGesture(r.centerX(), r.centerY(), 60L)) {
-                return true;
+            try {
+                if (performClickOnNodeOrParent(videoNode)) return true;
+                Rect r = new Rect();
+                videoNode.getBoundsInScreen(r);
+                if (r.width() > 12 && r.height() > 12 && dispatchTapGesture(r.centerX(), r.centerY(), 60L)) {
+                    return true;
+                }
+            } finally {
+                safeRecycleIfNotRoot(videoNode, root);
             }
         }
 
@@ -1237,17 +1345,21 @@ private long screenshotStartedAtMs = 0L;
         if (inChatScreen && !whatsAppCallMenuOpened) {
             AccessibilityNodeInfo callMenuNode = findWhatsAppUnifiedCallMenuButton(root, pkg, sw, sh);
             if (callMenuNode != null) {
-                boolean clicked = performClickOnNodeOrParent(callMenuNode);
-                if (!clicked) {
-                    Rect r = new Rect();
-                    callMenuNode.getBoundsInScreen(r);
-                    if (r.width() > 12 && r.height() > 12) {
-                        clicked = dispatchTapGesture(r.centerX(), r.centerY(), 60L);
+                try {
+                    boolean clicked = performClickOnNodeOrParent(callMenuNode);
+                    if (!clicked) {
+                        Rect r = new Rect();
+                        callMenuNode.getBoundsInScreen(r);
+                        if (r.width() > 12 && r.height() > 12) {
+                            clicked = dispatchTapGesture(r.centerX(), r.centerY(), 60L);
+                        }
                     }
-                }
-                if (clicked) {
-                    whatsAppCallMenuOpened = true;
-                    whatsAppLastStepAtMs = System.currentTimeMillis();
+                    if (clicked) {
+                        whatsAppCallMenuOpened = true;
+                        whatsAppLastStepAtMs = System.currentTimeMillis();
+                    }
+                } finally {
+                    safeRecycleIfNotRoot(callMenuNode, root);
                 }
             }
         }
@@ -1318,15 +1430,19 @@ private long screenshotStartedAtMs = 0L;
         for (String viewId : callMenuIds) {
             List<AccessibilityNodeInfo> nodes = root.findAccessibilityNodeInfosByViewId(viewId);
             if (nodes != null) {
+                AccessibilityNodeInfo matched = null;
                 for (AccessibilityNodeInfo n : nodes) {
                     if (n != null && n.isVisibleToUser() && n.isEnabled()) {
                         Rect r = new Rect();
                         n.getBoundsInScreen(r);
                         if (r.top <= maxTopPx && r.centerX() >= minCenterX) {
-                            return n;
+                            matched = n;
+                            break;
                         }
                     }
                 }
+                recycleNodeList(nodes, matched, root);
+                if (matched != null) return matched;
             }
         }
         return findToolbarNodeByExactDesc(root, new String[]{"call"}, maxTopPx, minCenterX);
@@ -1378,12 +1494,14 @@ private long screenshotStartedAtMs = 0L;
         for (String id : rowIds) {
             List<AccessibilityNodeInfo> nodes = root.findAccessibilityNodeInfosByViewId(id);
             if (nodes != null) {
+                AccessibilityNodeInfo exactMatch = null;
                 for (AccessibilityNodeInfo n : nodes) {
                     if (n != null && n.isVisibleToUser()) {
                         String t = n.getText() != null ? n.getText().toString().trim().toLowerCase(Locale.ROOT) : "";
                         if (!t.isEmpty()) {
                             if (t.equals(needleLower)) {
-                                return n;
+                                exactMatch = n;
+                                break;
                             }
                             if (partialMatch == null && (t.contains(needleLower) || needleLower.contains(t))) {
                                 partialMatch = n;
@@ -1391,6 +1509,14 @@ private long screenshotStartedAtMs = 0L;
                         }
                     }
                 }
+                if (exactMatch != null) {
+                    if (partialMatch != null && partialMatch != exactMatch) {
+                        safeRecycleIfNotRoot(partialMatch, root);
+                    }
+                    recycleNodeList(nodes, exactMatch, root);
+                    return exactMatch;
+                }
+                recycleNodeList(nodes, partialMatch, root);
             }
         }
         return partialMatch;
@@ -1407,6 +1533,7 @@ private long screenshotStartedAtMs = 0L;
         for (String viewId : sendViewIds) {
             List<AccessibilityNodeInfo> byId = root.findAccessibilityNodeInfosByViewId(viewId);
             if (byId != null) {
+                boolean clicked = false;
                 for (AccessibilityNodeInfo node : byId) {
                     if (node != null && node.isVisibleToUser() && node.isEnabled()) {
                         Rect r = new Rect();
@@ -1418,21 +1545,29 @@ private long screenshotStartedAtMs = 0L;
                             continue;
                         }
                         if (r.top >= minSendY && r.width() > 12 && r.height() > 12) {
-                            if (performClickOnNodeOrParent(node)) return true;
-                            if (dispatchTapGesture(r.centerX(), r.centerY(), 60L)) return true;
+                            if (performClickOnNodeOrParent(node) || dispatchTapGesture(r.centerX(), r.centerY(), 60L)) {
+                                clicked = true;
+                                break;
+                            }
                         }
                     }
                 }
+                recycleNodeList(byId, null, root);
+                if (clicked) return true;
             }
         }
 
         AccessibilityNodeInfo sendDescNode = findWhatsAppSendNodeByDescription(root, minSendY);
         if (sendDescNode != null) {
-            if (performClickOnNodeOrParent(sendDescNode)) return true;
-            Rect r = new Rect();
-            sendDescNode.getBoundsInScreen(r);
-            if (r.width() > 12 && r.height() > 12) {
-                return dispatchTapGesture(r.centerX(), r.centerY(), 60L);
+            try {
+                if (performClickOnNodeOrParent(sendDescNode)) return true;
+                Rect r = new Rect();
+                sendDescNode.getBoundsInScreen(r);
+                if (r.width() > 12 && r.height() > 12) {
+                    return dispatchTapGesture(r.centerX(), r.centerY(), 60L);
+                }
+            } finally {
+                safeRecycleIfNotRoot(sendDescNode, root);
             }
         }
         return false;
@@ -1462,7 +1597,11 @@ private long screenshotStartedAtMs = 0L;
             AccessibilityNodeInfo child = node.getChild(i);
             if (child != null) {
                 AccessibilityNodeInfo match = findWhatsAppSendNodeByDescription(child, minSendY);
-                if (match != null) return match;
+                if (match != null) {
+                    if (match != child) safeRecycle(child);
+                    return match;
+                }
+                safeRecycle(child);
             }
         }
         return null;
@@ -1488,11 +1627,15 @@ private long screenshotStartedAtMs = 0L;
 
             AccessibilityNodeInfo videoNode = findYouTubeFirstVideoNode(root, sw, minTopPx, maxTopPx);
             if (videoNode != null) {
-                if (performClickOnNodeOrParent(videoNode)) return true;
-                Rect r = new Rect();
-                videoNode.getBoundsInScreen(r);
-                if (r.width() > 200 && r.height() > 120) {
-                    return dispatchTapGesture(r.centerX(), r.centerY(), 60L);
+                try {
+                    if (performClickOnNodeOrParent(videoNode)) return true;
+                    Rect r = new Rect();
+                    videoNode.getBoundsInScreen(r);
+                    if (r.width() > 200 && r.height() > 120) {
+                        return dispatchTapGesture(r.centerX(), r.centerY(), 60L);
+                    }
+                } finally {
+                    safeRecycleIfNotRoot(videoNode, root);
                 }
             }
             return false;
@@ -1534,7 +1677,11 @@ private long screenshotStartedAtMs = 0L;
             AccessibilityNodeInfo child = node.getChild(i);
             if (child != null) {
                 AccessibilityNodeInfo match = findYouTubeFirstVideoNode(child, sw, minTopPx, maxTopPx);
-                if (match != null) return match;
+                if (match != null) {
+                    if (match != child) safeRecycle(child);
+                    return match;
+                }
+                safeRecycle(child);
             }
         }
         return null;
@@ -2019,6 +2166,25 @@ private long screenshotStartedAtMs = 0L;
         mainHandler.removeCallbacksAndMessages(null);
         screenshotExecutor.shutdownNow();
         super.onDestroy();
+    }
+
+    private void safeRecycleIfNotRoot(@Nullable AccessibilityNodeInfo node, @Nullable AccessibilityNodeInfo root) {
+        if (node != null && node != root) {
+            safeRecycle(node);
+        }
+    }
+
+    private void recycleNodeList(
+        @Nullable List<AccessibilityNodeInfo> nodes,
+        @Nullable AccessibilityNodeInfo keep,
+        @Nullable AccessibilityNodeInfo root
+    ) {
+        if (nodes == null) return;
+        for (AccessibilityNodeInfo n : nodes) {
+            if (n != null && n != keep && n != root) {
+                safeRecycle(n);
+            }
+        }
     }
 
     private void safeRecycle(AccessibilityNodeInfo node) {

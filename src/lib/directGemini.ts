@@ -642,7 +642,168 @@ export async function streamChatDirect(
 ): Promise<void> {
   const ai = new GoogleGenAI({ apiKey, apiVersion: 'v1beta' });
 
+  const executeAttempt = async (model: string, attemptSearch: boolean): Promise<void> => {
+    const attemptAbort = new AbortController();
+    const onExternalAbort = () => attemptAbort.abort();
+    if (options.signal) {
+      if (options.signal.aborted) {
+        attemptAbort.abort();
+        throw new DOMException('Aborted', 'AbortError');
+      }
+      options.signal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+
+    const raceWithTimeout = <T,>(promise: Promise<T>, ms: number, label: string): Promise<T> =>
+      new Promise<T>((resolve, reject) => {
+        const timer = setTimeout(() => {
+          attemptAbort.abort();
+          reject(new Error(`STREAM_TIMEOUT: ${label} after ${ms}ms`));
+        }, ms);
+        promise.then(
+          (val) => {
+            clearTimeout(timer);
+            resolve(val);
+          },
+          (err) => {
+            clearTimeout(timer);
+            reject(err);
+          }
+        );
+      });
+
+    const isHydrogen = model === 'gemini-4-hydrogen';
+    const isFlashLite = model === 'gemini-3.1-flash-lite';
+    const tools: Array<Record<string, unknown>> = [];
+    if (attemptSearch) tools.push({ googleSearch: {} });
+    if (options.enableHardwareTools) {
+      tools.push({ functionDeclarations: automationToolDeclarations });
+    } else {
+      tools.push({ functionDeclarations: languageOnlyToolDeclarations });
+    }
+
+    const cfg: Record<string, unknown> = {
+      systemInstruction: buildChatSystemInstruction(options.memoryContext, options.language),
+      abortSignal: attemptAbort.signal,
+    };
+    if (isFlashLite) {
+      cfg.thinkingConfig = { thinkingLevel: ThinkingLevel.MINIMAL };
+    } else if (isHydrogen) {
+      cfg.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
+    }
+    if (tools.length > 0) cfg.tools = tools;
+    if (attemptSearch) {
+      cfg.toolConfig = { includeServerSideToolInvocations: true };
+    }
+
+    let emittedAnyDelta = false;
+    const groundingUrls: GroundingSource[] = [];
+    const seenUris = new Set<string>();
+    const pendingCalls: ToolCallItem[] = [];
+    const seenCallKeys = new Set<string>();
+    const accumulatedModelParts: unknown[] = [];
+
+    try {
+      const responseStream = await raceWithTimeout(
+        ai.models.generateContentStream({
+          model,
+          contents: options.contents as any,
+          config: cfg,
+        }),
+        15000,
+        `${model} connect`
+      );
+
+      const iterator = responseStream[Symbol.asyncIterator]();
+      while (true) {
+        if (options.signal?.aborted) {
+          attemptAbort.abort();
+          throw new DOMException('Aborted', 'AbortError');
+        }
+
+        const timeoutMs = emittedAnyDelta ? 20000 : 15000;
+        const nextResult = await raceWithTimeout(iterator.next(), timeoutMs, `${model} chunk`);
+        if (nextResult.done) break;
+        const chunk = nextResult.value;
+
+        if (options.signal?.aborted) {
+          attemptAbort.abort();
+          throw new DOMException('Aborted', 'AbortError');
+        }
+
+        if (chunk.text) {
+          emittedAnyDelta = true;
+          options.onDelta(chunk.text);
+        }
+
+        const candidateParts = chunk.candidates?.[0]?.content?.parts;
+        if (Array.isArray(candidateParts) && candidateParts.length > 0) {
+          for (const part of candidateParts) {
+            const p = part as Record<string, unknown>;
+            const hasPayload =
+              (typeof p.text === 'string' && p.text.length > 0) ||
+              Boolean(p.functionCall) ||
+              Boolean(p.thoughtSignature) ||
+              Boolean(p.inlineData) ||
+              Boolean(p.executableCode) ||
+              Boolean(p.codeExecutionResult);
+            if (hasPayload) {
+              accumulatedModelParts.push(part);
+            }
+          }
+        }
+
+        const calls = chunk.functionCalls;
+        if (calls && calls.length > 0) {
+          for (const c of calls) {
+            const key = c.id || `${c.name}:${JSON.stringify(c.args || {})}`;
+            if (!seenCallKeys.has(key)) {
+              seenCallKeys.add(key);
+              pendingCalls.push({
+                id: c.id,
+                name: c.name,
+                args: (c.args as Record<string, unknown>) || {},
+              });
+            }
+          }
+        }
+
+        const chunks = chunk.candidates?.[0]?.groundingMetadata?.groundingChunks;
+        if (Array.isArray(chunks)) {
+          for (const c of chunks) {
+            const web = (c as { web?: { uri?: string; title?: string } }).web;
+            if (web?.uri && !seenUris.has(web.uri)) {
+              seenUris.add(web.uri);
+              groundingUrls.push({ uri: web.uri, title: web.title || web.uri });
+            }
+          }
+        }
+      }
+
+      if (groundingUrls.length > 0) {
+        options.onGrounding?.(groundingUrls);
+      }
+      if (pendingCalls.length > 0) {
+        options.onToolCall?.(
+          pendingCalls,
+          accumulatedModelParts.length > 0
+            ? ({ role: 'model', parts: accumulatedModelParts } as ChatContentTurn)
+            : null
+        );
+      }
+    } catch (err) {
+      if (emittedAnyDelta && err && typeof err === 'object') {
+        (err as { __emittedDelta?: boolean }).__emittedDelta = true;
+      }
+      throw err;
+    } finally {
+      if (options.signal) {
+        options.signal.removeEventListener('abort', onExternalAbort);
+      }
+    }
+  };
+
   let lastErr: unknown;
+  let lastViableModel: string | null = null;
   const orderedModels = getOrderedDirectModels();
 
   for (const model of orderedModels) {
@@ -654,119 +815,22 @@ export async function streamChatDirect(
         throw new DOMException('Aborted', 'AbortError');
       }
 
-      const isHydrogen = model === 'gemini-4-hydrogen';
-      const isFlashLite = model === 'gemini-3.1-flash-lite';
-      const tools: Array<Record<string, unknown>> = [];
-      if (attemptSearch) tools.push({ googleSearch: {} });
-      if (options.enableHardwareTools) {
-        tools.push({ functionDeclarations: automationToolDeclarations });
-      } else {
-        tools.push({ functionDeclarations: languageOnlyToolDeclarations });
-      }
-
-      const cfg: Record<string, unknown> = {
-        systemInstruction: buildChatSystemInstruction(options.memoryContext, options.language),
-        ...(options.signal ? { abortSignal: options.signal } : {}),
-      };
-      if (isFlashLite) {
-        cfg.thinkingConfig = { thinkingLevel: ThinkingLevel.MINIMAL };
-      } else if (isHydrogen) {
-        cfg.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
-      }
-      if (tools.length > 0) cfg.tools = tools;
-      if (attemptSearch) {
-        cfg.toolConfig = { includeServerSideToolInvocations: true };
-      }
-
-      let emittedAnyDelta = false;
-      const groundingUrls: GroundingSource[] = [];
-      const seenUris = new Set<string>();
-      const pendingCalls: ToolCallItem[] = [];
-      const seenCallKeys = new Set<string>();
-      const accumulatedModelParts: unknown[] = [];
-
       try {
-        const responseStream = await ai.models.generateContentStream({
-          model,
-          contents: options.contents as any,
-          config: cfg,
-        });
-
-        for await (const chunk of responseStream) {
-          if (options.signal?.aborted) {
-            throw new DOMException('Aborted', 'AbortError');
-          }
-
-          if (chunk.text) {
-            emittedAnyDelta = true;
-            options.onDelta(chunk.text);
-          }
-
-          const candidateParts = chunk.candidates?.[0]?.content?.parts;
-          if (Array.isArray(candidateParts) && candidateParts.length > 0) {
-            for (const part of candidateParts) {
-              const p = part as Record<string, unknown>;
-              const hasPayload =
-                (typeof p.text === 'string' && p.text.length > 0) ||
-                Boolean(p.functionCall) ||
-                Boolean(p.thoughtSignature) ||
-                Boolean(p.inlineData) ||
-                Boolean(p.executableCode) ||
-                Boolean(p.codeExecutionResult);
-              if (hasPayload) {
-                accumulatedModelParts.push(part);
-              }
-            }
-          }
-
-          const calls = chunk.functionCalls;
-          if (calls && calls.length > 0) {
-            for (const c of calls) {
-              const key = c.id || `${c.name}:${JSON.stringify(c.args || {})}`;
-              if (!seenCallKeys.has(key)) {
-                seenCallKeys.add(key);
-                pendingCalls.push({
-                  id: c.id,
-                  name: c.name,
-                  args: (c.args as Record<string, unknown>) || {},
-                });
-              }
-            }
-          }
-
-          const chunks = chunk.candidates?.[0]?.groundingMetadata?.groundingChunks;
-          if (Array.isArray(chunks)) {
-            for (const c of chunks) {
-              const web = (c as { web?: { uri?: string; title?: string } }).web;
-              if (web?.uri && !seenUris.has(web.uri)) {
-                seenUris.add(web.uri);
-                groundingUrls.push({ uri: web.uri, title: web.title || web.uri });
-              }
-            }
-          }
-        }
-
-        if (groundingUrls.length > 0) {
-          options.onGrounding?.(groundingUrls);
-        }
-        if (pendingCalls.length > 0) {
-          options.onToolCall?.(
-            pendingCalls,
-            accumulatedModelParts.length > 0
-              ? ({ role: 'model', parts: accumulatedModelParts } as ChatContentTurn)
-              : null
-          );
-        }
+        await executeAttempt(model, attemptSearch);
         return;
       } catch (err) {
         if ((err as Error)?.name === 'AbortError' || options.signal?.aborted) {
           throw err;
         }
-        if (emittedAnyDelta) {
+        if ((err as { __emittedDelta?: boolean })?.__emittedDelta) {
           throw createDirectError(err);
         }
         lastErr = err;
         const raw = err instanceof Error ? err.message : String(err);
+        const isNotFound = raw.includes('404') || raw.includes('NOT_FOUND');
+        if (!isNotFound) {
+          lastViableModel = lastViableModel ?? model;
+        }
         const isInvalidArg = raw.includes('400') || raw.includes('INVALID_ARGUMENT');
         if (isInvalidArg && attemptSearch && options.enableHardwareTools) {
           // Retry same model without combined Google Search + custom functionDeclarations
@@ -774,17 +838,38 @@ export async function streamChatDirect(
         }
         if (
           isInvalidArg ||
+          isNotFound ||
+          raw.includes('STREAM_TIMEOUT') ||
           raw.includes('429') ||
           raw.includes('RESOURCE_EXHAUSTED') ||
           raw.includes('503') ||
-          raw.includes('UNAVAILABLE') ||
-          raw.includes('404') ||
-          raw.includes('NOT_FOUND')
+          raw.includes('UNAVAILABLE')
         ) {
           markDirectModelFailure(model, raw);
           break;
         }
         throw createDirectError(err);
+      }
+    }
+  }
+
+  const lastRaw = lastErr instanceof Error ? lastErr.message : String(lastErr ?? '');
+  if (
+    lastViableModel &&
+    !options.signal?.aborted &&
+    (lastRaw.includes('503') ||
+      lastRaw.includes('UNAVAILABLE') ||
+      lastRaw.includes('429') ||
+      lastRaw.includes('RESOURCE_EXHAUSTED') ||
+      lastRaw.includes('STREAM_TIMEOUT'))
+  ) {
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    if (!options.signal?.aborted) {
+      try {
+        await executeAttempt(lastViableModel, false);
+        return;
+      } catch (retryErr) {
+        lastErr = retryErr;
       }
     }
   }
@@ -1052,6 +1137,7 @@ export async function connectDirectLiveSession(params: {
     session = await ai.live.connect({
       model: 'gemini-3.8-live',
       config: {
+        temperature: 0.55,
         responseModalities: [Modality.AUDIO],
         speechConfig: {
           voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Puck' } },

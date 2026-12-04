@@ -2812,10 +2812,12 @@ export async function executeAutomationAction(
           label: meta.label,
           directive:
             saved === 'benglish'
-              ? 'SYSTEM LANGUAGE LOCK UPDATED TO BENGLISH (Roman-script conversational Bengali + English). From this exact word onward, always talk and reply in natural Roman-script Benglish (never Bengali Unicode script). CRITICAL: In your confirmation sentence to the user, say the language name as "Bengali" instead of the technical word "Benglish" (e.g., "Nishchoi Sir, ekhon theke ami aapnar sathe Bengali tei kotha bolbo").'
+              ? 'SYSTEM LANGUAGE LOCK UPDATED TO BENGLISH (Roman-script conversational Bengali + English). From this exact word onward, always talk and reply in crisp, cool Roman-script Benglish (never Bengali Unicode script). CRITICAL VOCAL LOCK: Keep the EXACT same steady, composed male JARVIS AI voice timbre and calm low-variance cadence — NEVER shift into an emotional human or customer-service / call-centre agent tone or phrasing. In your confirmation sentence, say "Bengali" instead of "Benglish" (e.g., "Thik ache Sir, ekhon theke Bengali tei kotha bolbo").'
               : saved === 'english'
-                ? 'SYSTEM LANGUAGE LOCK UPDATED TO ENGLISH. From this exact word onward, reply and speak EXCLUSIVELY in polished, concise Butler English until the user explicitly switches.'
-                : 'SYSTEM LANGUAGE LOCK UPDATED TO HINGLISH (Roman-script conversational Hindi + English). From this exact word onward, always talk and reply in natural Roman-script Hinglish (never Devanagari Unicode script). CRITICAL: In your confirmation sentence to the user, say the language name as "Hindi" instead of the technical word "Hinglish" (e.g., "Bilkul Sir, ab main aap se Hindi mein hi baat karunga").',
+                ? 'SYSTEM LANGUAGE LOCK UPDATED TO ENGLISH. From this exact word onward, reply and speak EXCLUSIVELY in crisp, composed Butler English while maintaining the exact same steady JARVIS voice timbre.'
+                : 'SYSTEM LANGUAGE LOCK UPDATED TO HINGLISH (Roman-script conversational Hindi + English). From this exact word onward, always talk and reply in crisp, composed Roman-script Hinglish (never Devanagari Unicode script) while keeping the exact same steady JARVIS voice timbre. In your confirmation sentence, say "Hindi" instead of "Hinglish" (e.g., "Thik hai Sir, ab main aapse Hindi mein hi baat karunga").',
+          voiceConsistencyLock:
+            'Keep the original calm, steady, understated male JARVIS Puck timbre across all turns with zero emotional or call-centre vocal drift.',
         },
       };
     }

@@ -980,6 +980,8 @@ function JarvisShell() {
 
       let accumulatedText = '';
       let groundingUrls: GroundingSource[] = [];
+      let activeSpeechSession: StreamingSpeechSession | null = null;
+      let deltaRafId: number | null = null;
 
       try {
         const currentUserParts: ChatContentPart[] = [
@@ -1069,8 +1071,6 @@ function JarvisShell() {
         let pendingTurns = turns;
         let roundTrips = 0;
         const shouldAutoSpeak = Boolean(forceSpeakReply || settingsRef.current.spokenReplies);
-        let activeSpeechSession: StreamingSpeechSession | null = null;
-        let deltaRafId: number | null = null;
 
         const flushAccumulatedText = () => {
           if (deltaRafId !== null) {
@@ -1367,6 +1367,10 @@ function JarvisShell() {
           activeSpeechSession.cancel();
         }
       } catch (err) {
+        if (activeSpeechSession) {
+          activeSpeechSession.cancel();
+          activeSpeechSession = null;
+        }
         if ((err as Error)?.name === 'AbortError') {
           if (!accumulatedText.trim()) {
             setMessages((prev) => prev.filter((m) => m.id !== aiMessageId));
@@ -1401,6 +1405,10 @@ function JarvisShell() {
           );
         }
       } finally {
+        if (deltaRafId !== null) {
+          cancelAnimationFrame(deltaRafId);
+          deltaRafId = null;
+        }
         if (abortControllerRef.current === controller) {
           abortControllerRef.current = null;
           setIsProcessing(false);

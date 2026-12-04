@@ -12,6 +12,10 @@ import {
   shouldAcceptBackgroundUtterance,
   WAKE_PHRASE_MULTILINGUAL_RE,
 } from '../lib/speechConfidence';
+import {
+  getLockedAssistantLanguage,
+  subscribeAssistantLanguage,
+} from '../lib/assistantPersonality';
 import type { SpeechDictationMeta } from './useSpeechDictation';
 
 interface SpeechRecognitionAlternative {
@@ -99,6 +103,13 @@ export function useWakeWord({
   const [permissionDenied, setPermissionDenied] = useState(false);
   const [heardCommandPreview, setHeardCommandPreview] = useState('');
   const [wakeLockActive, setWakeLockActive] = useState(false);
+  const [assistantLang, setAssistantLang] = useState(() => getLockedAssistantLanguage());
+
+  useEffect(() => {
+    return subscribeAssistantLanguage((nextLang) => {
+      setAssistantLang(nextLang);
+    });
+  }, []);
 
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
   const isRunningRef = useRef(false);
@@ -468,7 +479,7 @@ export function useWakeWord({
       window.removeEventListener('focus', handleVisibilityOrFocus);
       window.removeEventListener('pageshow', handleVisibilityOrFocus);
     };
-  }, [shouldKeepAlive, enabled, isFollowUpMode, activateImmediateListen]);
+  }, [shouldKeepAlive, enabled, isFollowUpMode, activateImmediateListen, assistantLang]);
 
   // Subscribe to native Android background SpeechRecognizer commands (when running inside APK)
   useEffect(() => {
@@ -619,7 +630,7 @@ export function useWakeWord({
           continue;
         }
 
-        // Case 2: Detect wake phrase ("Hey Jarvis ..." or "Jarvis ...")
+        // Case 2: All-Time Listening (no wake word required — strip optional "Hey Jarvis" prefix if spoken)
         const match = transcript.match(WAKE_REGEX);
         if (match) {
           const trailingCommand = (match[1] || '').trim();
@@ -648,6 +659,32 @@ export function useWakeWord({
             setHeardCommandPreview('');
             armFollowUpTimeout(FOLLOW_UP_WINDOW_MS);
           }
+          continue;
+        }
+
+        // Direct all-time command detection without wake word (filtered against ambient chatter/media lyrics)
+        if (result.isFinal && selection.isLikelyNoisePhantom) {
+          continue;
+        }
+        const acceptsAllTime = shouldAcceptBackgroundUtterance(transcript, {
+          confidence: selection.confidence,
+          hasExplicitConfidence: selection.hasExplicitConfidence,
+          isLowConfidence: selection.isLowConfidence,
+          withinRecentInteraction: activeConversationSessionRef.current,
+          rawTranscript: transcript,
+        });
+        if (!acceptsAllTime) {
+          continue;
+        }
+
+        setIsWakeActivated(true);
+        setHeardCommandPreview(transcript);
+        if (result.isFinal) {
+          triggerCommandDispatch(transcript, speechMeta);
+          return;
+        } else {
+          awaitingFollowUpRef.current = true;
+          scheduleInterimSilenceCommit(transcript, speechMeta);
         }
       }
     };
@@ -762,6 +799,7 @@ export function useWakeWord({
     enabled,
     isPaused,
     permissionDenied,
+    assistantLang,
     clearTimers,
     triggerCommandDispatch,
     armFollowUpTimeout,

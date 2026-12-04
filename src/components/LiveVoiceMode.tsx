@@ -46,6 +46,7 @@ import { playWakeAcknowledgementTone } from '../lib/soundEffects';
 import { EASE_OUT_EXPO, SPRING_SNAPPY } from '../lib/motion';
 import {
   createStreamingSpeechSession,
+  speakReply,
   stopSpokenReply,
   streamChat,
 } from '../services/jarvisApi';
@@ -54,6 +55,7 @@ import {
   detectLanguageSwitchCommand,
   getLockedAssistantLanguage,
   setLockedAssistantLanguage,
+  subscribeAssistantLanguage,
 } from '../lib/assistantPersonality';
 import {
   formatAcousticVerifyTag,
@@ -200,9 +202,14 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
   const pendingHighNoiseToolRef = useRef<{ tool: string; at: number; utterance: string } | null>(null);
   const lastInteractionAtRef = useRef(0);
   const liveReplyDuckActiveRef = useRef(false);
+  const liveReplyDuckWatchdogRef = useRef<number | null>(null);
   const liveServerTurnDoneRef = useRef(true);
   const latestScreenFrameRef = useRef<string | null>(null);
   const isScreenSharingRef = useRef(false);
+  const pendingForegroundLiveRestartRef = useRef(false);
+  const liveHadConnectedRef = useRef(false);
+  const liveReconnectAttemptedRef = useRef(false);
+  const liveReconnectTimerRef = useRef<number | null>(null);
   const startSpeechLoopListeningRef = useRef<(() => void) | null>(null);
   const dispatchSpokenTurnRef = useRef<
     ((spokenText: string, meta?: LiveSpokenMeta, fromNativeBackground?: boolean) => Promise<void>) | null
@@ -210,6 +217,9 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
 
   useEffect(() => {
     isScreenSharingRef.current = isScreenSharing;
+    if (!isScreenSharing) {
+      latestScreenFrameRef.current = null;
+    }
   }, [isScreenSharing]);
 
   useEffect(() => {
@@ -234,21 +244,59 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
     onOpenContactsRef.current = onOpenContacts;
   }, [onScheduleTimer, onOpenSettings, onOpenContacts]);
 
-  const engageLiveReplyDucking = useCallback(() => {
-    if (liveReplyDuckActiveRef.current) return;
-    liveReplyDuckActiveRef.current = true;
-    if (isNativeApp()) {
-      void setNativeReplyAudioDucking(true);
-    }
+  // Keep native background & speech-loop recognition locale synchronized when language changes mid-call
+  useEffect(() => {
+    return subscribeAssistantLanguage(() => {
+      if (!mountedRef.current || intentionalCloseRef.current) return;
+      if (isNativeApp()) {
+        const isHidden =
+          typeof document !== 'undefined' && document.visibilityState === 'hidden';
+        void setNativeHandsFreeBackgroundService(
+          true,
+          isHidden
+            ? 'All-Time Listening active — no wake word needed'
+            : 'All-Time Voice ready — speak anytime',
+          isHidden && !isMutedRef.current && !pausedRef.current && !loopTurnInProgressRef.current,
+          true,
+          getSpeechRecognitionLocale()
+        );
+      }
+      if (speechLoopActiveRef.current && loopRecRunningRef.current && !loopTurnInProgressRef.current) {
+        try {
+          loopRecRef.current?.stop();
+        } catch {
+          // ignore
+        }
+      }
+    });
   }, []);
 
   const releaseLiveReplyDucking = useCallback(() => {
+    if (liveReplyDuckWatchdogRef.current !== null) {
+      window.clearTimeout(liveReplyDuckWatchdogRef.current);
+      liveReplyDuckWatchdogRef.current = null;
+    }
     if (!liveReplyDuckActiveRef.current) return;
     liveReplyDuckActiveRef.current = false;
     if (isNativeApp()) {
       void setNativeReplyAudioDucking(false);
     }
   }, []);
+
+  const engageLiveReplyDucking = useCallback(() => {
+    if (liveReplyDuckWatchdogRef.current !== null) {
+      window.clearTimeout(liveReplyDuckWatchdogRef.current);
+    }
+    liveReplyDuckWatchdogRef.current = window.setTimeout(() => {
+      liveReplyDuckWatchdogRef.current = null;
+      releaseLiveReplyDucking();
+    }, 45_000);
+    if (liveReplyDuckActiveRef.current) return;
+    liveReplyDuckActiveRef.current = true;
+    if (isNativeApp()) {
+      void setNativeReplyAudioDucking(true);
+    }
+  }, [releaseLiveReplyDucking]);
 
   const setOutputLevelThrottled = useCallback((lvl: number) => {
     if (lvl === 0 && liveServerTurnDoneRef.current && !audioEngineRef.current?.hasActiveOutput()) {
@@ -678,7 +726,11 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
       window.clearTimeout(resumeTimerRef.current);
       resumeTimerRef.current = null;
     }
-    const wasSpeakingInLoop = speechLoopActiveRef.current && loopTurnInProgressRef.current;
+    if (liveReconnectTimerRef.current !== null) {
+      window.clearTimeout(liveReconnectTimerRef.current);
+      liveReconnectTimerRef.current = null;
+    }
+    const wasSpeakingInLoop = loopTurnInProgressRef.current;
     intentionalCloseRef.current = true;
     speechLoopActiveRef.current = false;
     loopTurnInProgressRef.current = false;
@@ -796,6 +848,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
       const turnsForCall = [...loopHistoryRef.current.slice(-6), userTurn];
       let replyText = '';
       let detectedToolCalls: ToolCallItem[] = [];
+      let capturedModelContent: ChatContentTurn | null = null;
 
       const startMeter = () => {
         if (loopOutputMeterIntervalRef.current !== null) return;
@@ -821,24 +874,74 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
         onStopSpeaking: stopMeter,
       });
 
+      const runStreamWithSingleRetry = async (
+        contentsToSend: ChatContentTurn[],
+        handlers: {
+          onDelta: (chunk: string) => void;
+          onToolCall?: (calls: ToolCallItem[], modelContent: ChatContentTurn | null) => void;
+        },
+        canRetry: () => boolean
+      ) => {
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+          try {
+            await streamChat({
+              contents: contentsToSend,
+              enableSearch: false,
+              enableHardwareTools: true,
+              memoryContext: memoryContextRef.current,
+              language: getLockedAssistantLanguage(),
+              signal: controller.signal,
+              onDelta: handlers.onDelta,
+              onToolCall: handlers.onToolCall,
+            });
+            return;
+          } catch (err) {
+            if (
+              attempt === 0 &&
+              !controller.signal.aborted &&
+              !intentionalCloseRef.current &&
+              mountedRef.current &&
+              canRetry()
+            ) {
+              await new Promise<void>((resolve) => {
+                const timer = window.setTimeout(resolve, 450);
+                controller.signal.addEventListener(
+                  'abort',
+                  () => {
+                    window.clearTimeout(timer);
+                    resolve();
+                  },
+                  { once: true }
+                );
+              });
+              if (!controller.signal.aborted && !intentionalCloseRef.current && mountedRef.current) {
+                continue;
+              }
+            }
+            throw err;
+          }
+        }
+      };
+
       try {
-        await streamChat({
-          contents: turnsForCall,
-          enableSearch: false,
-          enableHardwareTools: true,
-          memoryContext: memoryContextRef.current,
-          language: getLockedAssistantLanguage(),
-          signal: controller.signal,
-          onDelta: (chunk) => {
-            if (!mountedRef.current || intentionalCloseRef.current) return;
-            replyText += chunk;
-            setAiCaption(replyText.slice(-260));
-            streamingSpeech.pushStreamingText(replyText);
+        await runStreamWithSingleRetry(
+          turnsForCall,
+          {
+            onDelta: (chunk) => {
+              if (!mountedRef.current || intentionalCloseRef.current) return;
+              replyText += chunk;
+              setAiCaption(replyText.slice(-260));
+              streamingSpeech.pushStreamingText(replyText);
+            },
+            onToolCall: (calls, modelContent) => {
+              detectedToolCalls = [...detectedToolCalls, ...calls];
+              if (modelContent) {
+                capturedModelContent = modelContent;
+              }
+            },
           },
-          onToolCall: (calls) => {
-            detectedToolCalls = [...detectedToolCalls, ...calls];
-          },
-        });
+          () => replyText.trim().length === 0 && detectedToolCalls.length === 0
+        );
 
         if (!mountedRef.current || intentionalCloseRef.current || controller.signal.aborted) {
           streamingSpeech.cancel();
@@ -860,6 +963,11 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
               },
             });
           }
+          const assistantTurnForFollowUp: ChatContentTurn = capturedModelContent || {
+            role: 'model',
+            parts: modelCallParts,
+          };
+
           const functionResponseParts: ChatContentPart[] = [];
           for (const fr of functionResponses) {
             functionResponseParts.push({
@@ -881,24 +989,28 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
 
           const followUpContents: ChatContentTurn[] = [
             ...turnsForCall,
-            { role: 'model', parts: modelCallParts },
+            assistantTurnForFollowUp,
             { role: 'user', parts: functionResponseParts },
           ];
 
-          await streamChat({
-            contents: followUpContents,
-            enableSearch: false,
-            enableHardwareTools: true,
-            memoryContext: memoryContextRef.current,
-            language: getLockedAssistantLanguage(),
-            signal: controller.signal,
-            onDelta: (chunk) => {
-              if (!mountedRef.current || intentionalCloseRef.current) return;
-              replyText += (replyText && !replyText.endsWith(' ') ? ' ' : '') + chunk;
-              setAiCaption(replyText.slice(-260));
-              streamingSpeech.pushStreamingText(replyText);
+          const replyLenBeforeFollowUp = replyText.length;
+          let needsFollowUpSpacer = replyText.trim().length > 0 && !/\s$/.test(replyText);
+          await runStreamWithSingleRetry(
+            followUpContents,
+            {
+              onDelta: (chunk) => {
+                if (!mountedRef.current || intentionalCloseRef.current) return;
+                if (needsFollowUpSpacer && chunk && !/^\s/.test(chunk)) {
+                  replyText += ' ';
+                }
+                needsFollowUpSpacer = false;
+                replyText += chunk;
+                setAiCaption(replyText.slice(-260));
+                streamingSpeech.pushStreamingText(replyText);
+              },
             },
-          });
+            () => replyText.length === replyLenBeforeFollowUp
+          );
 
           if (!replyText.trim() && functionResponses.length > 0) {
             replyText = `Done sir, ${String(functionResponses[0].response.result || 'action completed')}.`;
@@ -918,6 +1030,30 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
         }
       } catch {
         streamingSpeech.cancel();
+        if (mountedRef.current && !intentionalCloseRef.current && !controller.signal.aborted) {
+          const lang = getLockedAssistantLanguage();
+          const briefErrorAlert =
+            lang === 'english'
+              ? 'Sorry sir, connection issue prevented that command. Please try again.'
+              : lang === 'benglish'
+                ? 'Sorry sir, network issue er jonno command ta complete holo na.'
+                : 'Sorry sir, network issue ki wajah se command complete nahi ho paya.';
+          setAiCaption(briefErrorAlert);
+          if (isNativeApp() && document.visibilityState === 'hidden') {
+            void setNativeHandsFreeBackgroundService(
+              true,
+              'Connection issue — say your command again',
+              false,
+              true,
+              getSpeechRecognitionLocale()
+            );
+          }
+          try {
+            await speakReply(briefErrorAlert, voiceEngineRef.current);
+          } catch {
+            // ignore TTS fallback failure
+          }
+        }
       } finally {
         stopMeter();
         if (loopChatAbortRef.current === controller) {
@@ -1163,12 +1299,20 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
         return;
       }
 
+      if (isNativeApp() && typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        // Idle Live WebSocket drop while backgrounded must NOT permanently lock the user into
+        // speech_loop mode; mark for clean Gemini Live restoration upon returning to foreground.
+        pendingForegroundLiveRestartRef.current = true;
+      }
+
       speechLoopActiveRef.current = true;
       sessionReadyRef.current = true;
       setTransportMode('speech_loop');
       setStatus('connected');
       setErrorMsg(null);
-      haptics.success();
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        haptics.success();
+      }
 
       window.setTimeout(() => {
         startSpeechLoopListening();
@@ -1179,11 +1323,54 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
 
   const openLiveConnection = useCallback(() => {
     closeTransportOnly();
+    if (liveReconnectTimerRef.current !== null) {
+      window.clearTimeout(liveReconnectTimerRef.current);
+      liveReconnectTimerRef.current = null;
+    }
 
     if (!mountedRef.current || intentionalCloseRef.current) return;
 
     setStatus('connecting');
     setErrorMsg(null);
+
+    const handleLiveDropOrError = (reason?: string) => {
+      if (!mountedRef.current || intentionalCloseRef.current || speechLoopActiveRef.current) {
+        return;
+      }
+      const lower = (reason || '').toLowerCase();
+      const isFatalAuth =
+        lower.includes('api_key_invalid') ||
+        lower.includes('api key') ||
+        lower.includes('permission_denied') ||
+        lower.includes('403') ||
+        lower.includes('unauthorized');
+      const isVisible =
+        typeof document === 'undefined' || document.visibilityState === 'visible';
+
+      // If an established foreground Gemini Live call drops transiently, retry Live ONCE
+      // so the original Gemini Live Puck voice stays continuous instead of prematurely switching to speech_loop.
+      if (
+        !isFatalAuth &&
+        isVisible &&
+        liveHadConnectedRef.current &&
+        !liveReconnectAttemptedRef.current &&
+        audioEngineRef.current
+      ) {
+        liveReconnectAttemptedRef.current = true;
+        closeTransportOnly();
+        setStatus('connecting');
+        liveReconnectTimerRef.current = window.setTimeout(() => {
+          liveReconnectTimerRef.current = null;
+          if (!mountedRef.current || intentionalCloseRef.current || speechLoopActiveRef.current) {
+            return;
+          }
+          openLiveConnection();
+        }, 900);
+        return;
+      }
+
+      activateSpeechLoopFallback(reason);
+    };
 
     const savedApiKey = getCustomApiKey();
     const latestMemoryContext = memoryContextRef.current;
@@ -1207,6 +1394,8 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
           onConnected: () => {
             if (!mountedRef.current || intentionalCloseRef.current) return;
             clearConnectTimeout();
+            liveHadConnectedRef.current = true;
+            liveReconnectAttemptedRef.current = false;
             sessionReadyRef.current = true;
             setTransportMode('live_api');
             setStatus('connected');
@@ -1272,13 +1461,13 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
           onError: (msg) => {
             if (!mountedRef.current || intentionalCloseRef.current) return;
             clearConnectTimeout();
-            activateSpeechLoopFallback(msg);
+            handleLiveDropOrError(msg);
           },
           onClose: (reason) => {
             if (!mountedRef.current || intentionalCloseRef.current) return;
             clearConnectTimeout();
             if (!speechLoopActiveRef.current) {
-              activateSpeechLoopFallback(reason);
+              handleLiveDropOrError(reason);
             }
           },
         },
@@ -1293,7 +1482,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
         .catch((err) => {
           if (!mountedRef.current || intentionalCloseRef.current) return;
           clearConnectTimeout();
-          activateSpeechLoopFallback(err instanceof Error ? err.message : undefined);
+          handleLiveDropOrError(err instanceof Error ? err.message : undefined);
         });
 
       return;
@@ -1327,6 +1516,8 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
         const msg = JSON.parse(event.data);
         if (msg.type === 'connected') {
           clearConnectTimeout();
+          liveHadConnectedRef.current = true;
+          liveReconnectAttemptedRef.current = false;
           sessionReadyRef.current = true;
           setTransportMode('live_api');
           setStatus('connected');
@@ -1386,7 +1577,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
           });
         } else if (msg.type === 'error' || msg.type === 'closed') {
           clearConnectTimeout();
-          activateSpeechLoopFallback(msg.message);
+          handleLiveDropOrError(msg.message);
         }
       } catch {
         // ignore malformed messages
@@ -1396,14 +1587,14 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
     ws.onerror = () => {
       clearConnectTimeout();
       if (!speechLoopActiveRef.current) {
-        activateSpeechLoopFallback();
+        handleLiveDropOrError();
       }
     };
 
     ws.onclose = () => {
       clearConnectTimeout();
       if (!intentionalCloseRef.current && !speechLoopActiveRef.current) {
-        activateSpeechLoopFallback();
+        handleLiveDropOrError();
       }
     };
   }, [
@@ -1428,6 +1619,28 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
       audioEngineRef.current = null;
     }
 
+    // Never acquire WebView getUserMedia mic while hidden on native Android — JarvisVoiceService
+    // owns the hardware mic in the background and handles all-time listening. Defer full Live
+    // WebView startup until the app returns to foreground.
+    if (isNativeApp() && typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+      pendingForegroundLiveRestartRef.current = true;
+      sessionReadyRef.current = true;
+      setStatus('connected');
+      setErrorMsg(null);
+      void setNativeAudioFocusAndCommMode({ active: false });
+      if (!isMutedRef.current && !pausedRef.current) {
+        void setNativeHandsFreeBackgroundService(
+          true,
+          'All-Time Listening active — no wake word needed',
+          true,
+          true,
+          getSpeechRecognitionLocale()
+        );
+      }
+      return;
+    }
+
+    pendingForegroundLiveRestartRef.current = false;
     setStatus('connecting');
     setTransportMode('live_api');
     setErrorMsg(null);
@@ -1598,6 +1811,11 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
         ) {
           return;
         }
+        if (pendingForegroundLiveRestartRef.current) {
+          pendingForegroundLiveRestartRef.current = false;
+          void startSession();
+          return;
+        }
         if (
           speechLoopActiveRef.current &&
           !isMutedRef.current &&
@@ -1636,13 +1854,20 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
 
     const unsubFrames = subscribeNativeScreenFrames((event) => {
       if (!mountedRef.current || intentionalCloseRef.current || pausedRef.current) return;
+      if (event.imageBase64) {
+        latestScreenFrameRef.current = event.imageBase64;
+      }
       pushVideoFrameToLiveSession(event.imageBase64);
     });
 
     const unsubShareState = subscribeNativeScreenShareState((event) => {
       if (!mountedRef.current) return;
-      setIsScreenSharing(Boolean(event.active));
-      setScreenShareMode(event.active ? event.mode : 'none');
+      const active = Boolean(event.active);
+      setIsScreenSharing(active);
+      setScreenShareMode(active ? event.mode : 'none');
+      if (!active) {
+        latestScreenFrameRef.current = null;
+      }
     });
 
     // Auto-start zero-popup native Accessibility Screen Vision in Live Call when enabled

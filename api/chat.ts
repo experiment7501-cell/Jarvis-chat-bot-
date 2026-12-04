@@ -798,15 +798,24 @@ export async function POST(request: Request): Promise<Response> {
   const localTime = typeof body.localTime === 'string' ? body.localTime : undefined;
   const language = typeof body.language === 'string' ? body.language : undefined;
 
-  const ai = new GoogleGenAI({
-    apiKey,
-    apiVersion: 'v1beta',
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
-      },
-    },
-  });
+  const envKey = (process.env.GEMINI_API_KEY || '').trim();
+  const keysToTry: string[] = [];
+  if (headerKey) keysToTry.push(headerKey);
+  if (envKey && envKey !== headerKey) keysToTry.push(envKey);
+  if (keysToTry.length === 0) keysToTry.push(apiKey);
+
+  const chatClients = keysToTry.map(
+    (key) =>
+      new GoogleGenAI({
+        apiKey: key,
+        apiVersion: 'v1beta',
+        httpOptions: {
+          headers: {
+            'User-Agent': 'aistudio-build',
+          },
+        },
+      })
+  );
 
   const buildChatConfig = (model: string, useSearch: boolean): Record<string, unknown> => {
     const isHydrogen = model === 'gemini-4-hydrogen';
@@ -866,7 +875,11 @@ export async function POST(request: Request): Promise<Response> {
 
       writeRaw(': open\n\n');
 
-      const executeStreamAttempt = async (model: string, useSearch: boolean) => {
+      const executeStreamAttempt = async (
+        client: GoogleGenAI,
+        model: string,
+        useSearch: boolean
+      ) => {
         const attemptAbort = new AbortController();
         const onReqAbort = () => attemptAbort.abort();
         request.signal.addEventListener('abort', onReqAbort, { once: true });
@@ -901,7 +914,7 @@ export async function POST(request: Request): Promise<Response> {
 
         try {
           const responseStream = await raceWithTimeout(
-            ai.models.generateContentStream({
+            client.models.generateContentStream({
               model,
               contents: contents as any,
               config: cfg,
@@ -995,7 +1008,11 @@ export async function POST(request: Request): Promise<Response> {
         }
       };
 
-      const runWithResilience = async (useSearch: boolean, allowOneRetry = true) => {
+      const runWithResilience = async (
+        client: GoogleGenAI,
+        useSearch: boolean,
+        allowOneRetry = true
+      ) => {
         const modelsToTry = getOrderedChatModels();
         let lastErr: unknown;
         let searchDisabledFallbackTried = false;
@@ -1004,7 +1021,7 @@ export async function POST(request: Request): Promise<Response> {
         for (const model of modelsToTry) {
           if (request.signal.aborted) return;
           try {
-            await executeStreamAttempt(model, useSearch);
+            await executeStreamAttempt(client, model, useSearch);
             modelCooldownUntil.delete(model);
             return;
           } catch (err) {
@@ -1022,7 +1039,7 @@ export async function POST(request: Request): Promise<Response> {
 
             if (useSearch && !searchDisabledFallbackTried && (isQuotaError(err) || isInvalidArg)) {
               searchDisabledFallbackTried = true;
-              return await runWithResilience(false, allowOneRetry);
+              return await runWithResilience(client, false, allowOneRetry);
             }
 
             if (isModelNotFoundError(err)) {
@@ -1056,7 +1073,7 @@ export async function POST(request: Request): Promise<Response> {
           !request.signal.aborted
         ) {
           await sleep(1200);
-          await executeStreamAttempt(lastViableModel, false);
+          await executeStreamAttempt(client, lastViableModel, false);
           modelCooldownUntil.delete(lastViableModel);
           return;
         }
@@ -1065,7 +1082,27 @@ export async function POST(request: Request): Promise<Response> {
       };
 
       try {
-        await runWithResilience(enableSearch);
+        let lastClientErr: unknown = null;
+        let succeeded = false;
+        for (const client of chatClients) {
+          if (request.signal.aborted) {
+            succeeded = true;
+            break;
+          }
+          try {
+            await runWithResilience(client, enableSearch);
+            succeeded = true;
+            break;
+          } catch (clientErr) {
+            lastClientErr = clientErr;
+            if ((clientErr as { __emittedDelta?: boolean })?.__emittedDelta) {
+              throw clientErr;
+            }
+          }
+        }
+        if (!succeeded && !request.signal.aborted) {
+          throw lastClientErr || new Error('Unable to reach Gemini right now.');
+        }
         if (!request.signal.aborted) {
           writeEvent('done', { ok: true });
         }

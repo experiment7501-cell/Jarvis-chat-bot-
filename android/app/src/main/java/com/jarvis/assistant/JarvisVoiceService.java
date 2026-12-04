@@ -147,8 +147,14 @@ public class JarvisVoiceService extends Service {
 
     private static volatile boolean isRunning = false;
     private static volatile boolean keepAliveRequested = false;
+    private static volatile boolean pendingNativeListen = true;
+    private static volatile String pendingLanguageTag = "";
+    private static volatile String pendingStatusText = "All-Time Listening active — no wake word needed";
     private static volatile CommandListener commandListener;
     private static volatile boolean assistantSpeaking = false;
+    private static volatile long assistantReplyEndedAtMs = 0L;
+    private static volatile boolean mediaWasActiveBeforeReply = false;
+    private static volatile long lastExternalMediaActiveAtMs = 0L;
     private static volatile long suppressSelfEchoUntilMs = 0L;
     private static volatile long recentInteractionWindowUntilMs = 0L;
 
@@ -159,8 +165,8 @@ public class JarvisVoiceService extends Service {
     private boolean nativeListenActive = false;
     private boolean recognizerListening = false;
     private String recognitionLanguageTag = "";
-    private long lastMediaActiveAtMs = 0L;
     private int consecutiveErrors = 0;
+    private int consecutiveEmptyCycles = 0;
 
     private Object replyAudioFocusRequest = null;
     private boolean hasReplyDuckFocus = false;
@@ -168,7 +174,7 @@ public class JarvisVoiceService extends Service {
     private final Runnable abandonDuckFocusRunnable = this::abandonReplyDuckAudioFocus;
 
     public static boolean isServiceRunning() {
-        return isRunning || keepAliveRequested;
+        return isRunning;
     }
 
     public static void setKeepAliveRequested(boolean requested) {
@@ -179,6 +185,31 @@ public class JarvisVoiceService extends Service {
         return keepAliveRequested;
     }
 
+    public static void rememberRequestedConfig(
+        boolean nativeListen,
+        @Nullable String languageTag,
+        @Nullable String statusText
+    ) {
+        pendingNativeListen = nativeListen;
+        if (languageTag != null && !languageTag.trim().isEmpty()) {
+            pendingLanguageTag = languageTag.trim();
+        }
+        if (statusText != null && !statusText.trim().isEmpty()) {
+            pendingStatusText = statusText.trim();
+        }
+    }
+
+    public static Intent buildPendingStartIntent(Context ctx) {
+        Intent intent = new Intent(ctx, JarvisVoiceService.class);
+        intent.setAction(ACTION_START);
+        intent.putExtra("status", pendingStatusText);
+        intent.putExtra("nativeListen", pendingNativeListen);
+        if (pendingLanguageTag != null && !pendingLanguageTag.isEmpty()) {
+            intent.putExtra("languageTag", pendingLanguageTag);
+        }
+        return intent;
+    }
+
     public static void setCommandListener(@Nullable CommandListener listener) {
         commandListener = listener;
     }
@@ -186,22 +217,27 @@ public class JarvisVoiceService extends Service {
     /**
      * Coordinates reply-only transient ducking (AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
      * across YouTube, Instagram Reels, WhatsApp Status, JioHotstar, VLC, and all
-     * media players while suppressing self-echo feedback loops.
+     * media players while actively pausing SpeechRecognizer during JARVIS's own speech
+     * and preserving quiet-room vs. media-active classification accurately.
      */
-    public static void setReplySpeakingState(Context ctx, boolean speaking) {
+    public static void setReplySpeakingState(@Nullable Context ctx, boolean speaking) {
         long now = System.currentTimeMillis();
         if (speaking) {
+            if (!assistantSpeaking) {
+                mediaWasActiveBeforeReply = lastExternalMediaActiveAtMs > 0L
+                    && (now - lastExternalMediaActiveAtMs) <= 4_500L;
+            }
             assistantSpeaking = true;
-            suppressSelfEchoUntilMs = now + 20_000L;
+            suppressSelfEchoUntilMs = now + 22_000L;
             recentInteractionWindowUntilMs = now + 24_000L;
         } else {
             assistantSpeaking = false;
-            suppressSelfEchoUntilMs = now + 850L;
+            assistantReplyEndedAtMs = now;
+            suppressSelfEchoUntilMs = now + 750L;
             recentInteractionWindowUntilMs = now + 20_000L;
         }
 
-        if (ctx == null) return;
-        if (!isRunning && !keepAliveRequested) return;
+        if (ctx == null || !isRunning) return;
         try {
             Intent duckIntent = new Intent(ctx, JarvisVoiceService.class);
             duckIntent.setAction(ACTION_REPLY_DUCKING);
@@ -240,10 +276,19 @@ public class JarvisVoiceService extends Service {
         }
 
         if (intent != null && ACTION_LISTEN_NOW.equals(intent.getAction())) {
+            if (!isRunning && !ensureForegroundStarted("All-Time Listening active — speak anytime")) {
+                stopSelf();
+                return START_NOT_STICKY;
+            }
+            assistantSpeaking = false;
+            suppressSelfEchoUntilMs = 0L;
+            abandonReplyDuckAudioFocus();
             recentInteractionWindowUntilMs = System.currentTimeMillis() + 18_000L;
             nativeListenActive = true;
+            consecutiveErrors = 0;
+            consecutiveEmptyCycles = 0;
             updateNotification("All-Time Listening active — speak anytime");
-            scheduleNativeListen(100L);
+            scheduleNativeListen(120L);
             return START_STICKY;
         }
 
@@ -256,9 +301,40 @@ public class JarvisVoiceService extends Service {
         }
 
         boolean requestedNativeListen = intent == null || intent.getBooleanExtra("nativeListen", true);
+        rememberRequestedConfig(requestedNativeListen, recognitionLanguageTag, statusText);
+
+        if (!ensureForegroundStarted(statusText)) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+
+        acquireWakeLock();
+
+        if (requestedNativeListen) {
+            nativeListenActive = true;
+            consecutiveErrors = 0;
+            consecutiveEmptyCycles = 0;
+            if (!assistantSpeaking) {
+                scheduleNativeListen(200L);
+            }
+        } else {
+            nativeListenActive = false;
+            stopNativeRecognizer();
+        }
+
+        return START_STICKY;
+    }
+
+    private boolean ensureForegroundStarted(String statusText) {
+        boolean hasMicPerm = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+                == PackageManager.PERMISSION_GRANTED;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && !hasMicPerm) {
+            isRunning = false;
+            return false;
+        }
         Notification notification = buildNotification(statusText);
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && hasMicPerm) {
                 startForeground(
                     NOTIFICATION_ID,
                     notification,
@@ -268,35 +344,36 @@ public class JarvisVoiceService extends Service {
                 startForeground(NOTIFICATION_ID, notification);
             }
             isRunning = true;
+            return true;
         } catch (Exception e) {
-            try {
-                startForeground(NOTIFICATION_ID, notification);
-                isRunning = true;
-            } catch (Exception ignored) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                try {
+                    startForeground(NOTIFICATION_ID, notification);
+                    isRunning = true;
+                    return true;
+                } catch (Exception ignored) {
+                }
             }
+            isRunning = false;
+            return false;
         }
-
-        acquireWakeLock();
-
-        if (requestedNativeListen) {
-            nativeListenActive = true;
-            consecutiveErrors = 0;
-            scheduleNativeListen(200L);
-        } else {
-            nativeListenActive = false;
-            stopNativeRecognizer();
-        }
-
-        return START_STICKY;
     }
 
     private void handleReplyDuckingAction(boolean speaking) {
         if (speaking) {
             mainHandler.removeCallbacks(abandonDuckFocusRunnable);
+            // Immediately pause active SpeechRecognizer so JARVIS never records its own TTS reply
+            stopNativeRecognizer();
             requestReplyDuckAudioFocus();
         } else {
             mainHandler.removeCallbacks(abandonDuckFocusRunnable);
-            mainHandler.postDelayed(abandonDuckFocusRunnable, 300L);
+            mainHandler.postDelayed(abandonDuckFocusRunnable, 280L);
+            consecutiveEmptyCycles = 0;
+            consecutiveErrors = 0;
+            if (isRunning && nativeListenActive) {
+                // Resume continuous listening cleanly after room-echo acoustic tail settles
+                scheduleNativeListen(680L);
+            }
         }
     }
 
@@ -312,14 +389,41 @@ public class JarvisVoiceService extends Service {
 
     private void scheduleNativeListen(long delayMs) {
         mainHandler.removeCallbacks(startListenRunnable);
-        if (!isRunning || !nativeListenActive) return;
-        mainHandler.postDelayed(startListenRunnable, delayMs);
+        if (!isRunning || !nativeListenActive || assistantSpeaking) return;
+        mainHandler.postDelayed(startListenRunnable, Math.max(100L, delayMs));
+    }
+
+    /**
+     * Smart adaptive pacing prevents tight 150ms SpeechRecognizer restarts that trigger
+     * Android recognition beeps, OEM media micro-ducking on YouTube/Instagram/JioHotstar/VLC,
+     * and recognizer throttling, while staying snappy during active conversations.
+     */
+    static long computeAdaptiveRestartDelayMs(
+        int emptyCycles,
+        boolean mediaActive,
+        boolean withinRecentInteraction
+    ) {
+        if (withinRecentInteraction) {
+            if (emptyCycles <= 1) return 260L;
+            if (emptyCycles == 2) return 480L;
+            return 850L;
+        }
+        if (mediaActive) {
+            if (emptyCycles <= 1) return 650L;
+            if (emptyCycles == 2) return 1200L;
+            if (emptyCycles == 3) return 1850L;
+            return 2400L;
+        }
+        if (emptyCycles <= 1) return 450L;
+        if (emptyCycles == 2) return 950L;
+        if (emptyCycles == 3) return 1500L;
+        return 2000L;
     }
 
     private final Runnable startListenRunnable = new Runnable() {
         @Override
         public void run() {
-            if (!isRunning || !nativeListenActive || recognizerListening) return;
+            if (!isRunning || !nativeListenActive || recognizerListening || assistantSpeaking) return;
             if (ContextCompat.checkSelfPermission(JarvisVoiceService.this, Manifest.permission.RECORD_AUDIO)
                     != PackageManager.PERMISSION_GRANTED) {
                 return;
@@ -351,7 +455,8 @@ public class JarvisVoiceService extends Service {
                 speechRecognizer.startListening(recognizerIntent);
             } catch (Exception e) {
                 recognizerListening = false;
-                scheduleNativeListen(1200L);
+                destroyNativeRecognizerOnly();
+                scheduleNativeListen(1400L);
             }
         }
     };
@@ -383,22 +488,39 @@ public class JarvisVoiceService extends Service {
         @Override
         public void onError(int error) {
             recognizerListening = false;
-            if (!isRunning || !nativeListenActive) return;
+            if (!isRunning || !nativeListenActive || assistantSpeaking) return;
 
             if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
                 nativeListenActive = false;
                 return;
             }
 
+            long now = System.currentTimeMillis();
+            boolean withinRecentInteraction = now <= recentInteractionWindowUntilMs;
+            boolean mediaActive = isUniversalMediaPlaybackActive();
+
+            if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+                consecutiveErrors = 0;
+                consecutiveEmptyCycles = Math.min(consecutiveEmptyCycles + 1, 6);
+                long delayMs = computeAdaptiveRestartDelayMs(
+                    consecutiveEmptyCycles,
+                    mediaActive,
+                    withinRecentInteraction
+                );
+                scheduleNativeListen(delayMs);
+                return;
+            }
+
             consecutiveErrors = Math.min(consecutiveErrors + 1, 6);
             long delayMs;
-            if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
-                delayMs = 150L;
-            } else if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) {
+            if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) {
                 destroyNativeRecognizerOnly();
-                delayMs = 850L;
+                delayMs = Math.min(3500L, 1100L + (consecutiveErrors * 400L));
             } else {
-                delayMs = Math.min(2000L, 420L * consecutiveErrors);
+                if (consecutiveErrors >= 2) {
+                    destroyNativeRecognizerOnly();
+                }
+                delayMs = Math.min(4000L, 650L * consecutiveErrors);
             }
             scheduleNativeListen(delayMs);
         }
@@ -406,6 +528,7 @@ public class JarvisVoiceService extends Service {
         @Override
         public void onResults(Bundle results) {
             recognizerListening = false;
+            boolean dispatched = false;
             ArrayList<String> matches = results != null
                 ? results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                 : null;
@@ -413,10 +536,23 @@ public class JarvisVoiceService extends Service {
                 ? results.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES)
                 : null;
             if (matches != null && !matches.isEmpty()) {
-                selectAndDispatchBestMatch(matches, confidences);
+                dispatched = selectAndDispatchBestMatch(matches, confidences);
             }
-            if (isRunning && nativeListenActive) {
-                scheduleNativeListen(160L);
+            if (isRunning && nativeListenActive && !assistantSpeaking) {
+                if (dispatched) {
+                    consecutiveErrors = 0;
+                    consecutiveEmptyCycles = 0;
+                    scheduleNativeListen(260L);
+                } else {
+                    consecutiveEmptyCycles = Math.min(consecutiveEmptyCycles + 1, 6);
+                    long now = System.currentTimeMillis();
+                    long delayMs = computeAdaptiveRestartDelayMs(
+                        consecutiveEmptyCycles,
+                        isUniversalMediaPlaybackActive(),
+                        now <= recentInteractionWindowUntilMs
+                    );
+                    scheduleNativeListen(delayMs);
+                }
             }
         }
 
@@ -433,25 +569,41 @@ public class JarvisVoiceService extends Service {
      * Detects whether YouTube, Instagram Reels/Stories, WhatsApp Status, JioHotstar, VLC,
      * Netflix, Spotify, or any other media player is currently producing audio or in an active
      * clip transition so speaker dialogue can be filtered without hurting quiet-room sensitivity.
+     * Explicitly ignores JARVIS's own TTS reply playback window so quiet-room follow-ups are
+     * never misclassified as media dialogue.
      */
     private boolean isUniversalMediaPlaybackActive() {
         long now = System.currentTimeMillis();
+        boolean withinAssistantAudioTail = assistantSpeaking
+            || (assistantReplyEndedAtMs > 0L && (now - assistantReplyEndedAtMs) <= 1_800L);
+
+        // During JARVIS's own TTS reply and brief post-reply acoustic tail, WebView audio
+        // causes AudioManager.isMusicActive() to return true even in a quiet room. Preserve
+        // the true external-media state captured right before JARVIS started speaking.
+        if (withinAssistantAudioTail) {
+            return mediaWasActiveBeforeReply;
+        }
+
         boolean audioPlaying = false;
 
         try {
             AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
             if (am != null) {
-                if (am.isMusicActive()) {
-                    audioPlaying = true;
-                }
-                if (!audioPlaying && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                boolean inspectedPlaybackConfigs = false;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     List<AudioPlaybackConfiguration> configs = am.getActivePlaybackConfigurations();
-                    if (configs != null) {
+                    if (configs != null && !configs.isEmpty()) {
+                        inspectedPlaybackConfigs = true;
                         for (AudioPlaybackConfiguration cfg : configs) {
                             if (cfg == null) continue;
                             AudioAttributes attrs = cfg.getAudioAttributes();
                             if (attrs == null) continue;
                             int usage = attrs.getUsage();
+                            if (usage == AudioAttributes.USAGE_ASSISTANT
+                                    || usage == AudioAttributes.USAGE_VOICE_COMMUNICATION
+                                    || usage == AudioAttributes.USAGE_NOTIFICATION) {
+                                continue;
+                            }
                             if (usage == AudioAttributes.USAGE_MEDIA
                                     || usage == AudioAttributes.USAGE_GAME
                                     || usage == AudioAttributes.USAGE_UNKNOWN) {
@@ -461,17 +613,20 @@ public class JarvisVoiceService extends Service {
                         }
                     }
                 }
+                if (!audioPlaying && !inspectedPlaybackConfigs && am.isMusicActive()) {
+                    audioPlaying = true;
+                }
             }
         } catch (Exception ignored) {
         }
 
         if (audioPlaying) {
-            lastMediaActiveAtMs = now;
+            lastExternalMediaActiveAtMs = now;
             return true;
         }
 
         // Preserve media-active flag briefly across reel/WhatsApp Status/playlist transitions
-        if (lastMediaActiveAtMs > 0L && (now - lastMediaActiveAtMs) <= 3_200L) {
+        if (lastExternalMediaActiveAtMs > 0L && (now - lastExternalMediaActiveAtMs) <= 3_200L) {
             return true;
         }
 
@@ -480,13 +635,13 @@ public class JarvisVoiceService extends Service {
         if (fgPkg != null && !fgPkg.isEmpty()) {
             String lowerPkg = fgPkg.toLowerCase(Locale.ROOT);
             if (DEDICATED_VIDEO_PLAYER_PACKAGES.contains(lowerPkg)
-                    && lastMediaActiveAtMs > 0L
-                    && (now - lastMediaActiveAtMs) <= 6_000L) {
+                    && lastExternalMediaActiveAtMs > 0L
+                    && (now - lastExternalMediaActiveAtMs) <= 6_000L) {
                 return true;
             }
             if (MEDIA_HEAVY_PACKAGES.contains(lowerPkg)
-                    && lastMediaActiveAtMs > 0L
-                    && (now - lastMediaActiveAtMs) <= 3_500L) {
+                    && lastExternalMediaActiveAtMs > 0L
+                    && (now - lastExternalMediaActiveAtMs) <= 3_500L) {
                 return true;
             }
         }
@@ -509,14 +664,14 @@ public class JarvisVoiceService extends Service {
         return union > 0 ? (double) intersect / (double) union : 0.0;
     }
 
-    private void selectAndDispatchBestMatch(
+    private boolean selectAndDispatchBestMatch(
             ArrayList<String> matches,
             @Nullable float[] confidences
     ) {
         long now = System.currentTimeMillis();
         // Self-echo suppression: never re-dispatch JARVIS's own spoken reply
         if (assistantSpeaking || now <= suppressSelfEchoUntilMs) {
-            return;
+            return false;
         }
 
         boolean mediaActive = isUniversalMediaPlaybackActive();
@@ -566,8 +721,8 @@ public class JarvisVoiceService extends Service {
             }
         }
 
-        if (bestCandidate == null) return;
-        if (NOISE_FILLER_PATTERN.matcher(bestCandidate).matches()) return;
+        if (bestCandidate == null) return false;
+        if (NOISE_FILLER_PATTERN.matcher(bestCandidate).matches()) return false;
 
         boolean hasNameAddress = OPTIONAL_JARVIS_NAME_PATTERN.matcher(bestCandidate).find();
         boolean hasActionIntent = ACTION_INTENT_PATTERN.matcher(bestCandidate).find();
@@ -579,7 +734,7 @@ public class JarvisVoiceService extends Service {
         // Ambient 1-token noise guard (quiet & media modes)
         if (!hasNameAddress && !hasActionIntent && !isAffirmativeOrCancel && wordCount <= 1) {
             if ((bestHasConfidence && bestConfidence < 0.55f) || (!bestHasConfidence && bestCandidate.length() <= 4)) {
-                return;
+                return false;
             }
         }
 
@@ -588,7 +743,7 @@ public class JarvisVoiceService extends Service {
         if (mediaActive && !hasNameAddress) {
             boolean allowFollowUpReply = withinRecentInteraction && isAffirmativeOrCancel;
             if (!allowFollowUpReply && MEDIA_PHRASE_FALSE_POSITIVE_PATTERN.matcher(bestCandidate).find()) {
-                return;
+                return false;
             }
 
             boolean hasStrongCue = STRONG_DEVICE_INTENT_PATTERN.matcher(bestCandidate).find();
@@ -604,19 +759,19 @@ public class JarvisVoiceService extends Service {
                     && wordCount <= 8
                     && (!bestHasConfidence || bestConfidence >= 0.76f);
                 if (!clearShortQuestion) {
-                    return;
+                    return false;
                 }
             }
 
             // Long multi-clause chatter from a movie/podcast (> 14 words) without "Jarvis" is speaker dialogue
             if (wordCount > 14) {
-                return;
+                return false;
             }
 
             // Prevent single-word lyrics ("stop", "play", "open", "back") at weak confidence from triggering
             if (wordCount == 1 && !allowFollowUpReply) {
                 if (!bestHasConfidence || bestConfidence < 0.68f) {
-                    return;
+                    return false;
                 }
             }
         }
@@ -635,19 +790,19 @@ public class JarvisVoiceService extends Service {
             || (bestHasConfidence && bestConfidence < (mediaActive ? 0.66f : 0.60f))
             || (mediaActive && !hasActionIntent && !hasNameAddress && !isAffirmativeOrCancel && wordCount <= 2);
 
-        handleRecognizedTranscript(bestCandidate, bestConfidence, bestHasConfidence, isLowConfidence, mediaActive);
+        return handleRecognizedTranscript(bestCandidate, bestConfidence, bestHasConfidence, isLowConfidence, mediaActive);
     }
 
-    private void handleRecognizedTranscript(
+    private boolean handleRecognizedTranscript(
             String rawTranscript,
             float confidence,
             boolean hasExplicitConfidence,
             boolean isLowConfidence,
             boolean mediaActive
     ) {
-        if (rawTranscript == null) return;
+        if (rawTranscript == null) return false;
         String cleaned = rawTranscript.trim();
-        if (cleaned.isEmpty()) return;
+        if (cleaned.isEmpty()) return false;
 
         long now = System.currentTimeMillis();
         // Always operate in all-time continuous mode (no wake word required).
@@ -663,10 +818,10 @@ public class JarvisVoiceService extends Service {
         if (hadJarvisName && commandToDispatch.length() < 2) {
             // User called "Jarvis" alone; keep window open silently without interrupting media
             recentInteractionWindowUntilMs = now + 15_000L;
-            return;
+            return true;
         }
 
-        if (commandToDispatch.isEmpty()) return;
+        if (commandToDispatch.isEmpty()) return false;
 
         boolean commandHasIntent = ACTION_INTENT_PATTERN.matcher(commandToDispatch).find();
         boolean commandIsAffirmative = AFFIRMATIVE_OR_CANCEL_PATTERN.matcher(commandToDispatch).matches();
@@ -676,7 +831,7 @@ public class JarvisVoiceService extends Service {
         if (mediaActive && !commandHasIntent && !commandIsAffirmative && !hadJarvisName) {
             // Double-check stripped trailing fragment isn't stray non-command noise
             if (commandToDispatch.split("\\s+").length <= 2) {
-                return;
+                return false;
             }
         }
 
@@ -692,7 +847,9 @@ public class JarvisVoiceService extends Service {
                 effectiveLowConfidence,
                 mediaActive
             );
+            return true;
         }
+        return false;
     }
 
     private void destroyNativeRecognizerOnly() {
@@ -834,9 +991,16 @@ public class JarvisVoiceService extends Service {
     }
 
     @Override
+    public void onTaskRemoved(Intent rootIntent) {
+        if (!keepAliveRequested) {
+            stopHandsFreeService();
+        }
+        super.onTaskRemoved(rootIntent);
+    }
+
+    @Override
     public void onDestroy() {
         isRunning = false;
-        keepAliveRequested = false;
         nativeListenActive = false;
         assistantSpeaking = false;
         abandonReplyDuckAudioFocus();

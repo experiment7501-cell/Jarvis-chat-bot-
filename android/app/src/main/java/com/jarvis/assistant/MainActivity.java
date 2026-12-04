@@ -46,7 +46,7 @@ public class MainActivity extends BridgeActivity {
     };
 
     public static boolean shouldKeepWebViewAlive() {
-        if (JarvisVoiceService.isServiceRunning()) return true;
+        if (JarvisVoiceService.isServiceRunning() || JarvisVoiceService.isKeepAliveRequested()) return true;
         if (JarvisScreenShareService.isRunning()) return true;
         JarvisAccessibilityService acc = JarvisAccessibilityService.getInstance();
         return acc != null && acc.isAccessibilityStreamActive();
@@ -124,6 +124,33 @@ public class MainActivity extends BridgeActivity {
                 permissionsNeeded.toArray(new String[0]),
                 PERMISSION_REQUEST_CODE
             );
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != PERMISSION_REQUEST_CODE || permissions == null || grantResults == null) {
+            return;
+        }
+        boolean micGranted = false;
+        for (int i = 0; i < permissions.length && i < grantResults.length; i++) {
+            if (Manifest.permission.RECORD_AUDIO.equals(permissions[i])
+                    && grantResults[i] == PackageManager.PERMISSION_GRANTED) {
+                micGranted = true;
+                break;
+            }
+        }
+        if (micGranted && JarvisVoiceService.isKeepAliveRequested() && !JarvisVoiceService.isServiceRunning()) {
+            try {
+                Intent startIntent = JarvisVoiceService.buildPendingStartIntent(this);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    startForegroundService(startIntent);
+                } else {
+                    startService(startIntent);
+                }
+            } catch (Exception ignored) {
+            }
         }
     }
 

@@ -6,7 +6,10 @@ import {
 } from '../lib/apiConfig';
 import { extractLearnedMemoriesDirect, streamChatDirect } from '../lib/directGemini';
 import type { LearnedMemoryCandidate } from '../lib/memoryBank';
-import { getLockedAssistantLanguage } from '../lib/assistantPersonality';
+import {
+  buildJarvisTtsStylePrompt,
+  getLockedAssistantLanguage,
+} from '../lib/assistantPersonality';
 import { setNativeReplyAudioDucking } from '../lib/automationBridge';
 
 export class ChatApiError extends Error {
@@ -52,98 +55,100 @@ function wrapChatError(err: unknown): Error {
 
 export async function streamChat(options: StreamChatOptions): Promise<void> {
   const effectiveLanguage: AssistantLanguage = options.language ?? getLockedAssistantLanguage();
+  const customKey = getCustomApiKey();
 
   // When using Gemini Files API URIs uploaded with the user's own key,
   // stream directly via that key to guarantee file ownership and avoid serverless limits.
-  if (options.forceDirect) {
-    const customKey = getCustomApiKey();
-    if (customKey) {
-      try {
-        await streamChatDirect(customKey, { ...options, language: effectiveLanguage });
-        return;
-      } catch (err) {
-        throw wrapChatError(err);
+  if (options.forceDirect && customKey) {
+    try {
+      await streamChatDirect(customKey, { ...options, language: effectiveLanguage });
+      return;
+    } catch (err) {
+      throw wrapChatError(err);
+    }
+  }
+
+  let emittedAnyOutput = false;
+
+  const attemptServerStream = async (): Promise<'ok' | 'fallback_direct'> => {
+    const localController = new AbortController();
+    let timedOut = false;
+    let inactivityTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const resetWatchdog = (ms: number) => {
+      if (inactivityTimer) clearTimeout(inactivityTimer);
+      inactivityTimer = setTimeout(() => {
+        timedOut = true;
+        localController.abort();
+      }, ms);
+    };
+
+    const clearWatchdog = () => {
+      if (inactivityTimer) {
+        clearTimeout(inactivityTimer);
+        inactivityTimer = null;
+      }
+    };
+
+    const onExternalAbort = () => localController.abort();
+    if (options.signal) {
+      if (options.signal.aborted) {
+        localController.abort();
+      } else {
+        options.signal.addEventListener('abort', onExternalAbort, { once: true });
       }
     }
-  }
 
-  const localController = new AbortController();
-  let timedOut = false;
-  let inactivityTimer: ReturnType<typeof setTimeout> | null = null;
+    resetWatchdog(35000);
 
-  const resetWatchdog = (ms: number) => {
-    if (inactivityTimer) clearTimeout(inactivityTimer);
-    inactivityTimer = setTimeout(() => {
-      timedOut = true;
-      localController.abort();
-    }, ms);
-  };
+    try {
+      const response = await fetch(resolveApiUrl('/api/chat'), {
+        method: 'POST',
+        headers: getApiRequestHeaders({ 'Content-Type': 'application/json' }),
+        signal: localController.signal,
+        body: JSON.stringify({
+          contents: options.contents,
+          enableSearch: options.enableSearch,
+          enableHardwareTools: options.enableHardwareTools,
+          memoryContext: options.memoryContext || '',
+          language: effectiveLanguage,
+          localTime: new Date().toLocaleString(),
+        }),
+      });
 
-  const clearWatchdog = () => {
-    if (inactivityTimer) {
-      clearTimeout(inactivityTimer);
-      inactivityTimer = null;
-    }
-  };
+      const contentType = (response.headers.get('content-type') || '').toLowerCase();
+      const isMissingBackend = response.status === 404 || contentType.includes('text/html');
 
-  const onExternalAbort = () => localController.abort();
-  if (options.signal) {
-    if (options.signal.aborted) {
-      localController.abort();
-    } else {
-      options.signal.addEventListener('abort', onExternalAbort, { once: true });
-    }
-  }
+      if (isMissingBackend && customKey) {
+        return 'fallback_direct';
+      }
 
-  resetWatchdog(35000);
-
-  let fallbackToDirect = false;
-
-  try {
-    const response = await fetch(resolveApiUrl('/api/chat'), {
-      method: 'POST',
-      headers: getApiRequestHeaders({ 'Content-Type': 'application/json' }),
-      signal: localController.signal,
-      body: JSON.stringify({
-        contents: options.contents,
-        enableSearch: options.enableSearch,
-        enableHardwareTools: options.enableHardwareTools,
-        memoryContext: options.memoryContext || '',
-        language: effectiveLanguage,
-        localTime: new Date().toLocaleString(),
-      }),
-    });
-
-    const contentType = (response.headers.get('content-type') || '').toLowerCase();
-    const isMissingBackend = response.status === 404 || contentType.includes('text/html');
-
-    if (isMissingBackend && getCustomApiKey()) {
-      fallbackToDirect = true;
-    } else if (!response.ok || !response.body) {
-      let message = `Request failed (${response.status})`;
-      let retryAfterSeconds: number | undefined;
-      try {
-        const json = await response.json();
-        if (json?.error || json?.message) message = json.error || json.message;
-        if (typeof json?.retryAfterSeconds === 'number') {
-          retryAfterSeconds = json.retryAfterSeconds;
+      if (!response.ok || !response.body) {
+        let message = `Request failed (${response.status})`;
+        let retryAfterSeconds: number | undefined;
+        try {
+          const json = await response.json();
+          if (json?.error || json?.message) message = json.error || json.message;
+          if (typeof json?.retryAfterSeconds === 'number') {
+            retryAfterSeconds = json.retryAfterSeconds;
+          }
+        } catch {
+          // keep default message
         }
-      } catch {
-        // keep default message
+        if (response.status === 413) {
+          message =
+            'Attachment exceeds the 4 MB server payload limit. Trim your video under 3 MB or add a Gemini API key in Settings.';
+        } else if (response.status === 404) {
+          message =
+            'Backend /api/chat route not found (404). Save your Gemini API key in Settings for automatic direct fallback.';
+        }
+        throw new ChatApiError(
+          message,
+          response.status,
+          response.status === 429 ? retryAfterSeconds ?? 15 : retryAfterSeconds
+        );
       }
-      if (response.status === 413) {
-        message =
-          'Attachment exceeds the 4 MB server payload limit. Trim your video under 3 MB or add a Gemini API key in Settings.';
-      } else if (response.status === 404) {
-        message =
-          'Backend /api/chat route not found (404). Save your Gemini API key in Settings for automatic direct fallback.';
-      }
-      throw new ChatApiError(
-        message,
-        response.status,
-        response.status === 429 ? retryAfterSeconds ?? 15 : retryAfterSeconds
-      );
-    } else {
+
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let buffer = '';
@@ -172,10 +177,12 @@ export async function streamChat(options: StreamChatOptions): Promise<void> {
         }
 
         if (eventName === 'delta' && typeof payload.text === 'string') {
+          emittedAnyOutput = true;
           options.onDelta(payload.text);
         } else if (eventName === 'grounding' && Array.isArray(payload.urls)) {
           options.onGrounding?.(payload.urls);
         } else if (eventName === 'tool_call' && Array.isArray(payload.calls)) {
+          emittedAnyOutput = true;
           options.onToolCall?.(payload.calls, payload.modelContent || null);
         } else if (eventName === 'error') {
           const status = typeof payload.status === 'number' ? payload.status : undefined;
@@ -215,21 +222,67 @@ export async function streamChat(options: StreamChatOptions): Promise<void> {
       } finally {
         reader.releaseLock();
       }
+
+      return 'ok';
+    } catch (err) {
+      if (timedOut && !options.signal?.aborted) {
+        throw new ChatApiError('Connection timed out. Please try again.', 504);
+      }
+      throw wrapChatError(err);
+    } finally {
+      clearWatchdog();
+      if (options.signal) {
+        options.signal.removeEventListener('abort', onExternalAbort);
+      }
     }
-  } catch (err) {
-    if (timedOut && !options.signal?.aborted) {
-      throw new ChatApiError('Connection timed out. Please try again.', 504);
-    }
-    throw wrapChatError(err);
-  } finally {
-    clearWatchdog();
-    if (options.signal) {
-      options.signal.removeEventListener('abort', onExternalAbort);
+  };
+
+  let fallbackToDirect = false;
+  let lastErr: unknown = null;
+
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const outcome = await attemptServerStream();
+      if (outcome === 'fallback_direct') {
+        fallbackToDirect = true;
+      }
+      lastErr = null;
+      break;
+    } catch (err) {
+      if ((err as Error)?.name === 'AbortError' || options.signal?.aborted) {
+        throw err;
+      }
+      lastErr = err;
+      if (emittedAnyOutput) {
+        throw wrapChatError(err);
+      }
+
+      const apiErr = err instanceof ChatApiError ? err : null;
+      const status = apiErr?.status;
+      const isAuthOrPayloadError = status === 401 || status === 403 || status === 413;
+
+      // Seamless automatic failover to direct Gemini client when backend fails (network/5xx/504/404/429)
+      if (customKey && !isAuthOrPayloadError) {
+        fallbackToDirect = true;
+        lastErr = null;
+        break;
+      }
+
+      // Without a custom key, retry once on transient network/502/503/504 errors
+      const isTransientBackendErr =
+        status === undefined || status === 502 || status === 503 || status === 504;
+      if (attempt === 0 && isTransientBackendErr) {
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        if (!options.signal?.aborted) {
+          continue;
+        }
+      }
+
+      throw wrapChatError(err);
     }
   }
 
   if (fallbackToDirect) {
-    const customKey = getCustomApiKey();
     if (!customKey) {
       throw new ChatApiError(
         'Backend /api/chat route not found (404). Add your Gemini API key in Settings to enable direct chat.',
@@ -238,9 +291,14 @@ export async function streamChat(options: StreamChatOptions): Promise<void> {
     }
     try {
       await streamChatDirect(customKey, { ...options, language: effectiveLanguage });
+      return;
     } catch (err) {
       throw wrapChatError(err);
     }
+  }
+
+  if (lastErr) {
+    throw wrapChatError(lastErr);
   }
 }
 
@@ -319,14 +377,28 @@ let activeBrowserKeepAliveTimer: ReturnType<typeof setInterval> | null = null;
 let activeStreamingSessionAbort: (() => void) | null = null;
 let ttsRateLimitedUntil = 0;
 let replyDuckActive = false;
+let replyDuckWatchdog: ReturnType<typeof setTimeout> | null = null;
 
-function engageReplyDucking(): void {
+function clearReplyDuckWatchdog(): void {
+  if (replyDuckWatchdog !== null) {
+    clearTimeout(replyDuckWatchdog);
+    replyDuckWatchdog = null;
+  }
+}
+
+function engageReplyDucking(maxDurationMs = 45_000): void {
+  clearReplyDuckWatchdog();
+  replyDuckWatchdog = setTimeout(() => {
+    replyDuckWatchdog = null;
+    releaseReplyDucking();
+  }, Math.max(8_000, maxDurationMs));
   if (replyDuckActive) return;
   replyDuckActive = true;
   void setNativeReplyAudioDucking(true);
 }
 
 function releaseReplyDucking(): void {
+  clearReplyDuckWatchdog();
   if (!replyDuckActive) return;
   replyDuckActive = false;
   void setNativeReplyAudioDucking(false);
@@ -495,58 +567,66 @@ async function playPreparedAudioChunk(
   if (ctx) {
     try {
       if (ctx.state === 'suspended') {
-        await ctx.resume();
+        await Promise.race([
+          ctx.resume().catch(() => {}),
+          new Promise<void>((resolve) => setTimeout(resolve, 400)),
+        ]);
       }
-      let audioBuffer = prepared.audioBuffer;
-      if (!audioBuffer) {
-        const rawBuffer = await prepared.wavBlob.arrayBuffer();
-        if (signal?.aborted) return false;
-        audioBuffer = await ctx.decodeAudioData(rawBuffer.slice(0));
-      }
-      if (signal?.aborted || !audioBuffer) return false;
-
-      return await new Promise<boolean>((resolve) => {
-        let settled = false;
-        const source = ctx.createBufferSource();
-        source.buffer = audioBuffer;
-        source.connect(ctx.destination);
-        activeBufferSourceNode = source;
-
-        const done = (ok = true) => {
-          if (settled) return;
-          settled = true;
-          clearPlaybackWatchdog();
-          if (activeBufferSourceNode === source) {
-            source.onended = null;
-            activeBufferSourceNode = null;
-          }
-          if (activePlaybackResolver === resolveVoid) {
-            activePlaybackResolver = null;
-          }
-          resolve(ok);
-        };
-
-        const resolveVoid = () => done(true);
-        activePlaybackResolver = resolveVoid;
-        source.onended = () => done(true);
-
-        const durationMs = Math.ceil(audioBuffer.duration * 1000) + 2500;
-        clearPlaybackWatchdog();
-        activePlaybackWatchdog = setTimeout(() => {
-          try {
-            source.stop();
-          } catch {
-            // ignore
-          }
-          done(true);
-        }, Math.max(5000, durationMs));
-
-        try {
-          source.start(0);
-        } catch {
-          done(false);
+      if (signal?.aborted) return false;
+      if (ctx.state === 'running') {
+        let audioBuffer = prepared.audioBuffer;
+        if (!audioBuffer) {
+          const rawBuffer = await prepared.wavBlob.arrayBuffer();
+          if (signal?.aborted) return false;
+          audioBuffer = await ctx.decodeAudioData(rawBuffer.slice(0));
         }
-      });
+        if (signal?.aborted || !audioBuffer) return false;
+
+        return await new Promise<boolean>((resolve) => {
+          let settled = false;
+          const source = ctx.createBufferSource();
+          source.buffer = audioBuffer;
+          source.connect(ctx.destination);
+          activeBufferSourceNode = source;
+
+          const done = (ok = true) => {
+            if (settled) return;
+            settled = true;
+            clearPlaybackWatchdog();
+            if (activeBufferSourceNode === source) {
+              source.onended = null;
+              activeBufferSourceNode = null;
+            }
+            if (activePlaybackResolver === resolveVoid) {
+              activePlaybackResolver = null;
+            }
+            resolve(ok);
+          };
+
+          const resolveVoid = () => done(true);
+          activePlaybackResolver = resolveVoid;
+          source.onended = () => done(true);
+
+          const durationMs = Math.ceil(audioBuffer.duration * 1000) + 2500;
+          clearPlaybackWatchdog();
+          activePlaybackWatchdog = setTimeout(() => {
+            try {
+              source.stop();
+            } catch {
+              // ignore
+            }
+            done(true);
+          }, Math.max(5000, durationMs));
+
+          try {
+            // Engage native reply ducking right at playback start (never during silent synthesis)
+            engageReplyDucking(Math.max(15_000, durationMs + 6_000));
+            source.start(0);
+          } catch {
+            done(false);
+          }
+        });
+      }
     } catch {
       // Fall through to HTMLAudioElement fallback
     }
@@ -596,6 +676,7 @@ function playAudioSourceUrl(audioSrc: string, isObjectUrl = false): Promise<bool
       done(true);
     }, 60_000);
 
+    engageReplyDucking(65_000);
     audio.play().catch(() => done(false));
   });
 }
@@ -679,6 +760,7 @@ function speakSingleSentenceWithBrowser(spoken: string, signal?: AbortSignal): P
       if (window.speechSynthesis.paused) {
         window.speechSynthesis.resume();
       }
+      engageReplyDucking(watchdogMs + 5_000);
       window.speechSynthesis.speak(utterance);
     } catch {
       done();
@@ -753,6 +835,7 @@ export function base64ToWavBlob(base64Data: string, rawMimeType?: string): Blob 
 async function synthesizeGeminiTtsDirect(
   apiKey: string,
   cleanedText: string,
+  language: AssistantLanguage,
   signal?: AbortSignal
 ): Promise<{ audio: string; mimeType: string } | null> {
   const ttsModels = [
@@ -760,14 +843,17 @@ async function synthesizeGeminiTtsDirect(
     'gemini-3.8-flash-tts',
     'gemini-2.5-flash-preview-tts',
   ] as const;
+  const ttsStylePrompt = buildJarvisTtsStylePrompt(language);
 
   for (const model of ttsModels) {
     if (signal?.aborted) return null;
-    try {
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
-        apiKey
-      )}`;
-      const res = await fetch(endpoint, {
+    const supportsStyle = model.startsWith('gemini-3.8-');
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
+      apiKey
+    )}`;
+
+    const attemptRequest = async (withStyle: boolean, withTemperature: boolean) =>
+      fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         signal,
@@ -775,10 +861,18 @@ async function synthesizeGeminiTtsDirect(
           contents: [
             {
               role: 'user',
-              parts: [{ text: cleanedText }],
+              parts: [
+                withStyle
+                  ? {
+                      text: cleanedText,
+                      speechMetadata: { style: ttsStylePrompt },
+                    }
+                  : { text: cleanedText },
+              ],
             },
           ],
           generationConfig: {
+            ...(withTemperature ? { temperature: 0.35 } : {}),
             responseModalities: ['AUDIO'],
             speechConfig: {
               voiceConfig: {
@@ -789,18 +883,36 @@ async function synthesizeGeminiTtsDirect(
         }),
       });
 
-      if (!res.ok) continue;
-      const json = await res.json();
-      const parts = json?.candidates?.[0]?.content?.parts || [];
-      const inline = parts.find((p: any) => p?.inlineData?.data)?.inlineData;
-      if (inline?.data) {
-        return {
-          audio: inline.data,
-          mimeType: inline.mimeType || 'audio/wav',
-        };
+    for (let retry = 0; retry < (supportsStyle ? 2 : 1); retry += 1) {
+      if (signal?.aborted) return null;
+      try {
+        let res = await attemptRequest(supportsStyle, true);
+        if (res.status === 400 && supportsStyle) {
+          res = await attemptRequest(false, false);
+        }
+        if (res.status === 503 && supportsStyle && retry === 0) {
+          await new Promise((r) => setTimeout(r, 280));
+          continue;
+        }
+        if (!res.ok) break;
+        const json = await res.json();
+        const parts = json?.candidates?.[0]?.content?.parts || [];
+        const inline = parts.find((p: any) => p?.inlineData?.data)?.inlineData;
+        if (inline?.data) {
+          return {
+            audio: inline.data,
+            mimeType: inline.mimeType || 'audio/wav',
+          };
+        }
+        break;
+      } catch (err) {
+        if ((err as Error)?.name === 'AbortError') return null;
+        if (supportsStyle && retry === 0) {
+          await new Promise((r) => setTimeout(r, 260));
+          continue;
+        }
+        break;
       }
-    } catch (err) {
-      if ((err as Error)?.name === 'AbortError') return null;
     }
   }
   return null;
@@ -813,10 +925,13 @@ async function fetchGeminiTtsWavBlob(
   const key = cleanedChunk.trim();
   if (!key) return null;
 
-  const cached = geminiTtsBlobCache.get(key);
+  const language = getLockedAssistantLanguage();
+  const cacheKey = `${language}:${key}`;
+
+  const cached = geminiTtsBlobCache.get(cacheKey);
   if (cached) return cached;
 
-  const existingInFlight = geminiTtsInFlight.get(key);
+  const existingInFlight = geminiTtsInFlight.get(cacheKey);
   if (existingInFlight) {
     return existingInFlight;
   }
@@ -826,55 +941,66 @@ async function fetchGeminiTtsWavBlob(
     return null;
   }
 
+  const storeCache = (wavBlob: Blob) => {
+    if (geminiTtsBlobCache.size >= GEMINI_TTS_CACHE_MAX) {
+      const first = geminiTtsBlobCache.keys().next().value;
+      if (first) geminiTtsBlobCache.delete(first);
+    }
+    geminiTtsBlobCache.set(cacheKey, wavBlob);
+  };
+
   const promise = (async (): Promise<Blob | null> => {
     try {
-      const res = await fetch(resolveApiUrl('/api/tts'), {
-        method: 'POST',
-        headers: getApiRequestHeaders({ 'Content-Type': 'application/json' }),
-        signal,
-        body: JSON.stringify({ text: key, voiceName: 'Puck' }),
-      });
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        if (signal?.aborted) return null;
+        try {
+          const res = await fetch(resolveApiUrl('/api/tts'), {
+            method: 'POST',
+            headers: getApiRequestHeaders({ 'Content-Type': 'application/json' }),
+            signal,
+            body: JSON.stringify({ text: key, voiceName: 'Puck', language }),
+          });
 
-      if (res.ok) {
-        const data = await res.json();
-        if (data?.audio) {
-          const wavBlob = base64ToWavBlob(data.audio, data.mimeType);
-          if (geminiTtsBlobCache.size >= GEMINI_TTS_CACHE_MAX) {
-            const first = geminiTtsBlobCache.keys().next().value;
-            if (first) geminiTtsBlobCache.delete(first);
+          if (res.ok) {
+            const data = await res.json();
+            if (data?.audio) {
+              const wavBlob = base64ToWavBlob(data.audio, data.mimeType);
+              storeCache(wavBlob);
+              return wavBlob;
+            }
+          } else if (res.status === 429 && !customKey) {
+            ttsRateLimitedUntil = Date.now() + 4_500;
+            break;
+          } else if (res.status >= 500 && attempt === 0 && !customKey) {
+            await new Promise((r) => setTimeout(r, 320));
+            continue;
           }
-          geminiTtsBlobCache.set(key, wavBlob);
-          return wavBlob;
+          break;
+        } catch (err) {
+          if ((err as Error)?.name === 'AbortError' || signal?.aborted) return null;
+          if (attempt === 0 && !customKey) {
+            await new Promise((r) => setTimeout(r, 320));
+            continue;
+          }
+          break;
         }
-      } else if (res.status === 429 && !customKey) {
-        ttsRateLimitedUntil = Date.now() + 12_000;
       }
 
       if (customKey && !signal?.aborted) {
-        const directAudio = await synthesizeGeminiTtsDirect(customKey, key, signal);
+        const directAudio = await synthesizeGeminiTtsDirect(customKey, key, language, signal);
         if (directAudio?.audio) {
           const wavBlob = base64ToWavBlob(directAudio.audio, directAudio.mimeType);
-          geminiTtsBlobCache.set(key, wavBlob);
-          return wavBlob;
-        }
-      }
-      return null;
-    } catch {
-      if (customKey && !signal?.aborted) {
-        const directAudio = await synthesizeGeminiTtsDirect(customKey, key, signal);
-        if (directAudio?.audio) {
-          const wavBlob = base64ToWavBlob(directAudio.audio, directAudio.mimeType);
-          geminiTtsBlobCache.set(key, wavBlob);
+          storeCache(wavBlob);
           return wavBlob;
         }
       }
       return null;
     } finally {
-      geminiTtsInFlight.delete(key);
+      geminiTtsInFlight.delete(cacheKey);
     }
   })();
 
-  geminiTtsInFlight.set(key, promise);
+  geminiTtsInFlight.set(cacheKey, promise);
   return promise;
 }
 
@@ -889,14 +1015,15 @@ export function prewarmSpeechChunk(
   const cleaned = cleanTextForSpeech(rawChunkText);
   if (!cleaned || cleaned.length < 2) return;
 
-  if (voiceEngine === 'piper') {
+  const isBengaliLocked = getLockedAssistantLanguage() === 'benglish';
+  if (voiceEngine === 'piper' && !isBengaliLocked) {
     const piperSnapshot = getPiperEngineSnapshot();
     if (piperSnapshot.status === 'cached') {
       void prewarmOfflinePiperSentence(cleaned).catch(() => {});
     } else {
       void fetchGeminiTtsWavBlob(cleaned).catch(() => {});
     }
-  } else if (voiceEngine === 'gemini') {
+  } else if (voiceEngine === 'gemini' || (voiceEngine === 'piper' && isBengaliLocked)) {
     void fetchGeminiTtsWavBlob(cleaned).catch(() => {});
   }
 }
@@ -918,7 +1045,12 @@ async function prepareSingleChunkForEngine(
     return { mode: 'browser', text: cleaned };
   }
 
-  if (voiceEngine === 'piper') {
+  // Offline Piper uses hi_IN-pratham-medium (Hindi-only phonetics). For Bengali (benglish),
+  // prioritize Gemini Cloud TTS (Puck) first so JARVIS keeps its exact original Gemini voice
+  // instead of switching into Hindi-accented Piper or Android call-centre browser TTS.
+  const isBengaliLocked = getLockedAssistantLanguage() === 'benglish';
+
+  if (voiceEngine === 'piper' && !isBengaliLocked) {
     const piperBlob = await synthesizeWithOfflinePiper(cleaned, {
       awaitDownload: awaitModelDownload,
     });
@@ -1097,12 +1229,6 @@ export function createStreamingSpeechSession(
     try {
       while (!signal.aborted) {
         if (playIndex < queuedChunks.length) {
-          if (!hasNotifiedStart) {
-            hasNotifiedStart = true;
-            engageReplyDucking();
-            callbacks?.onStartSpeaking?.();
-          }
-
           scheduleLookaheadFrom(playIndex);
           const currentIdx = playIndex;
           playIndex += 1;
@@ -1127,6 +1253,12 @@ export function createStreamingSpeechSession(
           if (item.mode === 'skip') {
             continue;
           }
+
+          if (!hasNotifiedStart) {
+            hasNotifiedStart = true;
+            callbacks?.onStartSpeaking?.();
+          }
+
           if (item.mode === 'audio' && item.prepared) {
             const played = await playPreparedAudioChunk(item.prepared, signal);
             if (played || signal.aborted) continue;
@@ -1250,7 +1382,6 @@ export async function speakReply(
 
   const controller = new AbortController();
   activeTtsAbort = controller;
-  engageReplyDucking();
 
   try {
     await speakChunksWithLookaheadPipeline(

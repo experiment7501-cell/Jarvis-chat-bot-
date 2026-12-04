@@ -32,6 +32,7 @@ import android.telephony.TelephonyManager;
 import android.view.KeyEvent;
 
 import androidx.activity.result.ActivityResult;
+import androidx.core.content.ContextCompat;
 
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -565,10 +566,17 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                 }
             );
             if (started) {
-                if (!JarvisVoiceService.isServiceRunning()) {
+                Context ctx = getContext();
+                boolean hasMicPerm = ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO)
+                        == PackageManager.PERMISSION_GRANTED;
+                if (!JarvisVoiceService.isServiceRunning() && hasMicPerm) {
                     try {
                         JarvisVoiceService.setKeepAliveRequested(true);
-                        Context ctx = getContext();
+                        JarvisVoiceService.rememberRequestedConfig(
+                            false,
+                            "",
+                            "Live Screen Vision active in background"
+                        );
                         Intent keepAliveIntent = new Intent(ctx, JarvisVoiceService.class);
                         keepAliveIntent.setAction(JarvisVoiceService.ACTION_START);
                         keepAliveIntent.putExtra("status", "Live Screen Vision active in background");
@@ -1281,10 +1289,28 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
         try {
             Intent serviceIntent = new Intent(ctx, JarvisVoiceService.class);
             if (Boolean.TRUE.equals(enabled)) {
+                boolean wantNativeListen = Boolean.TRUE.equals(nativeListen);
                 JarvisVoiceService.setKeepAliveRequested(true);
+                JarvisVoiceService.rememberRequestedConfig(wantNativeListen, languageTag, status);
+
+                // Android 14+ (API 34+) throws SecurityException if a microphone-typed FGS starts
+                // before RECORD_AUDIO is granted. Defer cleanly; MainActivity.onRequestPermissionsResult
+                // auto-starts JarvisVoiceService the instant the user taps Allow.
+                boolean hasMicPermission = ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO)
+                        == PackageManager.PERMISSION_GRANTED;
+                if (!hasMicPermission) {
+                    JSObject ret = new JSObject();
+                    ret.put("success", true);
+                    ret.put("running", false);
+                    ret.put("pendingPermission", true);
+                    ret.put("message", "Waiting for microphone permission to start background listening.");
+                    call.resolve(ret);
+                    return;
+                }
+
                 serviceIntent.setAction(JarvisVoiceService.ACTION_START);
                 serviceIntent.putExtra("status", status);
-                serviceIntent.putExtra("nativeListen", Boolean.TRUE.equals(nativeListen));
+                serviceIntent.putExtra("nativeListen", wantNativeListen);
                 serviceIntent.putExtra("continuousConversation", Boolean.TRUE.equals(continuousConversation));
                 if (languageTag != null && !languageTag.trim().isEmpty()) {
                     serviceIntent.putExtra("languageTag", languageTag.trim());
@@ -1302,7 +1328,10 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
             } else {
                 // Keep foreground service alive if Accessibility screen sharing is still active
                 JarvisAccessibilityService acc = JarvisAccessibilityService.getInstance();
-                if (acc != null && acc.isAccessibilityStreamActive()) {
+                boolean hasMicPermission = ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO)
+                        == PackageManager.PERMISSION_GRANTED;
+                if (acc != null && acc.isAccessibilityStreamActive() && hasMicPermission) {
+                    JarvisVoiceService.rememberRequestedConfig(false, languageTag, "Live Screen Vision active in background");
                     serviceIntent.setAction(JarvisVoiceService.ACTION_START);
                     serviceIntent.putExtra("status", "Live Screen Vision active in background");
                     serviceIntent.putExtra("nativeListen", false);
@@ -1321,8 +1350,10 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                 }
 
                 JarvisVoiceService.setKeepAliveRequested(false);
-                serviceIntent.setAction(JarvisVoiceService.ACTION_STOP);
-                ctx.startService(serviceIntent);
+                if (JarvisVoiceService.isServiceRunning()) {
+                    serviceIntent.setAction(JarvisVoiceService.ACTION_STOP);
+                    ctx.startService(serviceIntent);
+                }
                 JSObject ret = new JSObject();
                 ret.put("success", true);
                 ret.put("running", false);

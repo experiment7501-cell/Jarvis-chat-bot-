@@ -15,6 +15,7 @@ import {
 import {
   buildButlerChatSystemInstruction,
   buildButlerLiveSystemInstruction,
+  buildJarvisTtsStylePrompt,
   normalizeAssistantLanguage,
 } from './src/lib/assistantPersonality';
 
@@ -911,7 +912,17 @@ async function startServer() {
     };
 
     try {
-      const ai = createGeminiClient(headerKey);
+      const envKey = (process.env.GEMINI_API_KEY || '').trim();
+      const chatClients: GoogleGenAI[] = [];
+      if (headerKey) {
+        chatClients.push(createGeminiClient(headerKey));
+      }
+      if (envKey && envKey !== headerKey) {
+        chatClients.push(createGeminiClient());
+      }
+      if (chatClients.length === 0) {
+        chatClients.push(createGeminiClient());
+      }
 
       const buildChatConfig = (model: string, useSearch: boolean): Record<string, unknown> => {
         const isHydrogen = model === 'gemini-4-hydrogen';
@@ -948,7 +959,11 @@ async function startServer() {
         return cfg;
       };
 
-      const executeStreamAttempt = async (model: string, useSearch: boolean) => {
+      const executeStreamAttempt = async (
+        client: GoogleGenAI,
+        model: string,
+        useSearch: boolean
+      ) => {
         const attemptAbort = new AbortController();
         const onClientClose = () => attemptAbort.abort();
         res.once('close', onClientClose);
@@ -983,7 +998,7 @@ async function startServer() {
 
         try {
           const stream = await raceWithTimeout(
-            ai.models.generateContentStream({
+            client.models.generateContentStream({
               model,
               contents,
               config: cfg,
@@ -1085,7 +1100,11 @@ async function startServer() {
         return { completed: true };
       };
 
-      const runWithResilience = async (useSearch: boolean, allowOneRetry = true) => {
+      const runWithResilience = async (
+        client: GoogleGenAI,
+        useSearch: boolean,
+        allowOneRetry = true
+      ) => {
         const modelsToTry = getOrderedChatModels();
         let lastErr: unknown;
         let searchDisabledFallbackTried = false;
@@ -1094,7 +1113,7 @@ async function startServer() {
         for (const model of modelsToTry) {
           if (clientDisconnected) return;
           try {
-            await executeStreamAttempt(model, useSearch);
+            await executeStreamAttempt(client, model, useSearch);
             modelCooldownUntil.delete(model);
             return;
           } catch (err) {
@@ -1114,7 +1133,7 @@ async function startServer() {
             // If Google Search grounding itself triggered a quota or combo error, retry immediately without Search
             if (useSearch && !searchDisabledFallbackTried && (isQuotaError(err) || isInvalidArg)) {
               searchDisabledFallbackTried = true;
-              return await runWithResilience(false, allowOneRetry);
+              return await runWithResilience(client, false, allowOneRetry);
             }
 
             // Stalled upstream stream -> cool down briefly and fail over to the next model
@@ -1157,7 +1176,7 @@ async function startServer() {
           !clientDisconnected
         ) {
           await sleep(1200);
-          await executeStreamAttempt(lastViableModel, false);
+          await executeStreamAttempt(client, lastViableModel, false);
           modelCooldownUntil.delete(lastViableModel);
           return;
         }
@@ -1165,7 +1184,27 @@ async function startServer() {
         throw lastErr;
       };
 
-      await runWithResilience(Boolean(enableSearch));
+      let lastClientErr: unknown = null;
+      let succeeded = false;
+      for (const client of chatClients) {
+        if (clientDisconnected) {
+          succeeded = true;
+          break;
+        }
+        try {
+          await runWithResilience(client, Boolean(enableSearch));
+          succeeded = true;
+          break;
+        } catch (clientErr) {
+          lastClientErr = clientErr;
+          if ((clientErr as { __emittedDelta?: boolean })?.__emittedDelta) {
+            throw clientErr;
+          }
+        }
+      }
+      if (!succeeded && !clientDisconnected) {
+        throw lastClientErr || new Error('Unable to reach Gemini right now.');
+      }
 
       if (!clientDisconnected) {
         writeEvent('done', { ok: true });
@@ -1231,11 +1270,14 @@ async function startServer() {
 
   app.post('/api/tts', async (req, res) => {
     try {
-      const { text, voiceName = 'Puck' } = req.body ?? {};
+      const { text, voiceName = 'Puck', language } = req.body ?? {};
       if (typeof text !== 'string' || !text.trim()) {
         res.status(400).json({ error: 'Text is required for speech synthesis.' });
         return;
       }
+
+      const normalizedLang = normalizeAssistantLanguage(language) ?? 'hinglish';
+      const ttsStylePrompt = buildJarvisTtsStylePrompt(normalizedLang);
 
       const cleaned = text
         .replace(/```[\s\S]*?```/g, ' code snippet ')
@@ -1250,7 +1292,7 @@ async function startServer() {
         return;
       }
 
-      const cacheKey = `${voiceName}:${cleaned}`;
+      const cacheKey = `${voiceName}:${normalizedLang}:${cleaned}`;
       const cached = ttsCache.get(cacheKey);
       if (cached) {
         res.json(cached);
@@ -1284,7 +1326,8 @@ async function startServer() {
       const synthesizeWithModel = async (
         client: GoogleGenAI,
         model: string,
-        withStyle: boolean
+        withStyle: boolean,
+        withTemperature: boolean
       ) =>
         client.models.generateContent({
           model,
@@ -1296,8 +1339,7 @@ async function startServer() {
                   ? ({
                       text: cleaned,
                       speechMetadata: {
-                        style:
-                          'Warm, composed, articulate British-Indian personal AI assistant like JARVIS, speaking smooth, natural Hinglish',
+                        style: ttsStylePrompt,
                       },
                     } as any)
                   : { text: cleaned },
@@ -1305,6 +1347,7 @@ async function startServer() {
             },
           ],
           config: {
+            ...(withTemperature ? { temperature: 0.35 } : {}),
             responseModalities: ['AUDIO'],
             speechConfig: {
               voiceConfig: {
@@ -1319,30 +1362,36 @@ async function startServer() {
 
       outerLoop: for (const client of clientsToTry) {
         for (const model of orderedTtsModels) {
-          try {
-            const supportsStyle = model.startsWith('gemini-3.8-');
+          const supportsStyle = model.startsWith('gemini-3.8-');
+          for (let retry = 0; retry < (supportsStyle ? 2 : 1); retry += 1) {
             try {
-              response = await synthesizeWithModel(client, model, supportsStyle);
-            } catch (styleErr) {
-              const msg = styleErr instanceof Error ? styleErr.message : String(styleErr);
-              if (supportsStyle && (msg.includes('400') || msg.includes('INVALID_ARGUMENT'))) {
-                response = await synthesizeWithModel(client, model, false);
-              } else {
-                throw styleErr;
+              try {
+                response = await synthesizeWithModel(client, model, supportsStyle, true);
+              } catch (styleErr) {
+                const msg = styleErr instanceof Error ? styleErr.message : String(styleErr);
+                if (msg.includes('400') || msg.includes('INVALID_ARGUMENT')) {
+                  response = await synthesizeWithModel(client, model, false, false);
+                } else {
+                  throw styleErr;
+                }
               }
+              break outerLoop;
+            } catch (err) {
+              lastTtsErr = err;
+              if (supportsStyle && retry === 0 && isTransientDemandError(err)) {
+                await sleep(280);
+                continue;
+              }
+              if (isQuotaError(err)) {
+                markModelCooldown(model, 20_000);
+                break;
+              }
+              if (isTransientDemandError(err) || isModelNotFoundError(err)) {
+                break;
+              }
+              // If custom header key was invalid (403), move to next client
+              continue outerLoop;
             }
-            break outerLoop;
-          } catch (err) {
-            lastTtsErr = err;
-            if (isQuotaError(err)) {
-              markModelCooldown(model, 25_000);
-              continue;
-            }
-            if (isTransientDemandError(err) || isModelNotFoundError(err)) {
-              continue;
-            }
-            // If custom header key was invalid (403), break inner loop to try server envKey client
-            break;
           }
         }
       }
@@ -1641,6 +1690,7 @@ async function startServer() {
       const connectedSession = await ai.live.connect({
         model: 'gemini-3.8-live',
         config: {
+          temperature: 0.55,
           responseModalities: [Modality.AUDIO],
           speechConfig: {
             voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Puck' } },

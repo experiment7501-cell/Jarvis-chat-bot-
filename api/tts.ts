@@ -1,4 +1,8 @@
 import { GoogleGenAI } from '@google/genai';
+import {
+  buildJarvisTtsStylePrompt,
+  normalizeAssistantLanguage,
+} from '../src/lib/assistantPersonality';
 
 const NATIVE_CAPACITOR_ORIGINS = new Set([
   'https://localhost',
@@ -124,9 +128,9 @@ export async function POST(request: Request): Promise<Response> {
     );
   }
 
-  let body: { text?: unknown; voiceName?: unknown };
+  let body: { text?: unknown; voiceName?: unknown; language?: unknown };
   try {
-    body = (await request.json()) as { text?: unknown; voiceName?: unknown };
+    body = (await request.json()) as { text?: unknown; voiceName?: unknown; language?: unknown };
   } catch {
     return new Response(JSON.stringify({ error: 'Invalid JSON request body.' }), {
       status: 400,
@@ -140,6 +144,8 @@ export async function POST(request: Request): Promise<Response> {
   const text = typeof body.text === 'string' ? body.text : '';
   const voiceName =
     typeof body.voiceName === 'string' && body.voiceName.trim() ? body.voiceName.trim() : 'Puck';
+  const normalizedLang = normalizeAssistantLanguage(body.language) ?? 'hinglish';
+  const ttsStylePrompt = buildJarvisTtsStylePrompt(normalizedLang);
 
   if (!text.trim()) {
     return new Response(JSON.stringify({ error: 'Text is required for speech synthesis.' }), {
@@ -169,7 +175,7 @@ export async function POST(request: Request): Promise<Response> {
     });
   }
 
-  const cacheKey = `${voiceName}:${cleaned}`;
+  const cacheKey = `${voiceName}:${normalizedLang}:${cleaned}`;
   const cached = ttsCache.get(cacheKey);
   if (cached) {
     return new Response(JSON.stringify(cached), {
@@ -197,7 +203,8 @@ export async function POST(request: Request): Promise<Response> {
     const synthesizeWithModel = async (
       client: GoogleGenAI,
       model: string,
-      withStyle: boolean
+      withStyle: boolean,
+      withTemperature: boolean
     ) =>
       client.models.generateContent({
         model,
@@ -209,8 +216,7 @@ export async function POST(request: Request): Promise<Response> {
                 ? ({
                     text: cleaned,
                     speechMetadata: {
-                      style:
-                        'Warm, composed, articulate British-Indian personal AI assistant like JARVIS, speaking smooth, natural Hinglish',
+                      style: ttsStylePrompt,
                     },
                   } as any)
                 : { text: cleaned },
@@ -218,6 +224,7 @@ export async function POST(request: Request): Promise<Response> {
           },
         ],
         config: {
+          ...(withTemperature ? { temperature: 0.35 } : {}),
           responseModalities: ['AUDIO'],
           speechConfig: {
             voiceConfig: {
@@ -242,34 +249,40 @@ export async function POST(request: Request): Promise<Response> {
       });
 
       for (const model of ttsModels) {
-        try {
-          const supportsStyle = model.startsWith('gemini-3.8-');
+        const supportsStyle = model.startsWith('gemini-3.8-');
+        for (let retry = 0; retry < (supportsStyle ? 2 : 1); retry += 1) {
           try {
-            response = await synthesizeWithModel(ai, model, supportsStyle);
-          } catch (styleErr) {
-            const msg = styleErr instanceof Error ? styleErr.message : String(styleErr);
-            if (supportsStyle && (msg.includes('400') || msg.includes('INVALID_ARGUMENT'))) {
-              response = await synthesizeWithModel(ai, model, false);
-            } else {
-              throw styleErr;
+            try {
+              response = await synthesizeWithModel(ai, model, supportsStyle, true);
+            } catch (styleErr) {
+              const msg = styleErr instanceof Error ? styleErr.message : String(styleErr);
+              if (msg.includes('400') || msg.includes('INVALID_ARGUMENT')) {
+                response = await synthesizeWithModel(ai, model, false, false);
+              } else {
+                throw styleErr;
+              }
             }
+            break outerLoop;
+          } catch (err) {
+            lastErr = err;
+            const msg = err instanceof Error ? err.message : String(err);
+            const isTransient = msg.includes('503') || msg.includes('UNAVAILABLE');
+            if (supportsStyle && retry === 0 && isTransient) {
+              await new Promise((r) => setTimeout(r, 280));
+              continue;
+            }
+            if (
+              msg.includes('429') ||
+              msg.includes('RESOURCE_EXHAUSTED') ||
+              isTransient ||
+              msg.includes('404') ||
+              msg.includes('NOT_FOUND') ||
+              msg.includes('ACCESS_TOKEN_SCOPE_INSUFFICIENT')
+            ) {
+              break;
+            }
+            continue outerLoop;
           }
-          break outerLoop;
-        } catch (err) {
-          lastErr = err;
-          const msg = err instanceof Error ? err.message : String(err);
-          if (
-            msg.includes('429') ||
-            msg.includes('RESOURCE_EXHAUSTED') ||
-            msg.includes('503') ||
-            msg.includes('UNAVAILABLE') ||
-            msg.includes('404') ||
-            msg.includes('NOT_FOUND') ||
-            msg.includes('ACCESS_TOKEN_SCOPE_INSUFFICIENT')
-          ) {
-            continue;
-          }
-          break;
         }
       }
     }
