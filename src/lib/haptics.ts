@@ -157,11 +157,19 @@ function vibrateWebFallback(kind: HapticKind, intensityPct: number): void {
 
 function triggerHaptic(kind: HapticKind, intensityOverride?: number): void {
   if (intensityOverride === undefined && !isHapticsEnabled()) return;
+  const now = nowMs();
+  // Prevent rapid multi-tap / multi-finger bursts from flooding the Capacitor native bridge
+  if (
+    (kind === 'tap' || kind === 'light' || kind === 'medium') &&
+    now - lastHapticTriggeredAt < 42
+  ) {
+    return;
+  }
   const intensity = Math.max(
     10,
     Math.min(100, Math.round(intensityOverride ?? getHapticsIntensity()))
   );
-  lastHapticTriggeredAt = nowMs();
+  lastHapticTriggeredAt = now;
 
   if (isNativeApp()) {
     const payload = buildNativePayload(kind, intensity);
@@ -204,6 +212,9 @@ function triggerHaptic(kind: HapticKind, intensityOverride?: number): void {
 const INTERACTIVE_BUTTON_SELECTOR =
   'button, [role="button"], [role="switch"], [role="tab"], [role="option"], a[href], summary';
 
+const SCROLL_CONTAINER_SELECTOR =
+  '[data-scroll-container="true"], .overflow-y-auto, .custom-scrollbar';
+
 function findInteractiveButtonTarget(event: Event): HTMLElement | null {
   if (typeof event.composedPath === 'function') {
     for (const node of event.composedPath()) {
@@ -224,21 +235,28 @@ function isInteractiveDisabled(el: HTMLElement): boolean {
 }
 
 /**
- * Installs app-wide tactile button feedback so EVERY button tap across the entire app:
- * 1) Visibly depresses immediately on touch/press with a minimum tactile dwell (.btn-pressed),
- *    canceling cleanly if the gesture turns into a scroll; and
- * 2) Fires the exact same haptic vibration configured on the Haptics intensity slider,
- *    deduplicated against buttons that explicitly call haptics.* inside React onClick.
+ * Installs app-wide tactile button feedback that is 100% multi-touch and scroll safe:
+ * 1) Tracks each active pointerId in a Map so multi-finger taps never leave buttons stuck in .btn-pressed.
+ * 2) Defers .btn-pressed by 48ms when touching inside a scrollable container (like Settings) so starting
+ *    a scroll gesture over full-width toggle rows never triggers 3D button transforms or layer thrashing.
+ * 3) Fires unified haptic feedback deduplicated against React onClick handlers.
  */
 export function installGlobalButtonHaptics(): () => void {
   if (typeof document === 'undefined') return () => {};
 
-  const MIN_PRESS_DWELL_MS = 115;
+  const MIN_PRESS_DWELL_MS = 105;
+  const SCROLL_PRESS_DEFER_MS = 48;
   const releaseTimers = new WeakMap<HTMLElement, number>();
-  let activePressedEl: HTMLElement | null = null;
-  let activePressedAt = 0;
-  let downX = 0;
-  let downY = 0;
+
+  interface ActivePointerRecord {
+    el: HTMLElement;
+    downX: number;
+    downY: number;
+    pressedAt: number;
+    deferTimer: number | null;
+  }
+
+  const activePointers = new Map<number, ActivePointerRecord>();
 
   const clearScheduledRelease = (el: HTMLElement) => {
     const existing = releaseTimers.get(el);
@@ -248,13 +266,13 @@ export function installGlobalButtonHaptics(): () => void {
     }
   };
 
-  const releasePressedElement = (el: HTMLElement, immediate = false) => {
+  const releasePressedElement = (el: HTMLElement, pressedAt: number, immediate = false) => {
     clearScheduledRelease(el);
-    if (immediate) {
+    if (immediate || pressedAt === 0) {
       el.classList.remove('btn-pressed');
       return;
     }
-    const elapsed = nowMs() - activePressedAt;
+    const elapsed = nowMs() - pressedAt;
     const remaining = Math.max(0, MIN_PRESS_DWELL_MS - elapsed);
     if (remaining <= 0) {
       el.classList.remove('btn-pressed');
@@ -267,45 +285,89 @@ export function installGlobalButtonHaptics(): () => void {
     releaseTimers.set(el, timer);
   };
 
+  const clearAllActivePointers = () => {
+    for (const [, rec] of activePointers) {
+      if (rec.deferTimer !== null) {
+        window.clearTimeout(rec.deferTimer);
+      }
+      releasePressedElement(rec.el, rec.pressedAt, true);
+    }
+    activePointers.clear();
+  };
+
   const handlePointerDown = (event: PointerEvent) => {
-    if (event.button > 0) return;
+    if (event.pointerType === 'mouse' && event.button > 0) return;
     const interactive = findInteractiveButtonTarget(event);
     if (!interactive || isInteractiveDisabled(interactive)) return;
 
-    if (activePressedEl && activePressedEl !== interactive) {
-      releasePressedElement(activePressedEl, true);
+    const existing = activePointers.get(event.pointerId);
+    if (existing) {
+      if (existing.deferTimer !== null) window.clearTimeout(existing.deferTimer);
+      releasePressedElement(existing.el, existing.pressedAt, true);
+      activePointers.delete(event.pointerId);
     }
+
     clearScheduledRelease(interactive);
-    interactive.classList.add('btn-pressed');
-    activePressedEl = interactive;
-    activePressedAt = nowMs();
-    downX = event.clientX;
-    downY = event.clientY;
+    const insideScrollable =
+      event.pointerType !== 'mouse' && Boolean(interactive.closest(SCROLL_CONTAINER_SELECTOR));
+
+    if (insideScrollable) {
+      const record: ActivePointerRecord = {
+        el: interactive,
+        downX: event.clientX,
+        downY: event.clientY,
+        pressedAt: 0,
+        deferTimer: null,
+      };
+      record.deferTimer = window.setTimeout(() => {
+        record.deferTimer = null;
+        record.pressedAt = nowMs();
+        interactive.classList.add('btn-pressed');
+      }, SCROLL_PRESS_DEFER_MS);
+      activePointers.set(event.pointerId, record);
+    } else {
+      interactive.classList.add('btn-pressed');
+      activePointers.set(event.pointerId, {
+        el: interactive,
+        downX: event.clientX,
+        downY: event.clientY,
+        pressedAt: nowMs(),
+        deferTimer: null,
+      });
+    }
   };
 
   const handlePointerMove = (event: PointerEvent) => {
-    if (!activePressedEl) return;
-    const dx = event.clientX - downX;
-    const dy = event.clientY - downY;
-    // User is scrolling/dragging rather than tapping -> cancel visual press cleanly
-    if (dx * dx + dy * dy > 100) {
-      releasePressedElement(activePressedEl, true);
-      activePressedEl = null;
+    const rec = activePointers.get(event.pointerId);
+    if (!rec) return;
+    const dx = event.clientX - rec.downX;
+    const dy = event.clientY - rec.downY;
+    // Cancel press immediately once finger moves >6px (36px^2) so scrolling stays 100% smooth
+    if (dx * dx + dy * dy > 36) {
+      if (rec.deferTimer !== null) {
+        window.clearTimeout(rec.deferTimer);
+      }
+      releasePressedElement(rec.el, rec.pressedAt, true);
+      activePointers.delete(event.pointerId);
     }
   };
 
-  const handlePointerRelease = () => {
-    if (!activePressedEl) return;
-    const el = activePressedEl;
-    activePressedEl = null;
-    releasePressedElement(el, false);
+  const handlePointerRelease = (event: PointerEvent) => {
+    const rec = activePointers.get(event.pointerId);
+    if (!rec) return;
+    activePointers.delete(event.pointerId);
+    if (rec.deferTimer !== null) {
+      window.clearTimeout(rec.deferTimer);
+      rec.deferTimer = null;
+    }
+    releasePressedElement(rec.el, rec.pressedAt, event.type === 'pointercancel');
   };
 
   const handleGlobalClick = (event: MouseEvent) => {
     const interactive = findInteractiveButtonTarget(event);
     if (!interactive || isInteractiveDisabled(interactive)) return;
 
-    // Ensure keyboard activations or ultra-fast taps also display the 3D press-down animation
+    // Ensure fast taps inside scroll containers or keyboard activations still show a crisp press pulse
     if (!interactive.classList.contains('btn-pressed')) {
       clearScheduledRelease(interactive);
       interactive.classList.add('btn-pressed');
@@ -334,17 +396,16 @@ export function installGlobalButtonHaptics(): () => void {
   document.addEventListener('pointermove', handlePointerMove, { passive: true });
   document.addEventListener('pointerup', handlePointerRelease, { passive: true });
   document.addEventListener('pointercancel', handlePointerRelease, { passive: true });
+  window.addEventListener('blur', clearAllActivePointers, { passive: true });
   document.addEventListener('click', handleGlobalClick, false);
 
   return () => {
-    if (activePressedEl) {
-      releasePressedElement(activePressedEl, true);
-      activePressedEl = null;
-    }
+    clearAllActivePointers();
     document.removeEventListener('pointerdown', handlePointerDown);
     document.removeEventListener('pointermove', handlePointerMove);
     document.removeEventListener('pointerup', handlePointerRelease);
     document.removeEventListener('pointercancel', handlePointerRelease);
+    window.removeEventListener('blur', clearAllActivePointers);
     document.removeEventListener('click', handleGlobalClick, false);
   };
 }

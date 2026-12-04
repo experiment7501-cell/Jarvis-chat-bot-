@@ -1,10 +1,9 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import {
   AnimatePresence,
   motion,
-  useDragControls,
+  useMotionValue,
   useReducedMotion,
-  type PanInfo,
 } from 'motion/react';
 import { X } from 'lucide-react';
 import { haptics } from '../lib/haptics';
@@ -60,26 +59,82 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = React.memo(
     variant = 'sheet',
     originRect = null,
   }) => {
-    const dragControls = useDragControls();
     const prefersReduced = useReducedMotion();
+    const dragY = useMotionValue(0);
+    const activePointerIdRef = useRef<number | null>(null);
+    const dragStartYRef = useRef(0);
+    const closeLockRef = useRef(false);
+
+    useEffect(() => {
+      if (isOpen) {
+        closeLockRef.current = false;
+        activePointerIdRef.current = null;
+        dragY.set(0);
+      }
+    }, [isOpen, dragY]);
+
+    const triggerSafeClose = () => {
+      if (closeLockRef.current) return;
+      closeLockRef.current = true;
+      haptics.light();
+      onClose();
+    };
 
     useEffect(() => {
       if (!isOpen) return;
       const onKeyDown = (e: KeyboardEvent) => {
         if (e.key === 'Escape') {
           e.preventDefault();
-          haptics.light();
-          onClose();
+          triggerSafeClose();
         }
       };
       window.addEventListener('keydown', onKeyDown);
       return () => window.removeEventListener('keydown', onKeyDown);
-    }, [isOpen, onClose]);
+    });
 
-    const handleDragEnd = (_: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
-      if (info.offset.y > 90 || info.velocity.y > 420) {
-        haptics.light();
-        onClose();
+    const handleHeaderPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+      // Strictly track only the primary finger on the drag handle/header bar
+      if (!e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      activePointerIdRef.current = e.pointerId;
+      dragStartYRef.current = e.clientY;
+      try {
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+      } catch {
+        // Ignore if pointer capture is unavailable
+      }
+    };
+
+    const handleHeaderPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+      if (activePointerIdRef.current === null || e.pointerId !== activePointerIdRef.current) {
+        return;
+      }
+      const dy = e.clientY - dragStartYRef.current;
+      // Allow downward pull with gentle upward resistance
+      dragY.set(dy >= 0 ? dy * 0.85 : dy * 0.08);
+    };
+
+    const finishHeaderDrag = (
+      e: React.PointerEvent<HTMLDivElement>,
+      cancelled: boolean
+    ) => {
+      if (activePointerIdRef.current === null || e.pointerId !== activePointerIdRef.current) {
+        return;
+      }
+      const capturedId = activePointerIdRef.current;
+      activePointerIdRef.current = null;
+      try {
+        if (e.currentTarget.hasPointerCapture?.(capturedId)) {
+          e.currentTarget.releasePointerCapture(capturedId);
+        }
+      } catch {
+        // Ignore
+      }
+
+      const pullDistance = e.clientY - dragStartYRef.current;
+      if (!cancelled && pullDistance > 88) {
+        triggerSafeClose();
+      } else {
+        dragY.set(0);
       }
     };
 
@@ -115,17 +170,15 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = React.memo(
               initial={{ opacity: 0 }}
               animate={{ opacity: 1, transition: { duration: 0.18, ease: SHEET_EASE } }}
               exit={{ opacity: 0, transition: { duration: 0.16, ease: SHEET_EASE } }}
-              onClick={() => {
-                haptics.light();
-                onClose();
-              }}
+              onClick={triggerSafeClose}
               className={`absolute inset-0 transform-gpu ${
                 isWater ? 'water-backdrop' : 'bg-[#1F1B18]/40 dark:bg-black/65'
               }`}
             />
 
-            {/* Single Pure-GPU Transform + Opacity Sheet (Zero Per-Item Stagger Jank) */}
+            {/* Single Pure-GPU Transform + Opacity Sheet (Zero Framer drag="y" scroll conflict) */}
             <motion.div
+              style={{ y: dragY }}
               initial={
                 prefersReduced
                   ? { opacity: 0 }
@@ -167,21 +220,18 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = React.memo(
                         transition: { duration: 0.2, ease: SHEET_EASE },
                       }
               }
-              drag="y"
-              dragControls={dragControls}
-              dragListener={false}
-              dragConstraints={{ top: 0, bottom: 0 }}
-              dragElastic={{ top: 0.03, bottom: 0.5 }}
-              onDragEnd={handleDragEnd}
               className={`relative w-full sm:max-w-lg flex flex-col overflow-hidden transform-gpu ${maxHeightClass} ${
                 isWater
                   ? 'water-glass-sheet rounded-[28px]'
                   : 'bg-[#F6F2EA] dark:bg-[#191512] clay-card rounded-t-3xl sm:rounded-3xl'
               }`}
             >
-              {/* Drag Handle + Header */}
+              {/* Drag Handle + Header (Isolated single-pointer pull-down gesture) */}
               <div
-                onPointerDown={(e) => dragControls.start(e)}
+                onPointerDown={handleHeaderPointerDown}
+                onPointerMove={handleHeaderPointerMove}
+                onPointerUp={(e) => finishHeaderDrag(e, false)}
+                onPointerCancel={(e) => finishHeaderDrag(e, true)}
                 className="touch-none select-none shrink-0 relative z-10"
               >
                 <div className="w-full flex justify-center pt-3 pb-1 cursor-grab active:cursor-grabbing">
@@ -204,10 +254,7 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = React.memo(
                     {headerAction}
                     <button
                       type="button"
-                      onClick={() => {
-                        haptics.light();
-                        onClose();
-                      }}
+                      onClick={triggerSafeClose}
                       aria-label={`Close ${title}`}
                       className="min-h-[44px] min-w-[44px] rounded-2xl clay-btn-soft flex items-center justify-center text-[#5A5148] dark:text-[#C9BEB0]"
                     >
@@ -217,10 +264,11 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = React.memo(
                 </div>
               </div>
 
-              {/* Scrollable Content with CSS Layout Containment */}
+              {/* Scrollable Content — pure native vertical momentum scroll with zero pan-x or containment lock */}
               <div
-                className="flex-1 overflow-y-auto px-5 py-4 custom-scrollbar relative z-10"
-                style={{ contain: 'layout style' }}
+                data-scroll-container="true"
+                className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain touch-pan-y px-5 py-4 custom-scrollbar relative z-10"
+                style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-y' }}
               >
                 <div className={isWater ? 'space-y-4' : ''}>{children}</div>
               </div>

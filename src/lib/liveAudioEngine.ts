@@ -539,13 +539,31 @@ export class LiveAudioEngine {
 
   /**
    * Processes a 16kHz mono PCM16 chunk captured by the persistent native Android
-   * Foreground Service (AudioRecord) through the adaptive vocal DSP gate/AGC
-   * and forwards it to the active Gemini Live Voice session.
+   * Foreground Service (AudioRecord). When precomputedRms is provided by the native
+   * urgent-audio DSP thread, forwards the pre-cleaned chunk in O(1) time without
+   * blocking the WebView UI thread with base64 decode/Float32 DSP/re-encode loops.
    */
-  ingestExternalPcm16Chunk(base64Pcm16k: string): void {
+  ingestExternalPcm16Chunk(
+    base64Pcm16k: string,
+    precomputedRms?: number,
+    activeSpeech?: boolean
+  ): void {
     if (this.disposed || this.micSuspended || !this.savedOnAudioChunk) return;
     if (this.muted) {
       this.savedOnInputLevel?.(0);
+      return;
+    }
+
+    if (typeof precomputedRms === 'number') {
+      const postRms = Math.max(0, precomputedRms);
+      const isSpeech = activeSpeech ?? postRms >= 0.015;
+      if (this.savedOnInputLevel) {
+        const displayLevel = isSpeech
+          ? Math.min(1, postRms * 3.8)
+          : Math.min(0.12, postRms * 1.4);
+        this.savedOnInputLevel(displayLevel);
+      }
+      this.savedOnAudioChunk(base64Pcm16k);
       return;
     }
 

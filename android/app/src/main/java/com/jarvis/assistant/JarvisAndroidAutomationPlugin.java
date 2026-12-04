@@ -295,12 +295,13 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
             notifyListeners("nativeBackgroundCommand", payload, true);
         });
 
-        JarvisVoiceService.setAudioStreamListener((base64Pcm16k, rmsLevel, mediaActive, assistantSpeaking) -> {
+        JarvisVoiceService.setAudioStreamListener((base64Pcm16k, rmsLevel, mediaActive, assistantSpeaking, activeSpeech) -> {
             JSObject payload = new JSObject();
             payload.put("audioBase64", base64Pcm16k);
             payload.put("rms", rmsLevel);
             payload.put("mediaActive", mediaActive);
             payload.put("assistantSpeaking", assistantSpeaking);
+            payload.put("activeSpeech", activeSpeech);
             notifyListeners("nativeAudioStreamChunk", payload, false);
         });
 

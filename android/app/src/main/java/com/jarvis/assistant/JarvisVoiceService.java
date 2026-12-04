@@ -39,12 +39,9 @@ import java.util.List;
  * Native Android Foreground Service (with FOREGROUND_SERVICE_TYPE_MICROPHONE) that
  * maintains a persistent, open 16kHz PCM16 AudioRecord stream for JARVIS Live Voice Call.
  *
- * Unlike SpeechRecognizer (which repeatedly times out, toggles the mic privacy indicator,
- * and plays system start/stop earcon beeps), this persistent AudioRecord pipeline keeps
- * the microphone continuously open with hardware AcousticEchoCanceler, NoiseSuppressor,
- * and AutomaticGainControl—listening seamlessly across app switches and while videos/music
- * play on YouTube, Instagram, Spotify, or VLC, and gently ducking external media strictly
- * while JARVIS speaks its reply.
+ * All adaptive noise-floor tracking, far-field AGC, soft limiting, and pre-roll VAD
+ * run directly on the native urgent-audio background thread so the WebView UI thread
+ * experiences zero JS DSP load and zero bridge flooding during silence or UI scrolling.
  */
 public class JarvisVoiceService extends Service {
     public static final String CHANNEL_ID = "jarvis_hands_free_channel";
@@ -55,9 +52,11 @@ public class JarvisVoiceService extends Service {
     public static final String ACTION_REPLY_DUCKING = "com.jarvis.assistant.ACTION_REPLY_DUCKING";
 
     private static final int SAMPLE_RATE_HZ = 16000;
-    // 100ms chunk at 16kHz mono (1600 samples = 3200 bytes)
-    private static final int CHUNK_SAMPLES = 1600;
+    // 160ms chunk at 16kHz mono (2560 samples = 5120 bytes): optimal latency vs. bridge throughput
+    private static final int CHUNK_SAMPLES = 2560;
     private static final float BARGE_IN_RMS_THRESHOLD = 0.085f;
+    // Keep streaming for 1.44s (9 chunks * 160ms) after speech ends so trailing syllables & turn-end VAD are crisp
+    private static final int SPEECH_HANGOVER_CHUNKS = 9;
 
     public interface CommandListener {
         void onBackgroundCommand(
@@ -75,7 +74,8 @@ public class JarvisVoiceService extends Service {
             String base64Pcm16k,
             float rmsLevel,
             boolean mediaActive,
-            boolean assistantSpeaking
+            boolean assistantSpeaking,
+            boolean activeSpeech
         );
     }
 
@@ -149,12 +149,6 @@ public class JarvisVoiceService extends Service {
         audioStreamListener = listener;
     }
 
-    /**
-     * Coordinates reply-only transient ducking (AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
-     * across YouTube, Instagram Reels, WhatsApp Status, JioHotstar, Spotify, and VLC
-     * while keeping the persistent AudioRecord stream open (attenuating self-echo
-     * unless the user barges in).
-     */
     public static void setReplySpeakingState(@Nullable Context ctx, boolean speaking) {
         long now = System.currentTimeMillis();
         if (speaking) {
@@ -286,8 +280,6 @@ public class JarvisVoiceService extends Service {
     private void handleReplyDuckingAction(boolean speaking) {
         if (speaking) {
             mainHandler.removeCallbacks(abandonDuckFocusRunnable);
-            // Keep persistent AudioRecord stream open so the microphone never turns off/on;
-            // self-echo is attenuated inside the capture loop while transient ducking lowers external media.
             requestReplyDuckAudioFocus();
         } else {
             mainHandler.removeCallbacks(abandonDuckFocusRunnable);
@@ -385,6 +377,14 @@ public class JarvisVoiceService extends Service {
         long lastMediaCheckMs = 0L;
         boolean cachedMediaActive = false;
 
+        // Native thread adaptive noise floor, AGC, and pre-roll state
+        float noiseFloorRms = 0.0025f;
+        float currentAgcGain = 1.0f;
+        int speechHangoverChunks = 0;
+        String preRollChunkBase64 = null;
+        float preRollRms = 0f;
+        int silentHeartbeatCounter = 0;
+
         while (captureThreadRunning && isRunning && nativeListenActive) {
             AudioRecord record = null;
             AcousticEchoCanceler aec = null;
@@ -449,7 +449,7 @@ public class JarvisVoiceService extends Service {
                     }
 
                     long now = System.currentTimeMillis();
-                    if (now - lastMediaCheckMs >= 650L) {
+                    if (now - lastMediaCheckMs >= 750L) {
                         lastMediaCheckMs = now;
                         cachedMediaActive = isUniversalMediaPlaybackActive();
                     }
@@ -459,41 +459,98 @@ public class JarvisVoiceService extends Service {
                         float norm = pcmShorts[i] / 32768.0f;
                         sumSq += norm * norm;
                     }
-                    float rms = (float) Math.sqrt(sumSq / totalSamplesRead);
+                    float rawRms = (float) Math.sqrt(sumSq / totalSamplesRead);
+
+                    // Update stationary noise floor estimate on native thread
+                    if (rawRms < noiseFloorRms) {
+                        noiseFloorRms = Math.max(0.0003f, noiseFloorRms * 0.85f + rawRms * 0.15f);
+                    } else if (rawRms < noiseFloorRms * 1.65f) {
+                        noiseFloorRms = Math.min(0.18f, noiseFloorRms * 0.985f + rawRms * 0.015f);
+                    }
+
+                    float triggerRatio = cachedMediaActive ? 2.15f : 1.50f;
+                    float minSpeechRms = cachedMediaActive ? 0.0024f : 0.00055f;
+                    boolean voiceDetectedNow = (rawRms >= noiseFloorRms * triggerRatio) && (rawRms >= minSpeechRms);
 
                     boolean inSelfEchoWindow = assistantSpeaking || now < suppressSelfEchoUntilMs;
                     if (inSelfEchoWindow) {
-                        if (rms >= BARGE_IN_RMS_THRESHOLD) {
+                        if (rawRms >= BARGE_IN_RMS_THRESHOLD) {
                             consecutiveBargeInFrames++;
                         } else {
                             consecutiveBargeInFrames = 0;
                         }
-                        // Attenuate residual speaker bleed unless the user is actively barging in
                         if (consecutiveBargeInFrames < 2) {
-                            for (int i = 0; i < totalSamplesRead; i++) {
-                                pcmShorts[i] = (short) (pcmShorts[i] / 48);
-                            }
-                            rms *= 0.02f;
+                            voiceDetectedNow = false;
+                            speechHangoverChunks = 0;
+                            preRollChunkBase64 = null;
+                            continue;
                         }
                     } else {
                         consecutiveBargeInFrames = 0;
                     }
 
-                    int byteIdx = 0;
-                    for (int i = 0; i < totalSamplesRead; i++) {
-                        short s = pcmShorts[i];
-                        pcmBytes[byteIdx++] = (byte) (s & 0xFF);
-                        pcmBytes[byteIdx++] = (byte) ((s >> 8) & 0xFF);
+                    // Apply native far-field AGC & soft limiter directly on short[] buffer
+                    if (voiceDetectedNow) {
+                        float maxGain = cachedMediaActive ? 2.4f : 8.5f;
+                        float desiredGain = Math.max(1.0f, Math.min(maxGain, 0.165f / Math.max(0.0005f, rawRms)));
+                        currentAgcGain += (desiredGain - currentAgcGain) * 0.25f;
+                    } else {
+                        currentAgcGain += (1.0f - currentAgcGain) * 0.12f;
                     }
 
+                    float effectiveGain = voiceDetectedNow || speechHangoverChunks > 0
+                        ? currentAgcGain
+                        : (cachedMediaActive ? 0.08f : 0.22f);
+
+                    double postSumSq = 0.0;
+                    int byteIdx = 0;
+                    for (int i = 0; i < totalSamplesRead; i++) {
+                        float scaled = (pcmShorts[i] / 32768.0f) * effectiveGain;
+                        float abs = Math.abs(scaled);
+                        if (abs > 0.78f) {
+                            float excess = abs - 0.78f;
+                            float limited = 0.78f + (0.14f * excess) / (0.14f + excess);
+                            scaled = scaled < 0f ? -limited : limited;
+                        }
+                        postSumSq += scaled * scaled;
+                        short outShort = (short) Math.max(-32768, Math.min(32767, Math.round(scaled * 32767.0f)));
+                        pcmBytes[byteIdx++] = (byte) (outShort & 0xFF);
+                        pcmBytes[byteIdx++] = (byte) ((outShort >> 8) & 0xFF);
+                    }
+                    float postRms = (float) Math.sqrt(postSumSq / totalSamplesRead);
+                    String b64 = Base64.encodeToString(pcmBytes, 0, byteIdx, Base64.NO_WRAP);
+
                     AudioStreamListener listener = audioStreamListener;
-                    if (listener != null) {
-                        String b64 = Base64.encodeToString(pcmBytes, 0, byteIdx, Base64.NO_WRAP);
-                        listener.onPcmAudioChunk(b64, rms, cachedMediaActive, assistantSpeaking);
+                    if (listener == null) continue;
+
+                    if (voiceDetectedNow) {
+                        // Flush 160ms pre-roll chunk on speech onset so initial consonants are never clipped
+                        if (speechHangoverChunks == 0 && preRollChunkBase64 != null) {
+                            listener.onPcmAudioChunk(preRollChunkBase64, preRollRms, cachedMediaActive, assistantSpeaking, true);
+                            preRollChunkBase64 = null;
+                        }
+                        speechHangoverChunks = SPEECH_HANGOVER_CHUNKS;
+                        silentHeartbeatCounter = 0;
+                        listener.onPcmAudioChunk(b64, postRms, cachedMediaActive, assistantSpeaking, true);
+                    } else if (speechHangoverChunks > 0) {
+                        speechHangoverChunks--;
+                        silentHeartbeatCounter = 0;
+                        // Stream trailing silence hangover so Gemini Live VAD cleanly detects end-of-turn
+                        listener.onPcmAudioChunk(b64, postRms, cachedMediaActive, assistantSpeaking, speechHangoverChunks > 3);
+                    } else {
+                        // During quiet room silence, keep rolling 160ms pre-roll in Java memory
+                        // and send only a single low-rate keepalive chunk every ~3.2s (20 chunks)
+                        // so the WebView UI thread is 100% free for 60/120fps scrolling and taps!
+                        preRollChunkBase64 = b64;
+                        preRollRms = postRms;
+                        silentHeartbeatCounter++;
+                        if (silentHeartbeatCounter >= 20) {
+                            silentHeartbeatCounter = 0;
+                            listener.onPcmAudioChunk(b64, 0f, cachedMediaActive, assistantSpeaking, false);
+                        }
                     }
                 }
             } catch (InterruptedException ie) {
-                // Normal shutdown signal when stopping stream
                 releaseAudioEffectsAndRecord(record, aec, ns, agc);
                 break;
             } catch (Exception ignored) {

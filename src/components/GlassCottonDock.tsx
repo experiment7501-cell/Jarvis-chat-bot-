@@ -108,7 +108,7 @@ export const GlassCottonDock: React.FC<GlassCottonDockProps> = React.memo(
     };
 
     const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      if (!e.isPrimary || (e.button !== 0 && e.pointerType === 'mouse')) return;
       pointerActiveRef.current = true;
       pointerIdRef.current = e.pointerId;
       startXRef.current = e.clientX;
@@ -120,7 +120,7 @@ export const GlassCottonDock: React.FC<GlassCottonDockProps> = React.memo(
     };
 
     const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-      if (!pointerActiveRef.current) return;
+      if (!pointerActiveRef.current || e.pointerId !== pointerIdRef.current) return;
       const dx = Math.abs(e.clientX - startXRef.current);
       if (!didScrubRef.current) {
         if (dx < 10) return;
@@ -144,8 +144,13 @@ export const GlassCottonDock: React.FC<GlassCottonDockProps> = React.memo(
       }
     };
 
-    const finishScrub = (commit: boolean, clientX?: number, currentTarget?: HTMLDivElement) => {
-      if (!pointerActiveRef.current) return;
+    const finishScrub = (
+      pointerId: number,
+      commit: boolean,
+      clientX?: number,
+      currentTarget?: HTMLDivElement
+    ) => {
+      if (!pointerActiveRef.current || pointerId !== pointerIdRef.current) return;
       pointerActiveRef.current = false;
       trackRectRef.current = null;
 
@@ -198,6 +203,7 @@ export const GlassCottonDock: React.FC<GlassCottonDockProps> = React.memo(
       }
     };
 
+    const lastTabTapAtRef = useRef(0);
     const visualIndex = dragIndex ?? activeIndex;
 
     return (
@@ -209,8 +215,8 @@ export const GlassCottonDock: React.FC<GlassCottonDockProps> = React.memo(
           ref={trackRef}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
-          onPointerUp={(e) => finishScrub(true, e.clientX, e.currentTarget)}
-          onPointerCancel={(e) => finishScrub(false, undefined, e.currentTarget)}
+          onPointerUp={(e) => finishScrub(e.pointerId, true, e.clientX, e.currentTarget)}
+          onPointerCancel={(e) => finishScrub(e.pointerId, false, undefined, e.currentTarget)}
           className="relative max-w-md mx-auto h-[76px] rounded-[26px] cotton-glass-dock p-1.5 grid grid-cols-4 items-center touch-pan-y select-none overflow-hidden"
         >
           {/* Pure GPU MotionValue Sliding Lens (0 React re-renders while scrubbing) */}
@@ -248,6 +254,10 @@ export const GlassCottonDock: React.FC<GlassCottonDockProps> = React.memo(
                     suppressNextClickRef.current = false;
                     return;
                   }
+                  const now = Date.now();
+                  if (now - lastTabTapAtRef.current < 130) return;
+                  lastTabTapAtRef.current = now;
+
                   if (item.id === 'voice' || item.id === 'camera') {
                     haptics.medium();
                   } else {

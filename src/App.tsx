@@ -741,23 +741,26 @@ function JarvisShell() {
 
   const openOverlay = useCallback(
     (next: ActiveOverlay) => {
-      if (next === 'voice' || next === 'camera') {
-        handleStopGeneration();
-      }
-      if (next !== 'voice') {
-        setVoiceAutoStartedFromUrl(false);
-      }
-      if (next === 'settings' && settingsBtnRef.current) {
-        const rect = settingsBtnRef.current.getBoundingClientRect();
-        setSettingsOriginRect({
-          x: rect.x,
-          y: rect.y,
-          width: rect.width,
-          height: rect.height,
-        });
-        setSettingsRippleKey((k) => k + 1);
-      }
-      setOverlay(next);
+      setOverlay((prev) => {
+        if (prev === next) return prev;
+        if (next === 'voice' || next === 'camera') {
+          handleStopGeneration();
+        }
+        if (next !== 'voice') {
+          setVoiceAutoStartedFromUrl(false);
+        }
+        if (next === 'settings' && settingsBtnRef.current) {
+          const rect = settingsBtnRef.current.getBoundingClientRect();
+          setSettingsOriginRect({
+            x: rect.x,
+            y: rect.y,
+            width: rect.width,
+            height: rect.height,
+          });
+          setSettingsRippleKey((k) => k + 1);
+        }
+        return next;
+      });
     },
     [handleStopGeneration]
   );
@@ -1767,12 +1770,24 @@ function JarvisShell() {
   }, [dictation, openOverlay, overlay]);
 
   const handleTouchStart = (e: React.TouchEvent) => {
-    if (e.touches.length !== 1) return;
+    if (e.touches.length !== 1) {
+      touchStartRef.current = null;
+      return;
+    }
     touchStartRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
   };
 
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (e.touches.length > 1) {
+      touchStartRef.current = null;
+    }
+  };
+
   const handleTouchEnd = (e: React.TouchEvent) => {
-    if (!touchStartRef.current || e.changedTouches.length !== 1) return;
+    if (!touchStartRef.current || e.changedTouches.length !== 1 || e.touches.length > 0) {
+      touchStartRef.current = null;
+      return;
+    }
     const dx = e.changedTouches[0].clientX - touchStartRef.current.x;
     const dy = e.changedTouches[0].clientY - touchStartRef.current.y;
     touchStartRef.current = null;
@@ -1993,7 +2008,11 @@ function JarvisShell() {
       <main
         className="flex-1 min-h-0 w-full max-w-7xl mx-auto relative overflow-hidden lg:grid lg:grid-cols-[400px_1fr] xl:grid-cols-[440px_1fr]"
         onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
+        onTouchCancel={() => {
+          touchStartRef.current = null;
+        }}
       >
         <section
           aria-label="Voice Hub"

@@ -56,24 +56,62 @@ export const MobileAutomationBridgeCard: React.FC = () => {
   const [perms, setPerms] = useState<NativePermissionsStatus>(DEFAULT_PERMS);
   const [autoVision, setAutoVision] = useState<boolean>(() => getAutoScreenVisionEnabled());
   const [busyAction, setBusyAction] = useState<string | null>(null);
+  const lastActionAtRef = React.useRef<number>(0);
+
+  const canRunAction = () => {
+    const now = Date.now();
+    if (now - lastActionAtRef.current < 320) return false;
+    lastActionAtRef.current = now;
+    return true;
+  };
 
   const refreshStatus = useCallback(() => {
     if (!isNativeApk) return;
     void getNativePermissionsStatus().then((res) => {
-      if (res) setPerms((prev) => ({ ...prev, ...res }));
+      if (!res) return;
+      setPerms((prev) => {
+        const merged: NativePermissionsStatus = { ...prev, ...res };
+        if (
+          prev.accessibility === merged.accessibility &&
+          prev.callPhone === merged.callPhone &&
+          prev.contacts === merged.contacts &&
+          prev.microphone === merged.microphone &&
+          prev.camera === merged.camera &&
+          prev.notifications === merged.notifications &&
+          prev.overlay === merged.overlay &&
+          prev.dndPolicy === merged.dndPolicy &&
+          prev.writeSettings === merged.writeSettings &&
+          prev.batteryUnrestricted === merged.batteryUnrestricted &&
+          prev.screenShareActive === merged.screenShareActive &&
+          prev.screenShareMode === merged.screenShareMode &&
+          prev.canAccessibilityScreenshot === merged.canAccessibilityScreenshot &&
+          prev.manufacturer === merged.manufacturer &&
+          prev.oemSkin === merged.oemSkin
+        ) {
+          return prev;
+        }
+        return merged;
+      });
     });
   }, [isNativeApk]);
 
   useEffect(() => {
     if (!isNativeApk) return;
     refreshStatus();
-    const pollTimer = window.setInterval(refreshStatus, 1800);
+    const pollTimer = window.setInterval(refreshStatus, 2500);
     const unsubState = subscribeNativeScreenShareState((ev) => {
-      setPerms((prev) => ({
-        ...prev,
-        screenShareActive: Boolean(ev.active),
-        screenShareMode: ev.mode || 'none',
-      }));
+      setPerms((prev) => {
+        const nextActive = Boolean(ev.active);
+        const nextMode = ev.mode || 'none';
+        if (prev.screenShareActive === nextActive && prev.screenShareMode === nextMode) {
+          return prev;
+        }
+        return {
+          ...prev,
+          screenShareActive: nextActive,
+          screenShareMode: nextMode,
+        };
+      });
     });
     window.addEventListener('focus', refreshStatus);
     document.addEventListener('visibilitychange', refreshStatus);
@@ -98,6 +136,7 @@ export const MobileAutomationBridgeCard: React.FC = () => {
   const grantedTotalCount = allChecks.filter(Boolean).length;
 
   const handleToggleScreenShare = async () => {
+    if (busyAction !== null || !canRunAction()) return;
     haptics.medium();
     setBusyAction('screen_share');
     try {
@@ -113,6 +152,7 @@ export const MobileAutomationBridgeCard: React.FC = () => {
   };
 
   const handleFullMediaProjection = async () => {
+    if (busyAction !== null || !canRunAction()) return;
     haptics.medium();
     setBusyAction('media_projection');
     try {

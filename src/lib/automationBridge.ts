@@ -339,6 +339,7 @@ export interface AndroidAutomationPluginInterface {
       rms?: number;
       mediaActive?: boolean;
       assistantSpeaking?: boolean;
+      activeSpeech?: boolean;
     }) => void
   ): Promise<{ remove: () => Promise<void> }>;
 }
@@ -979,6 +980,7 @@ export interface NativeAudioStreamChunkEvent {
   rms: number;
   mediaActive: boolean;
   assistantSpeaking: boolean;
+  activeSpeech: boolean;
 }
 
 export function subscribeNativeAudioStream(
@@ -996,6 +998,7 @@ export function subscribeNativeAudioStream(
       rms: typeof event?.rms === 'number' ? event.rms : 0,
       mediaActive: Boolean(event?.mediaActive),
       assistantSpeaking: Boolean(event?.assistantSpeaking),
+      activeSpeech: Boolean(event?.activeSpeech),
     });
   })
     .then((handle) => {

@@ -1930,7 +1930,11 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
       ) {
         return;
       }
-      audioEngineRef.current?.ingestExternalPcm16Chunk(event.audioBase64);
+      audioEngineRef.current?.ingestExternalPcm16Chunk(
+        event.audioBase64,
+        event.rms,
+        event.activeSpeech
+      );
     });
 
     const unsubNativeCommands = subscribeNativeBackgroundCommands((commandText, meta) => {
