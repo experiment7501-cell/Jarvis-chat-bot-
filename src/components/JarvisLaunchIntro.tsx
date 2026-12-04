@@ -1,40 +1,56 @@
-import React, { useCallback, useEffect, useId, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
+import { Mic, Sun, Moon, Users, History, Settings } from 'lucide-react';
 import { SplashScreen } from '@capacitor/splash-screen';
 import { isNativeApp } from '../lib/apiConfig';
 import { haptics } from '../lib/haptics';
-import { EASE_OUT_EXPO } from '../lib/motion';
+import { EASE_FLUID, EASE_OUT_EXPO, SPRING_GENTLE, SPRING_SMOOTH, SPRING_SNAPPY } from '../lib/motion';
 import {
   playJarvisLaunchIntroSound,
   type LaunchIntroSoundController,
 } from '../lib/soundEffects';
+import { JarvisMark } from './JarvisMark';
 
 export interface JarvisLaunchIntroProps {
   soundEnabled: boolean;
+  userName?: string | null;
+  isDark?: boolean;
   onComplete: () => void;
 }
 
-const INTRO_TOTAL_DURATION_MS = 2180;
-const REDUCED_MOTION_DURATION_MS = 780;
-const SKIP_GUARD_MS = 300;
+const INTRO_TOTAL_DURATION_MS = 2120;
+const REDUCED_MOTION_DURATION_MS = 740;
+const SKIP_GUARD_MS = 280;
 
+/**
+ * Spatial Continuity Launch Choreography for JARVIS:
+ * Uses the exact same architectural anatomy, proportions, and Neo-Clay surfaces as the real
+ * JARVIS interface (52px top header bar, `w-44 h-44 clay-inset` recessed well, `w-32 h-32
+ * clay-btn-primary clay-orb` terracotta sphere, and `cotton-glass-dock` bottom bar) so the
+ * launch transition feels like the real hardware interface physically assembling and waking up,
+ * with zero AI-generated sci-fi HUD clichés.
+ */
 export const JarvisLaunchIntro: React.FC<JarvisLaunchIntroProps> = ({
   soundEnabled,
+  userName = null,
+  isDark = false,
   onComplete,
 }) => {
   const prefersReducedMotion = Boolean(useReducedMotion());
-  const gradPrefix = useId().replace(/:/g, '');
+  const [phase, setPhase] = useState<'boot' | 'lock' | 'ready'>('boot');
   const mountedAtRef = useRef<number>(Date.now());
   const completedRef = useRef<boolean>(false);
   const soundControllerRef = useRef<LaunchIntroSoundController | null>(null);
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
 
+  const greetingName = userName?.trim() || 'Sir';
+
   const finishIntro = useCallback((earlySkip: boolean) => {
     if (completedRef.current) return;
     completedRef.current = true;
     if (earlySkip) {
-      soundControllerRef.current?.stop(120);
+      soundControllerRef.current?.stop(100);
     }
     onCompleteRef.current();
   }, []);
@@ -43,11 +59,11 @@ export const JarvisLaunchIntro: React.FC<JarvisLaunchIntroProps> = ({
     mountedAtRef.current = Date.now();
     completedRef.current = false;
 
-    // Dismiss Android native splash on the very first painted animation frame
-    // while our intro stage is already covering 100% of the screen.
+    // Hide native Android splash on the very first painted frame while this identical
+    // cotton-canvas shell is already covering the viewport.
     const rafId = window.requestAnimationFrame(() => {
       if (isNativeApp()) {
-        void SplashScreen.hide({ fadeOutDuration: 110 }).catch(() => {});
+        void SplashScreen.hide({ fadeOutDuration: 100 }).catch(() => {});
       }
     });
 
@@ -55,20 +71,29 @@ export const JarvisLaunchIntro: React.FC<JarvisLaunchIntroProps> = ({
       soundControllerRef.current = playJarvisLaunchIntroSound();
     }
 
-    // Choreographed tactile haptic beats synced to the audio envelope:
-    // - 340ms: Gentle core ignition pulse
-    // - 1080ms: Crisp crystal triad lock-in confirmation
-    const ignitionHapticTimer = window.setTimeout(() => {
+    // Beat 1 (60ms): Tactile well settlement pulse
+    const beat1Timer = window.setTimeout(() => {
       if (!completedRef.current) {
         haptics.light();
       }
-    }, 340);
+    }, 60);
 
-    const crystalLockHapticTimer = window.setTimeout(() => {
-      if (!completedRef.current && !prefersReducedMotion) {
-        haptics.success();
+    // Beat 2 (820ms): Quartz open-fifth harmonic lock-in -> emblem transforms to live Mic
+    const beat2Timer = window.setTimeout(() => {
+      if (!completedRef.current) {
+        setPhase('lock');
+        if (!prefersReducedMotion) {
+          haptics.medium();
+        }
       }
-    }, 1080);
+    }, 820);
+
+    // Beat 3 (1280ms): Ready status settlement before seamless dissolve into live VoiceHub
+    const beat3Timer = window.setTimeout(() => {
+      if (!completedRef.current) {
+        setPhase('ready');
+      }
+    }, 1280);
 
     const totalMs = prefersReducedMotion
       ? REDUCED_MOTION_DURATION_MS
@@ -80,10 +105,11 @@ export const JarvisLaunchIntro: React.FC<JarvisLaunchIntroProps> = ({
 
     return () => {
       window.cancelAnimationFrame(rafId);
-      window.clearTimeout(ignitionHapticTimer);
-      window.clearTimeout(crystalLockHapticTimer);
+      window.clearTimeout(beat1Timer);
+      window.clearTimeout(beat2Timer);
+      window.clearTimeout(beat3Timer);
       window.clearTimeout(finishTimer);
-      soundControllerRef.current?.stop(110);
+      soundControllerRef.current?.stop(100);
       soundControllerRef.current = null;
     };
   }, [soundEnabled, prefersReducedMotion, finishIntro]);
@@ -96,362 +122,257 @@ export const JarvisLaunchIntro: React.FC<JarvisLaunchIntroProps> = ({
   return (
     <motion.div
       role="status"
-      aria-label="Starting JARVIS AI Assistant"
+      aria-label="Starting JARVIS"
       onPointerDown={handleStagePointerDown}
-      initial={{ opacity: 1, scale: 1 }}
-      animate={{ opacity: 1, scale: 1 }}
+      initial={{ opacity: 1 }}
+      animate={{ opacity: 1 }}
       exit={{
         opacity: 0,
-        scale: prefersReducedMotion ? 1 : 1.045,
-        transition: { duration: 0.34, ease: EASE_OUT_EXPO },
+        transition: { duration: 0.26, ease: EASE_FLUID },
       }}
-      className="fixed inset-0 z-[260] cotton-canvas flex flex-col items-center justify-center overflow-hidden select-none cursor-pointer"
+      className="fixed inset-0 z-[260] h-[100dvh] w-full cotton-canvas text-[#1F1B18] dark:text-[#F4EEE6] flex flex-col justify-between overflow-hidden select-none cursor-pointer"
     >
-      {/* Warm Atmospheric Radial Aura */}
-      <motion.div
-        aria-hidden="true"
-        initial={{ opacity: 0, scale: 0.72 }}
-        animate={
-          prefersReducedMotion
-            ? { opacity: 0.85, scale: 1 }
-            : { opacity: [0, 0.95, 0.82], scale: [0.72, 1.08, 1] }
-        }
-        transition={{ duration: 1.55, ease: EASE_OUT_EXPO }}
-        className="pointer-events-none absolute w-[340px] h-[340px] sm:w-[400px] sm:h-[400px] rounded-full"
-        style={{
-          background:
-            'radial-gradient(circle, rgba(220,85,55,0.18) 0%, rgba(44,103,105,0.13) 44%, rgba(56,189,248,0.06) 66%, transparent 78%)',
-        }}
-      />
-
-      {/* Twin Expanding Crystal Lock-In Shockwave Rings at t = 1.02s */}
-      {!prefersReducedMotion && (
-        <>
-          <motion.div
-            aria-hidden="true"
-            initial={{ opacity: 0, scale: 0.76 }}
-            animate={{
-              opacity: [0, 0.58, 0],
-              scale: [0.78, 1.62, 1.92],
-            }}
-            transition={{
-              delay: 0.98,
-              duration: 0.96,
-              ease: EASE_OUT_EXPO,
-            }}
-            className="pointer-events-none absolute w-40 h-40 rounded-full border border-[#DC5537]/40 dark:border-[#F38660]/45"
-          />
-          <motion.div
-            aria-hidden="true"
-            initial={{ opacity: 0, scale: 0.76 }}
-            animate={{
-              opacity: [0, 0.42, 0],
-              scale: [0.78, 1.48, 1.76],
-            }}
-            transition={{
-              delay: 1.1,
-              duration: 0.92,
-              ease: EASE_OUT_EXPO,
-            }}
-            className="pointer-events-none absolute w-40 h-40 rounded-full border border-[#2C6769]/38 dark:border-[#63BEB9]/42"
-          />
-        </>
-      )}
-
-      {/* Center Stage: Sculpted Neural Core + Precision Telemetry Rings */}
-      <div className="relative flex flex-col items-center">
-        <div className="relative w-44 h-44 flex items-center justify-center">
-          {/* Outer Architectural Telemetry SVG Rings */}
-          <svg
-            viewBox="0 0 180 180"
-            fill="none"
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 w-full h-full"
-          >
-            <defs>
-              <linearGradient
-                id={`${gradPrefix}-orbital-grad`}
-                x1="18"
-                y1="18"
-                x2="162"
-                y2="162"
-                gradientUnits="userSpaceOnUse"
-              >
-                <stop offset="0%" stopColor="#F4845B" />
-                <stop offset="52%" stopColor="#2C6769" />
-                <stop offset="100%" stopColor="#38BDF8" />
-              </linearGradient>
-              <linearGradient
-                id={`${gradPrefix}-inner-grad`}
-                x1="150"
-                y1="30"
-                x2="30"
-                y2="150"
-                gradientUnits="userSpaceOnUse"
-              >
-                <stop offset="0%" stopColor="#63BEB9" stopOpacity="0.9" />
-                <stop offset="100%" stopColor="#DC5537" stopOpacity="0.85" />
-              </linearGradient>
-            </defs>
-
-            {/* Subtle Base Guide Track */}
-            <circle
-              cx="90"
-              cy="90"
-              r="78"
-              stroke="currentColor"
-              strokeWidth="1"
-              className="text-[#1F1B18]/[0.07] dark:text-[#F4EEE6]/[0.09]"
-            />
-
-            {/* Cardinal Telemetry Calibration Ticks */}
-            <motion.g
-              initial={{ opacity: 0, scale: 0.9 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ delay: 0.25, duration: 0.55, ease: EASE_OUT_EXPO }}
-              style={{ transformOrigin: '90px 90px' }}
-              className="text-[#6B6259]/55 dark:text-[#A89C8E]/60"
+      {/* Top 52px Native Header Mirror — slides into exact position of the real App.tsx header */}
+      <motion.header
+        initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: -8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.14, duration: 0.42, ease: EASE_OUT_EXPO }}
+        className="shrink-0 pt-safe bg-[#F6F2EA] dark:bg-[#191512] border-b border-[#1F1B18]/[0.07] dark:border-[#F4EEE6]/[0.09]"
+      >
+        <div className="h-[52px] max-w-7xl mx-auto px-3 sm:px-6 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-h-[44px] pr-2">
+            <motion.div
+              initial={prefersReducedMotion ? { scale: 1 } : { scale: 0.84, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              transition={{ delay: 0.18, ...SPRING_SNAPPY }}
+              className="w-8 h-8 rounded-xl clay-btn-primary flex items-center justify-center shrink-0"
             >
-              <line x1="90" y1="6" x2="90" y2="13" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-              <line x1="90" y1="167" x2="90" y2="174" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-              <line x1="6" y1="90" x2="13" y2="90" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-              <line x1="167" y1="90" x2="174" y2="90" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-            </motion.g>
+              <JarvisMark size={16} />
+            </motion.div>
+            <motion.span
+              initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, x: -4 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ delay: 0.24, duration: 0.36, ease: EASE_OUT_EXPO }}
+              className="font-display text-sm font-bold tracking-[0.12em] text-[#1F1B18] dark:text-[#F4EEE6]"
+            >
+              JARVIS
+            </motion.span>
+          </div>
 
-            {/* Primary Neural Telemetry Ring (Path Draw + Gentle Rotation) */}
-            <motion.circle
-              cx="90"
-              cy="90"
-              r="78"
-              stroke={`url(#${gradPrefix}-orbital-grad)`}
-              strokeWidth="2"
-              strokeLinecap="round"
-              initial={
-                prefersReducedMotion
-                  ? { pathLength: 1, opacity: 0.85, rotate: -90 }
-                  : { pathLength: 0, opacity: 0.2, rotate: -135 }
-              }
-              animate={{
-                pathLength: 1,
-                opacity: 0.92,
-                rotate: -45,
-              }}
-              transition={{
-                delay: 0.14,
-                duration: 0.96,
-                ease: EASE_OUT_EXPO,
-              }}
-              style={{ transformOrigin: '90px 90px' }}
-            />
-
-            {/* Counter-Rotating Inner Segmented Compass Ring */}
-            <motion.circle
-              cx="90"
-              cy="90"
-              r="67"
-              stroke={`url(#${gradPrefix}-inner-grad)`}
-              strokeWidth="1.35"
-              strokeDasharray="10 8"
-              strokeLinecap="round"
-              initial={
-                prefersReducedMotion
-                  ? { opacity: 0.65, rotate: 0 }
-                  : { opacity: 0, rotate: 52, scale: 0.92 }
-              }
-              animate={{
-                opacity: 0.72,
-                rotate: 0,
-                scale: 1,
-              }}
-              transition={{
-                delay: 0.32,
-                duration: 0.95,
-                ease: EASE_OUT_EXPO,
-              }}
-              style={{ transformOrigin: '90px 90px' }}
-            />
-          </svg>
-
-          {/* Sculpted Neo-Clay Core Sphere */}
+          {/* Right Header Action Pills Mirror */}
           <motion.div
-            initial={
-              prefersReducedMotion
-                ? { opacity: 0, scale: 0.96 }
-                : { opacity: 0, scale: 0.62, y: 8 }
-            }
-            animate={
-              prefersReducedMotion
-                ? { opacity: 1, scale: 1, y: 0 }
-                : {
-                    opacity: 1,
-                    scale: [0.62, 1.045, 1],
-                    y: 0,
-                  }
-            }
-            transition={{
-              duration: 0.78,
-              times: [0, 0.72, 1],
-              ease: EASE_OUT_EXPO,
-            }}
-            className="relative w-28 h-28 rounded-full clay-orb-soft flex items-center justify-center overflow-hidden border border-white/90 dark:border-[#F4EEE6]/14 bg-gradient-to-br from-[#FFFDFB] via-[#F7F1E7] to-[#E6DDD0] dark:from-[#362E27] dark:via-[#26201B] dark:to-[#191411]"
+            initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ delay: 0.34, duration: 0.38, ease: EASE_OUT_EXPO }}
+            className="flex items-center gap-1.5"
           >
-            {/* Diagonal Specular Sheen Sweep across the Sculpted Clay Core */}
-            {!prefersReducedMotion && (
-              <motion.div
-                aria-hidden="true"
-                initial={{ x: '-145%', opacity: 0 }}
-                animate={{ x: '145%', opacity: [0, 0.85, 0] }}
-                transition={{
-                  delay: 0.56,
-                  duration: 0.82,
-                  ease: EASE_OUT_EXPO,
-                }}
-                className="pointer-events-none absolute inset-0 -skew-x-12 bg-gradient-to-r from-transparent via-white/70 dark:via-[#FFF4E6]/22 to-transparent"
-              />
-            )}
-
-            {/* Inner Recessed Instrument Well */}
-            <div className="relative w-[82px] h-[82px] rounded-full clay-inset flex items-center justify-center">
-              {/* Animated Signature JARVIS Emblem */}
-              <svg
-                width={52}
-                height={52}
-                viewBox="0 0 24 24"
-                fill="none"
-                aria-hidden="true"
-                className="text-[#1F1B18] dark:text-[#F4EEE6] overflow-visible"
-              >
-                {/* Outer Precision Ring */}
-                <motion.circle
-                  cx="12"
-                  cy="12"
-                  r="8.5"
-                  stroke="currentColor"
-                  strokeWidth="1.75"
-                  strokeLinecap="round"
-                  initial={
-                    prefersReducedMotion
-                      ? { pathLength: 1, opacity: 1 }
-                      : { pathLength: 0, opacity: 0.3, rotate: -90 }
-                  }
-                  animate={{ pathLength: 1, opacity: 1, rotate: 0 }}
-                  transition={{
-                    delay: 0.24,
-                    duration: 0.78,
-                    ease: EASE_OUT_EXPO,
-                  }}
-                  style={{ transformOrigin: '12px 12px' }}
-                />
-
-                {/* Top & Bottom Vertical Alignment Ticks */}
-                <motion.path
-                  d="M12 1.75V4.25M12 19.75V22.25"
-                  stroke="currentColor"
-                  strokeWidth="1.85"
-                  strokeLinecap="round"
-                  initial={
-                    prefersReducedMotion
-                      ? { opacity: 1, scaleY: 1 }
-                      : { opacity: 0, scaleY: 0.35 }
-                  }
-                  animate={{ opacity: 1, scaleY: 1 }}
-                  transition={{
-                    delay: 0.62,
-                    duration: 0.48,
-                    ease: EASE_OUT_EXPO,
-                  }}
-                  style={{ transformOrigin: '12px 12px' }}
-                />
-
-                {/* Soft Luminous Halo Behind Neural Iris */}
-                <motion.circle
-                  cx="12"
-                  cy="12"
-                  r="4.7"
-                  fill="#38BDF8"
-                  initial={{ opacity: 0, scale: 0.3 }}
-                  animate={
-                    prefersReducedMotion
-                      ? { opacity: 0.24, scale: 1 }
-                      : { opacity: [0, 0.46, 0.24], scale: [0.3, 1.32, 1] }
-                  }
-                  transition={{
-                    delay: 0.86,
-                    duration: 0.68,
-                    ease: EASE_OUT_EXPO,
-                  }}
-                  style={{ transformOrigin: '12px 12px' }}
-                />
-
-                {/* Center Luminous Cyan Neural Iris */}
-                <motion.circle
-                  cx="12"
-                  cy="12"
-                  r="2.85"
-                  fill="#38BDF8"
-                  initial={{ opacity: 0, scale: 0.2 }}
-                  animate={
-                    prefersReducedMotion
-                      ? { opacity: 1, scale: 1 }
-                      : { opacity: 1, scale: [0.2, 1.24, 1] }
-                  }
-                  transition={{
-                    delay: 0.82,
-                    duration: 0.56,
-                    ease: EASE_OUT_EXPO,
-                  }}
-                  style={{ transformOrigin: '12px 12px' }}
-                />
-              </svg>
+            <div className="min-h-[40px] min-w-[40px] rounded-xl clay-btn-soft flex items-center justify-center text-[#5A5148] dark:text-[#F0B46B]">
+              {isDark ? <Sun size={17} /> : <Moon size={17} />}
+            </div>
+            <div className="min-h-[40px] min-w-[40px] rounded-xl clay-btn-soft flex items-center justify-center text-[#5A5148] dark:text-[#C9BEB0]">
+              <Users size={17} />
+            </div>
+            <div className="min-h-[40px] min-w-[40px] rounded-xl clay-btn-soft flex items-center justify-center text-[#5A5148] dark:text-[#C9BEB0]">
+              <History size={17} />
+            </div>
+            <div className="min-h-[40px] min-w-[40px] rounded-xl clay-btn-soft flex items-center justify-center text-[#5A5148] dark:text-[#C9BEB0]">
+              <Settings size={17} />
             </div>
           </motion.div>
         </div>
+      </motion.header>
 
-        {/* Masked Editorial Brand Wordmark & Neural Telemetry Status */}
-        <div className="mt-6 flex flex-col items-center text-center">
-          <div className="overflow-hidden px-3 py-0.5">
-            <motion.h1
-              initial={
-                prefersReducedMotion
-                  ? { opacity: 0 }
-                  : { opacity: 0, y: 22, letterSpacing: '0.26em' }
-              }
+      {/* Center Stage: Matches VoiceHub's exact layout geometry (Greeting + w-44 h-44 Clay Cradle + w-32 h-32 Clay Orb) */}
+      <div className="flex-1 flex flex-col items-center justify-center px-4 sm:px-6">
+        {/* Editorial Greeting & Live Acoustic Telemetry Subtitle */}
+        <motion.div
+          initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.22, duration: 0.46, ease: EASE_OUT_EXPO }}
+          className="text-center mb-7 transform-gpu"
+        >
+          <h1 className="font-display text-2xl sm:text-[28px] font-semibold tracking-tight text-[#1F1B18] dark:text-[#F4EEE6] [text-wrap:balance]">
+            Good to see you, {greetingName}
+          </h1>
+          <div className="h-5 mt-1 flex items-center justify-center overflow-hidden relative">
+            <motion.p
+              key={phase}
+              initial={{ opacity: 0, y: 5 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.2, ease: EASE_OUT_EXPO }}
+              className="text-sm text-[#6B6259] dark:text-[#A89C8E] flex items-center gap-2"
+            >
+              <span
+                className={`w-1.5 h-1.5 rounded-full transition-colors duration-300 ${
+                  phase === 'boot'
+                    ? 'bg-[#DC5537]'
+                    : 'bg-[#2C6769] dark:bg-[#63BEB9]'
+                }`}
+              />
+              <span>
+                {phase === 'boot'
+                  ? 'Calibrating voice & memory...'
+                  : 'Ready when you are'}
+              </span>
+            </motion.p>
+          </div>
+        </motion.div>
+
+        {/* Exact VoiceHub Orb Assembly: w-44 h-44 clay-inset well + w-32 h-32 clay-btn-primary clay-orb */}
+        <div className="relative flex items-center justify-center transform-gpu">
+          {/* Ambient Breathing Ring (Identical to VoiceHub's idle ring) */}
+          <motion.div
+            aria-hidden="true"
+            initial={{ opacity: 0, scale: 0.92 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ delay: 0.16, duration: 0.6, ease: EASE_OUT_EXPO }}
+            className="absolute w-48 h-48 rounded-full border border-[#DC5537]/16 bg-radial from-[#EE7952]/10 to-transparent pointer-events-none orb-ambient-ring"
+          />
+
+          {/* Single Acoustic Ripple Ring synced to the 0.82s Quartz Open-Fifth Chime */}
+          {!prefersReducedMotion && (
+            <motion.div
+              aria-hidden="true"
+              initial={{ opacity: 0, scale: 0.88 }}
               animate={{
-                opacity: 1,
-                y: 0,
-                letterSpacing: '0.18em',
+                opacity: [0, 0.48, 0],
+                scale: [0.9, 1.24, 1.34],
               }}
               transition={{
-                delay: 0.72,
-                duration: 0.68,
+                delay: 0.82,
+                duration: 0.88,
                 ease: EASE_OUT_EXPO,
               }}
-              className="font-display text-2xl sm:text-[28px] font-bold text-[#1F1B18] dark:text-[#F4EEE6] pl-[0.18em]"
-            >
-              JARVIS
-            </motion.h1>
-          </div>
+              className="absolute w-48 h-48 rounded-full border-2 border-[#DC5537]/38 dark:border-[#F38660]/40 pointer-events-none"
+            />
+          )}
 
+          {/* Outer Sculpted Clay Halo Cradle (w-44 h-44 clay-inset — identical to VoiceHub) */}
           <motion.div
             initial={
               prefersReducedMotion
-                ? { opacity: 0 }
-                : { opacity: 0, y: 8 }
+                ? { opacity: 1, scale: 1 }
+                : { opacity: 0, scale: 0.88 }
             }
-            animate={{ opacity: 1, y: 0 }}
-            transition={{
-              delay: 0.94,
-              duration: 0.54,
-              ease: EASE_OUT_EXPO,
-            }}
-            className="mt-2 inline-flex items-center gap-2 px-3 py-1 rounded-full clay-surface-soft"
+            animate={{ opacity: 1, scale: 1 }}
+            transition={SPRING_GENTLE}
+            className="w-44 h-44 rounded-full clay-inset flex items-center justify-center p-4 relative z-10"
           >
-            <span className="w-1.5 h-1.5 rounded-full bg-[#2C6769] dark:bg-[#63BEB9] animate-pulse" />
-            <span className="font-mono text-[10px] font-medium uppercase tracking-[0.22em] text-[#6B6259] dark:text-[#A89C8E]">
-              NEURAL CORE · ONLINE
-            </span>
+            {/* Precision Hairline Calibration Arc Around the Inner Well Rim */}
+            <svg
+              viewBox="0 0 156 156"
+              fill="none"
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-2.5 w-[calc(100%-20px)] h-[calc(100%-20px)]"
+            >
+              <motion.circle
+                cx="78"
+                cy="78"
+                r="72"
+                stroke="currentColor"
+                strokeWidth="1.35"
+                strokeLinecap="round"
+                className="text-[#2C6769]/45 dark:text-[#63BEB9]/50"
+                initial={
+                  prefersReducedMotion
+                    ? { pathLength: 1, opacity: 0 }
+                    : { pathLength: 0, opacity: 0.75, rotate: -90 }
+                }
+                animate={{
+                  pathLength: [0, 1, 1],
+                  opacity: [0.75, 0.75, 0],
+                  rotate: -90,
+                }}
+                transition={{
+                  duration: 1.32,
+                  times: [0, 0.64, 1],
+                  ease: EASE_OUT_EXPO,
+                }}
+                style={{ transformOrigin: '78px 78px' }}
+              />
+            </svg>
+
+            {/* Plush 3D Terracotta Clay Orb (w-32 h-32 clay-btn-primary clay-orb — identical to VoiceHub) */}
+            <motion.div
+              initial={
+                prefersReducedMotion
+                  ? { scale: 1, opacity: 1 }
+                  : { scale: 0.78, opacity: 0, y: 4 }
+              }
+              animate={{ scale: 1, opacity: 1, y: 0 }}
+              transition={{ delay: 0.08, ...SPRING_SMOOTH }}
+              className="w-32 h-32 rounded-full clay-btn-primary clay-orb flex flex-col items-center justify-center relative overflow-hidden"
+            >
+              {/* Soft Specular Highlight Pass */}
+              {!prefersReducedMotion && (
+                <motion.div
+                  aria-hidden="true"
+                  initial={{ x: '-140%', opacity: 0 }}
+                  animate={{ x: '140%', opacity: [0, 0.42, 0] }}
+                  transition={{
+                    delay: 0.46,
+                    duration: 0.72,
+                    ease: EASE_OUT_EXPO,
+                  }}
+                  className="pointer-events-none absolute inset-0 -skew-x-12 bg-gradient-to-r from-transparent via-white/55 to-transparent"
+                />
+              )}
+
+              {/* Center Icon Choreography: Precision Emblem -> Live Microphone at t = 0.82s */}
+              <div className="relative h-7 flex items-center justify-center">
+                {phase === 'boot' ? (
+                  <motion.div
+                    key="intro-jarvis-mark"
+                    initial={{ opacity: 0, scale: 0.82 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.86 }}
+                    transition={{ duration: 0.22, ease: EASE_OUT_EXPO }}
+                    className="flex items-center justify-center text-[#FFFDF9]"
+                  >
+                    <JarvisMark size={30} />
+                  </motion.div>
+                ) : (
+                  <motion.span
+                    key="intro-mic-ready"
+                    initial={{ opacity: 0, scale: 0.82, y: 3 }}
+                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                    transition={SPRING_SNAPPY}
+                    className="flex items-center justify-center text-[#FFFDF9]"
+                  >
+                    <Mic size={30} strokeWidth={1.9} />
+                  </motion.span>
+                )}
+              </div>
+
+              <motion.span
+                key={phase === 'boot' ? 'label-boot' : 'label-ready'}
+                initial={{ opacity: 0, y: 3 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.2, ease: EASE_OUT_EXPO }}
+                className="mt-1.5 text-xs font-semibold tracking-tight text-white/95"
+              >
+                {phase === 'boot' ? 'JARVIS' : 'Tap to Speak'}
+              </motion.span>
+            </motion.div>
           </motion.div>
         </div>
+
+        {/* Lower Caption Slot Spacer (Matches VoiceHub's min-h-[64px] spacing so the orb sits at the exact vertical pixel) */}
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ delay: 0.5, duration: 0.4 }}
+          className="w-full max-w-md mt-7 min-h-[64px] flex items-center justify-center"
+        >
+          <p className="text-xs text-[#7D7369] dark:text-[#9A8E80] text-center">
+            Swipe left for keyboard chat, or launch a live session below
+          </p>
+        </motion.div>
+      </div>
+
+      {/* Bottom Dock Continuity Cushion (Matches GlassCottonDock safe-area footprint) */}
+      <div className="shrink-0 pb-safe px-4 pt-1.5 pb-2.5 pointer-events-none opacity-0" aria-hidden="true">
+        <div className="max-w-md mx-auto h-[62px]" />
       </div>
     </motion.div>
   );

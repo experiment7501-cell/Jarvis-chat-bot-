@@ -2179,6 +2179,8 @@ function JarvisShell() {
           <JarvisLaunchIntro
             key={`jarvis-launch-intro-${introReplayKey}`}
             soundEnabled={settings.introSound}
+            userName={savedUserName}
+            isDark={isDark}
             onComplete={handleCompleteLaunchIntro}
           />
         )}
