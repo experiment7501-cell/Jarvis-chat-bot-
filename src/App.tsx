@@ -86,10 +86,14 @@ import {
 } from './services/jarvisApi';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import { useSpeechDictation } from './hooks/useSpeechDictation';
-import { useNativeAndroid } from './hooks/useNativeAndroid';
+import {
+  INTRO_SKIP_RELOAD_SESSION_KEY,
+  useNativeAndroid,
+} from './hooks/useNativeAndroid';
 import { useWakeWord } from './hooks/useWakeWord';
 import { useTheme } from './hooks/useTheme';
 import { JarvisMark } from './components/JarvisMark';
+import { JarvisLaunchIntro } from './components/JarvisLaunchIntro';
 import { VoiceHub, type SuggestionItem } from './components/VoiceHub';
 import { ChatWorkspace, type AttachmentNotice } from './components/ChatWorkspace';
 import { ActiveTimersBar } from './components/ActiveTimersBar';
@@ -132,6 +136,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   spokenReplies: true,
   voiceEngine: 'piper',
   haptics: true,
+  introSound: true,
   wakeWord: false,
   keepAwake: true,
 };
@@ -242,6 +247,7 @@ function loadSavedSettings(): AppSettings {
       language: validLanguage,
       // Ensure users migrating from v3/v4 get automatic spoken replies enabled by default
       spokenReplies: v5Raw ? Boolean(parsed.spokenReplies ?? true) : true,
+      introSound: parsed.introSound !== undefined ? Boolean(parsed.introSound) : true,
       keepAwake: parsed.keepAwake !== undefined ? Boolean(parsed.keepAwake) : true,
       voiceEngine: validEngine,
       haptics: isHapticsEnabled(),
@@ -253,6 +259,18 @@ function loadSavedSettings(): AppSettings {
       haptics: isHapticsEnabled(),
     };
   }
+}
+
+function shouldShowIntroOnColdLaunch(): boolean {
+  try {
+    if (sessionStorage.getItem(INTRO_SKIP_RELOAD_SESSION_KEY) === '1') {
+      sessionStorage.removeItem(INTRO_SKIP_RELOAD_SESSION_KEY);
+      return false;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return true;
 }
 
 
@@ -324,6 +342,8 @@ function JarvisShell() {
   const [isSpeakingTts, setIsSpeakingTts] = useState(false);
   const [speakingMessageId, setSpeakingMessageId] = useState<string | null>(null);
   const [activeToolLabel, setActiveToolLabel] = useState<string | null>(null);
+  const [showLaunchIntro, setShowLaunchIntro] = useState<boolean>(shouldShowIntroOnColdLaunch);
+  const [introReplayKey, setIntroReplayKey] = useState<number>(0);
 
   const messagesRef = useRef(messages);
   const attachmentsRef = useRef(attachments);
@@ -1754,14 +1774,25 @@ function JarvisShell() {
     });
   }, []);
 
-  // Auto-pause background Live Voice for Live Camera, Chat mic dictation, or Chat TTS, and auto-resume after
+  // Auto-pause background Live Voice during Launch Intro, Live Camera, Chat mic dictation, or Chat TTS
   const isBackgroundVoicePaused =
     overlay !== 'voice' &&
-    (overlay === 'camera' ||
+    (showLaunchIntro ||
+      overlay === 'camera' ||
       dictation.isListening ||
       isHandingOffToDictation ||
       isProcessing ||
       isSpeakingTts);
+
+  const handleCompleteLaunchIntro = useCallback(() => {
+    setShowLaunchIntro(false);
+  }, []);
+
+  const handleReplayLaunchIntro = useCallback(() => {
+    closeOverlay();
+    setIntroReplayKey((n) => n + 1);
+    setShowLaunchIntro(true);
+  }, [closeOverlay]);
 
   const handlePreviewVoice = useCallback(
     (engine: VoiceEngineType) => {
@@ -2060,6 +2091,7 @@ function JarvisShell() {
             onDeleteMemory={handleDeleteMemory}
             onClearMemories={handleClearMemories}
             onOpenContacts={handleOpenContactsBlank}
+            onReplayIntro={handleReplayLaunchIntro}
           />
         </Suspense>
       </MobileBottomSheet>
@@ -2140,6 +2172,17 @@ function JarvisShell() {
           </div>
         )}
       </MobileBottomSheet>
+
+      {/* Sculpted Neural Core Launch Intro & Cinematic Sound Signature */}
+      <AnimatePresence>
+        {showLaunchIntro && (
+          <JarvisLaunchIntro
+            key={`jarvis-launch-intro-${introReplayKey}`}
+            soundEnabled={settings.introSound}
+            onComplete={handleCompleteLaunchIntro}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 }

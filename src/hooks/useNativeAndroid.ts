@@ -21,6 +21,8 @@ interface UseNativeAndroidOptions {
  * - SplashScreen smooth dismissal after React mounts
  * - Automatic persistent backup & restore across APK installs via Downloads/JARVIS_AutoBackup_Vault.json
  */
+export const INTRO_SKIP_RELOAD_SESSION_KEY = 'jarvis_skip_intro_on_restore_reload';
+
 export function useNativeAndroid({
   overlay,
   activePane,
@@ -34,10 +36,15 @@ export function useNativeAndroid({
   useEffect(() => {
     if (!isNativeApp()) return;
 
-    void SplashScreen.hide().catch(() => {});
+    void SplashScreen.hide({ fadeOutDuration: 110 }).catch(() => {});
     void syncNativeAndroidAutoBackupOnStartup()
       .then((restored) => {
         if (restored) {
+          try {
+            sessionStorage.setItem(INTRO_SKIP_RELOAD_SESSION_KEY, '1');
+          } catch {
+            // ignore
+          }
           window.location.reload();
         }
       })

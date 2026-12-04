@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Users, ChevronRight, ChevronDown, ChevronUp, Monitor, Languages } from 'lucide-react';
+import { Users, ChevronRight, ChevronDown, ChevronUp, Monitor, Languages, Sparkles } from 'lucide-react';
 import type { AppSettings, AssistantLanguage, MemoryCategory, MemoryItem, VoiceEngineType } from '../types';
 import {
   ALLOWED_ASSISTANT_LANGUAGES,
@@ -85,6 +85,7 @@ export interface SettingsSheetContentProps {
   onDeleteMemory: (id: string) => void;
   onClearMemories: () => void;
   onOpenContacts: () => void;
+  onReplayIntro?: () => void;
 }
 
 const SettingsSheetContent: React.FC<SettingsSheetContentProps> = ({
@@ -100,6 +101,7 @@ const SettingsSheetContent: React.FC<SettingsSheetContentProps> = ({
   onDeleteMemory,
   onClearMemories,
   onOpenContacts,
+  onReplayIntro,
 }) => {
   const isDesktopPc = !isAndroidDevice();
   const [showHapticsSlider, setShowHapticsSlider] = useState(false);
@@ -412,6 +414,52 @@ const SettingsSheetContent: React.FC<SettingsSheetContentProps> = ({
                 </motion.div>
               )}
             </AnimatePresence>
+          </div>
+          <div className="px-4 py-3 flex items-center justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold text-[#1F1B18] dark:text-[#F4EEE6]">
+                Launch Intro Sound
+              </p>
+              <p className="text-xs text-[#6B6259] dark:text-[#A89C8E] mt-0.5">
+                Cinematic bass bloom &amp; crystal chime on startup
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {onReplayIntro && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    haptics.light();
+                    onReplayIntro();
+                  }}
+                  aria-label="Replay launch intro animation"
+                  className="min-h-[34px] px-3 rounded-xl clay-btn-soft text-xs font-semibold text-[#2C6769] dark:text-[#63BEB9] flex items-center gap-1.5"
+                >
+                  <Sparkles size={13} />
+                  <span>Replay</span>
+                </button>
+              )}
+              <button
+                type="button"
+                role="switch"
+                aria-label="Toggle launch intro sound"
+                aria-checked={settings.introSound}
+                onClick={() => {
+                  haptics.light();
+                  onUpdateSetting('introSound', !settings.introSound);
+                }}
+                className={`w-12 h-7 rounded-full p-1 transition-colors duration-150 shrink-0 flex items-center justify-start ${
+                  settings.introSound ? 'clay-btn-teal' : 'clay-inset'
+                }`}
+              >
+                <motion.span
+                  initial={false}
+                  animate={{ x: settings.introSound ? 20 : 0 }}
+                  transition={SPRING_SNAPPY}
+                  className="w-5 h-5 rounded-full bg-[#FFFDF9] dark:bg-[#F4EEE6] shadow-sm transform-gpu"
+                />
+              </button>
+            </div>
           </div>
         </div>
       </section>

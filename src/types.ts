@@ -96,6 +96,7 @@ export interface AppSettings {
   spokenReplies: boolean;
   voiceEngine: VoiceEngineType;
   haptics: boolean;
+  introSound: boolean;
   wakeWord: boolean;
   keepAwake: boolean;
 }
