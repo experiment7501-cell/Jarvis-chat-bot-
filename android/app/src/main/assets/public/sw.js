@@ -86,8 +86,11 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "url": "pwa-192x192.png",
     "revision": "541ce66345a6df7667c3537bce22688a"
   }, {
+    "url": "launch-webapp-badge.svg",
+    "revision": "1d857da3195e5ad308c5ac2d0fdd5a8e"
+  }, {
     "url": "index.html",
-    "revision": "3439bef0cb9e06da27b7aa32e4881e76"
+    "revision": "9a9f7c562a9fcdabd0ab6ef1f5cf304a"
   }, {
     "url": "icon.svg",
     "revision": "7ec90d59071d0af944f32975f9986810"
@@ -98,16 +101,19 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "url": "icon-192.svg",
     "revision": "47b187045461f5722ea7e75d404cf59a"
   }, {
+    "url": "github-hero-banner.svg",
+    "revision": "87c48200de7eb80eec5a5214d0ccb697"
+  }, {
     "url": "download-apk-badge.svg",
-    "revision": "35265a2bfe2b0f6a07891f77e39c57e4"
+    "revision": "e9cc0d92cc8e20363801b8cf9bf3eb67"
   }, {
     "url": "apple-touch-icon.png",
     "revision": "ea924cee90603e6d4a4a61331e39434e"
   }, {
-    "url": "assets/web-tgQqwa0B.js",
+    "url": "assets/web-DRjeO5gp.js",
     "revision": null
   }, {
-    "url": "assets/web-BxR1xI7x.js",
+    "url": "assets/web-CO09jIAJ.js",
     "revision": null
   }, {
     "url": "assets/vendor-motion-DCxcf-aA.js",
@@ -134,28 +140,31 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "url": "assets/liveAudioEngine-Bb-Mvf2o.js",
     "revision": null
   }, {
-    "url": "assets/index-CV9x8bbO.js",
+    "url": "assets/index-ratO01sc.css",
     "revision": null
   }, {
-    "url": "assets/index-BxFaNFXW.css",
+    "url": "assets/index-DVA5-fdw.js",
     "revision": null
   }, {
-    "url": "assets/googleContacts-WqPSk4Ua.js",
+    "url": "assets/googleContacts-BNGuVyjt.js",
     "revision": null
   }, {
-    "url": "assets/contactMatcher-CJP6cdu3.js",
+    "url": "assets/contactMatcher-DhgVuWuZ.js",
     "revision": null
   }, {
-    "url": "assets/SettingsSheetContent-wt5b23el.js",
+    "url": "assets/SettingsSheetContent-daOObOnS.js",
     "revision": null
   }, {
-    "url": "assets/LiveVoiceMode-BX5h3fnS.js",
+    "url": "assets/LiveVoiceMode-ZzY3O8Tv.js",
     "revision": null
   }, {
-    "url": "assets/LiveVisionMode-DoSPnkW7.js",
+    "url": "assets/LiveVisionMode-DNKqE-Gh.js",
     "revision": null
   }, {
-    "url": "assets/GoogleContactsSheet-BU7cP_UB.js",
+    "url": "assets/GoogleContactsSheet-Dc08K-px.js",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/Screenshot_20261204-083723_Chrome_c9fa8757.png",
     "revision": null
   }, {
     "url": "assets/aistudio/Screenshot_20261204-080929_Package_installer_0e620ae7.png",

@@ -1,55 +1,78 @@
-# Rupam Khan — JARVIS AI Assistant (Official Android APK & AI Assistant)
+<p align="center">
+  <a href="../../releases/latest/download/JARVIS-AI-Assistant-latest.apk">
+    <img src="public/github-hero-banner.svg" alt="JARVIS AI Assistant — Crafted by Rupam Khan" width="100%" />
+  </a>
+</p>
 
-**Author / Creator:** **Rupam Khan** (`rupamkhan753` / `rupamkhan` / `rupam-khan`)  
-**Official App Name:** **JARVIS AI Assistant** (`com.jarvis.assistant`)
+<p align="center">
+  <a href="../../releases/latest/download/JARVIS-AI-Assistant-latest.apk">
+    <img src="public/download-apk-badge.svg" alt="Download Android APK (Latest Release)" width="100%" />
+  </a>
+</p>
 
-| 📲 **1-Tap Android APK Download** | 📦 **All GitHub Releases** | 🌐 **Live Web App (PWA)** |
-| :--- | :--- | :--- |
-| [**⬇️ Download `JARVIS-AI-Assistant-latest.apk`**](../../releases/latest/download/JARVIS-AI-Assistant-latest.apk) | [**Open Latest Release Page**](../../releases/latest) | [**Launch JARVIS Web App**](https://jarvis-chat-bot-seven.vercel.app/) |
+<p align="center">
+  <a href="https://jarvis-chat-bot-seven.vercel.app/">
+    <img src="public/launch-webapp-badge.svg" alt="Launch JARVIS Live Web App (PWA)" width="100%" />
+  </a>
+</p>
 
-> **Rupam Khan's JARVIS AI Assistant** (`rupamkhan753`) is an official native **Android AI Assistant APK (`com.jarvis.assistant`)** and Web PWA powered by Google Gemini. Created by **Rupam Khan**, it features **Always-On Background Live Voice**, **Live Screen Vision & Camera Vision**, natural **Hindi (Hinglish)**, **Bengali (Benglish)**, and **English** conversations, **Native Android Accessibility & Phone Automation**, **Manual Contacts Sync/Resync/Unsync**, **In-Place APK Updates with Automatic Data Backup & Restore**, and a **Local PC Script Companion Bridge**.
-
----
-
-## 📲 1-Tap Direct Android APK Download (by Rupam Khan)
-
-Tap the link below on your Android phone to directly download the latest signed **`JARVIS-AI-Assistant-latest.apk`**:
-
-### 👉 [**⬇️ DOWNLOAD JARVIS AI ASSISTANT ANDROID APK (`JARVIS-AI-Assistant-latest.apk`)**](../../releases/latest/download/JARVIS-AI-Assistant-latest.apk)
-
-*(Or open the [**Releases Page**](../../releases/latest) and tap **`JARVIS-AI-Assistant-latest.apk`** under Assets.)*
-
-### Seamless In-Place Android APK Updates (Zero Data Loss)
-- Every APK built by this repository is signed with a **permanent cryptographic signing key** (`com.jarvis.assistant`, v1 + v2 + v3 + v4 signatures) and uses an automatically incrementing `versionCode`.
-- **Automatic Data Protection (`Downloads/JARVIS_AutoBackup_Vault.json`):** On Android, JARVIS automatically backs up your Memory Bank, Chat History, Contacts, API Key, and Settings to your phone's **`Downloads/JARVIS_AutoBackup_Vault.json`** file and automatically restores it if a fresh install ever occurs.
-- **Why `"App not installed"` Happens Once on Your Old APK:** Because your phone currently has an older APK installed from *before* the permanent signing key was added, Android blocks installing a newly-signed APK over an old random-key APK.
-  1. Uninstall your old JARVIS app **one last time**.
-  2. Install the new **`JARVIS-AI-Assistant-latest.apk`**.
-  3. From now on, **every future APK you download from GitHub shares the exact same permanent key** and will update directly over your installed app without ever needing to uninstall again.
+<p align="center">
+  <a href="../../releases/latest"><strong>View Release Notes</strong></a>
+  &nbsp;·&nbsp;
+  <a href="https://jarvis-chat-bot-seven.vercel.app/"><strong>Live Web App</strong></a>
+  &nbsp;·&nbsp;
+  <span>Created by <strong>Rupam Khan</strong></span>
+</p>
 
 ---
 
-## 🔍 Make Your Repository Appear #1 When Searching "Rupam Khan" on GitHub
+### Overview
 
-GitHub only shows **Public** repositories in global search results:
-1. Open your repository on GitHub → **Settings** (top tab).
-2. Make sure the repository visibility at the bottom (**Danger Zone**) is set to **Public** (Private repositories are hidden from GitHub search).
-3. On the main repository page (next to **About** / gear icon), the GitHub Actions workflow automatically sets your description and tags **`rupam-khan`**, **`rupamkhan`**, **`rupamkhan753`**, and **`jarvis-ai-assistant`**. You can also rename the repository in **Settings → Repository name** to **`rupam-khan-jarvis-ai-assistant`** or **`jarvis-ai-assistant-rupam-khan`** so GitHub ranks it #1 immediately for your name.
+**JARVIS AI Assistant** is a native Android personal assistant and Web PWA designed with a **Warm Cotton & Sculpted 3D Clay** interface. Built by **Rupam Khan**, it combines multimodal Gemini intelligence with real-time voice conversation, live screen and camera vision, natural **Hindi**, **Bengali**, and **English** fluency, and deep device automation across Android phones and desktop computers.
 
 ---
 
-## ✨ Key Features of Rupam Khan's JARVIS AI Assistant
+### Core Capabilities
 
-- **🗣️ Natural Hindi, Bengali & English Voice Assistant:** Speaks and replies naturally in conversational **Hindi (Hinglish)**, **Bengali (Benglish)**, and **English**, while always confirming language switches naturally as **"Hindi"** or **"Bengali"**.
-- **🎙️ Always-On Background Live Voice & Screen Share:** Continues listening and streaming Live Screen Vision in the background even when you press Back or switch to WhatsApp, YouTube, Instagram, or your Android Home screen.
-- **👁️ Live Camera Vision & Flashlight Control:** Real-time camera vision with built-in hardware flashlight ON/OFF toggle, voice-controlled flashlight brightness levels, and instant photo/video capture.
-- **🤖 Native Android OS Automation (`com.jarvis.assistant`):** Built-in Accessibility Service & Capacitor native bridge for reading screen UI, tapping, scrolling, typing, direct phone calls, WhatsApp messaging, system brightness control, and Do Not Disturb control.
-- **📇 Privacy-First Manual Contacts Sync:** Contacts are never synced automatically on install and require no Google Sign-In. Tap **Sync Contacts** whenever you choose, and **Resync** or **Unsync** anytime from the Contacts sheet.
-- **🧠 Persistent Memory Bank & Data Backup Vault:** Remembers your name, preferences, relationships, and routines, with 1-tap **Export / Copy / Restore Backup** in Settings.
-- **💻 PC Script Companion Bridge:** Cross-platform Python desktop automation script (`PC Script`) with MCP JSON-RPC tool support for controlling Windows, macOS, and Linux computers.
+- **Always-On Background Live Voice & Screen Vision**  
+  Continues listening and streaming live screen context in the background even when you press Back or switch to WhatsApp, YouTube, Instagram, or your Android Home screen.
+
+- **Natural Hindi, Bengali & English Conversations**  
+  Speaks and replies naturally in conversational Hindi (Hinglish), Bengali (Benglish), and English with offline neural speech (`Piper WASM`), browser TTS, and Gemini Live Voice.
+
+- **Smart Contacts with Custom Nickname Recognition**  
+  Privacy-first manual contact sync (never auto-synced on install, no Google Sign-In required). Assign custom **Nicknames** (such as *"Bhai"*, *"Chotu"*, *"Maa"*) to any contact so JARVIS immediately recognizes who to call or message on WhatsApp.
+
+- **Native Android Accessibility & Hardware Control**  
+  Reads on-screen UI elements, executes taps/scrolls/typing, places direct phone calls, adjusts screen and flashlight brightness by voice, and manages Do Not Disturb.
+
+- **Live Camera Vision & Hardware Flashlight**  
+  Real-time camera analysis with a built-in hardware torch toggle and instant photo or video capture.
+
+- **Persistent Memory Bank & Auto-Backup Vault**  
+  Remembers your personal facts, habits, and preferences, backed by a 1-tap **Backup & Restore Data** vault in Settings and automatic Android backup to `Downloads/JARVIS_AutoBackup_Vault.json`.
+
+- **Desktop Companion (`PC Script`)**  
+  Cross-platform Python bridge with MCP JSON-RPC support for controlling applications, keyboard shortcuts, media, volume, brightness, and screenshots on Windows, macOS, and Linux.
 
 ---
 
-## 🏷️ Search Index Keywords
+### Android Installation & Seamless Updates
 
-`Rupam Khan` · `rupamkhan` · `rupamkhan753` · `rupam-khan` · `Rupam Khan Jarvis` · `Rupam Khan AI Assistant` · `JARVIS AI Assistant by Rupam Khan` · `Jarvis Android APK Download` · `com.jarvis.assistant` · `Hey Jarvis Android App` · `Jarvis Hindi Voice Assistant` · `Jarvis Bengali Voice Assistant`
+1. Tap the **Download Android APK** button at the top of this page (or open [**Releases**](../../releases/latest) and download **`JARVIS-AI-Assistant-latest.apk`**).
+2. Open the downloaded APK on your phone and tap **Install** or **Update**.
+3. **In-Place Updates Without Data Loss:** Every APK built by this repository is permanently signed with the same cryptographic key and an incrementing version code, allowing future updates to install directly over your existing app while keeping all memories, chats, contacts, and settings intact.
+
+---
+
+<details>
+<summary><strong>Repository Metadata &amp; Search Index</strong></summary>
+
+<br />
+
+- **Author:** Rupam Khan (`rupamkhan753` · `rupamkhan` · `rupam-khan` · `experiment7501-cell`)
+- **Application Name:** JARVIS AI Assistant
+- **Android Application ID:** `com.jarvis.assistant`
+- **Search Keywords:** `Rupam Khan` · `Rupam Khan Jarvis` · `rupamkhan753` · `experiment7501-cell` · `JARVIS AI Assistant` · `Jarvis Android APK Download` · `com.jarvis.assistant` · `Hey Jarvis Android App` · `Jarvis Hindi Voice Assistant` · `Jarvis Bengali Voice Assistant` · `Gemini Live Voice Android` · `Jarvis Screen Vision Automation` · `Jarvis PC Script`
+
+</details>

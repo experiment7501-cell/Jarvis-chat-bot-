@@ -9,6 +9,7 @@ export interface MatchableContact {
   displayName: string;
   givenName?: string;
   familyName?: string;
+  nickname?: string;
   phones: Array<{ value: string; type?: string }>;
   emails?: Array<{ value: string; type?: string }>;
   organization?: string;
@@ -377,8 +378,8 @@ export function learnContactAlias(
   const aliasKey = normalizeContactText(spokenLabel);
   const targetNorm = normalizeContactText(contact.displayName);
 
-  // Skip pure numbers, very short strings, or identical spellings
-  if (aliasKey.length < 3 || /^\d+$/.test(aliasKey)) return null;
+  // Skip pure numbers, single-character strings, or identical spellings
+  if (aliasKey.length < 2 || /^\d+$/.test(aliasKey)) return null;
   if (!targetNorm || aliasKey === targetNorm) return null;
 
   const primaryDigits = contact.phones[0]?.value
@@ -460,6 +461,65 @@ export function scoreContactMatch(
     };
   }
 
+  // Tier 0.5: User-configured Nickname match (exact, prefix, phonetic, or fuzzy)
+  let bestNicknameMeta: ContactMatchMetadata | null = null;
+  if (contact.nickname && queryNorm) {
+    const rawNicknames = contact.nickname
+      .split(/[,/|;]+/)
+      .map((n) => n.trim())
+      .filter(Boolean);
+    const qTokensForNick = tokenizeContactName(rawQuery);
+    const qCoreForNick = stripNoiseTokens(qTokensForNick);
+    const queryCoreNorm = qCoreForNick.join(' ');
+
+    for (const nickLabel of rawNicknames) {
+      const nickNorm = normalizeContactText(nickLabel);
+      if (!nickNorm) continue;
+      const nickTokens = tokenizeContactName(nickLabel);
+      const nickCoreNorm = stripNoiseTokens(nickTokens).join(' ');
+
+      if (
+        nickNorm === queryNorm ||
+        (nickCoreNorm.length >= 2 && nickCoreNorm === queryCoreNorm)
+      ) {
+        return {
+          matchScore: 100,
+          matchKind: 'alias',
+          matchedAlias: nickLabel,
+        };
+      }
+
+      if (queryNorm.length >= 2 && nickNorm.startsWith(queryNorm)) {
+        const candidateScore = 94;
+        if (!bestNicknameMeta || candidateScore > bestNicknameMeta.matchScore) {
+          bestNicknameMeta = {
+            matchScore: candidateScore,
+            matchKind: 'alias',
+            matchedAlias: nickLabel,
+          };
+        }
+      }
+
+      // Phonetic & fuzzy token comparison against nickname tokens (e.g. spoken "Chhotu" vs saved nickname "Chotu")
+      const singleQueryTok = qCoreForNick[0] || qTokensForNick[0] || '';
+      if (singleQueryTok) {
+        for (const nTok of nickTokens) {
+          const pairRes = scoreTokenPair(singleQueryTok, nTok);
+          if (pairRes.score >= 72) {
+            const boostedScore = Math.min(96, pairRes.score + 4);
+            if (!bestNicknameMeta || boostedScore > bestNicknameMeta.matchScore) {
+              bestNicknameMeta = {
+                matchScore: boostedScore,
+                matchKind: 'alias',
+                matchedAlias: nickLabel,
+              };
+            }
+          }
+        }
+      }
+    }
+  }
+
   // Phone digits match
   if (digitsNeedle.length >= 3) {
     const phoneMatch = contact.phones.some((p) => {
@@ -479,6 +539,10 @@ export function scoreContactMatch(
     if (queryNorm.length >= 2 && nameNorm.startsWith(queryNorm)) {
       return { matchScore: 91, matchKind: 'prefix' };
     }
+  }
+
+  if (bestNicknameMeta && bestNicknameMeta.matchScore >= 90) {
+    return bestNicknameMeta;
   }
 
   const qTokens = tokenizeContactName(rawQuery);
@@ -574,6 +638,10 @@ export function scoreContactMatch(
       bestScore = 62;
       bestKind = 'fuzzy';
     }
+  }
+
+  if (bestNicknameMeta && bestNicknameMeta.matchScore > bestScore) {
+    return bestNicknameMeta;
   }
 
   return { matchScore: bestScore, matchKind: bestKind };

@@ -40,7 +40,7 @@ jobs:
             -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/${REPO_SLUG}" \
             -d "$(jq -n \
-              --arg desc "Rupam Khan (${OWNER_NAME}) — JARVIS AI Assistant Official Native Android APK & AI Voice Assistant with Live Voice, Screen Vision, Hindi/Bengali/English support & PC Script Automation. 1-Tap APK Download in Releases." \
+              --arg desc "JARVIS AI Assistant by Rupam Khan (rupamkhan753 / ${OWNER_NAME}) — Official Native Android APK & Personal AI Voice Assistant with Live Voice, Screen Vision, Hindi/Bengali/English support & PC Automation." \
               --arg home "${APK_DIRECT_URL}" \
               '{description: $desc, homepage: $home, has_issues: true}')" > /dev/null 2>&1
 

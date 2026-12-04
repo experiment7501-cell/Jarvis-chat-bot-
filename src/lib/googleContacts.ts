@@ -34,6 +34,7 @@ export interface ContactRecord {
   displayName: string;
   givenName: string;
   familyName: string;
+  nickname?: string;
   phones: ContactPhone[];
   emails: ContactEmail[];
   organization?: string;
@@ -81,6 +82,7 @@ export function setContactsSyncedFlag(synced: boolean): void {
 export interface ContactWriteInput {
   givenName: string;
   familyName?: string;
+  nickname?: string;
   phone?: string;
   email?: string;
   organization?: string;
@@ -436,6 +438,7 @@ export function saveLocalContact(
 ): ContactRecord {
   const givenName = input.givenName.trim();
   const familyName = (input.familyName || '').trim();
+  const nickname = (input.nickname || '').trim() || undefined;
   const displayName = [givenName, familyName].filter(Boolean).join(' ') || 'Unnamed Contact';
   const phone = (input.phone || '').trim();
   const email = (input.email || '').trim();
@@ -453,12 +456,23 @@ export function saveLocalContact(
     displayName,
     givenName: givenName || displayName.split(' ')[0] || '',
     familyName,
+    nickname,
     phones: phone ? [{ value: phone, type: 'mobile' }] : [],
     emails: email ? [{ value: email, type: 'home' }] : [],
     organization,
     jobTitle,
     source: 'local',
   };
+
+  if (nickname) {
+    const nicknameParts = nickname
+      .split(/[,/|;]+/)
+      .map((n) => n.trim())
+      .filter(Boolean);
+    for (const part of nicknameParts) {
+      learnContactAlias(part, record);
+    }
+  }
 
   const current = getLocalContacts();
   const existsIdx = current.findIndex((c) => c.resourceName === resourceName);

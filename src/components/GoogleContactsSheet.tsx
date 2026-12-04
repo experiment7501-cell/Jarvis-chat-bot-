@@ -477,6 +477,8 @@ export const GoogleContactsSheet: React.FC<GoogleContactsSheetProps> = ({
                     : pendingMutation.kind === 'delete'
                       ? 'This will remove the contact from your JARVIS synced contacts.'
                       : [
+                          pendingMutation.input.nickname &&
+                            `Nickname: “${pendingMutation.input.nickname}”`,
                           pendingMutation.input.phone && `Phone: ${pendingMutation.input.phone}`,
                           pendingMutation.input.email && `Email: ${pendingMutation.input.email}`,
                           pendingMutation.input.organization &&
@@ -527,7 +529,7 @@ export const GoogleContactsSheet: React.FC<GoogleContactsSheetProps> = ({
           <form onSubmit={handleRequestSave} className="rounded-3xl clay-card p-4 space-y-2.5">
             <div className="flex items-center justify-between">
               <p className="text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6]">
-                {editorMode === 'edit' ? 'Edit Contact' : 'New Contact'}
+                {editorMode === 'edit' ? 'Edit Contact & Nickname' : 'New Contact'}
               </p>
               <button
                 type="button"
@@ -554,6 +556,18 @@ export const GoogleContactsSheet: React.FC<GoogleContactsSheetProps> = ({
                 onChange={(e) => setForm((f) => ({ ...f, familyName: e.target.value }))}
                 className="min-h-[42px] rounded-xl clay-inset px-3 text-xs text-[#1F1B18] dark:text-[#F4EEE6] placeholder:text-[#8A8075] dark:placeholder:text-[#8E8275] outline-none"
               />
+            </div>
+            <div>
+              <input
+                type="text"
+                placeholder="Nickname you call them (e.g. Bhai, Chotu, Maa, Babu)"
+                value={form.nickname || ''}
+                onChange={(e) => setForm((f) => ({ ...f, nickname: e.target.value }))}
+                className="w-full min-h-[42px] rounded-xl clay-inset px-3 text-xs text-[#1F1B18] dark:text-[#F4EEE6] placeholder:text-[#8A8075] dark:placeholder:text-[#8E8275] outline-none"
+              />
+              <p className="text-[10px] text-[#7A7066] dark:text-[#9A8E80] mt-1 px-1">
+                JARVIS will recognize this nickname when you ask to call or message them (separate multiple nicknames with commas).
+              </p>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <input
@@ -608,7 +622,7 @@ export const GoogleContactsSheet: React.FC<GoogleContactsSheetProps> = ({
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search synced contacts by name, phone, or email"
+                placeholder="Search by name, nickname, phone, or email"
                 className="w-full min-h-[44px] rounded-2xl clay-inset pl-10 pr-4 text-xs text-[#1F1B18] dark:text-[#F4EEE6] placeholder-[#8A8075] dark:placeholder-[#8E8275] outline-none"
               />
             </div>
@@ -620,7 +634,7 @@ export const GoogleContactsSheet: React.FC<GoogleContactsSheetProps> = ({
                 </p>
                 <p className="text-[11px] text-[#6B6259] dark:text-[#A89C8E] mt-1">
                   {searchQuery.trim()
-                    ? 'Try another name or tap Resync Contacts above.'
+                    ? 'Try another name, nickname, or tap Resync Contacts above.'
                     : 'Tap Resync Contacts or Add above.'}
                 </p>
               </div>
@@ -662,6 +676,11 @@ export const GoogleContactsSheet: React.FC<GoogleContactsSheetProps> = ({
                             <p className="text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate">
                               {contact.displayName}
                             </p>
+                            {contact.nickname && (
+                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-lg bg-[#C95238]/12 dark:bg-[#E26A4E]/18 text-[#B8432A] dark:text-[#F28C74] shrink-0">
+                                “{contact.nickname}”
+                              </span>
+                            )}
                             {showPhoneticBadge && (
                               <span className="text-[9px] font-medium px-1.5 py-0.5 rounded-md bg-[#2C6769]/12 dark:bg-[#63BEB9]/16 text-[#2C6769] dark:text-[#63BEB9] shrink-0">
                                 Sound match
