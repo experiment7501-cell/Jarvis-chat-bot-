@@ -515,6 +515,60 @@ export class LiveAudioEngine {
     return Boolean(this.savedOnAudioChunk);
   }
 
+  /**
+   * Configures LiveAudioEngine to receive persistent 16kHz PCM16 audio chunks
+   * directly from the native Android Foreground Service (JarvisVoiceService AudioRecord)
+   * without opening a duplicate WebView getUserMedia stream.
+   */
+  startExternalNativeMic(
+    onAudioChunk: (base64Pcm16k: string) => void,
+    onInputLevel?: (level: number) => void,
+    onAcousticState?: (telemetry: AcousticTelemetry) => void
+  ): void {
+    if (this.disposed) return;
+    this.savedOnAudioChunk = onAudioChunk;
+    this.savedOnInputLevel = onInputLevel;
+    this.savedOnAcousticState = onAcousticState;
+    this.micSuspended = false;
+    this.micGeneration += 1;
+    this.teardownMicPipelineOnly();
+    this.dspProcessor.reset();
+    this.ensureOutputContext();
+    this.startBackgroundWatchdog();
+  }
+
+  /**
+   * Processes a 16kHz mono PCM16 chunk captured by the persistent native Android
+   * Foreground Service (AudioRecord) through the adaptive vocal DSP gate/AGC
+   * and forwards it to the active Gemini Live Voice session.
+   */
+  ingestExternalPcm16Chunk(base64Pcm16k: string): void {
+    if (this.disposed || this.micSuspended || !this.savedOnAudioChunk) return;
+    if (this.muted) {
+      this.savedOnInputLevel?.(0);
+      return;
+    }
+
+    const rawFloat32 = decodeBase64Pcm16ToFloat32(base64Pcm16k);
+    if (rawFloat32.length === 0) return;
+
+    const { output: cleanedAudio, postRms } = this.dspProcessor.processFrame(
+      rawFloat32,
+      TARGET_INPUT_RATE
+    );
+    const telemetry = this.dspProcessor.getTelemetry();
+
+    if (this.savedOnInputLevel) {
+      const displayLevel = telemetry.activeSpeech
+        ? Math.min(1, postRms * 3.8)
+        : Math.min(0.12, postRms * 1.4);
+      this.savedOnInputLevel(displayLevel);
+    }
+
+    this.savedOnAcousticState?.(telemetry);
+    this.savedOnAudioChunk(encodePcm16ToBase64(cleanedAudio));
+  }
+
   async resumeMicCapture(): Promise<void> {
     if (this.disposed || !this.micSuspended || !this.savedOnAudioChunk) return;
     this.micSuspended = false;

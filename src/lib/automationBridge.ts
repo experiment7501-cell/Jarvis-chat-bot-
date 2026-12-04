@@ -332,6 +332,15 @@ export interface AndroidAutomationPluginInterface {
     eventName: 'nativeTorchState',
     listenerFunc: (event: NativeAndroidResult) => void
   ): Promise<{ remove: () => Promise<void> }>;
+  addListener(
+    eventName: 'nativeAudioStreamChunk',
+    listenerFunc: (event: {
+      audioBase64?: string;
+      rms?: number;
+      mediaActive?: boolean;
+      assistantSpeaking?: boolean;
+    }) => void
+  ): Promise<{ remove: () => Promise<void> }>;
 }
 
 const AndroidAutomation = registerPlugin<AndroidAutomationPluginInterface>('AndroidAutomation');
@@ -946,6 +955,48 @@ export function subscribeNativeBackgroundCommands(
       rawTranscript: typeof event?.rawTranscript === 'string' ? event.rawTranscript : undefined,
     };
     onCommand(text, meta);
+  })
+    .then((handle) => {
+      if (disposed) {
+        void handle.remove().catch(() => {});
+      } else {
+        removeFn = handle.remove;
+      }
+    })
+    .catch(() => {
+      // Ignore if native listener is unavailable
+    });
+  return () => {
+    disposed = true;
+    if (removeFn) {
+      void removeFn().catch(() => {});
+    }
+  };
+}
+
+export interface NativeAudioStreamChunkEvent {
+  audioBase64: string;
+  rms: number;
+  mediaActive: boolean;
+  assistantSpeaking: boolean;
+}
+
+export function subscribeNativeAudioStream(
+  onChunk: (event: NativeAudioStreamChunkEvent) => void
+): () => void {
+  if (!isNativeApp()) return () => {};
+  let disposed = false;
+  let removeFn: (() => Promise<void>) | null = null;
+  void AndroidAutomation.addListener('nativeAudioStreamChunk', (event) => {
+    if (disposed) return;
+    const audioBase64 = typeof event?.audioBase64 === 'string' ? event.audioBase64 : '';
+    if (!audioBase64) return;
+    onChunk({
+      audioBase64,
+      rms: typeof event?.rms === 'number' ? event.rms : 0,
+      mediaActive: Boolean(event?.mediaActive),
+      assistantSpeaking: Boolean(event?.assistantSpeaking),
+    });
   })
     .then((handle) => {
       if (disposed) {

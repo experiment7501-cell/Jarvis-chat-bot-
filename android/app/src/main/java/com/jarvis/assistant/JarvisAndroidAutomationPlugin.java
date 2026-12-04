@@ -295,6 +295,15 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
             notifyListeners("nativeBackgroundCommand", payload, true);
         });
 
+        JarvisVoiceService.setAudioStreamListener((base64Pcm16k, rmsLevel, mediaActive, assistantSpeaking) -> {
+            JSObject payload = new JSObject();
+            payload.put("audioBase64", base64Pcm16k);
+            payload.put("rms", rmsLevel);
+            payload.put("mediaActive", mediaActive);
+            payload.put("assistantSpeaking", assistantSpeaking);
+            notifyListeners("nativeAudioStreamChunk", payload, false);
+        });
+
         JarvisScreenShareService.setFrameListener(new JarvisScreenShareService.FrameListener() {
             @Override
             public void onScreenFrame(String base64Jpeg, int screenWidth, int screenHeight, long timestampMs) {
@@ -330,6 +339,7 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
         releaseFallbackPluginReplyDucking();
         releasePluginAudioFocusAndCommMode();
         JarvisVoiceService.setCommandListener(null);
+        JarvisVoiceService.setAudioStreamListener(null);
         JarvisScreenShareService.setFrameListener(null);
         JarvisAccessibilityService acc = JarvisAccessibilityService.getInstance();
         if (acc != null) {
