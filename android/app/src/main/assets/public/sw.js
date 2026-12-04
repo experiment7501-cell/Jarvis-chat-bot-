@@ -90,7 +90,7 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "revision": "1d857da3195e5ad308c5ac2d0fdd5a8e"
   }, {
     "url": "index.html",
-    "revision": "14b502b773cf7d07a6e2da6d364d45f2"
+    "revision": "8cfa51914c0a51dabbdc5fb6d147562d"
   }, {
     "url": "icon.svg",
     "revision": "7ec90d59071d0af944f32975f9986810"
@@ -110,10 +110,10 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "url": "apple-touch-icon.png",
     "revision": "ea924cee90603e6d4a4a61331e39434e"
   }, {
-    "url": "assets/web-fmzMrRx2.js",
+    "url": "assets/web-vOOGr5B0.js",
     "revision": null
   }, {
-    "url": "assets/web-BhW3_aBg.js",
+    "url": "assets/web-Vwp5EZPV.js",
     "revision": null
   }, {
     "url": "assets/vendor-motion-BEpiJq8U.js",
@@ -122,7 +122,7 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "url": "assets/vendor-markdown-5WfnBHO-.js",
     "revision": null
   }, {
-    "url": "assets/vendor-icons-Do5t4ind.js",
+    "url": "assets/vendor-icons-zgwNwiNU.js",
     "revision": null
   }, {
     "url": "assets/vendor-genai-BE_Ydc-C.js",
@@ -140,28 +140,28 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "url": "assets/liveAudioEngine-Bb-Mvf2o.js",
     "revision": null
   }, {
-    "url": "assets/index-DtQBIClS.css",
+    "url": "assets/index-DpA8LyDX.css",
     "revision": null
   }, {
-    "url": "assets/index-CEUJHIJV.js",
+    "url": "assets/index-CBHhUx8A.js",
     "revision": null
   }, {
-    "url": "assets/googleContacts-ADLWS4p3.js",
+    "url": "assets/googleContacts-BOlrdGh_.js",
     "revision": null
   }, {
     "url": "assets/contactMatcher-DhgVuWuZ.js",
     "revision": null
   }, {
-    "url": "assets/SettingsSheetContent-DCDpdpBg.js",
+    "url": "assets/SettingsSheetContent-lJaG0dW4.js",
     "revision": null
   }, {
-    "url": "assets/LiveVoiceMode-DIyZ1aqJ.js",
+    "url": "assets/LiveVoiceMode-C5x2WMdN.js",
     "revision": null
   }, {
-    "url": "assets/LiveVisionMode-BMSAKYCA.js",
+    "url": "assets/LiveVisionMode-CzxgL83w.js",
     "revision": null
   }, {
-    "url": "assets/GoogleContactsSheet-CWhDUxD9.js",
+    "url": "assets/GoogleContactsSheet-BqeiwpDZ.js",
     "revision": null
   }, {
     "url": "assets/aistudio/Screenshot_20261204-090437_JARVIS_AI_Assistant_5c685dad.png",

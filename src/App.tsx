@@ -94,7 +94,7 @@ import { useWakeWord } from './hooks/useWakeWord';
 import { useTheme } from './hooks/useTheme';
 import { JarvisMark } from './components/JarvisMark';
 import { JarvisLaunchIntro } from './components/JarvisLaunchIntro';
-import { VoiceHub, type SuggestionItem } from './components/VoiceHub';
+import { VoiceHub, type LaunchIntroPhase, type SuggestionItem } from './components/VoiceHub';
 import { ChatWorkspace, type AttachmentNotice } from './components/ChatWorkspace';
 import { ActiveTimersBar } from './components/ActiveTimersBar';
 import { MobileBottomSheet, type OriginRect } from './components/MobileBottomSheet';
@@ -342,7 +342,9 @@ function JarvisShell() {
   const [isSpeakingTts, setIsSpeakingTts] = useState(false);
   const [speakingMessageId, setSpeakingMessageId] = useState<string | null>(null);
   const [activeToolLabel, setActiveToolLabel] = useState<string | null>(null);
-  const [showLaunchIntro, setShowLaunchIntro] = useState<boolean>(shouldShowIntroOnColdLaunch);
+  const [introPhase, setIntroPhase] = useState<LaunchIntroPhase>(() =>
+    shouldShowIntroOnColdLaunch() ? 'boot' : 'done'
+  );
   const [introReplayKey, setIntroReplayKey] = useState<number>(0);
 
   const messagesRef = useRef(messages);
@@ -1777,21 +1779,18 @@ function JarvisShell() {
   // Auto-pause background Live Voice during Launch Intro, Live Camera, Chat mic dictation, or Chat TTS
   const isBackgroundVoicePaused =
     overlay !== 'voice' &&
-    (showLaunchIntro ||
+    (introPhase !== 'done' ||
       overlay === 'camera' ||
       dictation.isListening ||
       isHandingOffToDictation ||
       isProcessing ||
       isSpeakingTts);
 
-  const handleCompleteLaunchIntro = useCallback(() => {
-    setShowLaunchIntro(false);
-  }, []);
-
   const handleReplayLaunchIntro = useCallback(() => {
     closeOverlay();
+    setActivePane('hub');
+    setIntroPhase('boot');
     setIntroReplayKey((n) => n + 1);
-    setShowLaunchIntro(true);
   }, [closeOverlay]);
 
   const handlePreviewVoice = useCallback(
@@ -1949,7 +1948,9 @@ function JarvisShell() {
           }`}
         >
           <VoiceHub
+            key={`voice-hub-${introReplayKey}`}
             userName={savedUserName}
+            introPhase={introPhase}
             isListening={dictation.isListening}
             isProcessing={isProcessing}
             isSpeakingTts={isSpeakingTts}
@@ -2010,16 +2011,28 @@ function JarvisShell() {
       </main>
 
       {/* Smooth GPU-Driven Dock with Zero React Re-Renders During Scrub */}
-      <GlassCottonDock
-        activeTab={
-          overlay === 'voice'
-            ? 'voice'
-            : overlay === 'camera'
-              ? 'camera'
-              : activePane
+      <motion.div
+        initial={false}
+        animate={{
+          opacity: introPhase === 'ready' || introPhase === 'done' ? 1 : 0,
+          y: introPhase === 'ready' || introPhase === 'done' ? 0 : 12,
+        }}
+        transition={{ duration: 0.38, ease: [0.16, 1, 0.3, 1] }}
+        className={
+          introPhase === 'ready' || introPhase === 'done' ? '' : 'pointer-events-none'
         }
-        onSelectTab={handleSelectDockTab}
-      />
+      >
+        <GlassCottonDock
+          activeTab={
+            overlay === 'voice'
+              ? 'voice'
+              : overlay === 'camera'
+                ? 'camera'
+                : activePane
+          }
+          onSelectTab={handleSelectDockTab}
+        />
+      </motion.div>
 
       {/* Unified Live Voice (Persistent Background + Fullscreen) & Live Camera */}
       <Suspense fallback={null}>
@@ -2173,18 +2186,14 @@ function JarvisShell() {
         )}
       </MobileBottomSheet>
 
-      {/* Sculpted Neural Core Launch Intro & Cinematic Sound Signature */}
-      <AnimatePresence>
-        {showLaunchIntro && (
-          <JarvisLaunchIntro
-            key={`jarvis-launch-intro-${introReplayKey}`}
-            soundEnabled={settings.introSound}
-            userName={savedUserName}
-            isDark={isDark}
-            onComplete={handleCompleteLaunchIntro}
-          />
-        )}
-      </AnimatePresence>
+      {/* In-Place Launch Choreography Director & Acoustic Signature (Zero Overlay Cut) */}
+      {introPhase !== 'done' && (
+        <JarvisLaunchIntro
+          key={`jarvis-launch-intro-${introReplayKey}`}
+          soundEnabled={settings.introSound}
+          onPhaseChange={setIntroPhase}
+        />
+      )}
     </div>
   );
 }

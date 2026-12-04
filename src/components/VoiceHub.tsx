@@ -1,14 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Mic, MicOff, Phone, Camera, MessageSquare, ChevronRight, Volume2, Radio, Download } from 'lucide-react';
 import { haptics } from '../lib/haptics';
-import { EASE_OUT_EXPO, SPRING_SNAPPY } from '../lib/motion';
+import { EASE_OUT_EXPO, SPRING_GENTLE, SPRING_SMOOTH, SPRING_SNAPPY } from '../lib/motion';
 import {
   PIPER_VOICE_ID,
   getPiperEngineSnapshot,
   subscribePiperEngine,
   type PiperEngineSnapshot,
 } from '../lib/piperTts';
+import { JarvisMark } from './JarvisMark';
 import type { LiveVoiceBackgroundSnapshot } from './LiveVoiceMode';
 
 export interface SuggestionItem {
@@ -16,8 +17,11 @@ export interface SuggestionItem {
   prompt: string;
 }
 
+export type LaunchIntroPhase = 'boot' | 'lock' | 'ready' | 'done';
+
 interface VoiceHubProps {
   userName?: string | null;
+  introPhase?: LaunchIntroPhase;
   isListening: boolean;
   isProcessing: boolean;
   isSpeakingTts?: boolean;
@@ -42,6 +46,7 @@ interface VoiceHubProps {
 
 export const VoiceHub: React.FC<VoiceHubProps> = React.memo(({
   userName = null,
+  introPhase = 'done',
   isListening,
   isProcessing,
   isSpeakingTts = false,
@@ -63,6 +68,7 @@ export const VoiceHub: React.FC<VoiceHubProps> = React.memo(({
   onOpenChat,
   onSelectSuggestion,
 }) => {
+  const prefersReducedMotion = Boolean(useReducedMotion());
   const [piperState, setPiperState] = useState<PiperEngineSnapshot>(() =>
     getPiperEngineSnapshot()
   );
@@ -70,6 +76,10 @@ export const VoiceHub: React.FC<VoiceHubProps> = React.memo(({
   useEffect(() => {
     return subscribePiperEngine(setPiperState);
   }, []);
+
+  const isIntroBoot = introPhase === 'boot';
+  const isIntroActive = introPhase !== 'done';
+  const showSecondaryDockUi = introPhase === 'ready' || introPhase === 'done' || prefersReducedMotion;
 
   const bgActive = Boolean(wakeWordEnabled && backgroundVoice && backgroundVoice.status !== 'closed');
   const bgPaused = Boolean(wakeWordEnabled && backgroundVoice?.status === 'paused');
@@ -85,27 +95,29 @@ export const VoiceHub: React.FC<VoiceHubProps> = React.memo(({
   const bgListening = Boolean(bgConnected && backgroundVoice?.isListening);
   const bgNeedsAudioUnlock = Boolean(wakeWordEnabled && backgroundVoice?.needsAudioUnlock && !bgPaused);
 
-  const statusLabel = !isOnline
-    ? 'Offline · Cached history ready'
-    : isListening
-      ? 'Listening to your voice'
-      : isSpeakingTts
-        ? 'JARVIS is speaking · Tap orb to interrupt'
-        : isProcessing
-          ? 'Preparing your response'
-          : bgSpeaking
-            ? 'Live Voice speaking · Tap orb to interrupt'
-            : bgMuted
-              ? 'Background Live Voice muted · Tap orb to unmute'
-              : bgListening
-                ? 'Live Voice active in background · Just speak'
-                : bgPaused
-                  ? 'Background Live Voice paused · Auto-resumes'
-                  : bgConnecting
-                    ? 'Connecting background Live Voice...'
-                    : piperState.status === 'downloading'
-                      ? `Caching offline voice (${piperState.progressPercent}%) · Cloud TTS active`
-                      : 'Ready when you are';
+  const statusLabel = isIntroBoot
+    ? 'Calibrating voice & memory...'
+    : !isOnline
+      ? 'Offline · Cached history ready'
+      : isListening
+        ? 'Listening to your voice'
+        : isSpeakingTts
+          ? 'JARVIS is speaking · Tap orb to interrupt'
+          : isProcessing
+            ? 'Preparing your response'
+            : bgSpeaking
+              ? 'Live Voice speaking · Tap orb to interrupt'
+              : bgMuted
+                ? 'Background Live Voice muted · Tap orb to unmute'
+                : bgListening
+                  ? 'Live Voice active in background · Just speak'
+                  : bgPaused
+                    ? 'Background Live Voice paused · Auto-resumes'
+                    : bgConnecting
+                      ? 'Connecting background Live Voice...'
+                      : piperState.status === 'downloading'
+                        ? `Caching offline voice (${piperState.progressPercent}%) · Cloud TTS active`
+                        : 'Ready when you are';
 
   const bgCaption =
     bgActive && !bgPaused
@@ -113,20 +125,25 @@ export const VoiceHub: React.FC<VoiceHubProps> = React.memo(({
       : '';
   const activeCaption = liveTranscript || bgCaption;
   const greetingName = userName?.trim() || 'Sir';
-  const isActivelyHearing = isListening || bgListening;
-  const isActivelySpeaking = isSpeakingTts || bgSpeaking;
+  const isActivelyHearing = !isIntroActive && (isListening || bgListening);
+  const isActivelySpeaking = !isIntroActive && (isSpeakingTts || bgSpeaking);
 
   return (
     <div className="h-full w-full flex flex-col justify-between px-4 sm:px-6 pt-4 pb-4 overflow-y-auto custom-scrollbar">
       {/* Top Quick-Toggle Background Live Voice Control + Offline Voice Download Progress Bar */}
-      <div className="flex flex-col items-center gap-2">
+      <motion.div
+        initial={false}
+        animate={{
+          opacity: showSecondaryDockUi ? 1 : 0,
+          y: showSecondaryDockUi ? 0 : -6,
+        }}
+        transition={{ duration: 0.36, ease: EASE_OUT_EXPO }}
+        className={`flex flex-col items-center gap-2 ${
+          showSecondaryDockUi ? '' : 'pointer-events-none'
+        }`}
+      >
         {onToggleWakeWord && (
-          <motion.div
-            initial={{ opacity: 0, y: -6 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.34, ease: EASE_OUT_EXPO }}
-            className="flex items-center justify-center gap-2 flex-wrap"
-          >
+          <div className="flex items-center justify-center gap-2 flex-wrap">
             <motion.button
               type="button"
               whileTap={{ scale: 0.95 }}
@@ -180,7 +197,7 @@ export const VoiceHub: React.FC<VoiceHubProps> = React.memo(({
                 {bgMuted ? <MicOff size={15} /> : <Mic size={15} />}
               </motion.button>
             )}
-          </motion.div>
+          </div>
         )}
 
         <AnimatePresence initial={false}>
@@ -234,14 +251,14 @@ export const VoiceHub: React.FC<VoiceHubProps> = React.memo(({
             </motion.div>
           )}
         </AnimatePresence>
-      </div>
+      </motion.div>
 
-      {/* Center Focus: Sculpted Tactile Clay Voice Orb */}
+      {/* Center Focus: Sculpted Tactile Clay Voice Orb (Single Continuous Instance from Launch to Live) */}
       <div className="flex-1 flex flex-col items-center justify-center py-3">
         <motion.div
-          initial={{ opacity: 0, y: 6 }}
+          initial={prefersReducedMotion ? { opacity: 1, y: 0 } : { opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.22, ease: EASE_OUT_EXPO }}
+          transition={{ delay: 0.12, duration: 0.42, ease: EASE_OUT_EXPO }}
           className="text-center mb-7 transform-gpu"
         >
           <h1 className="font-display text-2xl sm:text-[28px] font-semibold tracking-tight text-[#1F1B18] dark:text-[#F4EEE6] [text-wrap:balance]">
@@ -254,27 +271,50 @@ export const VoiceHub: React.FC<VoiceHubProps> = React.memo(({
                 initial={{ opacity: 0, y: 5 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -5 }}
-                transition={{ duration: 0.14, ease: EASE_OUT_EXPO }}
-                className="text-sm text-[#6B6259] dark:text-[#A89C8E] transform-gpu"
+                transition={{ duration: 0.18, ease: EASE_OUT_EXPO }}
+                className="text-sm text-[#6B6259] dark:text-[#A89C8E] flex items-center justify-center gap-2 transform-gpu"
               >
-                {statusLabel}
+                {isIntroActive && (
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full transition-colors duration-300 ${
+                      isIntroBoot ? 'bg-[#DC5537]' : 'bg-[#2C6769] dark:bg-[#63BEB9]'
+                    }`}
+                  />
+                )}
+                <span>{statusLabel}</span>
               </motion.p>
             </AnimatePresence>
           </div>
         </motion.div>
 
         {/* Sculpted Clay Recessed Well + Plush 3D Voice Trigger */}
-        <motion.div
-          initial={{ opacity: 0, scale: 0.95 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ duration: 0.22, ease: EASE_OUT_EXPO }}
-          className="relative flex items-center justify-center transform-gpu"
-        >
+        <div className="relative flex items-center justify-center transform-gpu">
           {/* Ambient Subtle Breathing Ring when Idle */}
           {!isActivelyHearing && !isProcessing && !isActivelySpeaking && (
-            <div
+            <motion.div
               aria-hidden="true"
+              initial={{ opacity: 0, scale: 0.92 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: 0.5, ease: EASE_OUT_EXPO }}
               className="absolute w-48 h-48 rounded-full border border-[#DC5537]/16 bg-radial from-[#EE7952]/10 to-transparent pointer-events-none orb-ambient-ring"
+            />
+          )}
+
+          {/* Launch Harmonic Lock-In Acoustic Ripple Ring (fires at 0.78s as JARVIS emblem locks into Mic) */}
+          {isIntroActive && !prefersReducedMotion && (
+            <motion.div
+              aria-hidden="true"
+              initial={{ opacity: 0, scale: 0.88 }}
+              animate={{
+                opacity: [0, 0.46, 0],
+                scale: [0.9, 1.24, 1.34],
+              }}
+              transition={{
+                delay: 0.78,
+                duration: 0.88,
+                ease: EASE_OUT_EXPO,
+              }}
+              className="absolute w-48 h-48 rounded-full border-2 border-[#DC5537]/38 dark:border-[#F38660]/40 pointer-events-none"
             />
           )}
 
@@ -295,30 +335,84 @@ export const VoiceHub: React.FC<VoiceHubProps> = React.memo(({
               />
             </>
           )}
-          {(isProcessing || bgConnecting) && !isActivelyHearing && !isActivelySpeaking && (
+          {(isProcessing || bgConnecting) && !isIntroActive && !isActivelyHearing && !isActivelySpeaking && (
             <div
               aria-hidden="true"
               className="absolute w-48 h-48 rounded-full border border-[#317474]/40 bg-[#317474]/8 pointer-events-none orb-processing-halo"
             />
           )}
 
-          {/* Outer Sculpted Clay Halo Cradle */}
-          <div className="w-44 h-44 rounded-full clay-inset flex items-center justify-center p-4 relative z-10">
+          {/* Outer Sculpted Clay Halo Cradle (w-44 h-44 clay-inset) */}
+          <motion.div
+            initial={
+              prefersReducedMotion
+                ? { opacity: 1, scale: 1 }
+                : { opacity: 0, scale: 0.86 }
+            }
+            animate={{ opacity: 1, scale: 1 }}
+            transition={SPRING_GENTLE}
+            className="w-44 h-44 rounded-full clay-inset flex items-center justify-center p-4 relative z-10"
+          >
+            {/* Precision Hairline Calibration Arc Around the Inner Well Rim During Intro */}
+            <AnimatePresence>
+              {isIntroActive && !prefersReducedMotion && (
+                <motion.svg
+                  key="intro-calibration-arc"
+                  viewBox="0 0 156 156"
+                  fill="none"
+                  aria-hidden="true"
+                  initial={{ opacity: 0.8 }}
+                  animate={{ opacity: 0.8 }}
+                  exit={{ opacity: 0, transition: { duration: 0.35 } }}
+                  className="pointer-events-none absolute inset-2.5 w-[calc(100%-20px)] h-[calc(100%-20px)]"
+                >
+                  <motion.circle
+                    cx="78"
+                    cy="78"
+                    r="72"
+                    stroke="currentColor"
+                    strokeWidth="1.4"
+                    strokeLinecap="round"
+                    className="text-[#2C6769]/45 dark:text-[#63BEB9]/55"
+                    initial={{ pathLength: 0, opacity: 0.78, rotate: -90 }}
+                    animate={{
+                      pathLength: [0, 1, 1],
+                      opacity: [0.78, 0.78, 0],
+                      rotate: -90,
+                    }}
+                    transition={{
+                      duration: 1.28,
+                      times: [0, 0.62, 1],
+                      ease: EASE_OUT_EXPO,
+                    }}
+                    style={{ transformOrigin: '78px 78px' }}
+                  />
+                </motion.svg>
+              )}
+            </AnimatePresence>
+
             <div
               className={`w-full h-full rounded-full flex items-center justify-center ${
                 isActivelyHearing || isActivelySpeaking
                   ? 'orb-core-pulse-active'
-                  : isProcessing || bgConnecting
+                  : (isProcessing || bgConnecting) && !isIntroActive
                     ? 'orb-core-pulse-thinking'
                     : ''
               }`}
             >
               <motion.button
                 type="button"
+                initial={
+                  prefersReducedMotion
+                    ? { scale: 1, opacity: 1 }
+                    : { scale: 0.76, opacity: 0, y: 4 }
+                }
+                animate={{ scale: 1, opacity: 1, y: 0 }}
                 whileHover={{ scale: 1.02 }}
                 whileTap={{ scale: 0.94 }}
-                transition={SPRING_SNAPPY}
+                transition={SPRING_SMOOTH}
                 onClick={() => {
+                  if (isIntroBoot) return;
                   haptics.medium();
                   if (bgNeedsAudioUnlock && onUnlockBackgroundAudio) {
                     onUnlockBackgroundAudio();
@@ -352,16 +446,42 @@ export const VoiceHub: React.FC<VoiceHubProps> = React.memo(({
                             ? 'Interrupt and speak'
                             : 'Tap to speak'
                 }
-                className={`w-32 h-32 rounded-full flex flex-col items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D95336] focus-visible:ring-offset-4 focus-visible:ring-offset-[#F6F2EA] dark:focus-visible:ring-offset-[#191512] ${
-                  isListening
+                className={`relative overflow-hidden w-32 h-32 rounded-full flex flex-col items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D95336] focus-visible:ring-offset-4 focus-visible:ring-offset-[#F6F2EA] dark:focus-visible:ring-offset-[#191512] ${
+                  isListening && !isIntroActive
                     ? 'clay-btn-danger clay-orb'
-                    : isActivelySpeaking || bgListening || isProcessing || bgConnecting
+                    : (isActivelySpeaking || bgListening || isProcessing || bgConnecting) && !isIntroActive
                       ? 'clay-btn-teal clay-orb-teal'
                       : 'clay-btn-primary clay-orb'
                 }`}
               >
+                {/* Soft Specular Highlight Pass on Launch */}
+                {isIntroActive && !prefersReducedMotion && (
+                  <motion.div
+                    aria-hidden="true"
+                    initial={{ x: '-140%', opacity: 0 }}
+                    animate={{ x: '140%', opacity: [0, 0.44, 0] }}
+                    transition={{
+                      delay: 0.4,
+                      duration: 0.72,
+                      ease: EASE_OUT_EXPO,
+                    }}
+                    className="pointer-events-none absolute inset-0 -skew-x-12 bg-gradient-to-r from-transparent via-white/55 to-transparent"
+                  />
+                )}
+
                 <AnimatePresence mode="popLayout" initial={false}>
-                  {isActivelyHearing || isActivelySpeaking ? (
+                  {isIntroBoot ? (
+                    <motion.span
+                      key="intro-jarvis-emblem"
+                      initial={{ opacity: 0, scale: 0.8 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0, scale: 0.85 }}
+                      transition={{ duration: 0.2, ease: EASE_OUT_EXPO }}
+                      className="flex items-center justify-center h-7 text-[#FFFDF9]"
+                    >
+                      <JarvisMark size={30} />
+                    </motion.span>
+                  ) : isActivelyHearing || isActivelySpeaking ? (
                     <motion.div
                       key="bars"
                       initial={{ opacity: 0, scale: 0.88 }}
@@ -398,10 +518,10 @@ export const VoiceHub: React.FC<VoiceHubProps> = React.memo(({
                   ) : (
                     <motion.span
                       key="mic"
-                      initial={{ opacity: 0, scale: 0.88 }}
+                      initial={{ opacity: 0, scale: 0.84 }}
                       animate={{ opacity: 1, scale: 1 }}
                       exit={{ opacity: 0, scale: 0.88 }}
-                      transition={{ duration: 0.12, ease: EASE_OUT_EXPO }}
+                      transition={SPRING_SNAPPY}
                       className="flex items-center justify-center h-7"
                     >
                       {bgMuted ? <MicOff size={28} strokeWidth={1.9} /> : <Mic size={30} strokeWidth={1.9} />}
@@ -410,31 +530,43 @@ export const VoiceHub: React.FC<VoiceHubProps> = React.memo(({
                 </AnimatePresence>
 
                 <span className="mt-1.5 text-xs font-semibold tracking-tight text-white/95">
-                  {bgNeedsAudioUnlock
-                    ? 'Tap Audio'
-                    : bgSpeaking
-                      ? 'Speaking'
-                      : bgMuted
-                        ? 'Muted'
-                        : bgListening
-                          ? 'Live Active'
-                          : bgConnecting
-                            ? 'Connecting'
-                            : isListening
-                              ? 'Listening'
-                              : isSpeakingTts
-                                ? 'Speaking'
-                                : isProcessing
-                                  ? 'Thinking'
-                                  : 'Tap to Speak'}
+                  {isIntroBoot
+                    ? 'JARVIS'
+                    : bgNeedsAudioUnlock
+                      ? 'Tap Audio'
+                      : bgSpeaking
+                        ? 'Speaking'
+                        : bgMuted
+                          ? 'Muted'
+                          : bgListening
+                            ? 'Live Active'
+                            : bgConnecting
+                              ? 'Connecting'
+                              : isListening
+                                ? 'Listening'
+                                : isSpeakingTts
+                                  ? 'Speaking'
+                                  : isProcessing
+                                    ? 'Thinking'
+                                    : 'Tap to Speak'}
                 </span>
               </motion.button>
             </div>
-          </div>
-        </motion.div>
+          </motion.div>
+        </div>
 
         {/* Live Transcript or Latest Reply Preview */}
-        <div className="w-full max-w-md mt-7 min-h-[64px] flex items-center justify-center">
+        <motion.div
+          initial={false}
+          animate={{
+            opacity: showSecondaryDockUi ? 1 : 0,
+            y: showSecondaryDockUi ? 0 : 6,
+          }}
+          transition={{ duration: 0.36, ease: EASE_OUT_EXPO }}
+          className={`w-full max-w-md mt-7 min-h-[64px] flex items-center justify-center ${
+            showSecondaryDockUi ? '' : 'pointer-events-none'
+          }`}
+        >
           <AnimatePresence mode="popLayout" initial={false}>
             {activeCaption ? (
               <motion.div
@@ -488,15 +620,20 @@ export const VoiceHub: React.FC<VoiceHubProps> = React.memo(({
               </motion.p>
             )}
           </AnimatePresence>
-        </div>
+        </motion.div>
       </div>
 
-      {/* Thumb-Zone Sculpted Clay Actions */}
+      {/* Thumb-Zone Sculpted Clay Actions (Rise into place smoothly during the 'ready' beat) */}
       <motion.div
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.22, ease: EASE_OUT_EXPO }}
-        className="w-full max-w-md mx-auto space-y-3.5 pt-2 transform-gpu"
+        initial={false}
+        animate={{
+          opacity: showSecondaryDockUi ? 1 : 0,
+          y: showSecondaryDockUi ? 0 : 14,
+        }}
+        transition={{ duration: 0.42, ease: EASE_OUT_EXPO }}
+        className={`w-full max-w-md mx-auto space-y-3.5 pt-2 transform-gpu ${
+          showSecondaryDockUi ? '' : 'pointer-events-none'
+        }`}
       >
         <div className="grid grid-cols-2 gap-3">
           <motion.button
