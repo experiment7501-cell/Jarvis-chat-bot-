@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
+import { setNativeAudioFocusAndCommMode } from '../lib/automationBridge';
 import {
   getSpeechRecognitionLocale,
   selectBestSpeechTranscript,
@@ -93,6 +94,7 @@ export function useSpeechDictation({ onInterim, onFinal, onError }: UseSpeechDic
     commitPendingTranscript();
     isListeningRef.current = false;
     setIsListening(false);
+    void setNativeAudioFocusAndCommMode({ active: false });
   }, [clearSilenceTimer, commitPendingTranscript]);
 
   const start = useCallback(() => {
@@ -101,6 +103,7 @@ export function useSpeechDictation({ onInterim, onFinal, onError }: UseSpeechDic
       onErrorRef.current?.('Speech recognition is not supported in this browser.');
       return;
     }
+    void setNativeAudioFocusAndCommMode({ active: true, commMode: false, duckOnly: false });
 
     // Cleanly tear down any previous instance before creating a fresh session
     clearSilenceTimer();
@@ -218,6 +221,7 @@ export function useSpeechDictation({ onInterim, onFinal, onError }: UseSpeechDic
       clearSilenceTimer();
       isListeningRef.current = false;
       setIsListening(false);
+      void setNativeAudioFocusAndCommMode({ active: false });
       if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
         onErrorRef.current?.(
           'Microphone permission denied. Please allow mic access in your browser or Android settings.'
@@ -236,6 +240,7 @@ export function useSpeechDictation({ onInterim, onFinal, onError }: UseSpeechDic
       clearSilenceTimer();
       isListeningRef.current = false;
       setIsListening(false);
+      void setNativeAudioFocusAndCommMode({ active: false });
       // Critical fix for mobile Chrome / Android WebView:
       // If recognition ended while interim speech was captured, commit it rather than dropping it!
       commitPendingTranscript();
@@ -246,12 +251,14 @@ export function useSpeechDictation({ onInterim, onFinal, onError }: UseSpeechDic
     } catch {
       isListeningRef.current = false;
       setIsListening(false);
+      void setNativeAudioFocusAndCommMode({ active: false });
     }
   }, [clearSilenceTimer, commitPendingTranscript]);
 
   useEffect(() => {
     return () => {
       clearSilenceTimer();
+      void setNativeAudioFocusAndCommMode({ active: false });
       if (recognitionRef.current) {
         try {
           recognitionRef.current.onend = null;

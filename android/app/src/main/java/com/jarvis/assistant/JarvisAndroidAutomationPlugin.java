@@ -14,6 +14,7 @@ import android.database.Cursor;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
 import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
 import android.media.AudioManager;
 import android.media.projection.MediaProjectionManager;
 import android.net.Uri;
@@ -96,6 +97,12 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
     private volatile boolean vibratorResolved = false;
     private volatile boolean cachedHasAmplitudeControl = false;
     private volatile Object cachedVibrationAttributes = null;
+
+    private volatile boolean pluginAudioFocusActive = false;
+    private volatile boolean pluginAudioFocusDuckOnly = false;
+    private volatile Object pluginAudioFocusRequest = null;
+    private volatile int previousAudioMode = -1;
+    private final AudioManager.OnAudioFocusChangeListener pluginFocusListener = focusChange -> {};
 
     private static final class LaunchableEntry {
         final String packageName;
@@ -268,10 +275,13 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
     @Override
     public void load() {
         super.load();
-        JarvisVoiceService.setCommandListener((command, rawTranscript) -> {
+        JarvisVoiceService.setCommandListener((command, rawTranscript, confidence, hasExplicitConfidence, isLowConfidence) -> {
             JSObject payload = new JSObject();
             payload.put("command", command);
             payload.put("rawTranscript", rawTranscript);
+            payload.put("confidence", confidence);
+            payload.put("hasExplicitConfidence", hasExplicitConfidence);
+            payload.put("isLowConfidence", isLowConfidence);
             notifyListeners("nativeBackgroundCommand", payload, true);
         });
 
@@ -306,6 +316,7 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
     @Override
     protected void handleOnDestroy() {
         unregisterTorchCallback();
+        releasePluginAudioFocusAndCommMode();
         JarvisVoiceService.setCommandListener(null);
         JarvisScreenShareService.setFrameListener(null);
         JarvisAccessibilityService acc = JarvisAccessibilityService.getInstance();
@@ -1256,6 +1267,7 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
         Boolean enabled = call.getBoolean("enabled", true);
         Boolean nativeListen = call.getBoolean("nativeListen", false);
         Boolean continuousConversation = call.getBoolean("continuousConversation", false);
+        String languageTag = call.getString("languageTag", "");
         String status = call.getString("status", "Listening for \"Hey Jarvis\" in background");
         Context ctx = getContext();
         try {
@@ -1266,6 +1278,9 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                 serviceIntent.putExtra("status", status);
                 serviceIntent.putExtra("nativeListen", Boolean.TRUE.equals(nativeListen));
                 serviceIntent.putExtra("continuousConversation", Boolean.TRUE.equals(continuousConversation));
+                if (languageTag != null && !languageTag.trim().isEmpty()) {
+                    serviceIntent.putExtra("languageTag", languageTag.trim());
+                }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     ctx.startForegroundService(serviceIntent);
                 } else {
@@ -1333,6 +1348,106 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                 resolveFailure(call, "Failed to move app to background: " + e.getMessage());
             }
         });
+    }
+
+    @PluginMethod
+    public void setAudioFocusAndCommMode(PluginCall call) {
+        boolean active = Boolean.TRUE.equals(call.getBoolean("active", false));
+        boolean commMode = Boolean.TRUE.equals(call.getBoolean("commMode", false));
+        boolean duckOnly = Boolean.TRUE.equals(call.getBoolean("duckOnly", false));
+        Context ctx = getContext();
+        AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
+        if (am == null) {
+            resolveFailure(call, "AudioManager unavailable");
+            return;
+        }
+
+        try {
+            if (active) {
+                int focusType = duckOnly
+                    ? AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
+                    : AudioManager.AUDIOFOCUS_GAIN_TRANSIENT;
+                if (pluginAudioFocusActive && pluginAudioFocusDuckOnly != duckOnly) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && pluginAudioFocusRequest instanceof AudioFocusRequest) {
+                        am.abandonAudioFocusRequest((AudioFocusRequest) pluginAudioFocusRequest);
+                    } else {
+                        @SuppressWarnings("deprecation")
+                        int ignoredAbandon = am.abandonAudioFocus(pluginFocusListener);
+                    }
+                    pluginAudioFocusRequest = null;
+                    pluginAudioFocusActive = false;
+                }
+                if (!pluginAudioFocusActive) {
+                    int res;
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        AudioAttributes attrs = new AudioAttributes.Builder()
+                            .setUsage(commMode
+                                ? AudioAttributes.USAGE_VOICE_COMMUNICATION
+                                : AudioAttributes.USAGE_ASSISTANT)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .build();
+                        AudioFocusRequest req = new AudioFocusRequest.Builder(focusType)
+                            .setAudioAttributes(attrs)
+                            .setAcceptsDelayedFocusGain(false)
+                            .setOnAudioFocusChangeListener(pluginFocusListener)
+                            .build();
+                        pluginAudioFocusRequest = req;
+                        res = am.requestAudioFocus(req);
+                    } else {
+                        @SuppressWarnings("deprecation")
+                        int legacyRes = am.requestAudioFocus(
+                            pluginFocusListener,
+                            AudioManager.STREAM_MUSIC,
+                            focusType
+                        );
+                        res = legacyRes;
+                    }
+                    pluginAudioFocusActive = (res == AudioManager.AUDIOFOCUS_REQUEST_GRANTED);
+                    pluginAudioFocusDuckOnly = duckOnly;
+                }
+
+                if (commMode) {
+                    if (previousAudioMode == -1) {
+                        previousAudioMode = am.getMode();
+                    }
+                    am.setMode(AudioManager.MODE_IN_COMMUNICATION);
+                } else if (previousAudioMode != -1) {
+                    am.setMode(previousAudioMode);
+                    previousAudioMode = -1;
+                }
+                resolveSuccess(call, "Audio focus active");
+            } else {
+                releasePluginAudioFocusAndCommMode();
+                resolveSuccess(call, "Audio focus released");
+            }
+        } catch (Exception e) {
+            resolveFailure(call, "Failed to update audio focus: " + e.getMessage());
+        }
+    }
+
+    private void releasePluginAudioFocusAndCommMode() {
+        try {
+            Context ctx = getContext();
+            if (ctx == null) return;
+            AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
+            if (am == null) return;
+
+            if (pluginAudioFocusActive) {
+                pluginAudioFocusActive = false;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && pluginAudioFocusRequest instanceof AudioFocusRequest) {
+                    am.abandonAudioFocusRequest((AudioFocusRequest) pluginAudioFocusRequest);
+                } else {
+                    @SuppressWarnings("deprecation")
+                    int ignored = am.abandonAudioFocus(pluginFocusListener);
+                }
+                pluginAudioFocusRequest = null;
+            }
+            if (previousAudioMode != -1) {
+                am.setMode(previousAudioMode);
+                previousAudioMode = -1;
+            }
+        } catch (Exception ignored) {
+        }
     }
 
     // =========================================================================

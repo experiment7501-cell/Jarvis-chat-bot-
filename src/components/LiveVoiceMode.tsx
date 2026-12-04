@@ -33,6 +33,7 @@ import {
   getAutoScreenVisionEnabled,
   getNativeScreenShareStatus,
   isSafeNativeLaunchUri,
+  setNativeAudioFocusAndCommMode,
   setNativeHandsFreeBackgroundService,
   startNativeScreenShare,
   stopNativeScreenShare,
@@ -57,6 +58,8 @@ import {
   formatAcousticVerifyTag,
   getSpeechRecognitionLocale,
   isAffirmativeConfirmationUtterance,
+  isCoherentVoiceCommand,
+  isLikelyBackgroundMusicHallucination,
   isSensitiveVoiceToolCall,
   selectBestSpeechTranscript,
 } from '../lib/speechConfidence';
@@ -165,6 +168,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
   const onOpenContactsRef = useRef(onOpenContacts);
   const onStatusSnapshotRef = useRef(onStatusSnapshot);
   const latestUserUtteranceRef = useRef('');
+  const latestUserUtteranceAtRef = useRef(0);
   const pausedRef = useRef(paused);
   const presentationModeRef = useRef(presentationMode);
   const resumeTimerRef = useRef<number | null>(null);
@@ -186,11 +190,12 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
   const loopInterimTextRef = useRef('');
   const loopInterimMetaRef = useRef<SpeechDictationMeta | undefined>(undefined);
   const activeTurnLowConfidenceRef = useRef(false);
-  const pendingHighNoiseToolRef = useRef<{ tool: string; at: number } | null>(null);
+  const pendingHighNoiseToolRef = useRef<{ tool: string; at: number; utterance: string } | null>(null);
   const latestScreenFrameRef = useRef<string | null>(null);
   const isScreenSharingRef = useRef(false);
+  const startSpeechLoopListeningRef = useRef<(() => void) | null>(null);
   const dispatchSpokenTurnRef = useRef<
-    ((spokenText: string, meta?: SpeechDictationMeta) => Promise<void>) | null
+    ((spokenText: string, meta?: SpeechDictationMeta, fromNativeBackground?: boolean) => Promise<void>) | null
   >(null);
 
   useEffect(() => {
@@ -414,9 +419,9 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
         acousticTelemetry?.isHighNoise || activeTurnLowConfidenceRef.current
       );
       const nowMs = Date.now();
-      const userConfirmedNow = isAffirmativeConfirmationUtterance(
-        latestUserUtteranceRef.current
-      );
+      const utteranceText = latestUserUtteranceRef.current.trim();
+      const lastUtteranceAt = latestUserUtteranceAtRef.current;
+      const userConfirmedNow = isAffirmativeConfirmationUtterance(utteranceText);
 
       for (const call of calls) {
         const callName = call.name || 'unknown_tool';
@@ -425,14 +430,26 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
 
         if (uncertainAudio && isSensitiveVoiceToolCall(callName, callArgs)) {
           const pendingAsk = pendingHighNoiseToolRef.current;
-          const isPostAskRetry =
+          const hasFreshUtterance =
             Boolean(pendingAsk) &&
             pendingAsk!.tool === callName &&
-            nowMs - pendingAsk!.at >= 1800 &&
-            nowMs - pendingAsk!.at <= 25000;
+            nowMs - pendingAsk!.at <= 25000 &&
+            lastUtteranceAt > pendingAsk!.at;
+          const freshExplicitRepeat =
+            hasFreshUtterance &&
+            !activeTurnLowConfidenceRef.current &&
+            !isLikelyBackgroundMusicHallucination(utteranceText) &&
+            isCoherentVoiceCommand(utteranceText) &&
+            utteranceText.toLowerCase() !== pendingAsk!.utterance.toLowerCase();
+          const confirmedAfterAsk =
+            hasFreshUtterance && (userConfirmedNow || freshExplicitRepeat);
 
-          if (!userConfirmedNow && !isPostAskRetry) {
-            pendingHighNoiseToolRef.current = { tool: callName, at: nowMs };
+          if (!confirmedAfterAsk) {
+            pendingHighNoiseToolRef.current = {
+              tool: callName,
+              at: nowMs,
+              utterance: utteranceText,
+            };
             showTransientToolBanner('Verifying noisy voice command...');
             responses.push({
               id: call.id,
@@ -441,7 +458,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
                 status: 'high_noise_confirmation_required',
                 snr_db: acousticTelemetry?.snrDb ?? null,
                 result:
-                  'Background noise is high or speech clarity is low. Do NOT execute this action yet. Ask the user 1 crisp confirmation sentence in your ACTIVE LOCKED LANGUAGE before proceeding.',
+                  'Background noise/music is high or speech clarity is low. Do NOT execute this action yet. Ask the user 1 crisp confirmation sentence in your ACTIVE LOCKED LANGUAGE before proceeding.',
               },
             });
             continue;
@@ -615,6 +632,9 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
       audioEngineRef.current.dispose();
       audioEngineRef.current = null;
     }
+    if (isNativeApp()) {
+      void setNativeAudioFocusAndCommMode({ active: false });
+    }
     if (mountedRef.current) {
       setInputLevel(0);
       setOutputLevel(0);
@@ -636,9 +656,12 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
     clearLoopTimers();
     stopLoopRecognition();
     stopWebScreenShare();
-    if (isNativeApp() && nativeScreenStartedByCallRef.current) {
-      nativeScreenStartedByCallRef.current = false;
-      void stopNativeScreenShare();
+    if (isNativeApp()) {
+      void setNativeAudioFocusAndCommMode({ active: false });
+      if (nativeScreenStartedByCallRef.current) {
+        nativeScreenStartedByCallRef.current = false;
+        void stopNativeScreenShare();
+      }
     }
     loopChatAbortRef.current?.abort();
     loopChatAbortRef.current = null;
@@ -652,30 +675,26 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
     }
   }, [clearLoopTimers, stopLoopRecognition, stopWebScreenShare, closeTransportOnly]);
 
-  // Continuous Speech-Loop listener (used when Live WebSocket API is unavailable)
-  const startSpeechLoopListening = useCallback(() => {
-    if (
-      !mountedRef.current ||
-      intentionalCloseRef.current ||
-      !speechLoopActiveRef.current ||
-      isMutedRef.current ||
-      loopTurnInProgressRef.current
-    ) {
-      return;
-    }
-
-    const dispatchSpokenTurn = async (
+  // Unified Speech / Native Background Turn Executor
+  const runSpokenCommandTurn = useCallback(
+    async (
       spokenText: string,
-      speechMeta?: SpeechDictationMeta
+      speechMeta?: SpeechDictationMeta,
+      fromNativeBackground = false
     ) => {
       const cleaned = spokenText.trim();
       if (
         !cleaned ||
         !mountedRef.current ||
         intentionalCloseRef.current ||
-        !speechLoopActiveRef.current ||
         loopTurnInProgressRef.current
       ) {
+        return;
+      }
+      if (!fromNativeBackground && !speechLoopActiveRef.current) {
+        return;
+      }
+      if (isLikelyBackgroundMusicHallucination(cleaned)) {
         return;
       }
 
@@ -685,10 +704,17 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
       activeTurnLowConfidenceRef.current = Boolean(speechMeta?.isLowConfidence);
       stopLoopRecognition();
       if (isNativeApp() && document.visibilityState === 'hidden') {
-        void setNativeHandsFreeBackgroundService(true, 'JARVIS speaking...', false, true);
+        void setNativeHandsFreeBackgroundService(
+          true,
+          'JARVIS speaking...',
+          false,
+          false,
+          getSpeechRecognitionLocale()
+        );
       }
       setInputLevel(0);
       latestUserUtteranceRef.current = cleaned;
+      latestUserUtteranceAtRef.current = Date.now();
       setUserCaption(cleaned);
       setAiCaption('');
 
@@ -773,8 +799,6 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
           return;
         }
 
-        // If Gemini emitted native Android automation tool calls during the speech-loop voice call,
-        // execute them immediately and stream the spoken confirmation!
         if (detectedToolCalls.length > 0) {
           const functionResponses = await executeLiveToolCalls(detectedToolCalls);
           const modelCallParts: ChatContentPart[] = [];
@@ -854,11 +878,12 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
           loopChatAbortRef.current = null;
         }
         activeTurnLowConfidenceRef.current = false;
+        latestUserUtteranceRef.current = '';
+        latestUserUtteranceAtRef.current = 0;
         loopTurnInProgressRef.current = false;
         if (
           mountedRef.current &&
           !intentionalCloseRef.current &&
-          speechLoopActiveRef.current &&
           !isMutedRef.current &&
           !pausedRef.current
         ) {
@@ -866,26 +891,48 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
           if (isNativeApp() && document.visibilityState === 'hidden') {
             void setNativeHandsFreeBackgroundService(
               true,
-              'JARVIS Continuous Voice Active',
+              'Listening for "Hey Jarvis" in background',
               true,
-              true
+              false,
+              getSpeechRecognitionLocale()
             );
-          } else {
+          } else if (speechLoopActiveRef.current) {
             loopRestartTimerRef.current = window.setTimeout(() => {
-              startSpeechLoopListening();
+              startSpeechLoopListeningRef.current?.();
             }, 180);
           }
         }
       }
-    };
+    },
+    [stopLoopRecognition, executeLiveToolCalls]
+  );
 
-    dispatchSpokenTurnRef.current = dispatchSpokenTurn;
+  dispatchSpokenTurnRef.current = runSpokenCommandTurn;
 
-    // When backgrounded on native Android, delegate continuous listening to JarvisVoiceService
-    // because Android Chromium WebView suspends window.webkitSpeechRecognition while hidden.
+  // Continuous Speech-Loop listener (used when Live WebSocket API is unavailable)
+  const startSpeechLoopListening = useCallback(() => {
+    if (
+      !mountedRef.current ||
+      intentionalCloseRef.current ||
+      !speechLoopActiveRef.current ||
+      isMutedRef.current ||
+      loopTurnInProgressRef.current
+    ) {
+      return;
+    }
+
+    // When backgrounded on native Android, delegate wake-word listening strictly to JarvisVoiceService
+    // (continuousConversation=false so loud YouTube lyrics cannot bypass "Hey Jarvis").
     if (isNativeApp() && document.visibilityState === 'hidden') {
       stopLoopRecognition();
-      void setNativeHandsFreeBackgroundService(true, 'JARVIS Continuous Voice Active', true, true);
+      void setNativeAudioFocusAndCommMode({ active: false });
+      void setNativeHandsFreeBackgroundService(
+        true,
+        'Listening for "Hey Jarvis" in background',
+        true,
+        false,
+        getSpeechRecognitionLocale()
+      );
       return;
     }
 
@@ -951,7 +998,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
       }
 
       if (finalChunk) {
-        void dispatchSpokenTurn(finalChunk, latestMeta);
+        void runSpokenCommandTurn(finalChunk, latestMeta, false);
         return;
       }
 
@@ -964,7 +1011,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
           const pending = loopInterimTextRef.current.trim();
           const pendingMeta = loopInterimMetaRef.current;
           if (pending) {
-            void dispatchSpokenTurn(pending, pendingMeta);
+            void runSpokenCommandTurn(pending, pendingMeta, false);
           }
         }, 1250);
       }
@@ -974,7 +1021,13 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
       loopRecRunningRef.current = false;
       if (mountedRef.current) setInputLevel(0);
       if (isNativeApp() && document.visibilityState === 'hidden' && !isMutedRef.current && !pausedRef.current) {
-        void setNativeHandsFreeBackgroundService(true, 'JARVIS Continuous Voice Active', true, true);
+        void setNativeHandsFreeBackgroundService(
+          true,
+          'Listening for "Hey Jarvis" in background',
+          true,
+          false,
+          getSpeechRecognitionLocale()
+        );
         return;
       }
       if (
@@ -1002,12 +1055,18 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
       const pending = loopInterimTextRef.current.trim();
       const pendingMeta = loopInterimMetaRef.current;
       if (pending) {
-        void dispatchSpokenTurn(pending, pendingMeta);
+        void runSpokenCommandTurn(pending, pendingMeta, false);
         return;
       }
 
       if (isNativeApp() && document.visibilityState === 'hidden') {
-        void setNativeHandsFreeBackgroundService(true, 'JARVIS Continuous Voice Active', true, true);
+        void setNativeHandsFreeBackgroundService(
+          true,
+          'Listening for "Hey Jarvis" in background',
+          true,
+          false,
+          getSpeechRecognitionLocale()
+        );
         return;
       }
 
@@ -1020,12 +1079,20 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
       rec.start();
     } catch {
       if (isNativeApp() && document.visibilityState === 'hidden') {
-        void setNativeHandsFreeBackgroundService(true, 'JARVIS Continuous Voice Active', true, true);
+        void setNativeHandsFreeBackgroundService(
+          true,
+          'Listening for "Hey Jarvis" in background',
+          true,
+          false,
+          getSpeechRecognitionLocale()
+        );
       } else if (autoStartedFromUrl && mountedRef.current) {
         setNeedsGestureOverlay(true);
       }
     }
-  }, [stopLoopRecognition, executeLiveToolCalls, autoStartedFromUrl]);
+  }, [stopLoopRecognition, runSpokenCommandTurn, autoStartedFromUrl]);
+
+  startSpeechLoopListeningRef.current = startSpeechLoopListening;
 
   const activateSpeechLoopFallback = useCallback(
     (fallbackNotice?: string) => {
@@ -1116,6 +1183,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
           },
           onInputTranscript: (text) => {
             if (mountedRef.current) {
+              latestUserUtteranceAtRef.current = Date.now();
               setUserCaption((prev) => {
                 const next = `${prev}${text}`.slice(-180);
                 latestUserUtteranceRef.current = next;
@@ -1133,6 +1201,9 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
             }
           },
           onTurnComplete: () => {
+            latestUserUtteranceRef.current = '';
+            latestUserUtteranceAtRef.current = 0;
+            activeTurnLowConfidenceRef.current = false;
             if (mountedRef.current) setUserCaption('');
           },
           onToolCall: (calls) => {
@@ -1218,6 +1289,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
           audioEngineRef.current?.interrupt();
           setOutputLevel(0);
         } else if (msg.type === 'input_transcript' && msg.text) {
+          latestUserUtteranceAtRef.current = Date.now();
           setUserCaption((prev) => {
             const next = `${prev}${msg.text}`.slice(-180);
             latestUserUtteranceRef.current = next;
@@ -1230,6 +1302,9 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
         } else if (msg.type === 'output_transcript' && msg.text) {
           setAiCaption((prev) => `${prev}${msg.text}`.slice(-240));
         } else if (msg.type === 'turn_complete') {
+          latestUserUtteranceRef.current = '';
+          latestUserUtteranceAtRef.current = 0;
+          activeTurnLowConfidenceRef.current = false;
           setUserCaption('');
         } else if (msg.type === 'tool_call' && Array.isArray(msg.calls)) {
           void executeLiveToolCalls(msg.calls as ToolCallItem[]).then((functionResponses) => {
@@ -1298,6 +1373,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
       await engine.startMic(
         (chunkBase64) => {
           if (!sessionReadyRef.current || speechLoopActiveRef.current) return;
+          if (isNativeApp() && document.visibilityState === 'hidden') return;
           if (directSessionRef.current) {
             directSessionRef.current.sendAudio(chunkBase64);
             return;
@@ -1382,28 +1458,112 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
 
   useEffect(() => {
     mountedRef.current = true;
-    void setNativeHandsFreeBackgroundService(true, 'Live Voice active', false);
+    const isHiddenNow = typeof document !== 'undefined' && document.visibilityState === 'hidden';
+    void setNativeHandsFreeBackgroundService(
+      true,
+      isHiddenNow ? 'Listening for "Hey Jarvis" in background' : 'Live Voice active',
+      isHiddenNow && !isMutedRef.current && !pausedRef.current,
+      false,
+      getSpeechRecognitionLocale()
+    );
     if (!pausedRef.current) {
       hasEverStartedRef.current = true;
       void startSession();
     }
 
-    const handleVisibilityRecovery = () => {
-      if (document.visibilityState !== 'visible' || intentionalCloseRef.current || pausedRef.current) return;
+    let visibilityRecoveryTimer: number | null = null;
+    const handleVisibilityChange = () => {
+      if (intentionalCloseRef.current) return;
+
+      if (document.visibilityState === 'hidden') {
+        if (visibilityRecoveryTimer !== null) {
+          window.clearTimeout(visibilityRecoveryTimer);
+          visibilityRecoveryTimer = null;
+        }
+        if (isNativeApp() && !pausedRef.current && !isMutedRef.current) {
+          // Release Chromium WebAudio mic & commMode cleanly so YouTube/other apps are not streamed
+          // into Gemini Live and native JarvisVoiceService owns the wake-word microphone cleanly.
+          audioEngineRef.current?.suspendMicCapture();
+          stopLoopRecognition();
+          void setNativeAudioFocusAndCommMode({ active: false });
+          if (!loopTurnInProgressRef.current) {
+            void setNativeHandsFreeBackgroundService(
+              true,
+              'Listening for "Hey Jarvis" in background',
+              true,
+              false,
+              getSpeechRecognitionLocale()
+            );
+          }
+        }
+        return;
+      }
+
+      if (document.visibilityState !== 'visible' || pausedRef.current) return;
+
+      if (isNativeApp()) {
+        void setNativeHandsFreeBackgroundService(
+          true,
+          'Live Voice active',
+          false,
+          false,
+          getSpeechRecognitionLocale()
+        );
+      }
+
       if (audioEngineRef.current?.isAudioSuspended()) {
         void audioEngineRef.current.unlockAudio().catch(() => {});
       }
-      if (
-        speechLoopActiveRef.current &&
-        !isMutedRef.current &&
-        !loopTurnInProgressRef.current &&
-        !loopRecRunningRef.current
-      ) {
-        window.setTimeout(() => {
-          startSpeechLoopListening();
-        }, 260);
+
+      if (visibilityRecoveryTimer !== null) {
+        window.clearTimeout(visibilityRecoveryTimer);
       }
+      visibilityRecoveryTimer = window.setTimeout(() => {
+        visibilityRecoveryTimer = null;
+        if (
+          !mountedRef.current ||
+          intentionalCloseRef.current ||
+          pausedRef.current ||
+          document.visibilityState !== 'visible'
+        ) {
+          return;
+        }
+        if (
+          speechLoopActiveRef.current &&
+          !isMutedRef.current &&
+          !loopTurnInProgressRef.current &&
+          !loopRecRunningRef.current
+        ) {
+          startSpeechLoopListening();
+        } else if (!speechLoopActiveRef.current && audioEngineRef.current && !isMutedRef.current) {
+          void audioEngineRef.current.resumeMicCapture().catch(() => {});
+        }
+        if (isNativeApp() && presentationModeRef.current === 'fullscreen' && !isMutedRef.current) {
+          void setNativeAudioFocusAndCommMode({
+            active: true,
+            commMode: !speechLoopActiveRef.current,
+            duckOnly: !speechLoopActiveRef.current,
+          });
+        }
+      }, 220);
     };
+
+    const unsubNativeCommands = subscribeNativeBackgroundCommands((commandText, meta) => {
+      if (!mountedRef.current || intentionalCloseRef.current || pausedRef.current || isMutedRef.current) {
+        return;
+      }
+      if (isLikelyBackgroundMusicHallucination(commandText)) {
+        return;
+      }
+      const speechMeta: SpeechDictationMeta | undefined = meta
+        ? {
+            confidence: meta.confidence,
+            hasExplicitConfidence: meta.hasExplicitConfidence,
+            isLowConfidence: meta.isLowConfidence,
+          }
+        : undefined;
+      void runSpokenCommandTurn(commandText, speechMeta, true);
+    });
 
     const unsubFrames = subscribeNativeScreenFrames((event) => {
       if (!mountedRef.current || intentionalCloseRef.current || pausedRef.current) return;
@@ -1430,21 +1590,53 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
       });
     }
 
-    document.addEventListener('visibilitychange', handleVisibilityRecovery);
-    window.addEventListener('pageshow', handleVisibilityRecovery);
-    window.addEventListener('focus', handleVisibilityRecovery);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('pageshow', handleVisibilityChange);
+    window.addEventListener('focus', handleVisibilityChange);
 
     return () => {
       mountedRef.current = false;
+      if (visibilityRecoveryTimer !== null) {
+        window.clearTimeout(visibilityRecoveryTimer);
+        visibilityRecoveryTimer = null;
+      }
+      unsubNativeCommands();
       unsubFrames();
       unsubShareState();
-      document.removeEventListener('visibilitychange', handleVisibilityRecovery);
-      window.removeEventListener('pageshow', handleVisibilityRecovery);
-      window.removeEventListener('focus', handleVisibilityRecovery);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pageshow', handleVisibilityChange);
+      window.removeEventListener('focus', handleVisibilityChange);
       cleanupAll();
       void setNativeHandsFreeBackgroundService(false);
     };
-  }, [startSession, cleanupAll, startSpeechLoopListening, pushVideoFrameToLiveSession]);
+  }, [
+    startSession,
+    cleanupAll,
+    stopLoopRecognition,
+    startSpeechLoopListening,
+    runSpokenCommandTurn,
+    pushVideoFrameToLiveSession,
+  ]);
+
+  // Coordinate Android AudioFocus & MODE_IN_COMMUNICATION strictly for active foreground Live Voice Calls
+  useEffect(() => {
+    if (!isNativeApp()) return;
+    const shouldHoldCallFocus =
+      presentationMode === 'fullscreen' &&
+      !paused &&
+      !isMuted &&
+      document.visibilityState === 'visible';
+    if (shouldHoldCallFocus) {
+      const useComm = transportMode !== 'speech_loop';
+      void setNativeAudioFocusAndCommMode({
+        active: true,
+        commMode: useComm,
+        duckOnly: useComm,
+      });
+    } else {
+      void setNativeAudioFocusAndCommMode({ active: false });
+    }
+  }, [presentationMode, paused, isMuted, transportMode]);
 
   // Deterministic auto-pause & debounced auto-resume for Live Camera and Chat mic exclusivity
   useEffect(() => {
@@ -1563,7 +1755,13 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
         stopLoopRecognition();
         setInputLevel(0);
         if (isNativeApp()) {
-          void setNativeHandsFreeBackgroundService(true, 'Live Voice muted', false, false);
+          void setNativeHandsFreeBackgroundService(
+            true,
+            'Live Voice muted',
+            false,
+            false,
+            getSpeechRecognitionLocale()
+          );
         }
       } else if (!loopTurnInProgressRef.current) {
         startSpeechLoopListening();

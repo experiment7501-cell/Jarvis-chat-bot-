@@ -22,9 +22,12 @@ export interface SpeechSelectionResult {
 
 const PURE_FILLER_NOISE_RE = /^(?:uh+|um+|er+|err+|ah+|eh+|oh+|hm+|hmm+|mm+|shh+|tsk+|mhm+)$/i;
 
+const MUSIC_LYRIC_NOISE_RE =
+  /^(?:\[music\]|\(music\)|♪+|music|(?:(?:la+|na+|da+|oh+|ah+|mm+|hm+|yeah+|ooh+)\s+){1,8}(?:la+|na+|da+|oh+|ah+|mm+|hm+|yeah+|ooh+))$/i;
+
 // High-signal action verbs / command nouns across English, Hinglish/Hindi, and Benglish/Bengali
 const COMMAND_COHERENCE_RE =
-  /(?:\b(?:jarvis|call|phone|video|vc|whatsapp|instagram|insta|sms|message|msg|alarm|timer|youtube|spotify|camera|chrome|bgmi|settings|flashlight|torch|volume|brightness|battery|screenshot|open|close|play|search|send|set|turn|scroll|swipe|back|home|click|tap|lock|dnd|kholo|khol|karo|kardo|bhejo|bhej|bajao|lagao|band|chalu|dikhao|padho)\b|(?:^|[\s,.:;!?-])(?:खोलो|करो|भेजो|बजाओ|लगाओ|बंद|चालू|হ্যালো|কল|খোলো|করো|পাঠাও)(?=$|[\s,.:;!?-]))/i;
+  /(?:\b(?:jarvis|jarvish|jarves|call|phone|video|vc|whatsapp|instagram|insta|sms|message|msg|alarm|timer|youtube|spotify|camera|chrome|bgmi|settings|flashlight|torch|volume|brightness|battery|screenshot|open|close|play|pause|stop|resume|mute|unmute|next|previous|search|send|set|turn|scroll|swipe|back|home|click|tap|lock|dnd|music|song|gana|gaana|kholo|khol|karo|kardo|bhejo|bhej|bajao|lagao|band|chalu|dikhao|padho|sunao|roko|ruko)\b|(?:^|[\s,.:;!?-])(?:खोलो|करो|भेजो|बजाओ|लगाओ|बंद|चालू|হ্যালো|কল|খোলো|করো|পাঠাও)(?=$|[\s,.:;!?-]))/i;
 
 const AFFIRMATIVE_CONFIRM_RE =
   /^(?:please\s+)?(?:yes|yeah|yep|yup|sure|confirm|confirmed|go\s+ahead|proceed|do\s+it|ok|okay|alright|haan|haa|ha|han|ji|hanji|haan\s+ji|bilkul|theek\s+hai|thik\s+hai|kar\s+do|kardo|karo|bhej\s+do|bhejo|call\s+karo|chalao|hyan|ha\s+koro|koro|kore\s+dao|thik\s+ache|হ্যাঁ|হ্যাঁ\s+করো|করে\s+দাও|हाँ|हां|जी|हाँ\s+जी|ठीक\s+है|कर\s+दो|भेज\s+दो)[\s.!?,]*$/i;
@@ -32,9 +35,9 @@ const AFFIRMATIVE_CONFIRM_RE =
 const AFFIRMATIVE_INLINE_RE =
   /(?:\b(?:yes|yeah|yep|confirm|go\s+ahead|proceed|haan|hanji|bilkul|kardo|kar\s+do|bhej\s+do|hyan|kore\s+dao)\b|(?:^|[\s,.:;!?-])(?:হ্যাঁ|हाँ|हां|कर\s+दो)(?=$|[\s,.:;!?-]))/i;
 
-// Wake phrase matcher supporting English, Hinglish Roman, Hindi Devanagari, and Bengali script
+// Wake phrase matcher supporting English, Hinglish Roman, Hindi Devanagari, and Bengali script (plus common far-field variants)
 export const WAKE_PHRASE_MULTILINGUAL_RE =
-  /(?:\b(?:hey\s+jarvis|hi\s+jarvis|hello\s+jarvis|ok(?:ay)?\s+jarvis|yo\s+jarvis|oye\s+jarvis|suno\s+jarvis|jarvis)\b|(?:^|[\s,.:;!?-])(?:हे\s+जार्विस|हाय\s+जार्विस|सुनो\s+जार्विस|ओए\s+जार्विस|जार्विस|হে\s+জার্ভিস|হাই\s+জার্ভিস|জার্ভিস)(?=$|[\s,.:;!?-]))[\s,.:;!?-]*(.*)/i;
+  /(?:\b(?:hey\s+jarvis|hi\s+jarvis|hello\s+jarvis|ok(?:ay)?\s+jarvis|yo\s+jarvis|oye\s+jarvis|suno\s+jarvis|hey\s+javis|hey\s+jarwis|jarvis|jarvish|jarves|jarvice|jarwis|javis)\b|(?:^|[\s,.:;!?-])(?:हे\s+जार्विस|हाय\s+जार्विस|सुनो\s+जार्विस|ओए\s+जार्विस|जार्विस|जार्विश|जर्विस|হে\s+জার্ভিস|হাই\s+জার্ভিস|জার্ভিস)(?=$|[\s,.:;!?-]))[\s,.:;!?-]*(.*)/i;
 
 const SENSITIVE_VOICE_ACTION_TOOLS = new Set([
   'make_call',
@@ -143,9 +146,9 @@ export function selectBestSpeechTranscript(
     }
     const meaningfulLen = countMeaningfulChars(transcript);
     if (meaningfulLen < 2) {
+      score -= 0.45;
+    } else if (PURE_FILLER_NOISE_RE.test(transcript) || MUSIC_LYRIC_NOISE_RE.test(transcript)) {
       score -= 0.4;
-    } else if (PURE_FILLER_NOISE_RE.test(transcript)) {
-      score -= 0.35;
     }
 
     candidates.push({
@@ -170,27 +173,37 @@ export function selectBestSpeechTranscript(
   candidates.sort((a, b) => b.score - a.score);
   const best = candidates[0];
   const meaningfulLen = countMeaningfulChars(best.transcript);
+  const hasWake = Boolean(options?.wakeRegex?.test(best.transcript) || WAKE_PHRASE_MULTILINGUAL_RE.test(best.transcript));
+  const hasCoherentCommand = COMMAND_COHERENCE_RE.test(best.transcript);
+  const isAffirmative = AFFIRMATIVE_CONFIRM_RE.test(best.transcript);
 
   // Check if top-2 alternatives strongly disagree with weak scores (acoustic ambiguity)
   let topDisagreement = false;
   if (candidates.length >= 2) {
     const second = candidates[1];
     const sim = tokenJaccardSimilarity(best.transcript, second.transcript);
-    if (sim < 0.25 && best.hasExplicit && best.confidence < 0.68 && second.confidence > 0.35) {
+    if (sim < 0.25 && best.hasExplicit && best.confidence < 0.70 && second.confidence > 0.35) {
+      topDisagreement = true;
+    } else if (!best.hasExplicit && sim < 0.20 && !hasWake && !hasCoherentCommand && !isAffirmative) {
       topDisagreement = true;
     }
   }
 
+  const isMusicPhantom = MUSIC_LYRIC_NOISE_RE.test(best.transcript);
+  const isFillerPhantom = PURE_FILLER_NOISE_RE.test(best.transcript) && (!best.hasExplicit || best.confidence < 0.72);
+  const isTinyUnrecognized = best.hasExplicit && best.confidence < 0.32 && meaningfulLen < 5 && !hasWake && !hasCoherentCommand && !isAffirmative;
+
   const isLikelyNoisePhantom =
     meaningfulLen < 2 ||
-    (PURE_FILLER_NOISE_RE.test(best.transcript) && (!best.hasExplicit || best.confidence < 0.68)) ||
-    (best.hasExplicit && best.confidence < 0.34 && meaningfulLen < 5);
+    isMusicPhantom ||
+    isFillerPhantom ||
+    isTinyUnrecognized;
 
   const isLowConfidence =
     isLikelyNoisePhantom ||
     topDisagreement ||
-    (best.hasExplicit && best.confidence < 0.58) ||
-    (meaningfulLen <= 3 && !AFFIRMATIVE_CONFIRM_RE.test(best.transcript) && !COMMAND_COHERENCE_RE.test(best.transcript));
+    (best.hasExplicit && best.confidence < 0.62) ||
+    (meaningfulLen <= 3 && !isAffirmative && !hasCoherentCommand);
 
   return {
     transcript: best.transcript,
@@ -200,6 +213,18 @@ export function selectBestSpeechTranscript(
     isLikelyNoisePhantom,
     hadAlternatives: candidates.length > 1,
   };
+}
+
+export function isLikelyBackgroundMusicHallucination(text: string): boolean {
+  const cleaned = text.trim();
+  if (!cleaned) return true;
+  return PURE_FILLER_NOISE_RE.test(cleaned) || MUSIC_LYRIC_NOISE_RE.test(cleaned);
+}
+
+export function isCoherentVoiceCommand(text: string): boolean {
+  const cleaned = text.trim();
+  if (!cleaned) return false;
+  return COMMAND_COHERENCE_RE.test(cleaned) || WAKE_PHRASE_MULTILINGUAL_RE.test(cleaned);
 }
 
 export function isSensitiveVoiceToolCall(

@@ -8,6 +8,7 @@ import {
 } from '../lib/automationBridge';
 import {
   getSpeechRecognitionLocale,
+  isLikelyBackgroundMusicHallucination,
   selectBestSpeechTranscript,
   WAKE_PHRASE_MULTILINGUAL_RE,
 } from '../lib/speechConfidence';
@@ -329,7 +330,9 @@ export function useWakeWord({
         isFollowUpMode
           ? 'Hands-Free conversation active — speak anytime'
           : 'Listening for "Hey Jarvis" in background',
-        isNativeApp() && isHiddenNow
+        isNativeApp() && isHiddenNow,
+        false,
+        getSpeechRecognitionLocale()
       );
     }
 
@@ -431,7 +434,9 @@ export function useWakeWord({
           void setNativeHandsFreeBackgroundService(
             true,
             'Hands-Free ready — say "Hey Jarvis"',
-            false
+            false,
+            false,
+            getSpeechRecognitionLocale()
           );
         }
       } else if (document.visibilityState === 'hidden') {
@@ -447,7 +452,9 @@ export function useWakeWord({
           void setNativeHandsFreeBackgroundService(
             true,
             'Listening for "Hey Jarvis" while other apps are open',
-            true
+            true,
+            false,
+            getSpeechRecognitionLocale()
           );
         }
       }
@@ -466,9 +473,10 @@ export function useWakeWord({
   // Subscribe to native Android background SpeechRecognizer commands (when running inside APK)
   useEffect(() => {
     if (!enabled || !isNativeApp()) return;
-    return subscribeNativeBackgroundCommands((commandText) => {
+    return subscribeNativeBackgroundCommands((commandText, meta) => {
       if (!enabledRef.current) return;
-      triggerCommandDispatch(commandText);
+      if (isLikelyBackgroundMusicHallucination(commandText)) return;
+      triggerCommandDispatch(commandText, meta);
     });
   }, [enabled, triggerCommandDispatch]);
 

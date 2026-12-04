@@ -173,8 +173,11 @@ async function acquireEnhancedMicStream(): Promise<MediaStream> {
 /**
  * Stateful 10ms sub-frame adaptive noise gate / soft spectral expander + far-field AGC + soft limiter.
  */
-class AdaptiveVocalDspProcessor {
-  private noiseFloorRms = 0.006;
+export class AdaptiveVocalDspProcessor {
+  private noiseFloorRms = 0.0025;
+  private musicFloorRms = 0.0025;
+  private blockMinRms = Number.POSITIVE_INFINITY;
+  private blockSubFrameCount = 0;
   private currentGate = 0.25;
   private currentAgcGain = 1.0;
   private prevSampleGain = 0.25;
@@ -184,7 +187,10 @@ class AdaptiveVocalDspProcessor {
   private lastTelemetry: AcousticTelemetry = { ...DEFAULT_TELEMETRY };
 
   reset(): void {
-    this.noiseFloorRms = 0.006;
+    this.noiseFloorRms = 0.0025;
+    this.musicFloorRms = 0.0025;
+    this.blockMinRms = Number.POSITIVE_INFINITY;
+    this.blockSubFrameCount = 0;
     this.currentGate = 0.25;
     this.currentAgcGain = 1.0;
     this.prevSampleGain = 0.25;
@@ -212,6 +218,7 @@ class AdaptiveVocalDspProcessor {
     let frameVoiceRmsPeak = 0;
     let frameMaxSnrRatio = 1.0;
     const nowMs = Date.now();
+    const minFloor = 0.00025;
 
     for (let offset = 0; offset < len; offset += subFrameSize) {
       const end = Math.min(len, offset + subFrameSize);
@@ -224,34 +231,57 @@ class AdaptiveVocalDspProcessor {
       }
       const subRms = Math.sqrt(sumSq / count);
 
-      // Rolling minimum-statistics ambient noise floor estimator
-      if (this.warmupSubFrames < 18) {
+      // Rolling minimum-statistics stationary noise floor estimator
+      if (this.warmupSubFrames < 14) {
         this.warmupSubFrames += 1;
         if (this.warmupSubFrames === 1) {
-          this.noiseFloorRms = Math.max(0.0008, Math.min(0.18, subRms));
+          this.noiseFloorRms = Math.max(minFloor, Math.min(0.16, subRms));
+          this.musicFloorRms = this.noiseFloorRms;
         } else if (subRms < this.noiseFloorRms) {
-          this.noiseFloorRms = this.noiseFloorRms * 0.6 + Math.max(0.0008, subRms) * 0.4;
+          this.noiseFloorRms = this.noiseFloorRms * 0.55 + Math.max(minFloor, subRms) * 0.45;
         } else if (subRms < this.noiseFloorRms * 1.6) {
-          this.noiseFloorRms = this.noiseFloorRms * 0.92 + subRms * 0.08;
+          this.noiseFloorRms = this.noiseFloorRms * 0.90 + subRms * 0.10;
         }
       } else if (subRms < this.noiseFloorRms) {
-        // Noise floor drops quickly during quiet gaps
-        this.noiseFloorRms = Math.max(0.0008, this.noiseFloorRms * 0.88 + subRms * 0.12);
+        this.noiseFloorRms = Math.max(minFloor, this.noiseFloorRms * 0.88 + subRms * 0.12);
       } else if (subRms < this.noiseFloorRms * 1.75) {
-        // Steady background noise (fan, traffic, crowd hum) adapts slowly upward
         this.noiseFloorRms = Math.min(0.25, this.noiseFloorRms * 0.994 + subRms * 0.006);
       }
 
-      const snrRatio = subRms / Math.max(0.0008, this.noiseFloorRms);
+      // 500ms valley-floor music/ambient detector:
+      // Human speech has inter-syllable/consonant dips where subRms drops low inside 500ms,
+      // whereas loud YouTube songs & steady noise keep the 500ms minimum elevated.
+      if (subRms < this.blockMinRms) {
+        this.blockMinRms = subRms;
+      }
+      this.blockSubFrameCount += 1;
+      if (this.blockSubFrameCount >= 50) {
+        const blockFloor = Number.isFinite(this.blockMinRms) ? this.blockMinRms : this.noiseFloorRms;
+        if (blockFloor >= 0.009) {
+          // Sustained music/ambient floor detected: lock upward promptly
+          this.musicFloorRms = Math.min(0.28, Math.max(this.musicFloorRms * 0.55 + blockFloor * 0.45, blockFloor * 0.92));
+        } else {
+          // Quiet valleys occurred during this 500ms window: decay music floor smoothly (~2-3s)
+          this.musicFloorRms = Math.max(minFloor, this.musicFloorRms * 0.78 + blockFloor * 0.22);
+        }
+        this.blockMinRms = Number.POSITIVE_INFINITY;
+        this.blockSubFrameCount = 0;
+      }
+
+      const effectiveFloor = Math.max(this.noiseFloorRms, this.musicFloorRms * 0.80);
+      const snrRatio = subRms / Math.max(minFloor, effectiveFloor);
       if (snrRatio > frameMaxSnrRatio) frameMaxSnrRatio = snrRatio;
 
-      // Dynamic speech onset detection: slightly stricter SNR in very quiet rooms to avoid breathing bursts,
-      // while allowing quiet far-field whispers (~ -57dBFS) when clearly above the room noise floor
-      const speechTriggerRatio = this.noiseFloorRms > 0.025 ? 1.85 : 2.1;
-      const isSpeechActive = snrRatio >= speechTriggerRatio && subRms > 0.0014;
+      // Dual-regime voice onset detection:
+      // - Quiet/normal room: very sensitive to quiet far-field speech (1.55x SNR, down to 0.00045 RMS)
+      // - Loud music/ambient: strict threshold (2.35x SNR, >= 0.0028 RMS) so song beats/lyrics stay gated
+      const isLoudAmbient = effectiveFloor >= 0.016;
+      const speechTriggerRatio = isLoudAmbient ? 2.35 : effectiveFloor >= 0.009 ? 1.85 : 1.55;
+      const minSpeechRms = isLoudAmbient ? 0.0028 : 0.00045;
+      const isSpeechActive = snrRatio >= speechTriggerRatio && subRms >= minSpeechRms;
 
       if (isSpeechActive) {
-        this.hangoverSubFrames = 22; // ~220ms hangover preserves trailing consonants
+        this.hangoverSubFrames = isLoudAmbient ? 18 : 28; // ~280ms hangover preserves soft far-field tails
         activeSpeechInFrame = true;
         if (subRms > frameVoiceRmsPeak) frameVoiceRmsPeak = subRms;
       } else if (this.hangoverSubFrames > 0) {
@@ -259,35 +289,37 @@ class AdaptiveVocalDspProcessor {
         activeSpeechInFrame = true;
       }
 
-      // Soft downward expander (avoids choppy dead-silence cutouts that confuse Live API VAD)
+      // Soft downward expander (stronger suppression against music beds, gentle in quiet rooms)
       let targetGate: number;
       if (isSpeechActive || this.hangoverSubFrames > 0) {
         targetGate = 1.0;
       } else {
-        const floorGain = this.noiseFloorRms > 0.02 ? 0.05 : 0.09;
+        const floorGain = isLoudAmbient ? 0.03 : 0.11;
         const normalizedExcess = Math.max(0, Math.min(1, (snrRatio - 1.02) / (speechTriggerRatio - 1.02)));
         targetGate = floorGain + (1 - floorGain) * normalizedExcess * normalizedExcess;
       }
 
-      const gateAlpha = targetGate > this.currentGate ? 0.68 : 0.18;
+      const gateAlpha = targetGate > this.currentGate ? 0.74 : 0.18;
       this.currentGate += (targetGate - this.currentGate) * gateAlpha;
 
-      // Far-field Adaptive AGC: ONLY boosts when speech is present above noise floor (up to 7.8x / +17.8dB)
-      if (isSpeechActive && subRms > 0.0014) {
-        const targetVocalRms = 0.165;
-        const maxSafeGain = this.noiseFloorRms > 0.022
-          ? Math.min(7.8, Math.max(1.4, 0.32 / this.noiseFloorRms))
-          : 7.8;
+      // Far-field Adaptive AGC:
+      // Boosts distant/soft voices cleanly up to 11.5x (+21.2dB) in quiet rooms,
+      // while strictly capping gain in loud music (<= 2.6x) so background lyrics are never amplified!
+      if (isSpeechActive && subRms >= minSpeechRms) {
+        const targetVocalRms = 0.175;
+        const maxSafeGain = isLoudAmbient
+          ? Math.min(2.6, Math.max(1.0, 0.14 / effectiveFloor))
+          : effectiveFloor >= 0.008
+            ? Math.min(6.5, Math.max(1.8, 0.22 / effectiveFloor))
+            : 11.5;
         const desiredGain = Math.max(1.0, Math.min(maxSafeGain, targetVocalRms / subRms));
-        const agcAlpha = desiredGain < this.currentAgcGain ? 0.35 : 0.09;
+        const agcAlpha = desiredGain < this.currentAgcGain ? 0.35 : 0.18;
         this.currentAgcGain += (desiredGain - this.currentAgcGain) * agcAlpha;
       } else if (this.hangoverSubFrames > 0 && this.hangoverSubFrames < 12) {
-        // Gently ease makeup gain down in late hangover so trailing ambient noise stays controlled
-        const cappedTarget = Math.min(this.currentAgcGain, 2.2);
-        this.currentAgcGain += (cappedTarget - this.currentAgcGain) * 0.06;
+        const cappedTarget = Math.min(this.currentAgcGain, isLoudAmbient ? 1.5 : 3.2);
+        this.currentAgcGain += (cappedTarget - this.currentAgcGain) * 0.08;
       } else if (this.hangoverSubFrames === 0) {
-        // Gently settle gain back toward unity during pauses so ambient noise never swells
-        this.currentAgcGain += (1.0 - this.currentAgcGain) * 0.02;
+        this.currentAgcGain += (1.0 - this.currentAgcGain) * 0.03;
       }
 
       const targetSampleGain = this.currentGate * this.currentAgcGain;
@@ -313,18 +345,19 @@ class AdaptiveVocalDspProcessor {
       this.prevSampleGain = targetSampleGain;
     }
 
+    const effectiveFloor = Math.max(this.noiseFloorRms, this.musicFloorRms * 0.80);
     const postRms = Math.sqrt(postSumSq / len);
     const snrDb = 20 * Math.log10(Math.max(1, frameMaxSnrRatio));
-    const heavyAmbient = this.noiseFloorRms >= 0.022;
-    const poorSpeechSnr = activeSpeechInFrame && snrDb < 8.5 && this.noiseFloorRms >= 0.011;
+    const heavyAmbient = effectiveFloor >= 0.018;
+    const poorSpeechSnr = activeSpeechInFrame && snrDb < 9.5 && effectiveFloor >= 0.010;
 
     if (heavyAmbient || poorSpeechSnr) {
-      this.highNoiseHoldUntilMs = nowMs + 2600;
+      this.highNoiseHoldUntilMs = nowMs + 3500;
     }
 
     this.lastTelemetry = {
       snrDb: Number(snrDb.toFixed(1)),
-      noiseFloorRms: Number(this.noiseFloorRms.toFixed(4)),
+      noiseFloorRms: Number(effectiveFloor.toFixed(4)),
       voiceRms: Number(frameVoiceRmsPeak.toFixed(4)),
       isHighNoise: heavyAmbient || poorSpeechSnr || nowMs < this.highNoiseHoldUntilMs,
       activeSpeech: activeSpeechInFrame,
@@ -349,8 +382,13 @@ export class LiveAudioEngine {
   private activeSources = new Set<AudioBufferSourceNode>();
   private nextStartTime = 0;
   private muted = false;
+  private micSuspended = false;
+  private micGeneration = 0;
   private disposed = false;
   private dspProcessor = new AdaptiveVocalDspProcessor();
+  private savedOnAudioChunk: ((base64Pcm16k: string) => void) | null = null;
+  private savedOnInputLevel: ((level: number) => void) | undefined;
+  private savedOnAcousticState: ((telemetry: AcousticTelemetry) => void) | undefined;
 
   private attachAutoResume(ctx: AudioContext): void {
     ctx.onstatechange = () => {
@@ -365,7 +403,7 @@ export class LiveAudioEngine {
     if (this.keepAliveTimer !== null || typeof window === 'undefined') return;
     this.keepAliveTimer = window.setInterval(() => {
       if (this.disposed) return;
-      if (this.inputCtx && this.inputCtx.state === 'suspended') {
+      if (!this.micSuspended && this.inputCtx && this.inputCtx.state === 'suspended') {
         this.inputCtx.resume().catch(() => {});
       }
       if (this.outputCtx && this.outputCtx.state === 'suspended') {
@@ -393,7 +431,7 @@ export class LiveAudioEngine {
   isAudioSuspended(): boolean {
     if (this.disposed) return false;
     const outSuspended = this.outputCtx ? this.outputCtx.state === 'suspended' : false;
-    const inSuspended = this.inputCtx ? this.inputCtx.state === 'suspended' : false;
+    const inSuspended = !this.micSuspended && this.inputCtx ? this.inputCtx.state === 'suspended' : false;
     return outSuspended || inSuspended;
   }
 
@@ -404,7 +442,7 @@ export class LiveAudioEngine {
       if (out && out.state === 'suspended') {
         await out.resume();
       }
-      if (this.inputCtx && this.inputCtx.state === 'suspended') {
+      if (!this.micSuspended && this.inputCtx && this.inputCtx.state === 'suspended') {
         await this.inputCtx.resume();
       }
       return !this.isAudioSuspended();
@@ -417,6 +455,72 @@ export class LiveAudioEngine {
     return this.dspProcessor.getTelemetry();
   }
 
+  private teardownMicPipelineOnly(): void {
+    const nodes: Array<{ disconnect: () => void } | null> = [
+      this.processorNode,
+      this.lowpassNode,
+      this.presenceBoostNode,
+      this.mudCutNode,
+      this.highpassNode,
+      this.sourceNode,
+      this.silentGainNode,
+    ];
+    if (this.processorNode) {
+      this.processorNode.onaudioprocess = null;
+    }
+    for (const node of nodes) {
+      try {
+        node?.disconnect();
+      } catch {
+        // ignore
+      }
+    }
+
+    this.processorNode = null;
+    this.lowpassNode = null;
+    this.presenceBoostNode = null;
+    this.mudCutNode = null;
+    this.highpassNode = null;
+    this.sourceNode = null;
+    this.silentGainNode = null;
+
+    this.micStream?.getTracks().forEach((t) => {
+      try {
+        t.stop();
+      } catch {
+        // ignore
+      }
+    });
+    this.micStream = null;
+
+    if (this.inputCtx) {
+      this.inputCtx.onstatechange = null;
+      if (this.inputCtx.state !== 'closed') {
+        this.inputCtx.close().catch(() => {});
+      }
+      this.inputCtx = null;
+    }
+  }
+
+  suspendMicCapture(): void {
+    if (this.disposed) return;
+    this.micGeneration += 1;
+    this.micSuspended = true;
+    this.teardownMicPipelineOnly();
+    this.dspProcessor.reset();
+    this.savedOnInputLevel?.(0);
+  }
+
+  async resumeMicCapture(): Promise<void> {
+    if (this.disposed || !this.micSuspended || !this.savedOnAudioChunk) return;
+    this.micSuspended = false;
+    await this.startMic(
+      this.savedOnAudioChunk,
+      this.savedOnInputLevel,
+      this.savedOnAcousticState
+    );
+  }
+
   async startMic(
     onAudioChunk: (base64Pcm16k: string) => void,
     onInputLevel?: (level: number) => void,
@@ -424,18 +528,25 @@ export class LiveAudioEngine {
   ): Promise<void> {
     if (this.disposed) return;
 
+    this.savedOnAudioChunk = onAudioChunk;
+    this.savedOnInputLevel = onInputLevel;
+    this.savedOnAcousticState = onAcousticState;
+    this.micSuspended = false;
+    const myGen = ++this.micGeneration;
+
+    this.teardownMicPipelineOnly();
     this.dspProcessor.reset();
     // Ensure output playback context is warm immediately
     this.ensureOutputContext();
 
-    this.micStream = await acquireEnhancedMicStream();
+    const stream = await acquireEnhancedMicStream();
 
-    if (this.disposed) {
-      this.micStream.getTracks().forEach((t) => t.stop());
-      this.micStream = null;
+    if (this.disposed || this.micSuspended || myGen !== this.micGeneration) {
+      stream.getTracks().forEach((t) => t.stop());
       return;
     }
 
+    this.micStream = stream;
     this.inputCtx = createSafeAudioContext(TARGET_INPUT_RATE);
     this.attachAutoResume(this.inputCtx);
     this.startBackgroundWatchdog();
@@ -447,31 +558,36 @@ export class LiveAudioEngine {
       ]);
     }
 
+    if (this.disposed || this.micSuspended || myGen !== this.micGeneration || !this.inputCtx || !this.micStream) {
+      this.teardownMicPipelineOnly();
+      return;
+    }
+
     const actualRate = this.inputCtx.sampleRate || TARGET_INPUT_RATE;
     // Adaptive low-latency buffer: ~128ms at 16kHz or ~85ms at 48kHz
     const bufferSize = actualRate > 24000 ? 4096 : 2048;
 
     this.sourceNode = this.inputCtx.createMediaStreamSource(this.micStream);
 
-    // Stage 1: 85Hz sub-vocal highpass cuts wind, AC hum, fan rumble, and handling vibration
+    // Stage 1: 95Hz sub-vocal highpass cuts AC hum, wind, and speaker sub-bass thump while preserving vocals
     this.highpassNode = this.inputCtx.createBiquadFilter();
     this.highpassNode.type = 'highpass';
-    this.highpassNode.frequency.value = 85;
+    this.highpassNode.frequency.value = 95;
     this.highpassNode.Q.value = 0.707;
 
-    // Stage 2: 180Hz mud notch trims boomy room resonance without thinning vocal fundamentals
+    // Stage 2: 200Hz mud notch trims boomy room resonance & speaker chest thump
     this.mudCutNode = this.inputCtx.createBiquadFilter();
     this.mudCutNode.type = 'peaking';
-    this.mudCutNode.frequency.value = 180;
-    this.mudCutNode.Q.value = 1.1;
-    this.mudCutNode.gain.value = -3.5;
+    this.mudCutNode.frequency.value = 200;
+    this.mudCutNode.Q.value = 1.0;
+    this.mudCutNode.gain.value = -4.5;
 
-    // Stage 3: 2.85kHz consonant/formant presence shelf lifts quiet/far-field speech clarity
+    // Stage 3: 2.6kHz consonant/formant presence shelf lifts quiet & far-field speech clarity
     this.presenceBoostNode = this.inputCtx.createBiquadFilter();
     this.presenceBoostNode.type = 'peaking';
-    this.presenceBoostNode.frequency.value = 2850;
-    this.presenceBoostNode.Q.value = 0.9;
-    this.presenceBoostNode.gain.value = 4.5;
+    this.presenceBoostNode.frequency.value = 2600;
+    this.presenceBoostNode.Q.value = 0.85;
+    this.presenceBoostNode.gain.value = 5.5;
 
     // Stage 4: 7.4kHz lowpass strips ultrasonic hiss and protects 16kHz Nyquist against aliasing
     this.lowpassNode = this.inputCtx.createBiquadFilter();
@@ -486,7 +602,7 @@ export class LiveAudioEngine {
     this.silentGainNode.gain.value = 0;
 
     this.processorNode.onaudioprocess = (event) => {
-      if (this.disposed) return;
+      if (this.disposed || this.micSuspended || myGen !== this.micGeneration) return;
       const rawInput = event.inputBuffer.getChannelData(0);
 
       if (this.muted) {
@@ -587,53 +703,23 @@ export class LiveAudioEngine {
 
   dispose(): void {
     this.disposed = true;
+    this.micGeneration += 1;
+    this.savedOnAudioChunk = null;
+    this.savedOnInputLevel = undefined;
+    this.savedOnAcousticState = undefined;
     if (this.keepAliveTimer !== null && typeof window !== 'undefined') {
       window.clearInterval(this.keepAliveTimer);
       this.keepAliveTimer = null;
     }
     this.interrupt();
+    this.teardownMicPipelineOnly();
 
-    const nodes: Array<{ disconnect: () => void } | null> = [
-      this.processorNode,
-      this.lowpassNode,
-      this.presenceBoostNode,
-      this.mudCutNode,
-      this.highpassNode,
-      this.sourceNode,
-      this.silentGainNode,
-    ];
-    for (const node of nodes) {
-      try {
-        node?.disconnect();
-      } catch {
-        // ignore
-      }
-    }
-
-    this.processorNode = null;
-    this.lowpassNode = null;
-    this.presenceBoostNode = null;
-    this.mudCutNode = null;
-    this.highpassNode = null;
-    this.sourceNode = null;
-    this.silentGainNode = null;
-
-    this.micStream?.getTracks().forEach((t) => t.stop());
-    this.micStream = null;
-
-    if (this.inputCtx) {
-      this.inputCtx.onstatechange = null;
-      if (this.inputCtx.state !== 'closed') {
-        this.inputCtx.close().catch(() => {});
-      }
-    }
     if (this.outputCtx) {
       this.outputCtx.onstatechange = null;
       if (this.outputCtx.state !== 'closed') {
         this.outputCtx.close().catch(() => {});
       }
     }
-    this.inputCtx = null;
     this.outputCtx = null;
   }
 }

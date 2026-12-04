@@ -1582,7 +1582,7 @@ function JarvisShell() {
           openOverlay('camera');
           return;
         }
-        if (/\b(voice call|live call|live voice|call karo)\b/.test(normalized)) {
+        if (/\b(voice call|live call|live voice|voice call karo)\b/.test(normalized)) {
           haptics.medium();
           openOverlay('voice');
           return;

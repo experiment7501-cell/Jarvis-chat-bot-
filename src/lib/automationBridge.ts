@@ -175,6 +175,12 @@ export interface AndroidAutomationPluginInterface {
     status?: string;
     nativeListen?: boolean;
     continuousConversation?: boolean;
+    languageTag?: string;
+  }): Promise<NativeAndroidResult>;
+  setAudioFocusAndCommMode(options: {
+    active: boolean;
+    commMode?: boolean;
+    duckOnly?: boolean;
   }): Promise<NativeAndroidResult>;
   minimizeApp(): Promise<NativeAndroidResult>;
   openApp(options: { appName: string; packageName?: string }): Promise<NativeAndroidResult>;
@@ -283,7 +289,13 @@ export interface AndroidAutomationPluginInterface {
   }>;
   addListener(
     eventName: 'nativeBackgroundCommand',
-    listenerFunc: (event: { command?: string; rawTranscript?: string }) => void
+    listenerFunc: (event: {
+      command?: string;
+      rawTranscript?: string;
+      confidence?: number;
+      hasExplicitConfidence?: boolean;
+      isLowConfidence?: boolean;
+    }) => void
   ): Promise<{ remove: () => Promise<void> }>;
   addListener(
     eventName: 'nativeScreenFrame',
@@ -401,7 +413,8 @@ export async function setNativeHandsFreeBackgroundService(
   enabled: boolean,
   status?: string,
   nativeListen?: boolean,
-  continuousConversation?: boolean
+  continuousConversation?: boolean,
+  languageTag?: string
 ): Promise<void> {
   if (!isNativeApp()) return;
   try {
@@ -410,7 +423,21 @@ export async function setNativeHandsFreeBackgroundService(
       status,
       ...(typeof nativeListen === 'boolean' ? { nativeListen } : {}),
       ...(typeof continuousConversation === 'boolean' ? { continuousConversation } : {}),
+      ...(languageTag ? { languageTag } : {}),
     });
+  } catch {
+    // Ignore if plugin method is unavailable on older web builds
+  }
+}
+
+export async function setNativeAudioFocusAndCommMode(options: {
+  active: boolean;
+  commMode?: boolean;
+  duckOnly?: boolean;
+}): Promise<void> {
+  if (!isNativeApp()) return;
+  try {
+    await AndroidAutomation.setAudioFocusAndCommMode(options);
   } catch {
     // Ignore if plugin method is unavailable on older web builds
   }
@@ -821,8 +848,15 @@ export function subscribeNativeTorchState(
   };
 }
 
+export interface NativeBackgroundCommandMeta {
+  confidence: number;
+  hasExplicitConfidence: boolean;
+  isLowConfidence: boolean;
+  rawTranscript?: string;
+}
+
 export function subscribeNativeBackgroundCommands(
-  onCommand: (commandText: string) => void
+  onCommand: (commandText: string, meta?: NativeBackgroundCommandMeta) => void
 ): () => void {
   if (!isNativeApp()) return () => {};
   let disposed = false;
@@ -830,7 +864,14 @@ export function subscribeNativeBackgroundCommands(
   void AndroidAutomation.addListener('nativeBackgroundCommand', (event) => {
     if (disposed) return;
     const text = String(event?.command || '').trim();
-    if (text) onCommand(text);
+    if (!text) return;
+    const meta: NativeBackgroundCommandMeta = {
+      confidence: typeof event?.confidence === 'number' ? event.confidence : 0.75,
+      hasExplicitConfidence: Boolean(event?.hasExplicitConfidence),
+      isLowConfidence: Boolean(event?.isLowConfidence),
+      rawTranscript: typeof event?.rawTranscript === 'string' ? event.rawTranscript : undefined,
+    };
+    onCommand(text, meta);
   })
     .then((handle) => {
       if (disposed) {

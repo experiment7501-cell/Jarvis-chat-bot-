@@ -10,6 +10,9 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
+import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
+import android.media.AudioManager;
 import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -26,7 +29,10 @@ import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -43,22 +49,38 @@ public class JarvisVoiceService extends Service {
     public static final String ACTION_LISTEN_NOW = "com.jarvis.assistant.ACTION_LISTEN_NOW";
 
     private static final Pattern WAKE_PATTERN = Pattern.compile(
-        "(?:\\b(?:hey\\s+jarvis|hi\\s+jarvis|hello\\s+jarvis|ok(?:ay)?\\s+jarvis|yo\\s+jarvis|oye\\s+jarvis|suno\\s+jarvis|jarvis)\\b|(?:^|\\s)(?:हे\\s+जार्विस|सुनो\\s+जार्विस|जार्विस|হে\\s+জার্ভিস|জার্ভিস))[\\s,.:;!?-]*(.*)",
+        "(?:\\b(?:hey\\s+jarvis|hi\\s+jarvis|hello\\s+jarvis|ok(?:ay)?\\s+jarvis|yo\\s+jarvis|oye\\s+jarvis|suno\\s+jarvis|hey\\s+javis|hey\\s+jarwis|jarvis|jarvish|jarves|jarvice|jarwis|javis)\\b|(?:^|\\s)(?:हे\\s+जार्विस|हाय\\s+जार्विस|सुनो\\s+जार्विस|ओए\\s+जार्विस|जार्विस|जार्विश|जर्विस|হে\\s+জার্ভিস|হাই\\s+জার্ভিস|জার্ভিস))[\\s,.:;!?-]*(.*)",
         Pattern.CASE_INSENSITIVE
     );
 
     private static final Pattern NOISE_FILLER_PATTERN = Pattern.compile(
-        "^(?:uh+|um+|er+|err+|ah+|eh+|oh+|hm+|hmm+|mm+|shh+|tsk+|mhm+)$",
+        "^(?:uh+|um+|er+|err+|ah+|eh+|oh+|hm+|hmm+|mm+|shh+|tsk+|mhm+|music|\\[music\\]|\\(music\\)|♪+|(?:(?:la+|na+|da+|oh+|ah+|mm+|hm+|yeah+|ooh+)\\s+){1,6}(?:la+|na+|da+|oh+|ah+|mm+|hm+|yeah+|ooh+))$",
+        Pattern.CASE_INSENSITIVE
+    );
+
+    private static final Pattern AFFIRMATIVE_PATTERN = Pattern.compile(
+        "^(?:yes|yeah|yep|yup|sure|confirm|ok|okay|haan|haa|ha|han|ji|hanji|bilkul|kardo|kar\\s+do|hyan|koro|হ্যাঁ|हाँ|हां|जी)$",
         Pattern.CASE_INSENSITIVE
     );
 
     private static final Pattern COMMAND_HINT_PATTERN = Pattern.compile(
-        "\\b(?:jarvis|call|phone|video|vc|whatsapp|instagram|youtube|open|close|play|send|set|timer|alarm|flashlight|torch|volume|battery|screenshot|kholo|karo|kardo|bhejo|bajao|lagao)\\b",
+        "\\b(?:jarvis|call|phone|video|vc|whatsapp|instagram|insta|sms|message|msg|youtube|spotify|open|close|play|pause|stop|mute|unmute|send|set|timer|alarm|flashlight|torch|volume|brightness|battery|screenshot|scroll|swipe|back|home|lock|dnd|music|song|gana|gaana|kholo|khol|karo|kardo|bhejo|bhej|bajao|lagao|band|chalu|dikhao|padho|sunao|roko)\\b",
+        Pattern.CASE_INSENSITIVE
+    );
+
+    private static final Pattern MEDIA_PLAY_INTENT_PATTERN = Pattern.compile(
+        "\\b(?:youtube|spotify|play|music|song|gana|gaana|bajao|sunao)\\b",
         Pattern.CASE_INSENSITIVE
     );
 
     public interface CommandListener {
-        void onBackgroundCommand(String command, String rawTranscript);
+        void onBackgroundCommand(
+            String command,
+            String rawTranscript,
+            float confidence,
+            boolean hasExplicitConfidence,
+            boolean isLowConfidence
+        );
     }
 
     private static volatile boolean isRunning = false;
@@ -72,8 +94,14 @@ public class JarvisVoiceService extends Service {
     private boolean nativeListenActive = false;
     private boolean continuousConversationMode = false;
     private boolean recognizerListening = false;
+    private String recognitionLanguageTag = "";
     private long directCommandWindowUntilMs = 0L;
     private int consecutiveErrors = 0;
+
+    private Object commandAudioFocusRequest = null;
+    private boolean hasCommandAudioFocus = false;
+    private final AudioManager.OnAudioFocusChangeListener focusChangeListener = focusChange -> {};
+    private final Runnable releaseAudioFocusRunnable = this::abandonCommandAudioFocus;
 
     public static boolean isServiceRunning() {
         return isRunning || keepAliveRequested;
@@ -108,9 +136,15 @@ public class JarvisVoiceService extends Service {
 
         keepAliveRequested = true;
 
+        if (intent != null && intent.hasExtra("languageTag")) {
+            String rawLang = intent.getStringExtra("languageTag");
+            recognitionLanguageTag = rawLang != null ? rawLang.trim() : "";
+        }
+
         if (intent != null && ACTION_LISTEN_NOW.equals(intent.getAction())) {
             directCommandWindowUntilMs = System.currentTimeMillis() + 12_000L;
             nativeListenActive = true;
+            requestCommandAudioFocus(12_000L);
             updateNotification("Listening now — speak your command");
             scheduleNativeListen(150L);
             return START_STICKY;
@@ -154,6 +188,7 @@ public class JarvisVoiceService extends Service {
             scheduleNativeListen(250L);
         } else {
             nativeListenActive = false;
+            abandonCommandAudioFocus();
             stopNativeRecognizer();
         }
 
@@ -196,12 +231,15 @@ public class JarvisVoiceService extends Service {
 
                 Intent recognizerIntent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
                 recognizerIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-                recognizerIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag());
+                String effectiveLang = (recognitionLanguageTag != null && !recognitionLanguageTag.isEmpty())
+                    ? recognitionLanguageTag
+                    : Locale.getDefault().toLanguageTag();
+                recognizerIntent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, effectiveLang);
                 recognizerIntent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
                 recognizerIntent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5);
                 recognizerIntent.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false);
-                recognizerIntent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1800L);
-                recognizerIntent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L);
+                recognizerIntent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1750L);
+                recognizerIntent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1400L);
                 recognizerIntent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 350L);
 
                 recognizerListening = true;
@@ -233,7 +271,8 @@ public class JarvisVoiceService extends Service {
 
         @Override
         public void onEndOfSpeech() {
-            recognizerListening = false;
+            // Keep recognizerListening = true until onResults() or onError() fires so a concurrent
+            // scheduleNativeListen cannot cancel an in-flight recognition right before final results arrive.
         }
 
         @Override
@@ -243,18 +282,23 @@ public class JarvisVoiceService extends Service {
 
             if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
                 nativeListenActive = false;
+                abandonCommandAudioFocus();
                 return;
+            }
+
+            if (System.currentTimeMillis() > directCommandWindowUntilMs) {
+                abandonCommandAudioFocus();
             }
 
             consecutiveErrors = Math.min(consecutiveErrors + 1, 6);
             long delayMs;
             if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
-                delayMs = 450L;
+                delayMs = System.currentTimeMillis() <= directCommandWindowUntilMs ? 140L : 180L;
             } else if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) {
                 destroyNativeRecognizerOnly();
-                delayMs = 1200L;
+                delayMs = 1000L;
             } else {
-                delayMs = Math.min(2800L, 600L * consecutiveErrors);
+                delayMs = Math.min(2400L, 500L * consecutiveErrors);
             }
             scheduleNativeListen(delayMs);
         }
@@ -272,7 +316,8 @@ public class JarvisVoiceService extends Service {
                 selectAndDispatchBestMatch(matches, confidences);
             }
             if (isRunning && nativeListenActive) {
-                scheduleNativeListen(450L);
+                long restartDelay = System.currentTimeMillis() <= directCommandWindowUntilMs ? 140L : 220L;
+                scheduleNativeListen(restartDelay);
             }
         }
 
@@ -285,6 +330,21 @@ public class JarvisVoiceService extends Service {
         }
     };
 
+    private static double computeTokenJaccard(String a, String b) {
+        if (a == null || b == null) return 0.0;
+        Set<String> tokA = new HashSet<>(Arrays.asList(a.toLowerCase(Locale.ROOT).trim().split("\\s+")));
+        Set<String> tokB = new HashSet<>(Arrays.asList(b.toLowerCase(Locale.ROOT).trim().split("\\s+")));
+        tokA.remove("");
+        tokB.remove("");
+        if (tokA.isEmpty() || tokB.isEmpty()) return 0.0;
+        int intersect = 0;
+        for (String t : tokA) {
+            if (tokB.contains(t)) intersect++;
+        }
+        int union = tokA.size() + tokB.size() - intersect;
+        return union > 0 ? (double) intersect / (double) union : 0.0;
+    }
+
     private void selectAndDispatchBestMatch(
             ArrayList<String> matches,
             @Nullable float[] confidences
@@ -294,6 +354,10 @@ public class JarvisVoiceService extends Service {
         float bestScore = -1f;
         float bestConfidence = 0.75f;
         boolean bestHasConfidence = false;
+
+        String secondCandidate = null;
+        float secondScore = -1f;
+        float secondConfidence = 0.5f;
 
         for (int i = 0; i < limit; i++) {
             String raw = matches.get(i);
@@ -312,14 +376,22 @@ public class JarvisVoiceService extends Service {
                 score += 0.08f;
             }
             if (NOISE_FILLER_PATTERN.matcher(candidate).matches()) {
-                score -= 0.35f;
+                score -= 0.40f;
             }
 
             if (score > bestScore) {
+                secondScore = bestScore;
+                secondCandidate = bestCandidate;
+                secondConfidence = bestConfidence;
+
                 bestScore = score;
                 bestCandidate = candidate;
                 bestConfidence = conf;
                 bestHasConfidence = hasConf;
+            } else if (score > secondScore) {
+                secondScore = score;
+                secondCandidate = candidate;
+                secondConfidence = conf;
             }
         }
 
@@ -327,16 +399,40 @@ public class JarvisVoiceService extends Service {
         if (NOISE_FILLER_PATTERN.matcher(bestCandidate).matches()) return;
 
         boolean hasWake = WAKE_PATTERN.matcher(bestCandidate).find();
+        boolean hasHint = COMMAND_HINT_PATTERN.matcher(bestCandidate).find();
+        boolean isAffirmative = AFFIRMATIVE_PATTERN.matcher(bestCandidate).matches();
         int wordCount = bestCandidate.split("\\s+").length;
-        // Drop short single-token ambient noise hallucinations when recognizer confidence is very low
-        if (bestHasConfidence && bestConfidence < 0.42f && !hasWake && wordCount <= 1) {
-            return;
+
+        // Drop short single-token ambient/music hallucinations when recognizer confidence is weak
+        if (!hasWake && !hasHint && !isAffirmative && wordCount <= 1) {
+            if ((bestHasConfidence && bestConfidence < 0.55f) || (!bestHasConfidence && bestCandidate.length() <= 4)) {
+                return;
+            }
         }
 
-        handleRecognizedTranscript(bestCandidate);
+        boolean topDisagreement = false;
+        if (secondCandidate != null) {
+            double sim = computeTokenJaccard(bestCandidate, secondCandidate);
+            if (bestHasConfidence && bestConfidence < 0.70f && secondConfidence > 0.35f && sim < 0.25) {
+                topDisagreement = true;
+            } else if (!bestHasConfidence && sim < 0.20 && !hasWake && !hasHint && !isAffirmative) {
+                topDisagreement = true;
+            }
+        }
+
+        boolean isLowConfidence = topDisagreement
+            || (bestHasConfidence && bestConfidence < 0.64f)
+            || (!hasWake && !hasHint && !isAffirmative && wordCount <= 2 && bestHasConfidence && bestConfidence < 0.76f);
+
+        handleRecognizedTranscript(bestCandidate, bestConfidence, bestHasConfidence, isLowConfidence);
     }
 
-    private void handleRecognizedTranscript(String rawTranscript) {
+    private void handleRecognizedTranscript(
+            String rawTranscript,
+            float confidence,
+            boolean hasExplicitConfidence,
+            boolean isLowConfidence
+    ) {
         if (rawTranscript == null) return;
         String cleaned = rawTranscript.trim();
         if (cleaned.isEmpty()) return;
@@ -344,35 +440,62 @@ public class JarvisVoiceService extends Service {
         long now = System.currentTimeMillis();
         Matcher matcher = WAKE_PATTERN.matcher(cleaned);
         String commandToDispatch = null;
+        boolean matchedWake = matcher.find();
 
         if (continuousConversationMode) {
-            if (matcher.find()) {
+            if (matchedWake) {
                 String trailing = matcher.group(1) != null ? matcher.group(1).trim() : "";
                 commandToDispatch = trailing.length() >= 2 ? trailing : cleaned;
             } else {
                 commandToDispatch = cleaned;
             }
-        } else if (matcher.find()) {
+        } else if (matchedWake) {
             String trailing = matcher.group(1) != null ? matcher.group(1).trim() : "";
             if (trailing.length() >= 2) {
                 commandToDispatch = trailing;
-                directCommandWindowUntilMs = now + 10_000L;
+                directCommandWindowUntilMs = now + 8_000L;
             } else {
-                // User said "Hey Jarvis" alone — open 10s follow-up command window
+                // User said "Hey Jarvis" alone — pause/duck loud media (e.g. YouTube) and open 10s command window
                 directCommandWindowUntilMs = now + 10_000L;
+                requestCommandAudioFocus(10_500L);
                 updateNotification("Heard \"Hey Jarvis\" — speak command now");
                 return;
             }
         } else if (now <= directCommandWindowUntilMs) {
             commandToDispatch = cleaned;
-            directCommandWindowUntilMs = now + 8_000L;
+            directCommandWindowUntilMs = now + 6_000L;
         }
 
         if (commandToDispatch != null && !commandToDispatch.isEmpty()) {
+            // Re-evaluate low confidence if the trailing command itself is tiny/noisy
+            boolean commandHasHint = COMMAND_HINT_PATTERN.matcher(commandToDispatch).find();
+            boolean commandIsAffirmative = AFFIRMATIVE_PATTERN.matcher(commandToDispatch).matches();
+            boolean effectiveLowConfidence = isLowConfidence
+                || (!commandHasHint && !commandIsAffirmative && commandToDispatch.length() <= 4);
+
+            if (effectiveLowConfidence) {
+                // Keep YouTube paused/ducked so user can confirm clearly when JARVIS asks
+                directCommandWindowUntilMs = now + 10_000L;
+                requestCommandAudioFocus(10_500L);
+            } else if (MEDIA_PLAY_INTENT_PATTERN.matcher(commandToDispatch).find()) {
+                // Release immediately when user asks to play media/YouTube
+                abandonCommandAudioFocus();
+            } else if (hasCommandAudioFocus) {
+                // Keep transient focus briefly during spoken acknowledgement, then auto-resume media
+                mainHandler.removeCallbacks(releaseAudioFocusRunnable);
+                mainHandler.postDelayed(releaseAudioFocusRunnable, 1600L);
+            }
+
             updateNotification("Heard: " + commandToDispatch);
             CommandListener listener = commandListener;
             if (listener != null) {
-                listener.onBackgroundCommand(commandToDispatch, cleaned);
+                listener.onBackgroundCommand(
+                    commandToDispatch,
+                    cleaned,
+                    confidence,
+                    hasExplicitConfidence,
+                    effectiveLowConfidence
+                );
             }
         }
     }
@@ -446,11 +569,67 @@ public class JarvisVoiceService extends Service {
         }
     }
 
+    private void requestCommandAudioFocus(long maxDurationMs) {
+        mainHandler.removeCallbacks(releaseAudioFocusRunnable);
+        if (maxDurationMs > 0L) {
+            mainHandler.postDelayed(releaseAudioFocusRunnable, maxDurationMs);
+        }
+        if (hasCommandAudioFocus) return;
+        AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        if (am == null) return;
+        try {
+            int res;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                AudioAttributes attrs = new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build();
+                AudioFocusRequest req = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                    .setAudioAttributes(attrs)
+                    .setAcceptsDelayedFocusGain(false)
+                    .setOnAudioFocusChangeListener(focusChangeListener)
+                    .build();
+                commandAudioFocusRequest = req;
+                res = am.requestAudioFocus(req);
+            } else {
+                @SuppressWarnings("deprecation")
+                int legacyRes = am.requestAudioFocus(
+                    focusChangeListener,
+                    AudioManager.STREAM_MUSIC,
+                    AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
+                );
+                res = legacyRes;
+            }
+            hasCommandAudioFocus = (res == AudioManager.AUDIOFOCUS_REQUEST_GRANTED);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void abandonCommandAudioFocus() {
+        mainHandler.removeCallbacks(releaseAudioFocusRunnable);
+        if (!hasCommandAudioFocus) return;
+        hasCommandAudioFocus = false;
+        AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        if (am == null) return;
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && commandAudioFocusRequest instanceof AudioFocusRequest) {
+                am.abandonAudioFocusRequest((AudioFocusRequest) commandAudioFocusRequest);
+            } else {
+                @SuppressWarnings("deprecation")
+                int ignored = am.abandonAudioFocus(focusChangeListener);
+            }
+        } catch (Exception ignored) {
+        } finally {
+            commandAudioFocusRequest = null;
+        }
+    }
+
     private void stopHandsFreeService() {
         isRunning = false;
         keepAliveRequested = false;
         nativeListenActive = false;
         continuousConversationMode = false;
+        abandonCommandAudioFocus();
         stopNativeRecognizer();
         releaseWakeLock();
         try {
@@ -466,6 +645,7 @@ public class JarvisVoiceService extends Service {
         keepAliveRequested = false;
         nativeListenActive = false;
         continuousConversationMode = false;
+        abandonCommandAudioFocus();
         stopNativeRecognizer();
         releaseWakeLock();
         super.onDestroy();
