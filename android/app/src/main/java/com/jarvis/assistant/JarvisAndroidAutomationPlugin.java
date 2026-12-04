@@ -1953,9 +1953,9 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                         break;
                     }
                     case "read_notifications": {
-                        String summary = acc.readActiveNotificationsFromShade();
-                        ok = true;
-                        msg = summary;
+                        JarvisAccessibilityService.ActionOutcome res = acc.readActiveNotificationsFromShade();
+                        ok = res.success;
+                        msg = res.message;
                         break;
                     }
                     case "clear_notifications": {
@@ -3110,8 +3110,9 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                     JarvisAccessibilityService acc = JarvisAccessibilityService.getInstance();
                     if (acc != null) {
                         bgExecutor.execute(() -> {
-                            String summary = acc.readActiveNotificationsFromShade();
-                            resolveSuccess(call, summary);
+                            JarvisAccessibilityService.ActionOutcome res = acc.readActiveNotificationsFromShade();
+                            if (res.success) resolveSuccess(call, res.message);
+                            else resolveFailure(call, res.message);
                         });
                         return;
                     }
