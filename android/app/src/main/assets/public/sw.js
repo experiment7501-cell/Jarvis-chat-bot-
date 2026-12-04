@@ -87,7 +87,7 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "revision": "541ce66345a6df7667c3537bce22688a"
   }, {
     "url": "index.html",
-    "revision": "0a42f676f3adb92502a3c0d4587fc253"
+    "revision": "b093a0319d927b069597ee415f684826"
   }, {
     "url": "icon.svg",
     "revision": "7ec90d59071d0af944f32975f9986810"

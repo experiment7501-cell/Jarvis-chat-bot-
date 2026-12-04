@@ -1,7 +1,23 @@
 {
-  "name": "react-example",
+  "name": "jarvis-ai-assistant-rupam-khan",
+  "description": "JARVIS AI Assistant by Rupam Khan (rupamkhan753) — Official Native Android APK (com.jarvis.assistant) & AI Voice Assistant with Live Voice, Screen Vision, Hindi/Bengali/English support & PC Script Automation.",
+  "author": "Rupam Khan (rupamkhan753)",
+  "keywords": [
+    "jarvis",
+    "jarvis-ai",
+    "jarvis-assistant",
+    "jarvis-android-apk",
+    "rupam-khan",
+    "rupamkhan753",
+    "com.jarvis.assistant",
+    "hindi-voice-assistant",
+    "bengali-voice-assistant",
+    "gemini-live-voice",
+    "android-automation",
+    "pc-automation"
+  ],
   "private": true,
-  "version": "0.0.0",
+  "version": "2.0.0",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
