@@ -245,6 +245,26 @@ const automationToolDeclarations: FunctionDeclaration[] = [
     },
   },
   {
+    name: 'whatsapp_video_call',
+    description:
+      'Starts a WhatsApp VIDEO CALL directly to a contact or phone number without any confirmation popup. Opens the contact’s WhatsApp chat/profile and automatically taps the Video Call button (NEVER places a normal cellular phone call). ALWAYS use this whenever the user asks for a video call, VC, or WhatsApp video call. Call search_contacts first if given a contact name; if 1 clear contact matches, call whatsapp_video_call immediately without asking.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        phone: { type: Type.STRING, description: 'Recipient phone number with country code or digits.' },
+        phone_number: { type: Type.STRING, description: 'Optional alias for phone.' },
+        contact_name: {
+          type: Type.STRING,
+          description: 'Resolved or spoken recipient contact name for native Android Phonebook or WhatsApp search lookup.',
+        },
+        spoken_name: {
+          type: Type.STRING,
+          description: 'Optional original spoken name when different from saved spelling so JARVIS learns the alias.',
+        },
+      },
+    },
+  },
+  {
     name: 'make_call',
     description:
       'Places and connects a phone call directly via Android CALL_PHONE without asking for confirmation. If the user gives a contact name, call search_contacts first (or pass contact_name for native Phonebook lookup); if 1 contact matches, call make_call immediately without asking.',
@@ -692,10 +712,70 @@ const automationToolDeclarations: FunctionDeclaration[] = [
       required: ['language'],
     },
   },
+  {
+    name: 'get_self_diagnostics',
+    description:
+      'STRICTLY READ-ONLY: Returns JARVIS’s live runtime error ring buffer (deduplicated crashes, API/tool/audio/WebView errors), active capability blockers (platform, PC Bridge health/latency, mic/camera/Android permissions, offline Piper voice pack, storage), and the embedded JARVIS architecture blueprint. ALWAYS call this FIRST whenever the user asks about JARVIS’s own health, bugs, failures, limitations, architecture, or recommended upgrades.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        include_blueprint: {
+          type: Type.BOOLEAN,
+          description: 'Whether to include the compact embedded architecture blueprint and tool manifest (default true).',
+        },
+        event_limit: {
+          type: Type.NUMBER,
+          description: 'Max recent deduplicated diagnostic error entries to return (1-100, default 30).',
+        },
+      },
+    },
+  },
+  {
+    name: 'inspect_own_codebase',
+    description:
+      'STRICTLY READ-ONLY: Audits JARVIS’s own source code on demand (ZERO write/patch/delete capability; secrets, .env, keys, node_modules, .git, build artifacts, and binaries are hard-blocked). Supports operation "tree" (directory listing), "search" (safe text/regex search, max 25 matches), or "read_slice" (exact numbered lines, max 150 lines per request). Automatically falls back to embedded blueprint + logs if live source reading is offline.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        operation: {
+          type: Type.STRING,
+          description: 'Must be one of: "tree", "search", or "read_slice".',
+        },
+        subpath: {
+          type: Type.STRING,
+          description: 'For operation="tree": optional relative directory inside project root (e.g. "src/components").',
+        },
+        query: {
+          type: Type.STRING,
+          description: 'For operation="search": text or regex query to find across project source files.',
+        },
+        max_results: {
+          type: Type.NUMBER,
+          description: 'For operation="search": max matches to return (1-25, default 25).',
+        },
+        file_path: {
+          type: Type.STRING,
+          description: 'For operation="read_slice": relative source file path inside project root (e.g. "src/App.tsx").',
+        },
+        start_line: {
+          type: Type.NUMBER,
+          description: 'For operation="read_slice": 1-based starting line number.',
+        },
+        end_line: {
+          type: Type.NUMBER,
+          description: 'For operation="read_slice": 1-based ending line number (hard-capped to start_line + 149).',
+        },
+      },
+      required: ['operation'],
+    },
+  },
 ];
 
 const languageOnlyToolDeclarations: FunctionDeclaration[] = automationToolDeclarations.filter(
-  (t) => t.name === 'set_assistant_language'
+  (t) =>
+    t.name === 'set_assistant_language' ||
+    t.name === 'get_self_diagnostics' ||
+    t.name === 'inspect_own_codebase'
 );
 
 function isAllowedOrigin(origin: string | null, hostHeader: string | null): boolean {

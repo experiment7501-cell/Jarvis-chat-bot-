@@ -1,5 +1,5 @@
 import { r as reactExports, j as jsxRuntimeExports, m as motion, A as AnimatePresence } from "./vendor-motion-DP5w9-55.js";
-import { s as subscribeAssistantLanguage, i as isNativeApp, a as setNativeReplyAudioDucking, b as stopNativeScreenShare, h as haptics, c as startNativeScreenShare, d as isAffirmativeConfirmationUtterance, e as isMandatoryAppCloseToolCall, f as isNegativeCancelUtterance, g as isSensitiveVoiceToolCall, j as isLikelyBackgroundMusicHallucination, k as isCoherentVoiceCommand, l as executeAutomationAction, m as isSafeNativeLaunchUri, n as stopSpokenReply, o as setNativeAudioFocusAndCommMode, p as setNativeHandsFreeBackgroundService, q as shouldAcceptBackgroundUtterance, r as detectLanguageSwitchCommand, t as setLockedAssistantLanguage, u as formatAcousticVerifyTag, L as LiveAudioEngine, v as getSpeechRecognitionLocale, w as createStreamingSpeechSession, x as getLockedAssistantLanguage, y as speakReply, z as selectBestSpeechTranscript, A as transliterateIndicTranscriptToRoman, B as getCustomApiKey, C as connectDirectLiveSession, D as resolveWsUrl, E as playWakeAcknowledgementTone, F as subscribeNativeAudioStream, G as subscribeNativeBackgroundCommands, H as subscribeNativeScreenFrames, I as subscribeNativeScreenShareState, J as getAutoScreenVisionEnabled, K as checkNativeAccessibilityEnabled, M as EASE_OUT_EXPO, N as JarvisMark, S as SPRING_SNAPPY, O as formatActionDisplayLabel, P as streamChat } from "./index-6euHmRAY.js";
+import { s as subscribeAssistantLanguage, i as isNativeApp, a as setNativeReplyAudioDucking, b as stopNativeScreenShare, h as haptics, c as startNativeScreenShare, d as isAffirmativeConfirmationUtterance, e as isMandatoryAppCloseToolCall, f as isNegativeCancelUtterance, g as isSensitiveVoiceToolCall, j as isLikelyBackgroundMusicHallucination, k as isCoherentVoiceCommand, l as executeAutomationAction, m as isSafeNativeLaunchUri, n as formatVerifiedDiagnosticReportMarkdown, o as stopSpokenReply, p as setNativeAudioFocusAndCommMode, q as setNativeHandsFreeBackgroundService, r as shouldAcceptBackgroundUtterance, t as detectLanguageSwitchCommand, u as setLockedAssistantLanguage, v as formatAcousticVerifyTag, L as LiveAudioEngine, w as getSpeechRecognitionLocale, x as createStreamingSpeechSession, y as getLockedAssistantLanguage, z as speakReply, A as selectBestSpeechTranscript, B as transliterateIndicTranscriptToRoman, C as recordDiagnosticEvent, D as getCustomApiKey, E as connectDirectLiveSession, F as resolveWsUrl, G as playWakeAcknowledgementTone, H as subscribeNativeAudioStream, I as subscribeNativeBackgroundCommands, J as subscribeNativeScreenFrames, K as subscribeNativeScreenShareState, M as getAutoScreenVisionEnabled, N as checkNativeAccessibilityEnabled, O as EASE_OUT_EXPO, P as JarvisMark, S as SPRING_SNAPPY, Q as formatActionDisplayLabel, R as streamChat } from "./index-CZWqUD1i.js";
 import { _ as Captions, $ as ChevronDown, o as RotateCcw, Z as Zap, u as Settings, U as Users, E as ExternalLink, M as MicOff, f as Mic, a0 as Monitor, a1 as MonitorOff, a2 as PhoneOff, e as Camera } from "./vendor-icons-DLIY_j40.js";
 import "./vendor-genai-CH9seXaF.js";
 import "./vendor-markdown-Ck1ooA-F.js";
@@ -22,6 +22,7 @@ const LiveVoiceMode = ({
   onScheduleTimer,
   onOpenSettings,
   onOpenContacts,
+  onPostDiagnosticToChat,
   onClose,
   onEndCall,
   onSwitchToCamera
@@ -64,6 +65,7 @@ const LiveVoiceMode = ({
   const onScheduleTimerRef = reactExports.useRef(onScheduleTimer);
   const onOpenSettingsRef = reactExports.useRef(onOpenSettings);
   const onOpenContactsRef = reactExports.useRef(onOpenContacts);
+  const onPostDiagnosticToChatRef = reactExports.useRef(onPostDiagnosticToChat);
   const onStatusSnapshotRef = reactExports.useRef(onStatusSnapshot);
   const latestUserUtteranceRef = reactExports.useRef("");
   const latestUserUtteranceAtRef = reactExports.useRef(0);
@@ -126,7 +128,8 @@ const LiveVoiceMode = ({
     onScheduleTimerRef.current = onScheduleTimer;
     onOpenSettingsRef.current = onOpenSettings;
     onOpenContactsRef.current = onOpenContacts;
-  }, [onScheduleTimer, onOpenSettings, onOpenContacts]);
+    onPostDiagnosticToChatRef.current = onPostDiagnosticToChat;
+  }, [onScheduleTimer, onOpenSettings, onOpenContacts, onPostDiagnosticToChat]);
   reactExports.useEffect(() => {
     return subscribeAssistantLanguage(() => {
       var _a;
@@ -337,6 +340,7 @@ const LiveVoiceMode = ({
     async (calls) => {
       var _a;
       const responses = [];
+      const diagnosticArtifacts = [];
       const acousticTelemetry = (_a = audioEngineRef.current) == null ? void 0 : _a.getAcousticTelemetry();
       const uncertainAudio = Boolean(
         (acousticTelemetry == null ? void 0 : acousticTelemetry.isHighNoise) || activeTurnLowConfidenceRef.current
@@ -453,6 +457,13 @@ const LiveVoiceMode = ({
         } else {
           haptics.error();
         }
+        if (callName === "get_self_diagnostics" || callName === "inspect_own_codebase") {
+          diagnosticArtifacts.push({
+            toolName: callName,
+            args: callArgs,
+            response: execResult.response
+          });
+        }
         responses.push({
           id: call.id,
           name: callName,
@@ -463,6 +474,16 @@ const LiveVoiceMode = ({
           },
           ...execResult.inlineImageBase64 ? { inlineImageBase64: execResult.inlineImageBase64 } : {}
         });
+      }
+      if (diagnosticArtifacts.length > 0 && onPostDiagnosticToChatRef.current) {
+        try {
+          const fullReport = formatVerifiedDiagnosticReportMarkdown(
+            diagnosticArtifacts,
+            utteranceText
+          );
+          onPostDiagnosticToChatRef.current(fullReport, utteranceText || void 0);
+        } catch {
+        }
       }
       return responses;
     },
@@ -1027,6 +1048,14 @@ const LiveVoiceMode = ({
     rec.onerror = (event) => {
       loopRecRunningRef.current = false;
       if (mountedRef.current) setInputLevel(0);
+      const errCode = typeof (event == null ? void 0 : event.error) === "string" ? event.error : "";
+      if (errCode && errCode !== "no-speech" && errCode !== "aborted") {
+        recordDiagnosticEvent({
+          category: errCode === "not-allowed" || errCode === "audio-capture" ? "audio_mic_error" : "speech_error",
+          source: "LiveVoiceMode.speechLoop",
+          message: `Live speech loop recognition error: ${errCode}`
+        });
+      }
       if (isNativeApp() && document.visibilityState === "hidden" && !isMutedRef.current && !pausedRef.current) {
         void setNativeHandsFreeBackgroundService(
           true,
@@ -1095,10 +1124,14 @@ const LiveVoiceMode = ({
       }
       const SpeechRec = getSpeechRecognitionCtor();
       if (!SpeechRec && !isNativeApp()) {
+        const msg = fallbackNotice || "Live Voice API is unavailable and SpeechRecognition is not supported in this browser.";
+        recordDiagnosticEvent({
+          category: "speech_error",
+          source: "LiveVoiceMode.fallback",
+          message: msg
+        });
         setStatus("error");
-        setErrorMsg(
-          fallbackNotice || "Live Voice API is unavailable and SpeechRecognition is not supported in this browser."
-        );
+        setErrorMsg(msg);
         haptics.error();
         return;
       }
@@ -1499,6 +1532,11 @@ const LiveVoiceMode = ({
           return;
         }
         cleanupAll();
+        recordDiagnosticEvent({
+          category: "audio_mic_error",
+          source: "LiveVoiceMode.startSession",
+          message: "Microphone access was denied (NotAllowedError) during Live Voice call."
+        });
         setStatus("error");
         setErrorMsg("Microphone access was denied. Allow mic permission to start a voice call.");
         haptics.error();

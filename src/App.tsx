@@ -156,6 +156,10 @@ import {
   setLockedAssistantLanguage,
   subscribeAssistantLanguage,
 } from './lib/assistantPersonality';
+import {
+  recordDiagnosticEvent,
+  setDiagnosticViewContext,
+} from './lib/diagnosticCollector';
 
 // Lazy-loaded heavy overlays & settings cards so startup stays fast and low-memory
 const LazyLiveVoiceMode = lazy(() =>
@@ -349,6 +353,15 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundaryS
     return { hasError: true };
   }
 
+  componentDidCatch(error: Error, info: React.ErrorInfo): void {
+    recordDiagnosticEvent({
+      category: 'runtime_error',
+      source: 'ReactErrorBoundary',
+      message: error?.message || 'Unhandled React render crash',
+      stack: [error?.stack, info?.componentStack].filter(Boolean).join('\n'),
+    });
+  }
+
   render() {
     if (this.state.hasError) {
       return (
@@ -433,6 +446,15 @@ function JarvisShell() {
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => installGlobalButtonHaptics(), []);
+
+  // Keep read-only diagnostic collector aware of active view/overlay for accurate bug context
+  useEffect(() => {
+    setDiagnosticViewContext({
+      viewportMode: viewport.isCommandCenterShell ? 'desktop' : 'mobile',
+      activePane,
+      overlay,
+    });
+  }, [viewport.isCommandCenterShell, activePane, overlay]);
 
   // Keep Navigation Guides synced across Live Voice / Chat / Settings and mirrored to native Android backup
   useEffect(() => {
@@ -1579,6 +1601,14 @@ function JarvisShell() {
           haptics.error();
           const apiErr = err instanceof ChatApiError ? err : null;
           const errMessage = (err as Error)?.message || 'Unable to reach JARVIS right now.';
+          if (!apiErr) {
+            recordDiagnosticEvent({
+              category: 'runtime_error',
+              source: 'executeAssistantTurn',
+              message: errMessage,
+              stack: err instanceof Error ? err.stack : undefined,
+            });
+          }
           const isRateLimited =
             !accumulatedText &&
             (apiErr?.status === 429 ||
@@ -1759,6 +1789,32 @@ function JarvisShell() {
       setActivePane('chat');
     },
     [closeOverlay]
+  );
+  const handlePostDiagnosticToChat = useCallback(
+    (reportMarkdown: string, userQuery?: string) => {
+      if (!reportMarkdown.trim()) return;
+      const now = Date.now();
+      setMessages((prev) => {
+        const additions: Message[] = [];
+        if (userQuery?.trim()) {
+          additions.push({
+            id: createId(),
+            role: 'user',
+            text: userQuery.trim(),
+            timestamp: now,
+          });
+        }
+        additions.push({
+          id: createId(),
+          role: 'ai',
+          text: reportMarkdown.trim(),
+          timestamp: now + 1,
+        });
+        return [...prev, ...additions];
+      });
+      showMemoryToast('Full diagnostic report saved to Chat');
+    },
+    [showMemoryToast]
   );
   const handleOpenContactsBlank = useCallback(() => handleOpenContacts(), [handleOpenContacts]);
   const handleOpenHistory = useCallback(() => openOverlay('history'), [openOverlay]);
@@ -2812,6 +2868,7 @@ function JarvisShell() {
                   onScheduleTimer={handleScheduleTimer}
                   onOpenSettings={handleOpenSettings}
                   onOpenContacts={viewport.isCommandCenterShell ? undefined : handleOpenContacts}
+                  onPostDiagnosticToChat={handlePostDiagnosticToChat}
                   onClose={closeOverlay}
                   onEndCall={handleEndLiveVoice}
                   onSwitchToCamera={handleSwitchVoiceToCamera}

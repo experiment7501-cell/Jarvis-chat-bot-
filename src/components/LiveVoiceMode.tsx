@@ -72,6 +72,11 @@ import {
 } from '../lib/speechConfidence';
 import { transliterateIndicTranscriptToRoman } from '../lib/indicToRomanScript';
 import type { SpeechDictationMeta } from '../hooks/useSpeechDictation';
+import { recordDiagnosticEvent } from '../lib/diagnosticCollector';
+import {
+  formatVerifiedDiagnosticReportMarkdown,
+  type LiveDiagnosticToolArtifact,
+} from '../lib/selfInspector';
 
 type LiveSpokenMeta = SpeechDictationMeta & {
   mediaActive?: boolean;
@@ -105,6 +110,7 @@ interface LiveVoiceModeProps {
   onScheduleTimer?: (durationSeconds: number, label: string) => void;
   onOpenSettings?: () => void;
   onOpenContacts?: (query?: string) => void;
+  onPostDiagnosticToChat?: (reportMarkdown: string, userQuery?: string) => void;
   onClose: () => void;
   onEndCall?: () => void;
   onSwitchToCamera?: () => void;
@@ -136,6 +142,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
   onScheduleTimer,
   onOpenSettings,
   onOpenContacts,
+  onPostDiagnosticToChat,
   onClose,
   onEndCall,
   onSwitchToCamera,
@@ -179,6 +186,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
   const onScheduleTimerRef = useRef(onScheduleTimer);
   const onOpenSettingsRef = useRef(onOpenSettings);
   const onOpenContactsRef = useRef(onOpenContacts);
+  const onPostDiagnosticToChatRef = useRef(onPostDiagnosticToChat);
   const onStatusSnapshotRef = useRef(onStatusSnapshot);
   const latestUserUtteranceRef = useRef('');
   const latestUserUtteranceAtRef = useRef(0);
@@ -256,7 +264,8 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
     onScheduleTimerRef.current = onScheduleTimer;
     onOpenSettingsRef.current = onOpenSettings;
     onOpenContactsRef.current = onOpenContacts;
-  }, [onScheduleTimer, onOpenSettings, onOpenContacts]);
+    onPostDiagnosticToChatRef.current = onPostDiagnosticToChat;
+  }, [onScheduleTimer, onOpenSettings, onOpenContacts, onPostDiagnosticToChat]);
 
   // Keep native background & speech-loop recognition locale synchronized when language changes mid-call
   useEffect(() => {
@@ -500,6 +509,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
         response: Record<string, unknown>;
         inlineImageBase64?: string;
       }> = [];
+      const diagnosticArtifacts: LiveDiagnosticToolArtifact[] = [];
 
       const acousticTelemetry = audioEngineRef.current?.getAcousticTelemetry();
       const uncertainAudio = Boolean(
@@ -668,6 +678,14 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
           haptics.error();
         }
 
+        if (callName === 'get_self_diagnostics' || callName === 'inspect_own_codebase') {
+          diagnosticArtifacts.push({
+            toolName: callName,
+            args: callArgs,
+            response: execResult.response,
+          });
+        }
+
         responses.push({
           id: call.id,
           name: callName,
@@ -680,6 +698,18 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
           },
           ...(execResult.inlineImageBase64 ? { inlineImageBase64: execResult.inlineImageBase64 } : {}),
         });
+      }
+
+      if (diagnosticArtifacts.length > 0 && onPostDiagnosticToChatRef.current) {
+        try {
+          const fullReport = formatVerifiedDiagnosticReportMarkdown(
+            diagnosticArtifacts,
+            utteranceText
+          );
+          onPostDiagnosticToChatRef.current(fullReport, utteranceText || undefined);
+        } catch {
+          // Never interrupt the active voice call if report formatting fails
+        }
       }
 
       return responses;
@@ -1344,6 +1374,14 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
     rec.onerror = (event: any) => {
       loopRecRunningRef.current = false;
       if (mountedRef.current) setInputLevel(0);
+      const errCode = typeof event?.error === 'string' ? event.error : '';
+      if (errCode && errCode !== 'no-speech' && errCode !== 'aborted') {
+        recordDiagnosticEvent({
+          category: errCode === 'not-allowed' || errCode === 'audio-capture' ? 'audio_mic_error' : 'speech_error',
+          source: 'LiveVoiceMode.speechLoop',
+          message: `Live speech loop recognition error: ${errCode}`,
+        });
+      }
       if (isNativeApp() && document.visibilityState === 'hidden' && !isMutedRef.current && !pausedRef.current) {
         void setNativeHandsFreeBackgroundService(
           true,
@@ -1432,11 +1470,16 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
 
       const SpeechRec = getSpeechRecognitionCtor();
       if (!SpeechRec && !isNativeApp()) {
-        setStatus('error');
-        setErrorMsg(
+        const msg =
           fallbackNotice ||
-            'Live Voice API is unavailable and SpeechRecognition is not supported in this browser.'
-        );
+          'Live Voice API is unavailable and SpeechRecognition is not supported in this browser.';
+        recordDiagnosticEvent({
+          category: 'speech_error',
+          source: 'LiveVoiceMode.fallback',
+          message: msg,
+        });
+        setStatus('error');
+        setErrorMsg(msg);
         haptics.error();
         return;
       }
@@ -1892,6 +1935,11 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
           return;
         }
         cleanupAll();
+        recordDiagnosticEvent({
+          category: 'audio_mic_error',
+          source: 'LiveVoiceMode.startSession',
+          message: 'Microphone access was denied (NotAllowedError) during Live Voice call.',
+        });
         setStatus('error');
         setErrorMsg('Microphone access was denied. Allow mic permission to start a voice call.');
         haptics.error();

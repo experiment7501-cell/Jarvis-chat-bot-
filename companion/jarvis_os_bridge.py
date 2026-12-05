@@ -30,6 +30,7 @@ import ipaddress
 import json
 import os
 import platform
+import re
 import shutil
 import socket
 import subprocess
@@ -43,7 +44,7 @@ from pathlib import Path
 OS_NAME = platform.system().lower()
 IS_WINDOWS = OS_NAME.startswith("win")
 IS_MAC = OS_NAME == "darwin"
-BRIDGE_VERSION = "4.2"
+BRIDGE_VERSION = "4.3"
 
 
 def _get_bridge_data_dir() -> Path:
@@ -2245,8 +2246,374 @@ def dispatch_bridge_action(action: str, params: dict) -> tuple[str, dict, str | 
         )
         return summary, info, None
 
+    elif action == "inspect_project_tree":
+        subpath = str(params.get("subpath") or "")
+        result = inspect_project_tree(subpath)
+        return (
+            f"Listed {result.get('count', 0)} item(s) under {result.get('subpath', '.')}.",
+            result,
+            None,
+        )
+
+    elif action == "search_project_code":
+        query = str(params.get("query") or "")
+        max_results = params.get("max_results", params.get("maxResults", 25))
+        result = search_project_code(query, max_results)
+        return (
+            f"Found {result.get('count', 0)} match(es) for '{query[:60]}'.",
+            result,
+            None,
+        )
+
+    elif action == "read_code_slice":
+        file_path = str(params.get("file_path") or params.get("filePath") or "")
+        start_line = params.get("start_line", params.get("startLine", 1))
+        end_line = params.get("end_line", params.get("endLine", 120))
+        result = read_code_slice(file_path, start_line, end_line)
+        return (
+            f"Read lines {result.get('startLine')}-{result.get('endLine')} of {result.get('filePath')}.",
+            result,
+            None,
+        )
+
     else:
         raise ValueError(f"Unknown bridge action: {action}")
+
+
+# ============================================================================
+# Strictly Read-Only JARVIS Self-Codebase Inspector (Zero Write / Secret Safe)
+# ============================================================================
+
+_INSPECT_MAX_SEARCH_RESULTS = 25
+_INSPECT_MAX_SLICE_LINES = 150
+_INSPECT_MAX_TREE_ENTRIES = 200
+_INSPECT_MAX_FILE_BYTES = 512 * 1024
+_INSPECT_MAX_SEARCH_FILES = 800
+
+_INSPECT_BLOCKED_DIRS = {
+    "node_modules", ".git", "dist", "build", ".next", ".vercel", ".aistudio",
+    ".gradle", ".idea", ".vscode", "__pycache__", ".venv", "venv", "coverage",
+    "captures", "intermediates", "outputs", "generated",
+}
+
+_INSPECT_BLOCKED_FILES = {
+    ".env", ".envrc", "google-services.json", "local.properties",
+    "debug.keystore", "release.keystore", "package-lock.json", "bun.lock",
+    "bun.lockb", "yarn.lock", "pnpm-lock.yaml", "config.json",
+    "bridge.log", "bridge.pid",
+}
+
+_INSPECT_BLOCKED_EXTS = {
+    ".env", ".pem", ".key", ".p12", ".pfx", ".jks", ".keystore", ".crt", ".cer",
+    ".der", ".sqlite", ".sqlite3", ".db", ".wasm", ".onnx", ".data", ".png",
+    ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".bmp", ".svgz", ".mp3", ".mp4",
+    ".wav", ".ogg", ".m4a", ".webm", ".zip", ".tar", ".gz", ".7z", ".rar",
+    ".apk", ".aab", ".jar", ".dex", ".so", ".dll", ".exe", ".bin", ".pdf",
+    ".ttf", ".otf", ".woff", ".woff2", ".lock",
+}
+
+_INSPECT_BLOCKED_SUBSTRINGS = (
+    "secret", "credential", "keystore", "id_rsa", "id_ed25519",
+    "service-account", "firebase-adminsdk",
+)
+
+_SECRET_REDACTION_PATTERNS = [
+    (re.compile(r"AIza[0-9A-Za-z_-]{20,}"), "[REDACTED_GOOGLE_KEY]"),
+    (re.compile(r"\bsk-[A-Za-z0-9_-]{16,}"), "[REDACTED_SECRET_KEY]"),
+    (re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}"), "[REDACTED_GH_TOKEN]"),
+    (re.compile(r"\bya29\.[A-Za-z0-9._-]{16,}"), "[REDACTED_OAUTH_TOKEN]"),
+    (re.compile(r"\bBearer\s+[A-Za-z0-9._~+/=-]{16,}", re.IGNORECASE), "Bearer [REDACTED_TOKEN]"),
+    (re.compile(r"-----BEGIN [A-Z ]+PRIVATE KEY-----[\s\S]*?-----END [A-Z ]+PRIVATE KEY-----"), "[REDACTED_PRIVATE_KEY]"),
+]
+
+
+def _redact_inspect_secrets(text: str) -> str:
+    out = text
+    for pattern, replacement in _SECRET_REDACTION_PATTERNS:
+        out = pattern.sub(replacement, out)
+    return out
+
+
+def _resolve_jarvis_project_root() -> str | None:
+    """Finds and canonicalizes the validated JARVIS repository root directory."""
+    candidates: list[Path] = []
+    env_root = (os.environ.get("JARVIS_PROJECT_ROOT") or str(_SAVED_CFG.get("projectRoot") or "")).strip()
+    if env_root:
+        candidates.append(Path(env_root))
+    script_dir = Path(__file__).resolve().parent
+    candidates.append(script_dir.parent)
+    candidates.append(script_dir)
+    candidates.append(Path.cwd())
+
+    for cand in candidates:
+        try:
+            real = os.path.realpath(str(cand))
+            p = Path(real)
+            if (p / "package.json").is_file() and (p / "src").is_dir():
+                return real
+        except Exception:
+            continue
+    return None
+
+
+def _check_blocked_rel_path(rel_path: str) -> str | None:
+    normalized = rel_path.replace("\\", "/").strip("/")
+    if not normalized or normalized == ".":
+        return None
+    segments = [s for s in normalized.split("/") if s]
+    for idx, seg in enumerate(segments):
+        lower = seg.lower()
+        if seg in ("..", "."):
+            return "Path traversal segment is not permitted."
+        if lower in _INSPECT_BLOCKED_DIRS:
+            return f"Access to restricted directory '{seg}' is blocked."
+        if lower == ".env" or lower.startswith(".env.") or lower.endswith(".env"):
+            return "Access to .env secret files is strictly blocked."
+        if lower in _INSPECT_BLOCKED_FILES:
+            return f"Access to restricted file '{seg}' is blocked."
+        for bad in _INSPECT_BLOCKED_SUBSTRINGS:
+            if bad in lower:
+                return f"Access to sensitive credential file '{seg}' is blocked."
+        if idx == len(segments) - 1:
+            _, ext = os.path.splitext(lower)
+            if ext and ext in _INSPECT_BLOCKED_EXTS:
+                return f"Binary or sensitive extension '{ext}' is blocked."
+    return None
+
+
+def _safe_resolve_project_path(raw_subpath: str = "") -> tuple[str, str, str]:
+    root = _resolve_jarvis_project_root()
+    if not root:
+        raise PermissionError(
+            "JARVIS project root not found on this PC. Set JARVIS_PROJECT_ROOT or run the bridge from companion/ inside the JARVIS project."
+        )
+
+    sub = (raw_subpath or "").strip()
+    if "\x00" in sub:
+        raise PermissionError("Null byte in path is not permitted.")
+    if os.path.isabs(sub) or sub.startswith("/") or sub.startswith("\\") or re.match(r"^[a-zA-Z]:[\\/]", sub):
+        raise PermissionError("Absolute paths are not permitted; use a relative project path.")
+
+    normalized = sub.replace("\\", "/").lstrip("/")
+    blocked_reason = _check_blocked_rel_path(normalized)
+    if blocked_reason:
+        raise PermissionError(blocked_reason)
+
+    root_with_sep = root if root.endswith(os.sep) else (root + os.sep)
+    candidate = os.path.abspath(os.path.join(root, normalized or "."))
+    if candidate != root and not candidate.startswith(root_with_sep):
+        raise PermissionError("Path traversal outside JARVIS project root is blocked.")
+
+    if not os.path.exists(candidate):
+        raise FileNotFoundError(f"Path does not exist: {normalized or '.'}")
+
+    real_target = os.path.realpath(candidate)
+    if real_target != root and not real_target.startswith(root_with_sep):
+        raise PermissionError("Symlink escape outside JARVIS project root is blocked.")
+
+    rel_path = os.path.relpath(real_target, root).replace("\\", "/")
+    post_blocked = _check_blocked_rel_path(rel_path)
+    if post_blocked:
+        raise PermissionError(post_blocked)
+
+    return root, real_target, ("." if rel_path == "." else rel_path)
+
+
+def _is_binary_bytes(raw_bytes: bytes) -> bool:
+    return b"\x00" in raw_bytes[:4096]
+
+
+def inspect_project_tree(subpath: str = "") -> dict:
+    root, target_abs, target_rel = _safe_resolve_project_path(subpath)
+    if os.path.isfile(target_abs):
+        size = os.path.getsize(target_abs)
+        return {
+            "ok": True,
+            "subpath": target_rel,
+            "entries": [{"path": target_rel, "type": "file", "sizeBytes": size}],
+            "count": 1,
+            "truncated": False,
+        }
+
+    entries: list[dict] = []
+    truncated = False
+
+    def _walk(dir_abs: str, depth: int) -> None:
+        nonlocal truncated
+        if depth > 2 or len(entries) >= _INSPECT_MAX_TREE_ENTRIES:
+            if len(entries) >= _INSPECT_MAX_TREE_ENTRIES:
+                truncated = True
+            return
+        try:
+            with os.scandir(dir_abs) as it:
+                items = list(it)
+        except Exception:
+            return
+        items.sort(key=lambda e: (not e.is_dir(follow_symlinks=False), e.name.lower()))
+        for item in items:
+            if len(entries) >= _INSPECT_MAX_TREE_ENTRIES:
+                truncated = True
+                break
+            if item.is_symlink():
+                continue
+            child_rel = os.path.relpath(item.path, root).replace("\\", "/")
+            if _check_blocked_rel_path(child_rel) is not None:
+                continue
+            if item.is_dir(follow_symlinks=False):
+                entries.append({"path": child_rel, "type": "dir"})
+                if depth < 2:
+                    _walk(item.path, depth + 1)
+            elif item.is_file(follow_symlinks=False):
+                try:
+                    size = item.stat(follow_symlinks=False).st_size
+                except Exception:
+                    size = 0
+                entries.append({"path": child_rel, "type": "file", "sizeBytes": size})
+
+    _walk(target_abs, 0)
+    return {
+        "ok": True,
+        "subpath": target_rel,
+        "entries": entries,
+        "count": len(entries),
+        "truncated": truncated,
+    }
+
+
+def search_project_code(query: str, max_results: int = _INSPECT_MAX_SEARCH_RESULTS) -> dict:
+    clean_query = (query or "").strip()
+    if not clean_query:
+        raise ValueError("Search query cannot be empty.")
+    if len(clean_query) > 120:
+        raise ValueError("Search query exceeds 120 characters.")
+    try:
+        cap = max(1, min(_INSPECT_MAX_SEARCH_RESULTS, int(max_results)))
+    except Exception:
+        cap = _INSPECT_MAX_SEARCH_RESULTS
+
+    root, _, _ = _safe_resolve_project_path("")
+
+    compiled_re = None
+    has_unsafe_quantifier = bool(re.search(r"(\([^)]*[+*][^)]*\)[+*])|(\{[^}]*\}[+*])", clean_query))
+    if not has_unsafe_quantifier:
+        try:
+            compiled_re = re.compile(clean_query, re.IGNORECASE)
+        except Exception:
+            compiled_re = None
+    lower_query = clean_query.lower()
+
+    matches: list[dict] = []
+    scanned_files = 0
+    truncated = False
+
+    for dirpath, dirnames, filenames in os.walk(root, topdown=True, followlinks=False):
+        if len(matches) >= cap or scanned_files >= _INSPECT_MAX_SEARCH_FILES:
+            truncated = True
+            break
+
+        # Prune blocked directories in-place
+        kept_dirs: list[str] = []
+        for d in sorted(dirnames):
+            d_abs = os.path.join(dirpath, d)
+            if os.path.islink(d_abs):
+                continue
+            d_rel = os.path.relpath(d_abs, root).replace("\\", "/")
+            if _check_blocked_rel_path(d_rel) is None:
+                kept_dirs.append(d)
+        dirnames[:] = kept_dirs
+
+        for fname in sorted(filenames):
+            if len(matches) >= cap or scanned_files >= _INSPECT_MAX_SEARCH_FILES:
+                truncated = True
+                break
+            f_abs = os.path.join(dirpath, fname)
+            if os.path.islink(f_abs):
+                continue
+            f_rel = os.path.relpath(f_abs, root).replace("\\", "/")
+            if _check_blocked_rel_path(f_rel) is not None:
+                continue
+            try:
+                size = os.path.getsize(f_abs)
+                if size == 0 or size > _INSPECT_MAX_FILE_BYTES:
+                    continue
+                with open(f_abs, "rb") as fh:
+                    raw = fh.read()
+            except Exception:
+                continue
+            if _is_binary_bytes(raw):
+                continue
+            try:
+                text = raw.decode("utf-8")
+            except UnicodeDecodeError:
+                continue
+
+            scanned_files += 1
+            for line_idx, line_text in enumerate(text.splitlines(), start=1):
+                hit = bool(compiled_re.search(line_text)) if compiled_re else (lower_query in line_text.lower())
+                if hit:
+                    matches.append({
+                        "file": f_rel,
+                        "line": line_idx,
+                        "preview": _redact_inspect_secrets(line_text.strip())[:220],
+                    })
+                    if len(matches) >= cap:
+                        truncated = True
+                        break
+
+    return {
+        "ok": True,
+        "query": clean_query,
+        "matchMode": "regex_insensitive" if compiled_re else "literal_insensitive",
+        "matches": matches,
+        "count": len(matches),
+        "scannedFiles": scanned_files,
+        "truncated": truncated,
+    }
+
+
+def read_code_slice(file_path: str, start_line: int = 1, end_line: int = 120) -> dict:
+    clean_file = (file_path or "").strip()
+    if not clean_file:
+        raise ValueError("file_path is required.")
+    _, target_abs, target_rel = _safe_resolve_project_path(clean_file)
+    if not os.path.isfile(target_abs):
+        raise FileNotFoundError(f"Target is not a regular file: {target_rel}")
+    size = os.path.getsize(target_abs)
+    if size > _INSPECT_MAX_FILE_BYTES:
+        raise ValueError(f"File exceeds {_INSPECT_MAX_FILE_BYTES} byte read cap ({size} bytes).")
+    with open(target_abs, "rb") as fh:
+        raw = fh.read()
+    if _is_binary_bytes(raw):
+        raise PermissionError("Binary file inspection is blocked.")
+    text = raw.decode("utf-8", errors="replace")
+    all_lines = text.splitlines()
+    total_lines = len(all_lines)
+
+    try:
+        s_line = max(1, min(max(1, total_lines), int(start_line)))
+    except Exception:
+        s_line = 1
+    try:
+        raw_end = int(end_line)
+    except Exception:
+        raw_end = s_line + _INSPECT_MAX_SLICE_LINES - 1
+    e_line = max(s_line, min(total_lines, min(raw_end, s_line + _INSPECT_MAX_SLICE_LINES - 1))) if total_lines > 0 else 0
+
+    numbered = [
+        f"{line_no}: {_redact_inspect_secrets(all_lines[line_no - 1])}"
+        for line_no in range(s_line, e_line + 1)
+    ] if total_lines > 0 else []
+
+    return {
+        "ok": True,
+        "filePath": target_rel,
+        "startLine": s_line,
+        "endLine": e_line,
+        "totalLines": total_lines,
+        "lineCapEnforced": _INSPECT_MAX_SLICE_LINES,
+        "truncated": e_line < total_lines,
+        "content": "\n".join(numbered),
+    }
 
 
 # ============================================================================
@@ -2395,6 +2762,39 @@ MCP_TOOLS = [
             "required": ["message"],
         },
     },
+    {
+        "name": "inspect_project_tree",
+        "description": "STRICTLY READ-ONLY: List directories and source files inside the validated JARVIS project root (respecting secret/artifact denylist).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"subpath": {"type": "string"}},
+        },
+    },
+    {
+        "name": "search_project_code",
+        "description": "STRICTLY READ-ONLY: Search JARVIS source files for a text/regex pattern (hard-capped at 25 matches, secrets/binaries blocked).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string"},
+                "max_results": {"type": "integer"},
+            },
+            "required": ["query"],
+        },
+    },
+    {
+        "name": "read_code_slice",
+        "description": "STRICTLY READ-ONLY: Read a bounded line slice (max 150 lines) from a validated JARVIS project source file.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "file_path": {"type": "string"},
+                "start_line": {"type": "integer"},
+                "end_line": {"type": "integer"},
+            },
+            "required": ["file_path"],
+        },
+    },
 ]
 
 
@@ -2457,6 +2857,7 @@ def get_bridge_capabilities() -> dict:
         "clipboard": bool(pyperclip or IS_WINDOWS or IS_MAC),
         "systemStats": bool(psutil is not None),
         "telegramMessaging": True,
+        "selfCodeInspection": bool(_resolve_jarvis_project_root()),
         "mcp": True,
     }
 

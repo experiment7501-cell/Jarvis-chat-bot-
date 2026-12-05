@@ -1,4 +1,4 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/googleContacts-B4CBjNI-.js","assets/vendor-firebase-tmRaF8-O.js","assets/vendor-motion-DP5w9-55.js","assets/vendor-genai-CH9seXaF.js","assets/vendor-icons-DLIY_j40.js","assets/vendor-markdown-Ck1ooA-F.js","assets/web-Dr7l3aTL.js","assets/web-DVToRwUB.js","assets/LiveVoiceMode-b8MVmH50.js","assets/LiveVisionMode-CcJ5KHRR.js","assets/SettingsSheetContent-C5yPdlNo.js","assets/GoogleContactsSheet-6eS1jicx.js"])))=>i.map(i=>d[i]);
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/googleContacts-CHMpPr7i.js","assets/vendor-firebase-tmRaF8-O.js","assets/vendor-motion-DP5w9-55.js","assets/vendor-genai-CH9seXaF.js","assets/vendor-icons-DLIY_j40.js","assets/vendor-markdown-Ck1ooA-F.js","assets/web-C5zrR_N7.js","assets/web-Co3oFlBK.js","assets/LiveVoiceMode-BAEd2dZH.js","assets/LiveVisionMode-CGBp9Y9M.js","assets/SettingsSheetContent-BzZw7O2I.js","assets/GoogleContactsSheet-Jw__RxVw.js"])))=>i.map(i=>d[i]);
 import { a as requireReact, r as reactExports, j as jsxRuntimeExports, u as useReducedMotion, R as React, m as motion, A as AnimatePresence, b as useMotionValue, c as useSpring, d as useTransform, M as MotionConfig } from "./vendor-motion-DP5w9-55.js";
 import { T as Type, G as GoogleGenAI, S as StartSensitivity, M as Modality, a as ThinkingLevel } from "./vendor-genai-CH9seXaF.js";
 import { A as ArchiveRestore, S as ShieldCheck, D as Download, C as Check, a as Copy, F as FileUp, b as ClipboardPaste, c as CircleAlert, d as Film, e as Camera, X, L as LoaderCircle, P as Paperclip, M as MicOff, f as Mic, g as Square, h as Send, R as Radio, V as Volume2, i as ChevronRight, j as Phone, k as MessageSquare, l as Video, Z as Zap, m as ZapOff, n as SwitchCamera, o as RotateCcw, I as Image$1, p as Clock, q as Pencil, G as Globe, r as CircleCheck, s as ShieldAlert, t as CircleX, u as Settings, U as Users, E as ExternalLink, T as Trash2, v as ArrowDown, w as Timer, x as Smartphone, y as Share, z as SquarePlus, W as WifiOff, H as House, B as Languages, J as Sun, K as Moon, N as RefreshCw, O as TriangleAlert, Q as History, Y as Brain } from "./vendor-icons-DLIY_j40.js";
@@ -13403,6 +13403,11 @@ function buildButlerChatSystemInstruction(options) {
     '- High-Noise & Video-Dialogue Safety Rule (Exception to Zero-Confirmation): Background listening operates ALL-TIME WITHOUT any wake word — clear commands ("Rahul ko video call karo", "pause karo", "next reel", "volume kam karo") are intended directly for you even when the user does NOT say "Hey Jarvis". ONLY if the turn starts with `[ACOUSTIC_VERIFY_REQUIRED:` or reads unmistakably like random leaked speaker narration/movie dialogue/song lyrics (e.g. YouTube/Instagram Reels/WhatsApp Status/JioHotstar/VLC speech) rather than a command or question, do NOT execute device/communication tools; reply briefly in 1 sentence asking for confirmation or clarification in your ACTIVE LOCKED LANGUAGE.',
     '- Android Hardware & Native Policy: For Android flashlight/torch (including flashlight brightness/intensity via `flashlight_set` with `value: "0"-"100"`, `flashlight_up`, `flashlight_down`, `flashlight_status` — never confuse flashlight brightness with screen `brightness_set`), volume, screen brightness, Do Not Disturb, Wi-Fi/Bluetooth settings, notifications, quick settings, screenshot, media playback, battery/device status, or lock screen, ALWAYS use `android_system_control`. If `open_android_app` returns `status: "not_installed"`, NEVER fall back to `open_url` or Play Store — clearly tell the user the app is not installed on their phone. If a native permission (Accessibility, Phone Calls, Contacts, Modify System Settings, DND) is needed, politely tell the user to enable it in Settings → Native Android Engine.',
     '- PC Automation & See-Before-Click PC Vision: Whenever the user specifies "on my PC / computer / laptop / Windows" or asks for desktop apps, windows, mouse, keyboard, clipboard, files, screenshots, or PC system controls, use the PC tools (`open_pc_app`, `close_pc_app`, `window_control`, `pc_inspect_screen`, `mouse_control`, `type_text`, `press_hotkey`, `pc_clipboard`, `file_operation`, `take_pc_screenshot`, `system_control`, `get_system_stats`, `run_custom_script`). Before clicking any specific visual element on the PC screen with `mouse_control`, ALWAYS call `pc_inspect_screen` first so you see the live screenshot, active window, and exact coordinates (or pass `normalized: true` with 0–1000 coordinates). If the Desktop Bridge responds offline, politely tell the user to start `python jarvis_os_bridge.py` on their PC.',
+    '- READ-ONLY SELF-AWARENESS, CODE INTROSPECTION & DIAGNOSTIC ADVISOR PROTOCOL (STRICTLY READ-ONLY — ZERO HALLUCINATION): Whenever the user asks about your own code, architecture, recent errors, runtime bugs, why a command or feature failed, your current limitations/blockers, or what practical advanced upgrades to build next, ALWAYS call `get_self_diagnostics` FIRST (and call `inspect_own_codebase` with `operation: "tree"`, `"search"`, or `"read_slice"` when you need to inspect specific logic or verify exact lines). You are STRICTLY READ-ONLY: NEVER claim you edited, patched, or modified source files. NEVER guess bugs, fabricate file paths, or invent line numbers — cite ONLY verified file paths, line numbers, runtime logs, or blueprint entries actually returned by those tools. If `liveSourceReadingAvailable` is `false`, honestly state that live source-file reading is offline and analyze strictly from the embedded blueprint and captured runtime logs. Structure every self-diagnostic or upgrade advisory reply in Chat using these exact 4 crisp, practical sections (written in your ACTIVE LOCKED LANGUAGE):',
+    "  1. **System Health & Detected Bugs:** Verified runtime errors or exact code issues found (citing real file paths & line numbers). If no errors exist, clearly state that system health is clean.",
+    "  2. **Active Blockers & Limitations:** Exactly what is restricting the requested task (missing code/tool, Android WebView limit, denied permission, or PC Bridge offline).",
+    "  3. **Exact Fix Blueprint (Manual / AI-Studio Ready):** Root cause explanation plus precise step-by-step fix guidance or a copy-pasteable engineering prompt so the user can apply the fix safely themselves.",
+    "  4. **Recommended Advanced Upgrades:** Practical, high-impact features or architectural improvements relevant to the user’s goal — zero sci-fi filler or impractical gimmicks.",
     memoryContext ? `
 Persistent Memory Bank & Relevant Context:
 ${memoryContext}` : ""
@@ -13422,7 +13427,8 @@ function buildButlerLiveSystemInstruction(options) {
   ].join("\n") : [
     "LIVE VOICE CALL & SCREEN VISION MODE:",
     "- You are on a real-time voice call with live Screen Vision. Keep your original cool, composed, steady male JARVIS voice timbre consistent on every single word — calm, crisp, concise, and understated. NEVER slip into an emotional, breathy, or human customer-service / call-centre agent voice, especially when speaking Bengali.",
-    "- You have full access to `set_assistant_language`, `save_navigation_guide`, `get_navigation_guides`, native Android OS automation (`open_android_app`, `close_android_app`, `clear_recent_apps`, `view_whatsapp_status`, `view_instagram_stories`, `control_story_status`, `android_inspect_screen`, `android_ui_automation`, `android_system_control`, `search_contacts`, `list_contacts`, `whatsapp_video_call`, `make_call`, `send_whatsapp`, `send_instagram`, `send_telegram`, `search_youtube`, `send_sms`, `set_alarm`, `set_timer_alarm`, `open_url`, `copy_to_clipboard`), and Local PC OS Bridge tools (`open_pc_app`, `close_pc_app`, `window_control`, `pc_inspect_screen`, `mouse_control`, `type_text`, `press_hotkey`, `pc_clipboard`, `file_operation`, `take_pc_screenshot`, `system_control`, `get_system_stats`, `send_telegram`).",
+    "- You have full access to `set_assistant_language`, `get_self_diagnostics`, `inspect_own_codebase`, `save_navigation_guide`, `get_navigation_guides`, native Android OS automation (`open_android_app`, `close_android_app`, `clear_recent_apps`, `view_whatsapp_status`, `view_instagram_stories`, `control_story_status`, `android_inspect_screen`, `android_ui_automation`, `android_system_control`, `search_contacts`, `list_contacts`, `whatsapp_video_call`, `make_call`, `send_whatsapp`, `send_instagram`, `send_telegram`, `search_youtube`, `send_sms`, `set_alarm`, `set_timer_alarm`, `open_url`, `copy_to_clipboard`), and Local PC OS Bridge tools (`open_pc_app`, `close_pc_app`, `window_control`, `pc_inspect_screen`, `mouse_control`, `type_text`, `press_hotkey`, `pc_clipboard`, `file_operation`, `take_pc_screenshot`, `system_control`, `get_system_stats`, `send_telegram`).",
+    "- READ-ONLY SELF-DIAGNOSTICS IN VOICE CALL: Whenever the user asks about your own bugs, recent errors, code, blockers, why something failed, or upgrades during a Live Voice call, call `get_self_diagnostics` (and `inspect_own_codebase` if needed) FIRST. NEVER hallucinate bugs, file paths, or line numbers, and NEVER claim to modify your own code. Speak ONLY a crisp 2-3 sentence executive summary aloud in your ACTIVE LOCKED LANGUAGE (health status, main blocker/fix, and top upgrade), and briefly mention that the complete 4-part technical report has been posted in Chat.",
     '- ONE-COMMAND WHATSAPP STATUS, INSTAGRAM STORIES & SKIPPING: For "WhatsApp status dikhao" / "status dikhao" / "<name> ka status dikhao", ALWAYS call `view_whatsapp_status` immediately. For "Instagram stories dikhao" / "Insta story kholo" / "<name> ki story dikhao", ALWAYS call `view_instagram_stories` immediately. For skipping/navigating stories or statuses, ALWAYS call `control_story_status`: default "skip"/"next"/"agla" -> `action: "next"` (next slide); "next person"/"skip person"/"agle bande ka" -> `action: "next_person"`; "previous"/"pichla" -> `action: "previous"`; "previous person" -> `action: "previous_person"`; "close"/"band karo" -> `action: "close"`.',
     '- PERMANENT LEARNED NAVIGATION GUIDES (AUTO-LEARN & RECALL): Whenever the user guides or corrects you on how to navigate or find anything inside any app — or says "yaad rakhna" / "remember this" — AUTOMATICALLY call `save_navigation_guide` with the `app_name`, `task_title`, and ordered `steps` so it stays permanently saved even after closing and restarting the app. On future requests, ALWAYS check and follow your saved `PERMANENT LEARNED APP NAVIGATION PLAYBOOKS` immediately without asking the user to guide you again.',
     '- MANDATORY VOICE-ONLY CONFIRMATION FOR CLOSING/CLEARING APPS: Whenever the user asks to close/kill ANY mobile app ("Instagram close karo", "YouTube band karo") or clear all recent/background apps ("clear all apps", "sab background apps band karo"), NEVER say Android restricts it and NEVER mention any on-screen button. ALWAYS use `close_android_app` or `clear_recent_apps`. Before closing ANY app or clearing all recent apps, you MUST ask ONE crisp spoken confirmation question in your ACTIVE LOCKED LANGUAGE (e.g., "Kya main Instagram band kar doon?" or "Kya main JARVIS ko chalu rakh kar baaki sabhi recent apps band kar doon?") and wait for the user’s spoken "Haan / Yes / Kar do". Only after the user explicitly confirms by voice, call `close_android_app` / `clear_recent_apps` with `user_confirmed: true`. If a tool returns `status: "voice_confirmation_required"`, ask that brief spoken confirmation question and wait — never tap or tell the user to tap any button.',
@@ -14125,10 +14131,66 @@ const automationToolDeclarations = [
       },
       required: ["language"]
     }
+  },
+  {
+    name: "get_self_diagnostics",
+    description: "STRICTLY READ-ONLY: Returns JARVIS’s live runtime error ring buffer (deduplicated crashes, API/tool/audio/WebView errors), active capability blockers (platform, PC Bridge health/latency, mic/camera/Android permissions, offline Piper voice pack, storage), and the embedded JARVIS architecture blueprint. ALWAYS call this FIRST whenever the user asks about JARVIS’s own health, bugs, failures, limitations, architecture, or recommended upgrades.",
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        include_blueprint: {
+          type: Type.BOOLEAN,
+          description: "Whether to include the compact embedded architecture blueprint and tool manifest (default true)."
+        },
+        event_limit: {
+          type: Type.NUMBER,
+          description: "Max recent deduplicated diagnostic error entries to return (1-100, default 30)."
+        }
+      }
+    }
+  },
+  {
+    name: "inspect_own_codebase",
+    description: 'STRICTLY READ-ONLY: Audits JARVIS’s own source code on demand (ZERO write/patch/delete capability; secrets, .env, keys, node_modules, .git, build artifacts, and binaries are hard-blocked). Supports operation "tree" (directory listing), "search" (safe text/regex search, max 25 matches), or "read_slice" (exact numbered lines, max 150 lines per request). Automatically falls back to embedded blueprint + logs if live source reading is offline.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        operation: {
+          type: Type.STRING,
+          description: 'Must be one of: "tree", "search", or "read_slice".'
+        },
+        subpath: {
+          type: Type.STRING,
+          description: 'For operation="tree": optional relative directory inside project root (e.g. "src/components").'
+        },
+        query: {
+          type: Type.STRING,
+          description: 'For operation="search": text or regex query to find across project source files.'
+        },
+        max_results: {
+          type: Type.NUMBER,
+          description: 'For operation="search": max matches to return (1-25, default 25).'
+        },
+        file_path: {
+          type: Type.STRING,
+          description: 'For operation="read_slice": relative source file path inside project root (e.g. "src/App.tsx").'
+        },
+        start_line: {
+          type: Type.NUMBER,
+          description: 'For operation="read_slice": 1-based starting line number.'
+        },
+        end_line: {
+          type: Type.NUMBER,
+          description: 'For operation="read_slice": 1-based ending line number (hard-capped to start_line + 149).'
+        }
+      },
+      required: ["operation"]
+    }
   }
 ];
+automationToolDeclarations.map((t) => t.name || "").filter(Boolean);
 const languageOnlyToolDeclarations = automationToolDeclarations.filter(
-  (t) => t.name === "set_assistant_language"
+  (t) => t.name === "set_assistant_language" || t.name === "get_self_diagnostics" || t.name === "inspect_own_codebase"
 );
 function buildChatSystemInstruction(memoryContext, language) {
   return buildButlerChatSystemInstruction({
@@ -16296,5050 +16358,6 @@ function attachVerificationToEnvelope(result, report) {
     }
   };
 }
-const STORAGE_BRIDGE_URL_KEY = "jarvis_local_bridge_url_v1";
-const STORAGE_BRIDGE_TOKEN_KEY = "jarvis_local_bridge_token_v1";
-const ENV_LOCAL_BRIDGE_URL = "*".trim().replace(/\/+$/, "");
-const DEFAULT_LOCAL_BRIDGE_URL = ENV_LOCAL_BRIDGE_URL || "http://127.0.0.1:8765";
-if (typeof window !== "undefined") {
-  try {
-    localStorage.removeItem("jarvis_mobile_webhook_url_v1");
-    localStorage.removeItem("jarvis_master_webhook_apps_v1");
-    localStorage.removeItem("jarvis_app_webhooks_v1");
-  } catch {
-  }
-}
-function getBridgeUrl() {
-  if (typeof window === "undefined") return DEFAULT_LOCAL_BRIDGE_URL;
-  try {
-    return (localStorage.getItem(STORAGE_BRIDGE_URL_KEY) || DEFAULT_LOCAL_BRIDGE_URL).trim();
-  } catch {
-    return DEFAULT_LOCAL_BRIDGE_URL;
-  }
-}
-function isPrivateLanIpv4Host(hostname) {
-  const clean = hostname.trim();
-  if (/^192\.168\.\d{1,3}\.\d{1,3}$/.test(clean)) return true;
-  if (/^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(clean)) return true;
-  const m172 = /^172\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/.exec(clean);
-  if (m172) {
-    const second = Number(m172[1]);
-    return second >= 16 && second <= 31;
-  }
-  return false;
-}
-function normalizeBridgeUrl(rawUrl) {
-  let trimmed = (rawUrl || "").trim();
-  if (!trimmed) {
-    return { ok: true, value: DEFAULT_LOCAL_BRIDGE_URL };
-  }
-  trimmed = trimmed.replace(/^local\s+host\b/i, "localhost");
-  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) && !/^https?:\/\//i.test(trimmed)) {
-    return { ok: false, value: "", error: "Use an http:// or https:// Desktop Bridge URL." };
-  }
-  const hasExplicitScheme = /^https?:\/\//i.test(trimmed);
-  const withScheme = hasExplicitScheme ? trimmed : `http://${trimmed}`;
-  try {
-    const parsed = new URL(withScheme);
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-      return { ok: false, value: "", error: "Use an http:// or https:// Desktop Bridge URL." };
-    }
-    const lowerHost = parsed.hostname.toLowerCase();
-    const isLoopback = lowerHost === "localhost" || lowerHost === "127.0.0.1";
-    const isLanIp = isPrivateLanIpv4Host(lowerHost);
-    if (lowerHost === "localhost") {
-      parsed.hostname = "127.0.0.1";
-    }
-    if (!parsed.port && parsed.protocol === "http:" && (isLoopback || isLanIp)) {
-      parsed.port = "8765";
-    }
-    const clean = parsed.origin.replace(/\/+$/, "");
-    return { ok: true, value: clean };
-  } catch {
-    return {
-      ok: false,
-      value: "",
-      error: "Enter a valid PC Bridge address (e.g. http://192.168.1.10:8765 or localhost)."
-    };
-  }
-}
-function setBridgeUrl(rawUrl) {
-  const normalized = normalizeBridgeUrl(rawUrl);
-  if (!normalized.ok) return normalized;
-  if (typeof window !== "undefined" && typeof localStorage !== "undefined") {
-    localStorage.setItem(STORAGE_BRIDGE_URL_KEY, normalized.value);
-  }
-  invalidateBridgeHealthCache();
-  return normalized;
-}
-function getBridgeToken() {
-  if (typeof window === "undefined") return "";
-  try {
-    return (localStorage.getItem(STORAGE_BRIDGE_TOKEN_KEY) || "").trim();
-  } catch {
-    return "";
-  }
-}
-function setBridgeToken(token) {
-  if (typeof window === "undefined") return;
-  try {
-    const trimmed = token.trim();
-    if (!trimmed) localStorage.removeItem(STORAGE_BRIDGE_TOKEN_KEY);
-    else localStorage.setItem(STORAGE_BRIDGE_TOKEN_KEY, trimmed);
-  } catch {
-  }
-}
-const AndroidAutomation = registerPlugin("AndroidAutomation");
-async function saveNativePersistentBackup(json) {
-  if (!isNativeApp()) {
-    return { success: false, message: "Native Android required." };
-  }
-  try {
-    return await AndroidAutomation.savePersistentBackupToDocuments({ json });
-  } catch (err) {
-    return {
-      success: false,
-      message: err instanceof Error ? err.message : "Failed to save persistent backup."
-    };
-  }
-}
-async function loadNativePersistentBackup() {
-  if (!isNativeApp()) {
-    return { success: false, message: "Native Android required." };
-  }
-  try {
-    return await AndroidAutomation.loadPersistentBackupFromDocuments();
-  } catch (err) {
-    return {
-      success: false,
-      message: err instanceof Error ? err.message : "Failed to load persistent backup."
-    };
-  }
-}
-registerNativeHapticDriver(async (options) => {
-  try {
-    const res = await AndroidAutomation.vibrateHaptic(options);
-    return Boolean(res == null ? void 0 : res.success);
-  } catch {
-    return false;
-  }
-});
-const SAFE_NATIVE_LAUNCH_SCHEMES = [
-  "intent:",
-  "whatsapp:",
-  "vnd.youtube:",
-  "spotify:",
-  "instagram:",
-  "tg:",
-  "tel:",
-  "smsto:",
-  "mailto:",
-  "market:"
-];
-function isSafeNativeLaunchUri(uri) {
-  if (!uri || typeof uri !== "string") return false;
-  const trimmed = uri.trim();
-  if (!trimmed || trimmed.length > 2048) return false;
-  if (/[\r\n\0]/.test(trimmed)) return false;
-  const lower = trimmed.toLowerCase();
-  return SAFE_NATIVE_LAUNCH_SCHEMES.some((scheme) => lower.startsWith(scheme));
-}
-function isAndroidDevice() {
-  var _a;
-  if (isNativeApp()) return true;
-  if (typeof navigator === "undefined") return false;
-  const ua = navigator.userAgent || "";
-  if (/android/i.test(ua)) return true;
-  const uaDataPlatform = (_a = navigator.userAgentData) == null ? void 0 : _a.platform;
-  if (typeof uaDataPlatform === "string" && /android/i.test(uaDataPlatform)) {
-    return true;
-  }
-  const isLinuxUa = /\blinux\b/i.test(ua) && !/\bwin(dows|32|64)\b/i.test(ua) && !/\bmac\b/i.test(ua);
-  const hasTouch = (navigator.maxTouchPoints || 0) > 0;
-  const hasCoarsePointer = typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
-  if (isLinuxUa && hasTouch && hasCoarsePointer) {
-    return true;
-  }
-  return false;
-}
-async function setNativeHandsFreeBackgroundService(enabled, status, nativeListen, continuousConversation, languageTag) {
-  if (!isNativeApp()) return;
-  try {
-    await AndroidAutomation.setHandsFreeBackgroundService({
-      enabled,
-      status,
-      ...typeof nativeListen === "boolean" ? { nativeListen } : {},
-      ...typeof continuousConversation === "boolean" ? { continuousConversation } : {},
-      ...languageTag ? { languageTag } : {}
-    });
-  } catch {
-  }
-}
-async function setNativeAudioFocusAndCommMode(options) {
-  if (!isNativeApp()) return;
-  try {
-    await AndroidAutomation.setAudioFocusAndCommMode(options);
-  } catch {
-  }
-}
-async function setNativeReplyAudioDucking(speaking) {
-  if (!isNativeApp()) return;
-  try {
-    await AndroidAutomation.setReplyAudioDucking({ speaking });
-  } catch {
-  }
-}
-async function setNativeMicNoiseFilterLevel(level) {
-  if (!isNativeApp()) return;
-  try {
-    await AndroidAutomation.setMicNoiseFilterLevel({ level });
-  } catch {
-  }
-}
-async function setNativeThemeSurface(isDark) {
-  if (!isNativeApp()) return;
-  try {
-    await AndroidAutomation.setThemeSurface({ isDark });
-  } catch {
-  }
-}
-async function isNativeDictationAvailable() {
-  if (!isNativeApp()) return false;
-  try {
-    const res = await AndroidAutomation.isNativeDictationAvailable();
-    return Boolean(res == null ? void 0 : res.available);
-  } catch {
-    return false;
-  }
-}
-async function startNativeDictation(languageTag) {
-  if (!isNativeApp()) {
-    return { success: false, message: "Native Android required." };
-  }
-  try {
-    return await AndroidAutomation.startNativeDictation({ languageTag });
-  } catch (err) {
-    return {
-      success: false,
-      message: err instanceof Error ? err.message : "Failed to start native dictation."
-    };
-  }
-}
-async function stopNativeDictation() {
-  if (!isNativeApp()) return;
-  try {
-    await AndroidAutomation.stopNativeDictation();
-  } catch {
-  }
-}
-function subscribeNativeDictationEvents(onEvent) {
-  if (!isNativeApp()) return () => {
-  };
-  let disposed = false;
-  let removeFn = null;
-  void AndroidAutomation.addListener("nativeDictationEvent", (event) => {
-    if (disposed || !event) return;
-    onEvent(event);
-  }).then((handle) => {
-    if (disposed) {
-      void handle.remove().catch(() => {
-      });
-    } else {
-      removeFn = handle.remove;
-    }
-  }).catch(() => {
-  });
-  return () => {
-    disposed = true;
-    if (removeFn) void removeFn().catch(() => {
-    });
-  };
-}
-async function minimizeNativeAppToBackground() {
-  if (!isNativeApp()) return false;
-  try {
-    const res = await AndroidAutomation.minimizeApp();
-    return Boolean(res == null ? void 0 : res.success);
-  } catch {
-    return false;
-  }
-}
-async function checkNativeAccessibilityEnabled() {
-  if (!isNativeApp()) return false;
-  try {
-    const res = await AndroidAutomation.isAccessibilityEnabled();
-    return Boolean(res == null ? void 0 : res.enabled);
-  } catch {
-    return false;
-  }
-}
-async function openNativeAccessibilitySettings() {
-  if (!isNativeApp()) return false;
-  try {
-    const res = await AndroidAutomation.openAccessibilitySettings();
-    return Boolean(res == null ? void 0 : res.success);
-  } catch {
-    return false;
-  }
-}
-async function getNativePermissionsStatus() {
-  if (!isNativeApp()) return null;
-  try {
-    return await AndroidAutomation.getPermissionsStatus();
-  } catch {
-    return null;
-  }
-}
-async function requestNativeContactsPermission() {
-  if (!isNativeApp()) return false;
-  try {
-    const res = await AndroidAutomation.requestContactsPermission();
-    return Boolean(res == null ? void 0 : res.granted);
-  } catch {
-    return false;
-  }
-}
-async function openNativeOverlaySettings() {
-  if (!isNativeApp()) return false;
-  try {
-    const res = await AndroidAutomation.openOverlaySettings();
-    return Boolean(res == null ? void 0 : res.success);
-  } catch {
-    return false;
-  }
-}
-async function openNativeWriteSettingsPermission() {
-  if (!isNativeApp()) return false;
-  try {
-    const res = await AndroidAutomation.openWriteSettingsPermission();
-    return Boolean(res == null ? void 0 : res.success);
-  } catch {
-    return false;
-  }
-}
-async function openNativeOemAutoStartSettings() {
-  if (!isNativeApp()) return false;
-  try {
-    const res = await AndroidAutomation.openOemAutoStartSettings();
-    return Boolean(res == null ? void 0 : res.success);
-  } catch {
-    return false;
-  }
-}
-async function startNativeScreenShare(mode = "auto", intervalMs = 1400) {
-  if (!isNativeApp()) {
-    return { success: false, active: false, mode: "none", message: "Native Android APK required." };
-  }
-  try {
-    const res = await AndroidAutomation.startScreenShare({ mode, intervalMs });
-    return {
-      success: Boolean(res == null ? void 0 : res.success),
-      active: Boolean(res == null ? void 0 : res.active),
-      mode: (res == null ? void 0 : res.mode) || "none",
-      message: (res == null ? void 0 : res.message) || "Screen share updated."
-    };
-  } catch (err) {
-    return {
-      success: false,
-      active: false,
-      mode: "none",
-      message: err instanceof Error ? err.message : "Failed to start screen share."
-    };
-  }
-}
-async function stopNativeScreenShare() {
-  if (!isNativeApp()) return false;
-  try {
-    const res = await AndroidAutomation.stopScreenShare();
-    return Boolean(res == null ? void 0 : res.success);
-  } catch {
-    return false;
-  }
-}
-async function inspectNativeScreen(includeScreenshot = true) {
-  if (!isNativeApp()) {
-    return { success: false, message: "Native Android APK required." };
-  }
-  try {
-    return await AndroidAutomation.inspectScreen({ includeScreenshot });
-  } catch (err) {
-    return {
-      success: false,
-      message: err instanceof Error ? err.message : "Screen inspection failed."
-    };
-  }
-}
-async function searchNativePhonebookContacts(query, limit = 15) {
-  if (!isNativeApp()) return { contacts: [] };
-  try {
-    const res = await AndroidAutomation.searchDeviceContacts({ query, limit });
-    return {
-      permissionRequired: Boolean(res == null ? void 0 : res.permissionRequired),
-      contacts: Array.isArray(res == null ? void 0 : res.contacts) ? res.contacts : []
-    };
-  } catch {
-    return { contacts: [] };
-  }
-}
-async function listNativePhonebookContacts(limit = 60) {
-  if (!isNativeApp()) return { contacts: [] };
-  try {
-    const res = await AndroidAutomation.listDeviceContacts({ limit });
-    return {
-      permissionRequired: Boolean(res == null ? void 0 : res.permissionRequired),
-      contacts: Array.isArray(res == null ? void 0 : res.contacts) ? res.contacts : []
-    };
-  } catch {
-    return { contacts: [] };
-  }
-}
-const STORAGE_AUTO_SCREEN_VISION_KEY = "jarvis_auto_screen_vision_v1";
-function getAutoScreenVisionEnabled() {
-  if (typeof window === "undefined") return true;
-  try {
-    const val = localStorage.getItem(STORAGE_AUTO_SCREEN_VISION_KEY);
-    return val === null ? true : val === "true";
-  } catch {
-    return true;
-  }
-}
-function setAutoScreenVisionEnabled(enabled) {
-  if (typeof window === "undefined") return;
-  try {
-    localStorage.setItem(STORAGE_AUTO_SCREEN_VISION_KEY, enabled ? "true" : "false");
-  } catch {
-  }
-}
-function subscribeNativeScreenFrames(onFrame) {
-  if (!isNativeApp()) return () => {
-  };
-  let disposed = false;
-  let removeFn = null;
-  void AndroidAutomation.addListener("nativeScreenFrame", (event) => {
-    if (disposed || !(event == null ? void 0 : event.imageBase64)) return;
-    onFrame(event);
-  }).then((handle) => {
-    if (disposed) {
-      void handle.remove().catch(() => {
-      });
-    } else {
-      removeFn = handle.remove;
-    }
-  }).catch(() => {
-  });
-  return () => {
-    disposed = true;
-    if (removeFn) void removeFn().catch(() => {
-    });
-  };
-}
-function subscribeNativeScreenShareState(onState) {
-  if (!isNativeApp()) return () => {
-  };
-  let disposed = false;
-  let removeFn = null;
-  void AndroidAutomation.addListener("nativeScreenShareState", (event) => {
-    if (disposed) return;
-    onState(event);
-  }).then((handle) => {
-    if (disposed) {
-      void handle.remove().catch(() => {
-      });
-    } else {
-      removeFn = handle.remove;
-    }
-  }).catch(() => {
-  });
-  return () => {
-    disposed = true;
-    if (removeFn) void removeFn().catch(() => {
-    });
-  };
-}
-async function requestNativeUnrestrictedBattery() {
-  if (!isNativeApp()) return false;
-  try {
-    const res = await AndroidAutomation.systemControl({ action: "battery_optimization_ignore" });
-    return Boolean(res == null ? void 0 : res.success);
-  } catch {
-    return false;
-  }
-}
-async function getNativeTorchInfo() {
-  const fallback = {
-    supported: false,
-    strengthSupported: false,
-    enabled: false,
-    level: 0,
-    maxLevel: 1,
-    defaultLevel: 1,
-    percent: 0
-  };
-  if (!isNativeApp()) return fallback;
-  try {
-    const res = await AndroidAutomation.getTorchInfo();
-    return {
-      supported: Boolean(res == null ? void 0 : res.supported),
-      strengthSupported: Boolean(res == null ? void 0 : res.strengthSupported),
-      enabled: Boolean(res == null ? void 0 : res.enabled),
-      level: typeof (res == null ? void 0 : res.level) === "number" ? res.level : 0,
-      maxLevel: typeof (res == null ? void 0 : res.maxLevel) === "number" ? Math.max(1, res.maxLevel) : 1,
-      defaultLevel: typeof (res == null ? void 0 : res.defaultLevel) === "number" ? Math.max(1, res.defaultLevel) : 1,
-      percent: typeof (res == null ? void 0 : res.percent) === "number" ? res.percent : 0,
-      message: res == null ? void 0 : res.message
-    };
-  } catch {
-    return fallback;
-  }
-}
-function subscribeNativeBackgroundCommands(onCommand) {
-  if (!isNativeApp()) return () => {
-  };
-  let disposed = false;
-  let removeFn = null;
-  void AndroidAutomation.addListener("nativeBackgroundCommand", (event) => {
-    if (disposed) return;
-    const text = String((event == null ? void 0 : event.command) || "").trim();
-    if (!text) return;
-    const meta = {
-      confidence: typeof (event == null ? void 0 : event.confidence) === "number" ? event.confidence : 0.75,
-      hasExplicitConfidence: Boolean(event == null ? void 0 : event.hasExplicitConfidence),
-      isLowConfidence: Boolean(event == null ? void 0 : event.isLowConfidence),
-      mediaActive: Boolean(event == null ? void 0 : event.mediaActive),
-      rawTranscript: typeof (event == null ? void 0 : event.rawTranscript) === "string" ? event.rawTranscript : void 0
-    };
-    onCommand(text, meta);
-  }).then((handle) => {
-    if (disposed) {
-      void handle.remove().catch(() => {
-      });
-    } else {
-      removeFn = handle.remove;
-    }
-  }).catch(() => {
-  });
-  return () => {
-    disposed = true;
-    if (removeFn) {
-      void removeFn().catch(() => {
-      });
-    }
-  };
-}
-function subscribeNativeAudioStream(onChunk) {
-  if (!isNativeApp()) return () => {
-  };
-  let disposed = false;
-  let removeFn = null;
-  void AndroidAutomation.addListener("nativeAudioStreamChunk", (event) => {
-    if (disposed) return;
-    const audioBase64 = typeof (event == null ? void 0 : event.audioBase64) === "string" ? event.audioBase64 : "";
-    if (!audioBase64) return;
-    onChunk({
-      audioBase64,
-      rms: typeof (event == null ? void 0 : event.rms) === "number" ? event.rms : 0,
-      mediaActive: Boolean(event == null ? void 0 : event.mediaActive),
-      assistantSpeaking: Boolean(event == null ? void 0 : event.assistantSpeaking),
-      activeSpeech: Boolean(event == null ? void 0 : event.activeSpeech)
-    });
-  }).then((handle) => {
-    if (disposed) {
-      void handle.remove().catch(() => {
-      });
-    } else {
-      removeFn = handle.remove;
-    }
-  }).catch(() => {
-  });
-  return () => {
-    disposed = true;
-    if (removeFn) {
-      void removeFn().catch(() => {
-      });
-    }
-  };
-}
-const TIER_MAP = {
-  take_camera_snapshot: "web",
-  get_gps_location: "web",
-  get_sensor_data: "web",
-  open_url: "web",
-  search_youtube: "android",
-  send_whatsapp: "android",
-  whatsapp_video_call: "android",
-  view_whatsapp_status: "android",
-  send_instagram: "android",
-  send_telegram: "android",
-  view_instagram_stories: "android",
-  control_story_status: "android",
-  make_call: "android",
-  send_sms: "android",
-  copy_to_clipboard: "web",
-  set_timer_alarm: "android",
-  set_alarm: "android",
-  open_android_app: "android",
-  close_android_app: "android",
-  clear_recent_apps: "android",
-  android_system_control: "android",
-  android_ui_automation: "android",
-  android_inspect_screen: "android",
-  run_android_os_action: "android",
-  open_pc_app: "pc_bridge",
-  close_pc_app: "pc_bridge",
-  window_control: "pc_bridge",
-  mouse_control: "pc_bridge",
-  system_control: "pc_bridge",
-  type_text: "pc_bridge",
-  press_hotkey: "pc_bridge",
-  pc_clipboard: "pc_bridge",
-  file_operation: "pc_bridge",
-  pc_inspect_screen: "pc_bridge",
-  take_pc_screenshot: "pc_bridge",
-  run_custom_script: "pc_bridge",
-  get_system_stats: "pc_bridge",
-  search_contacts: "web",
-  list_contacts: "web",
-  create_contact: "web",
-  delete_contact: "web",
-  set_assistant_language: "web",
-  save_navigation_guide: "web",
-  get_navigation_guides: "web"
-};
-const ACTION_DISPLAY_LABELS = {
-  take_camera_snapshot: "Capturing camera snapshot",
-  get_gps_location: "Reading GPS coordinates",
-  get_sensor_data: "Sampling motion sensors",
-  open_url: "Opening destination",
-  search_youtube: "Playing on YouTube",
-  send_whatsapp: "Sending WhatsApp message",
-  whatsapp_video_call: "Starting WhatsApp video call",
-  view_whatsapp_status: "Opening WhatsApp Status",
-  send_instagram: "Sending Instagram message",
-  send_telegram: "Sending Telegram message",
-  view_instagram_stories: "Opening Instagram Stories",
-  control_story_status: "Controlling Story / Status",
-  make_call: "Connecting phone call",
-  send_sms: "Opening native SMS composer",
-  copy_to_clipboard: "Copying to system clipboard",
-  set_timer_alarm: "Setting native clock timer/alarm",
-  set_alarm: "Setting native Android alarm",
-  open_android_app: "Launching native Android app",
-  close_android_app: "Closing recent Android app",
-  clear_recent_apps: "Clearing all recent apps (keeping JARVIS)",
-  android_system_control: "Running Android OS control",
-  android_ui_automation: "Automating Android screen interaction",
-  android_inspect_screen: "Reading live Android screen",
-  run_android_os_action: "Running Android OS control",
-  open_pc_app: "Launching PC application",
-  close_pc_app: "Closing PC application",
-  window_control: "Controlling PC window",
-  mouse_control: "Controlling PC mouse",
-  system_control: "Running PC system control",
-  type_text: "Typing on PC keyboard",
-  press_hotkey: "Pressing PC shortcut",
-  pc_clipboard: "Accessing PC clipboard",
-  file_operation: "Running PC file operation",
-  pc_inspect_screen: "Inspecting live PC screen",
-  take_pc_screenshot: "Capturing live PC screenshot",
-  run_custom_script: "Running PC terminal command",
-  get_system_stats: "Reading PC hardware telemetry",
-  search_contacts: "Searching Contacts",
-  list_contacts: "Opening Contacts",
-  create_contact: "Creating Contact",
-  delete_contact: "Deleting Contact",
-  set_assistant_language: "Updating language lock",
-  save_navigation_guide: "Saving learned navigation guide",
-  get_navigation_guides: "Recalling saved navigation guides"
-};
-function getAutomationTier(actionName) {
-  return TIER_MAP[actionName] || "web";
-}
-function formatActionDisplayLabel(actionName) {
-  return ACTION_DISPLAY_LABELS[actionName] || `Running ${actionName}`;
-}
-const VIDEO_CALL_INTENT_RE = /(?:\b(?:video\s*call|vdo\s*call|videocall|whatsapp\s*(?:video\s*)?call|wa\s*video(?:\s*call)?|call\s+(?:on|via)\s+whatsapp|vc)\b|(?:वीडियो\s*कॉल|ভিডিও\s*কল))/i;
-const EXPLICIT_AUDIO_ONLY_OVERRIDE_RE = /(?:\b(?:normal\s+(?:phone\s+)?call|audio\s*call|voice\s*call|video\s*call\s+(?:nahi|mat|na)|not\s+(?:a\s+)?video\s*call|no\s+video\s*call)\b|(?:की\s+जगह\s+(?:नॉर्मल|वॉइस|ऑडियो|सिंपल)\s*कॉल))/i;
-function shouldRedirectCallToWhatsAppVideo(userUtterance, args) {
-  const explicitVideoArg = (args == null ? void 0 : args.video) === true || String((args == null ? void 0 : args.call_type) || (args == null ? void 0 : args.callType) || (args == null ? void 0 : args.mode) || (args == null ? void 0 : args.type) || "").toLowerCase().includes("video");
-  if (explicitVideoArg) {
-    return true;
-  }
-  const text = (userUtterance || "").trim();
-  if (!text) return false;
-  if (!VIDEO_CALL_INTENT_RE.test(text)) return false;
-  if (EXPLICIT_AUDIO_ONLY_OVERRIDE_RE.test(text)) return false;
-  return true;
-}
-function isSensitiveBridgeAction(actionName, args) {
-  if (actionName === "close_android_app" || actionName === "clear_recent_apps" || actionName === "close_pc_app") {
-    return true;
-  }
-  if (actionName === "android_ui_automation") {
-    const act = String((args == null ? void 0 : args.action) || (args == null ? void 0 : args.command) || "").trim().toLowerCase().replace(/[\s-]+/g, "_");
-    if (act === "close_app" || act === "close_recent_app" || act === "clear_recent_apps" || act === "clear_all_apps") {
-      return true;
-    }
-  }
-  if (actionName === "run_custom_script") return true;
-  if (actionName === "delete_contact") return true;
-  if (actionName === "system_control") {
-    const cmd = String((args == null ? void 0 : args.command) || (args == null ? void 0 : args.action) || "").toLowerCase();
-    return cmd === "shutdown" || cmd === "restart" || cmd === "empty_recycle_bin" || cmd === "kill_process";
-  }
-  if (actionName === "file_operation") {
-    const op = String((args == null ? void 0 : args.operation) || "").trim().toLowerCase();
-    return op === "delete" || op === "trash" || op === "recycle";
-  }
-  return false;
-}
-const BRIDGE_HEALTH_CACHE_TTL_MS = 4e3;
-let cachedBridgeHealth = null;
-let inflightBridgeHealth = null;
-const verifiedSamePcLoopbackMap = /* @__PURE__ */ new Map();
-function invalidateBridgeHealthCache() {
-  cachedBridgeHealth = null;
-  verifiedSamePcLoopbackMap.clear();
-}
-function getHttpsLanLoopbackCandidate(baseUrl) {
-  if (isNativeApp() || typeof window === "undefined") return null;
-  if (window.location.protocol !== "https:") return null;
-  try {
-    const parsed = new URL(baseUrl);
-    if (parsed.protocol !== "http:") return null;
-    if (!isPrivateLanIpv4Host(parsed.hostname)) return null;
-    const port = parsed.port || "8765";
-    return {
-      lanHost: parsed.hostname,
-      loopbackOrigin: `http://127.0.0.1:${port}`
-    };
-  } catch {
-    return null;
-  }
-}
-async function rawBridgeHttpCall(options) {
-  if (isNativeApp()) {
-    try {
-      const res = await AndroidAutomation.bridgeHttpRequest({
-        url: options.url,
-        method: options.method,
-        ...options.token ? { token: options.token } : {},
-        ...options.body !== void 0 ? { body: options.body } : {},
-        timeoutMs: options.timeoutMs
-      });
-      if (res.status === 0) {
-        return {
-          ok: false,
-          status: 0,
-          text: "",
-          timeout: Boolean(res.timeout),
-          networkError: res.error || "Could not reach PC Bridge over Wi-Fi."
-        };
-      }
-      return {
-        ok: Boolean(res.success),
-        status: res.status,
-        text: res.body || ""
-      };
-    } catch (err) {
-      return {
-        ok: false,
-        status: 0,
-        text: "",
-        networkError: err instanceof Error ? err.message : "Native Android bridge transport error."
-      };
-    }
-  }
-  const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), options.timeoutMs);
-  try {
-    const headers = {};
-    if (options.method === "POST") {
-      headers["Content-Type"] = "application/json";
-    }
-    if (options.token) {
-      headers["X-Bridge-Token"] = options.token;
-    }
-    const res = await fetch(options.url, {
-      method: options.method,
-      headers,
-      signal: controller.signal,
-      ...options.method === "POST" ? { body: options.body ?? "{}" } : {}
-    });
-    const text = await res.text().catch(() => "");
-    return {
-      ok: res.ok,
-      status: res.status,
-      text
-    };
-  } catch (err) {
-    const isAbort = err instanceof Error && err.name === "AbortError";
-    return {
-      ok: false,
-      status: 0,
-      text: "",
-      timeout: isAbort,
-      networkError: err instanceof Error ? err.message : "Network error"
-    };
-  } finally {
-    window.clearTimeout(timer);
-  }
-}
-async function testLocalBridgeHealth(overrideUrl, overrideToken, options) {
-  const rawInput = (overrideUrl ?? getBridgeUrl()).trim();
-  const normalized = normalizeBridgeUrl(rawInput);
-  if (!normalized.ok) {
-    return {
-      online: false,
-      latencyMs: 1,
-      error: normalized.error || "Enter a valid Desktop Bridge URL."
-    };
-  }
-  const baseUrl = normalized.value;
-  const token = (overrideToken ?? getBridgeToken()).trim();
-  const cacheKey = `${baseUrl}|${token}`;
-  const forceFresh = (options == null ? void 0 : options.forceFresh) ?? overrideUrl !== void 0;
-  if (!forceFresh) {
-    if (cachedBridgeHealth && cachedBridgeHealth.key === cacheKey && Date.now() - cachedBridgeHealth.at < BRIDGE_HEALTH_CACHE_TTL_MS) {
-      return cachedBridgeHealth.result;
-    }
-    if (inflightBridgeHealth && inflightBridgeHealth.key === cacheKey) {
-      return inflightBridgeHealth.promise;
-    }
-  }
-  const probePromise = (async () => {
-    const started = performance.now();
-    try {
-      if (isNativeApp() && /^https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?$/i.test(baseUrl)) {
-        const fail = {
-          online: false,
-          latencyMs: 1,
-          normalizedUrl: baseUrl,
-          error: "Paste your PC Universal Address (e.g. http://192.168.1.x:8765) and Bridge Token shown by the PowerShell setup."
-        };
-        cachedBridgeHealth = { key: cacheKey, at: Date.now(), result: fail };
-        return fail;
-      }
-      const lanLoopbackCandidate = getHttpsLanLoopbackCandidate(baseUrl);
-      if (lanLoopbackCandidate) {
-        const localRes = await rawBridgeHttpCall({
-          url: `${lanLoopbackCandidate.loopbackOrigin}/health`,
-          method: "GET",
-          token,
-          timeoutMs: 2600
-        });
-        const latencyMs2 = Math.max(1, Math.round(performance.now() - started));
-        if (localRes.status === 401) {
-          const authFail = {
-            online: false,
-            latencyMs: latencyMs2,
-            normalizedUrl: baseUrl,
-            error: "Invalid Bridge Token — paste the exact Bridge Token printed by PowerShell."
-          };
-          cachedBridgeHealth = { key: cacheKey, at: Date.now(), result: authFail };
-          return authFail;
-        }
-        if (localRes.ok) {
-          const data2 = (() => {
-            try {
-              return JSON.parse(localRes.text);
-            } catch {
-              return {};
-            }
-          })();
-          const reportedIps = Array.isArray(data2.localIps) ? data2.localIps : [];
-          if (reportedIps.includes(lanLoopbackCandidate.lanHost)) {
-            verifiedSamePcLoopbackMap.set(baseUrl, lanLoopbackCandidate.loopbackOrigin);
-            const okResult2 = {
-              online: true,
-              latencyMs: latencyMs2,
-              platform: data2.platform || "Desktop OS",
-              hostname: data2.hostname,
-              version: data2.version || "4.2",
-              mcpEnabled: Boolean(data2.mcp),
-              capabilities: data2.capabilities,
-              localIps: reportedIps,
-              universalUrl: data2.universalUrl || baseUrl,
-              lanMode: Boolean(data2.lanMode),
-              routeMode: "same_pc_loopback",
-              normalizedUrl: baseUrl
-            };
-            cachedBridgeHealth = { key: cacheKey, at: Date.now(), result: okResult2 };
-            return okResult2;
-          }
-          verifiedSamePcLoopbackMap.delete(baseUrl);
-          const mismatchFail = {
-            online: false,
-            latencyMs: latencyMs2,
-            normalizedUrl: baseUrl,
-            error: reportedIps.length > 0 ? `This PC's active address is http://${reportedIps[0]}:${data2.port || 8765}, not ${baseUrl}. Use this PC's address or control remote PCs from the JARVIS Android APK.` : "Address points to another PC on the network. From an HTTPS website, use the JARVIS Android APK or an HTTPS tunnel for remote PCs."
-          };
-          cachedBridgeHealth = { key: cacheKey, at: Date.now(), result: mismatchFail };
-          return mismatchFail;
-        }
-        verifiedSamePcLoopbackMap.delete(baseUrl);
-        const offlineSamePc = {
-          online: false,
-          latencyMs: latencyMs2,
-          normalizedUrl: baseUrl,
-          error: localRes.timeout ? "Timed out reaching Desktop Bridge on this PC (2.6s)." : "Desktop Bridge is offline on this PC. Run the 1-line PowerShell setup above, then tap Test Bridge."
-        };
-        cachedBridgeHealth = { key: cacheKey, at: Date.now(), result: offlineSamePc };
-        return offlineSamePc;
-      }
-      const res = await rawBridgeHttpCall({
-        url: `${baseUrl}/health`,
-        method: "GET",
-        token,
-        timeoutMs: 3200
-      });
-      const latencyMs = Math.max(1, Math.round(performance.now() - started));
-      if (res.status === 401) {
-        const authFail = {
-          online: false,
-          latencyMs,
-          normalizedUrl: baseUrl,
-          error: "Invalid Bridge Token — paste the exact Bridge Token printed by PowerShell."
-        };
-        cachedBridgeHealth = { key: cacheKey, at: Date.now(), result: authFail };
-        return authFail;
-      }
-      if (!res.ok) {
-        const fail = {
-          online: false,
-          latencyMs,
-          normalizedUrl: baseUrl,
-          error: res.status > 0 ? `Bridge responded with HTTP ${res.status}.` : res.timeout ? "Timed out reaching PC Bridge. Make sure PC & phone are on the same Wi-Fi and Windows Firewall allows port 8765." : isNativeApp() ? "Could not reach PC Bridge over Wi-Fi. Confirm both devices are on the same Wi-Fi, the PC Bridge is running, and Windows Firewall allows port 8765." : "Desktop Bridge is offline. Run the 1-line PowerShell setup above on your PC."
-        };
-        cachedBridgeHealth = { key: cacheKey, at: Date.now(), result: fail };
-        return fail;
-      }
-      const data = (() => {
-        try {
-          return JSON.parse(res.text);
-        } catch {
-          return {};
-        }
-      })();
-      const okResult = {
-        online: true,
-        latencyMs,
-        platform: data.platform || "Desktop OS",
-        hostname: data.hostname,
-        version: data.version || "4.2",
-        mcpEnabled: Boolean(data.mcp),
-        capabilities: data.capabilities,
-        localIps: Array.isArray(data.localIps) ? data.localIps : void 0,
-        universalUrl: data.universalUrl,
-        lanMode: Boolean(data.lanMode),
-        routeMode: isNativeApp() ? "native_android_lan" : "direct",
-        normalizedUrl: baseUrl
-      };
-      cachedBridgeHealth = { key: cacheKey, at: Date.now(), result: okResult };
-      return okResult;
-    } finally {
-      if ((inflightBridgeHealth == null ? void 0 : inflightBridgeHealth.key) === cacheKey) {
-        inflightBridgeHealth = null;
-      }
-    }
-  })();
-  if (!forceFresh) {
-    inflightBridgeHealth = { key: cacheKey, promise: probePromise };
-  }
-  return probePromise;
-}
-const FAST_BRIDGE_ACTIONS = /* @__PURE__ */ new Set([
-  "mouse_control",
-  "press_hotkey",
-  "pc_clipboard",
-  "window_control",
-  "system_control",
-  "type_text",
-  "open_url"
-]);
-function getBridgeActionTimeoutMs(action) {
-  if (action === "run_custom_script") return 22e3;
-  if (FAST_BRIDGE_ACTIONS.has(action)) return 6500;
-  return 12e3;
-}
-function normalizeBridgeParams(action, params) {
-  const out = { ...params };
-  if (action === "open_pc_app" || action === "close_pc_app") {
-    const name = String(out.appName ?? out.app_name ?? out.app ?? "").trim();
-    if (name) out.appName = name;
-  } else if (action === "window_control") {
-    const op = String(out.operation ?? out.command ?? out.action ?? "list").trim();
-    out.operation = op;
-    out.command = op;
-  } else if (action === "mouse_control") {
-    const op = String(out.operation ?? out.action ?? "click").trim();
-    out.operation = op;
-    out.action = op;
-    if (out.to_x !== void 0 && out.toX === void 0) out.toX = out.to_x;
-    if (out.to_y !== void 0 && out.toY === void 0) out.toY = out.to_y;
-  } else if (action === "system_control") {
-    const cmd = String(out.command ?? out.action ?? out.operation ?? "").trim();
-    if (cmd) out.command = cmd;
-  } else if (action === "type_text") {
-    if (out.press_enter !== void 0 && out.pressEnter === void 0) {
-      out.pressEnter = Boolean(out.press_enter);
-    }
-  } else if (action === "file_operation") {
-    if (out.new_path !== void 0 && out.destination === void 0) {
-      out.destination = out.new_path;
-    }
-  }
-  return out;
-}
-async function executeBridgeCommand(action, params = {}) {
-  const normalized = normalizeBridgeUrl(getBridgeUrl());
-  const baseUrl = normalized.ok ? normalized.value : DEFAULT_LOCAL_BRIDGE_URL;
-  const token = getBridgeToken();
-  const normalizedParams = normalizeBridgeParams(action, params);
-  const timeoutMs = getBridgeActionTimeoutMs(action);
-  let targetOrigin = baseUrl;
-  const lanLoopbackCandidate = getHttpsLanLoopbackCandidate(baseUrl);
-  if (lanLoopbackCandidate) {
-    const cachedLoopback = verifiedSamePcLoopbackMap.get(baseUrl);
-    if (cachedLoopback) {
-      targetOrigin = cachedLoopback;
-    } else {
-      const verified = await testLocalBridgeHealth(baseUrl, token, { forceFresh: true });
-      if (!verified.online) {
-        return {
-          ok: false,
-          tier: "pc_bridge",
-          summary: verified.error || "Desktop Bridge is offline.",
-          response: { status: "offline", message: verified.error || "Desktop Bridge is offline." },
-          launchAction: {
-            uri: "#open_desktop_bridge_settings",
-            label: "Open Desktop Bridge Settings",
-            requiresTap: true,
-            actionType: "open_settings"
-          }
-        };
-      }
-      targetOrigin = verifiedSamePcLoopbackMap.get(baseUrl) || baseUrl;
-    }
-  }
-  const res = await rawBridgeHttpCall({
-    url: `${targetOrigin}/execute`,
-    method: "POST",
-    token,
-    body: JSON.stringify({ action, params: normalizedParams }),
-    timeoutMs
-  });
-  if (res.status === 0) {
-    invalidateBridgeHealthCache();
-    const offlineMsg = res.timeout ? `Desktop Bridge timed out running ${action}.` : isNativeApp() ? "Could not reach your PC Bridge over Wi-Fi. Confirm PC Bridge is running and both devices share the same Wi-Fi." : "Desktop Bridge is offline on port 8765. Run the 1-line PowerShell setup in Settings → Desktop PC Automation.";
-    return {
-      ok: false,
-      tier: "pc_bridge",
-      summary: offlineMsg,
-      response: { status: res.timeout ? "timeout" : "offline", message: offlineMsg },
-      launchAction: {
-        uri: "#open_desktop_bridge_settings",
-        label: "Open Desktop Bridge Settings",
-        requiresTap: true,
-        actionType: "open_settings"
-      }
-    };
-  }
-  const data = (() => {
-    try {
-      return JSON.parse(res.text);
-    } catch {
-      return {};
-    }
-  })();
-  if (!res.ok || data.status === "error") {
-    const errMsg = res.status === 401 ? "Invalid Bridge Token. Update your token in Settings → Desktop PC Automation." : data.message || `Bridge execution failed (HTTP ${res.status}).`;
-    return {
-      ok: false,
-      tier: "pc_bridge",
-      summary: errMsg,
-      response: { status: "error", message: errMsg }
-    };
-  }
-  const summary = data.message || `Executed ${action} on local PC.`;
-  return {
-    ok: true,
-    tier: "pc_bridge",
-    summary,
-    response: {
-      status: "success",
-      message: summary,
-      ...data.data ? { data: data.data } : {}
-    },
-    ...data.inlineImageBase64 ? { inlineImageBase64: data.inlineImageBase64 } : {}
-  };
-}
-async function fetchBridgeHardwareStats() {
-  var _a;
-  try {
-    const res = await executeBridgeCommand("get_system_stats", {});
-    if (!res.ok) return null;
-    const rawData = ((_a = res.response) == null ? void 0 : _a.data) || {};
-    const toNum = (v) => {
-      const n = typeof v === "number" ? v : typeof v === "string" ? Number(v) : NaN;
-      return Number.isFinite(n) ? Math.max(0, Math.round(n * 10) / 10) : null;
-    };
-    return {
-      cpuPercent: toNum(rawData.cpuPercent),
-      gpuPercent: toNum(rawData.gpuPercent),
-      ramPercent: toNum(rawData.ramPercent),
-      ramUsedGb: toNum(rawData.ramUsedGb),
-      ramTotalGb: toNum(rawData.ramTotalGb),
-      diskPercent: toNum(rawData.diskPercent),
-      batteryPercent: toNum(rawData.batteryPercent),
-      powerPlugged: typeof rawData.powerPlugged === "boolean" ? rawData.powerPlugged : void 0,
-      activeWindow: typeof rawData.activeWindow === "string" ? rawData.activeWindow : void 0,
-      updatedAt: Date.now()
-    };
-  } catch {
-    return null;
-  }
-}
-function buildJarvisSelfFallbackUrl(displayName) {
-  var _a;
-  const safeName = displayName.replace(/[^a-zA-Z0-9 ._-]/g, "").trim() || "App";
-  if (typeof window !== "undefined" && ((_a = window.location) == null ? void 0 : _a.origin)) {
-    return `${window.location.origin}/#app_not_installed=${encodeURIComponent(safeName)}`;
-  }
-  return `https://jarvis.local/#app_not_installed=${encodeURIComponent(safeName)}`;
-}
-function buildSafeBrowsableIntentUri(spec) {
-  if (spec.launchMode === "os_launcher_only") {
-    return null;
-  }
-  if (spec.launchMode === "direct_scheme") {
-    return spec.directUri || null;
-  }
-  if (!spec.scheme || !spec.packageName) {
-    return null;
-  }
-  const hostPath = spec.hostPath || "";
-  const fallbackEncoded = encodeURIComponent(buildJarvisSelfFallbackUrl(spec.displayName));
-  return `intent://${hostPath}#Intent;scheme=${spec.scheme};package=${spec.packageName};action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;S.browser_fallback_url=${fallbackEncoded};end`;
-}
-const KNOWN_ANDROID_APPS = {
-  whatsapp: {
-    displayName: "WhatsApp",
-    packageName: "com.whatsapp",
-    launchMode: "browsable_intent",
-    scheme: "whatsapp",
-    hostPath: "send?text="
-  },
-  "whatsapp business": {
-    displayName: "WhatsApp Business",
-    packageName: "com.whatsapp.w4b",
-    launchMode: "browsable_intent",
-    scheme: "whatsapp",
-    hostPath: "send?text="
-  },
-  youtube: {
-    displayName: "YouTube",
-    packageName: "com.google.android.youtube",
-    launchMode: "browsable_intent",
-    scheme: "vnd.youtube",
-    hostPath: "www.youtube.com/"
-  },
-  "youtube music": {
-    displayName: "YouTube Music",
-    packageName: "com.google.android.apps.youtube.music",
-    launchMode: "browsable_intent",
-    scheme: "vnd.youtube.music",
-    hostPath: "music.youtube.com/"
-  },
-  "yt music": {
-    displayName: "YouTube Music",
-    packageName: "com.google.android.apps.youtube.music",
-    launchMode: "browsable_intent",
-    scheme: "vnd.youtube.music",
-    hostPath: "music.youtube.com/"
-  },
-  spotify: {
-    displayName: "Spotify",
-    packageName: "com.spotify.music",
-    launchMode: "browsable_intent",
-    scheme: "spotify",
-    hostPath: "home"
-  },
-  instagram: {
-    displayName: "Instagram",
-    packageName: "com.instagram.android",
-    launchMode: "browsable_intent",
-    scheme: "instagram",
-    hostPath: "app"
-  },
-  telegram: {
-    displayName: "Telegram",
-    packageName: "org.telegram.messenger",
-    launchMode: "browsable_intent",
-    scheme: "tg",
-    hostPath: "open"
-  },
-  gmail: {
-    displayName: "Gmail",
-    packageName: "com.google.android.gm",
-    launchMode: "direct_scheme",
-    directUri: "intent://#Intent;action=android.intent.action.MAIN;category=android.intent.category.APP_EMAIL;end"
-  },
-  mail: {
-    displayName: "Gmail",
-    packageName: "com.google.android.gm",
-    launchMode: "direct_scheme",
-    directUri: "intent://#Intent;action=android.intent.action.MAIN;category=android.intent.category.APP_EMAIL;end"
-  },
-  chrome: {
-    displayName: "Chrome",
-    packageName: "com.android.chrome",
-    launchMode: "os_launcher_only"
-  },
-  calendar: {
-    displayName: "Calendar",
-    packageName: "com.google.android.calendar",
-    launchMode: "os_launcher_only"
-  },
-  clock: {
-    displayName: "Clock",
-    packageName: "com.google.android.deskclock",
-    launchMode: "direct_scheme",
-    directUri: "intent://#Intent;action=android.intent.action.SHOW_ALARMS;end"
-  },
-  alarm: {
-    displayName: "Clock & Alarms",
-    packageName: "com.google.android.deskclock",
-    launchMode: "direct_scheme",
-    directUri: "intent://#Intent;action=android.intent.action.SHOW_ALARMS;end"
-  },
-  alarms: {
-    displayName: "Clock & Alarms",
-    packageName: "com.google.android.deskclock",
-    launchMode: "direct_scheme",
-    directUri: "intent://#Intent;action=android.intent.action.SHOW_ALARMS;end"
-  },
-  "clock/alarms": {
-    displayName: "Clock & Alarms",
-    packageName: "com.google.android.deskclock",
-    launchMode: "direct_scheme",
-    directUri: "intent://#Intent;action=android.intent.action.SHOW_ALARMS;end"
-  },
-  calculator: {
-    displayName: "Calculator",
-    packageName: "com.google.android.calculator",
-    launchMode: "direct_scheme",
-    directUri: "intent://#Intent;action=android.intent.action.MAIN;category=android.intent.category.APP_CALCULATOR;end"
-  },
-  camera: {
-    displayName: "Camera",
-    packageName: "com.android.camera",
-    launchMode: "direct_scheme",
-    directUri: "intent://#Intent;action=android.media.action.STILL_IMAGE_CAMERA;end"
-  },
-  settings: {
-    displayName: "Settings",
-    packageName: "com.android.settings",
-    launchMode: "direct_scheme",
-    directUri: "intent://#Intent;action=android.settings.SETTINGS;end"
-  },
-  messages: {
-    displayName: "Messages",
-    packageName: "com.google.android.apps.messaging",
-    launchMode: "direct_scheme",
-    directUri: "smsto:"
-  },
-  sms: {
-    displayName: "Messages",
-    packageName: "com.google.android.apps.messaging",
-    launchMode: "direct_scheme",
-    directUri: "smsto:"
-  },
-  phone: {
-    displayName: "Phone",
-    packageName: "com.google.android.dialer",
-    launchMode: "direct_scheme",
-    directUri: "tel:"
-  },
-  dialer: {
-    displayName: "Phone",
-    packageName: "com.google.android.dialer",
-    launchMode: "direct_scheme",
-    directUri: "tel:"
-  },
-  contacts: {
-    displayName: "Contacts",
-    packageName: "com.google.android.contacts",
-    launchMode: "direct_scheme",
-    directUri: "intent://#Intent;action=android.intent.action.MAIN;category=android.intent.category.APP_CONTACTS;end"
-  },
-  photos: {
-    displayName: "Google Photos",
-    packageName: "com.google.android.apps.photos",
-    launchMode: "os_launcher_only"
-  },
-  "google photos": {
-    displayName: "Google Photos",
-    packageName: "com.google.android.apps.photos",
-    launchMode: "os_launcher_only"
-  },
-  gallery: {
-    displayName: "Gallery",
-    packageName: "com.google.android.apps.photos",
-    launchMode: "direct_scheme",
-    directUri: "intent://#Intent;action=android.intent.action.MAIN;category=android.intent.category.APP_GALLERY;end"
-  },
-  files: {
-    displayName: "Files",
-    packageName: "com.google.android.apps.nbu.files",
-    launchMode: "os_launcher_only"
-  },
-  "file manager": {
-    displayName: "Files",
-    packageName: "com.google.android.apps.nbu.files",
-    launchMode: "os_launcher_only"
-  },
-  drive: {
-    displayName: "Google Drive",
-    packageName: "com.google.android.apps.docs",
-    launchMode: "os_launcher_only"
-  },
-  "google drive": {
-    displayName: "Google Drive",
-    packageName: "com.google.android.apps.docs",
-    launchMode: "os_launcher_only"
-  },
-  keep: {
-    displayName: "Google Keep",
-    packageName: "com.google.android.keep",
-    launchMode: "os_launcher_only"
-  },
-  notes: {
-    displayName: "Notes",
-    packageName: "com.google.android.keep",
-    launchMode: "os_launcher_only"
-  },
-  netflix: {
-    displayName: "Netflix",
-    packageName: "com.netflix.mediaclient",
-    launchMode: "browsable_intent",
-    scheme: "nflx",
-    hostPath: "browse"
-  },
-  "prime video": {
-    displayName: "Prime Video",
-    packageName: "com.amazon.avod.thirdpartyclient",
-    launchMode: "browsable_intent",
-    scheme: "primevideo",
-    hostPath: ""
-  },
-  hotstar: {
-    displayName: "JioHotstar",
-    packageName: "in.startv.hotstar",
-    launchMode: "browsable_intent",
-    scheme: "hotstar",
-    hostPath: ""
-  },
-  jiohotstar: {
-    displayName: "JioHotstar",
-    packageName: "in.startv.hotstar",
-    launchMode: "browsable_intent",
-    scheme: "hotstar",
-    hostPath: ""
-  },
-  jiocinema: {
-    displayName: "JioCinema",
-    packageName: "com.jio.media.ondemand",
-    launchMode: "os_launcher_only"
-  },
-  facebook: {
-    displayName: "Facebook",
-    packageName: "com.facebook.katana",
-    launchMode: "browsable_intent",
-    scheme: "fb",
-    hostPath: "feed"
-  },
-  messenger: {
-    displayName: "Messenger",
-    packageName: "com.facebook.orca",
-    launchMode: "browsable_intent",
-    scheme: "fb-messenger",
-    hostPath: ""
-  },
-  twitter: {
-    displayName: "X",
-    packageName: "com.twitter.android",
-    launchMode: "browsable_intent",
-    scheme: "twitter",
-    hostPath: "timeline"
-  },
-  x: {
-    displayName: "X",
-    packageName: "com.twitter.android",
-    launchMode: "browsable_intent",
-    scheme: "twitter",
-    hostPath: "timeline"
-  },
-  snapchat: {
-    displayName: "Snapchat",
-    packageName: "com.snapchat.android",
-    launchMode: "browsable_intent",
-    scheme: "snapchat",
-    hostPath: ""
-  },
-  linkedin: {
-    displayName: "LinkedIn",
-    packageName: "com.linkedin.android",
-    launchMode: "browsable_intent",
-    scheme: "linkedin",
-    hostPath: "feed"
-  },
-  discord: {
-    displayName: "Discord",
-    packageName: "com.discord",
-    launchMode: "browsable_intent",
-    scheme: "discord",
-    hostPath: ""
-  },
-  reddit: {
-    displayName: "Reddit",
-    packageName: "com.reddit.frontpage",
-    launchMode: "browsable_intent",
-    scheme: "reddit",
-    hostPath: ""
-  },
-  threads: {
-    displayName: "Threads",
-    packageName: "com.instagram.barcelona",
-    launchMode: "browsable_intent",
-    scheme: "barcelona",
-    hostPath: ""
-  },
-  gpay: {
-    displayName: "Google Pay",
-    packageName: "com.google.android.apps.nbu.paisa.user",
-    launchMode: "browsable_intent",
-    scheme: "tez",
-    hostPath: "upi"
-  },
-  "google pay": {
-    displayName: "Google Pay",
-    packageName: "com.google.android.apps.nbu.paisa.user",
-    launchMode: "browsable_intent",
-    scheme: "tez",
-    hostPath: "upi"
-  },
-  phonepe: {
-    displayName: "PhonePe",
-    packageName: "com.phonepe.app",
-    launchMode: "browsable_intent",
-    scheme: "phonepe",
-    hostPath: "pay"
-  },
-  paytm: {
-    displayName: "Paytm",
-    packageName: "net.one97.paytm",
-    launchMode: "browsable_intent",
-    scheme: "paytmmp",
-    hostPath: ""
-  },
-  cred: {
-    displayName: "CRED",
-    packageName: "com.dreamplug.androidapp",
-    launchMode: "browsable_intent",
-    scheme: "credpay",
-    hostPath: ""
-  },
-  amazon: {
-    displayName: "Amazon",
-    packageName: "in.amazon.mShop.android.shopping",
-    launchMode: "browsable_intent",
-    scheme: "com.amazon.mobile.shopping",
-    hostPath: ""
-  },
-  flipkart: {
-    displayName: "Flipkart",
-    packageName: "com.flipkart.android",
-    launchMode: "browsable_intent",
-    scheme: "flipkart",
-    hostPath: ""
-  },
-  myntra: {
-    displayName: "Myntra",
-    packageName: "com.myntra.android",
-    launchMode: "browsable_intent",
-    scheme: "myntra",
-    hostPath: ""
-  },
-  meesho: {
-    displayName: "Meesho",
-    packageName: "com.meesho.supply",
-    launchMode: "browsable_intent",
-    scheme: "meesho",
-    hostPath: ""
-  },
-  swiggy: {
-    displayName: "Swiggy",
-    packageName: "in.swiggy.android",
-    launchMode: "browsable_intent",
-    scheme: "swiggy",
-    hostPath: ""
-  },
-  zomato: {
-    displayName: "Zomato",
-    packageName: "com.application.zomato",
-    launchMode: "browsable_intent",
-    scheme: "zomato",
-    hostPath: ""
-  },
-  blinkit: {
-    displayName: "Blinkit",
-    packageName: "com.grofers.customerapp",
-    launchMode: "browsable_intent",
-    scheme: "grofers",
-    hostPath: ""
-  },
-  zepto: {
-    displayName: "Zepto",
-    packageName: "com.zeptoconsumerapp",
-    launchMode: "browsable_intent",
-    scheme: "zepto",
-    hostPath: ""
-  },
-  uber: {
-    displayName: "Uber",
-    packageName: "com.ubercab",
-    launchMode: "browsable_intent",
-    scheme: "uber",
-    hostPath: ""
-  },
-  ola: {
-    displayName: "Ola",
-    packageName: "com.olacabs.customer",
-    launchMode: "browsable_intent",
-    scheme: "olacabs",
-    hostPath: ""
-  },
-  rapido: {
-    displayName: "Rapido",
-    packageName: "com.rapido.passenger",
-    launchMode: "browsable_intent",
-    scheme: "rapido",
-    hostPath: ""
-  },
-  truecaller: {
-    displayName: "Truecaller",
-    packageName: "com.truecaller",
-    launchMode: "browsable_intent",
-    scheme: "truecaller",
-    hostPath: ""
-  },
-  chatgpt: {
-    displayName: "ChatGPT",
-    packageName: "com.openai.chatgpt",
-    launchMode: "os_launcher_only"
-  },
-  vlc: {
-    displayName: "VLC",
-    packageName: "org.videolan.vlc",
-    launchMode: "os_launcher_only"
-  },
-  "play store": {
-    displayName: "Play Store",
-    packageName: "com.android.vending",
-    launchMode: "direct_scheme",
-    directUri: "market://details?id=com.android.vending"
-  },
-  bgmi: {
-    displayName: "BGMI",
-    packageName: "com.pubg.imobile",
-    launchMode: "os_launcher_only"
-  },
-  "battlegrounds mobile india": {
-    displayName: "BGMI",
-    packageName: "com.pubg.imobile",
-    launchMode: "os_launcher_only"
-  },
-  pubg: {
-    displayName: "BGMI",
-    packageName: "com.pubg.imobile",
-    launchMode: "os_launcher_only"
-  },
-  "free fire": {
-    displayName: "Free Fire MAX",
-    packageName: "com.dts.freefiremax",
-    launchMode: "os_launcher_only"
-  },
-  "free fire max": {
-    displayName: "Free Fire MAX",
-    packageName: "com.dts.freefiremax",
-    launchMode: "os_launcher_only"
-  },
-  codm: {
-    displayName: "Call of Duty Mobile",
-    packageName: "com.activision.callofduty.shooter",
-    launchMode: "os_launcher_only"
-  },
-  "call of duty": {
-    displayName: "Call of Duty Mobile",
-    packageName: "com.activision.callofduty.shooter",
-    launchMode: "os_launcher_only"
-  },
-  "clash of clans": {
-    displayName: "Clash of Clans",
-    packageName: "com.supercell.clashofclans",
-    launchMode: "os_launcher_only"
-  },
-  jiotv: {
-    displayName: "JioTV",
-    packageName: "com.jio.jioplay.tv",
-    launchMode: "browsable_intent",
-    scheme: "jiotv",
-    hostPath: ""
-  },
-  jiosaavn: {
-    displayName: "JioSaavn",
-    packageName: "com.jio.media.jiobeats",
-    launchMode: "browsable_intent",
-    scheme: "jiosaavn",
-    hostPath: ""
-  },
-  "mx player": {
-    displayName: "MX Player",
-    packageName: "com.mxtech.videoplayer.ad",
-    launchMode: "os_launcher_only"
-  },
-  brave: {
-    displayName: "Brave",
-    packageName: "com.brave.browser",
-    launchMode: "os_launcher_only"
-  },
-  firefox: {
-    displayName: "Firefox",
-    packageName: "org.mozilla.firefox",
-    launchMode: "os_launcher_only"
-  },
-  digilocker: {
-    displayName: "DigiLocker",
-    packageName: "com.digilocker.android",
-    launchMode: "os_launcher_only"
-  },
-  irctc: {
-    displayName: "IRCTC Rail Connect",
-    packageName: "cris.org.in.prs.ima",
-    launchMode: "os_launcher_only"
-  },
-  makemytrip: {
-    displayName: "MakeMyTrip",
-    packageName: "com.makemytrip",
-    launchMode: "browsable_intent",
-    scheme: "mmt",
-    hostPath: ""
-  },
-  bookmyshow: {
-    displayName: "BookMyShow",
-    packageName: "com.bt.bms",
-    launchMode: "browsable_intent",
-    scheme: "bms",
-    hostPath: ""
-  },
-  nykaa: {
-    displayName: "Nykaa",
-    packageName: "com.fsn.nykaa",
-    launchMode: "browsable_intent",
-    scheme: "nykaa",
-    hostPath: ""
-  },
-  ajio: {
-    displayName: "AJIO",
-    packageName: "com.ril.ajio",
-    launchMode: "browsable_intent",
-    scheme: "ajio",
-    hostPath: ""
-  },
-  groww: {
-    displayName: "Groww",
-    packageName: "com.nextbillion.groww",
-    launchMode: "browsable_intent",
-    scheme: "groww",
-    hostPath: ""
-  },
-  kite: {
-    displayName: "Zerodha Kite",
-    packageName: "com.zerodha.kite3",
-    launchMode: "browsable_intent",
-    scheme: "kite",
-    hostPath: ""
-  },
-  zerodha: {
-    displayName: "Zerodha Kite",
-    packageName: "com.zerodha.kite3",
-    launchMode: "browsable_intent",
-    scheme: "kite",
-    hostPath: ""
-  },
-  // Travel, Trains, Drones, Automation, Video/Photo Editors, Telecom & Popular Indian/Global Apps
-  "where is my train": {
-    displayName: "Where is my Train",
-    packageName: "com.whereismytrain.android",
-    launchMode: "os_launcher_only"
-  },
-  "dji mimo": {
-    displayName: "DJI Mimo",
-    packageName: "dji.mimo",
-    launchMode: "os_launcher_only"
-  },
-  "dji fly": {
-    displayName: "DJI Fly",
-    packageName: "dji.go.v5",
-    launchMode: "os_launcher_only"
-  },
-  ixigo: {
-    displayName: "ixigo Trains",
-    packageName: "com.ixigo.train.ixitrain",
-    launchMode: "os_launcher_only"
-  },
-  confirmtkt: {
-    displayName: "ConfirmTkt",
-    packageName: "com.confirmtkt.lite",
-    launchMode: "os_launcher_only"
-  },
-  redbus: {
-    displayName: "redBus",
-    packageName: "in.redbus.android",
-    launchMode: "os_launcher_only"
-  },
-  "google maps": {
-    displayName: "Google Maps",
-    packageName: "com.google.android.apps.maps",
-    launchMode: "browsable_intent",
-    scheme: "geo",
-    hostPath: "0,0"
-  },
-  maps: {
-    displayName: "Google Maps",
-    packageName: "com.google.android.apps.maps",
-    launchMode: "browsable_intent",
-    scheme: "geo",
-    hostPath: "0,0"
-  },
-  "google translate": {
-    displayName: "Google Translate",
-    packageName: "com.google.android.apps.translate",
-    launchMode: "os_launcher_only"
-  },
-  translate: {
-    displayName: "Google Translate",
-    packageName: "com.google.android.apps.translate",
-    launchMode: "os_launcher_only"
-  },
-  "google lens": {
-    displayName: "Google Lens",
-    packageName: "com.google.ar.lens",
-    launchMode: "os_launcher_only"
-  },
-  "google docs": {
-    displayName: "Google Docs",
-    packageName: "com.google.android.apps.docs.editors.docs",
-    launchMode: "os_launcher_only"
-  },
-  "google sheets": {
-    displayName: "Google Sheets",
-    packageName: "com.google.android.apps.docs.editors.sheets",
-    launchMode: "os_launcher_only"
-  },
-  "google meet": {
-    displayName: "Google Meet",
-    packageName: "com.google.android.apps.tachyon",
-    launchMode: "os_launcher_only"
-  },
-  meet: {
-    displayName: "Google Meet",
-    packageName: "com.google.android.apps.tachyon",
-    launchMode: "os_launcher_only"
-  },
-  zoom: {
-    displayName: "Zoom",
-    packageName: "us.zoom.videomeetings",
-    launchMode: "os_launcher_only"
-  },
-  teams: {
-    displayName: "Microsoft Teams",
-    packageName: "com.microsoft.teams",
-    launchMode: "os_launcher_only"
-  },
-  capcut: {
-    displayName: "CapCut",
-    packageName: "com.lemon.lvoverseas",
-    launchMode: "os_launcher_only"
-  },
-  vn: {
-    displayName: "VN Video Editor",
-    packageName: "com.frontrow.vlog",
-    launchMode: "os_launcher_only"
-  },
-  canva: {
-    displayName: "Canva",
-    packageName: "com.canva.editor",
-    launchMode: "os_launcher_only"
-  },
-  inshot: {
-    displayName: "InShot",
-    packageName: "com.camerasideas.instashot",
-    launchMode: "os_launcher_only"
-  },
-  snapseed: {
-    displayName: "Snapseed",
-    packageName: "com.niksoftware.snapseed",
-    launchMode: "os_launcher_only"
-  },
-  lightroom: {
-    displayName: "Adobe Lightroom",
-    packageName: "com.adobe.lrmobile",
-    launchMode: "os_launcher_only"
-  },
-  picsart: {
-    displayName: "Picsart",
-    packageName: "com.picsart.studio",
-    launchMode: "os_launcher_only"
-  },
-  myjio: {
-    displayName: "MyJio",
-    packageName: "com.jio.myjio",
-    launchMode: "os_launcher_only"
-  },
-  airtel: {
-    displayName: "Airtel Thanks",
-    packageName: "com.myairtelapp",
-    launchMode: "os_launcher_only"
-  },
-  vi: {
-    displayName: "Vi App",
-    packageName: "com.mventus.selfcare.activity",
-    launchMode: "os_launcher_only"
-  },
-  bharatpe: {
-    displayName: "BharatPe",
-    packageName: "com.bharatpe.app",
-    launchMode: "os_launcher_only"
-  },
-  "sbi yono": {
-    displayName: "YONO SBI",
-    packageName: "com.sbi.lotusintouch",
-    launchMode: "os_launcher_only"
-  },
-  hdfc: {
-    displayName: "HDFC Bank",
-    packageName: "com.snapwork.hdfc",
-    launchMode: "os_launcher_only"
-  },
-  notion: {
-    displayName: "Notion",
-    packageName: "notion.id",
-    launchMode: "os_launcher_only"
-  },
-  duolingo: {
-    displayName: "Duolingo",
-    packageName: "com.duolingo",
-    launchMode: "os_launcher_only"
-  },
-  shazam: {
-    displayName: "Shazam",
-    packageName: "com.shazam.android",
-    launchMode: "os_launcher_only"
-  },
-  edge: {
-    displayName: "Microsoft Edge",
-    packageName: "com.microsoft.emmx",
-    launchMode: "os_launcher_only"
-  },
-  opera: {
-    displayName: "Opera",
-    packageName: "com.opera.browser",
-    launchMode: "os_launcher_only"
-  },
-  roblox: {
-    displayName: "Roblox",
-    packageName: "com.roblox.client",
-    launchMode: "os_launcher_only"
-  },
-  "subway surfers": {
-    displayName: "Subway Surfers",
-    packageName: "com.kiloo.subwaysurf",
-    launchMode: "os_launcher_only"
-  },
-  "ludo king": {
-    displayName: "Ludo King",
-    packageName: "com.ludo.king",
-    launchMode: "os_launcher_only"
-  },
-  sonyliv: {
-    displayName: "SonyLIV",
-    packageName: "com.sonyliv",
-    launchMode: "os_launcher_only"
-  },
-  zee5: {
-    displayName: "ZEE5",
-    packageName: "com.graymatrix.did",
-    launchMode: "os_launcher_only"
-  },
-  bigbasket: {
-    displayName: "BigBasket",
-    packageName: "com.bigbasket.mobileapp",
-    launchMode: "os_launcher_only"
-  },
-  "1mg": {
-    displayName: "Tata 1mg",
-    packageName: "com.aranoah.healthkart.plus",
-    launchMode: "os_launcher_only"
-  },
-  netmeds: {
-    displayName: "Netmeds",
-    packageName: "com.NetmedsMarketplace.Netmeds",
-    launchMode: "os_launcher_only"
-  },
-  umang: {
-    displayName: "UMANG",
-    packageName: "in.gov.umang.negd.g2c",
-    launchMode: "os_launcher_only"
-  },
-  mparivahan: {
-    displayName: "NextGen mParivahan",
-    packageName: "com.nic.mparivahan",
-    launchMode: "os_launcher_only"
-  },
-  "google chrome": {
-    displayName: "Chrome",
-    packageName: "com.android.chrome",
-    launchMode: "os_launcher_only"
-  }
-};
-const SHORTHAND_APP_ALIASES = {
-  insta: "instagram",
-  ig: "instagram",
-  wp: "whatsapp",
-  wa: "whatsapp",
-  yt: "youtube",
-  calc: "calculator",
-  cam: "camera",
-  tele: "telegram",
-  tg: "telegram",
-  fb: "facebook",
-  snap: "snapchat",
-  playstore: "play store",
-  "google play": "play store",
-  "bgmi game": "bgmi",
-  ff: "free fire",
-  coc: "clash of clans",
-  cod: "codm",
-  mmt: "makemytrip",
-  bms: "bookmyshow",
-  // Common Hinglish & voice-recognition spellings
-  "where is train": "where is my train",
-  "where is the train": "where is my train",
-  whereismytrain: "where is my train",
-  "train app": "where is my train",
-  "train status": "where is my train",
-  "dji memo": "dji mimo",
-  djimimo: "dji mimo",
-  djimemo: "dji mimo",
-  dji: "dji mimo",
-  "irctc rail connect": "irctc",
-  "rail connect": "irctc",
-  "airtel thanks": "airtel",
-  "my jio": "myjio",
-  jio: "myjio",
-  yono: "sbi yono",
-  "yono sbi": "sbi yono",
-  "vn editor": "vn",
-  "vn video editor": "vn",
-  "tata 1mg": "1mg",
-  parivahan: "mparivahan",
-  "sony liv": "sonyliv",
-  ludo: "ludo king",
-  "confirm ticket": "confirmtkt"
-};
-const NORMALIZED_APP_INDEX = /* @__PURE__ */ new Map();
-for (const [k, spec] of Object.entries(KNOWN_ANDROID_APPS)) {
-  NORMALIZED_APP_INDEX.set(k, { key: k, spec });
-  const compact = k.replace(/\s+/g, "");
-  if (!NORMALIZED_APP_INDEX.has(compact)) {
-    NORMALIZED_APP_INDEX.set(compact, { key: k, spec });
-  }
-}
-for (const [alias, target] of Object.entries(SHORTHAND_APP_ALIASES)) {
-  const spec = KNOWN_ANDROID_APPS[target];
-  if (spec) {
-    NORMALIZED_APP_INDEX.set(alias, { key: target, spec });
-  }
-}
-const HINGLISH_PHONE_FILLER_RE = /\b((mere|apne|is|mera|apna)\s+(phone|mobile)\s+(me|mein|mai|pe|par|se|ka|ke|ki)|(phone|mobile)\s+(me|mein|mai|pe|par|se|ka|ke|ki)|on\s+my\s+phone|in\s+my\s+phone|from\s+my\s+phone|on\s+phone|my\s+phone|on\s+my\s+mobile|in\s+my\s+mobile)\b/g;
-const COMMAND_FILLER_RE = /\b(open|launch|start|kholo|khol\s+do|chalu\s+karo|chalao|karo|please|jarvis|app|application|android|mobile|native|game)\b/g;
-function findKnownAndroidApp(rawAppName) {
-  const lowerRaw = rawAppName.trim().toLowerCase();
-  if (!lowerRaw) return null;
-  const exact = NORMALIZED_APP_INDEX.get(lowerRaw);
-  if (exact) return exact;
-  const cleaned = lowerRaw.replace(HINGLISH_PHONE_FILLER_RE, " ").replace(COMMAND_FILLER_RE, " ").replace(/\s+/g, " ").trim();
-  if (cleaned) {
-    const directCleaned = NORMALIZED_APP_INDEX.get(cleaned) || NORMALIZED_APP_INDEX.get(cleaned.replace(/\s+/g, ""));
-    if (directCleaned) return directCleaned;
-    const tokens = cleaned.split(" ");
-    if (tokens.length > 1) {
-      for (const token of tokens) {
-        if (token === "phone" || token === "dialer" || token.length < 2) continue;
-        const match = NORMALIZED_APP_INDEX.get(token);
-        if (match) return match;
-      }
-    }
-  }
-  return null;
-}
-function rescueTargetAppFromUtterance(rawAppName, userUtterance) {
-  const cleanedRaw = rawAppName.trim();
-  const lowerRaw = cleanedRaw.toLowerCase();
-  if (!userUtterance || lowerRaw !== "phone" && lowerRaw !== "dialer" && lowerRaw !== "phone app") {
-    return cleanedRaw;
-  }
-  const strippedUtterance = userUtterance.toLowerCase().replace(HINGLISH_PHONE_FILLER_RE, " ").replace(COMMAND_FILLER_RE, " ").replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
-  if (!strippedUtterance) return cleanedRaw;
-  const known = findKnownAndroidApp(strippedUtterance);
-  if (known && known.key !== "phone" && known.key !== "dialer") {
-    return known.spec.displayName;
-  }
-  return cleanedRaw;
-}
-const ANDROID_SETTINGS_INTENTS = {
-  settings: "intent://#Intent;action=android.settings.SETTINGS;end",
-  wifi_settings: "intent://#Intent;action=android.settings.WIFI_SETTINGS;end",
-  wifi: "intent://#Intent;action=android.settings.WIFI_SETTINGS;end",
-  bluetooth_settings: "intent://#Intent;action=android.settings.BLUETOOTH_SETTINGS;end",
-  bluetooth: "intent://#Intent;action=android.settings.BLUETOOTH_SETTINGS;end",
-  display_settings: "intent://#Intent;action=android.settings.DISPLAY_SETTINGS;end",
-  brightness_settings: "intent://#Intent;action=android.settings.DISPLAY_SETTINGS;end",
-  sound_settings: "intent://#Intent;action=android.settings.SOUND_SETTINGS;end",
-  location_settings: "intent://#Intent;action=android.settings.LOCATION_SOURCE_SETTINGS;end",
-  battery_settings: "intent://#Intent;action=android.intent.action.POWER_USAGE_SUMMARY;end",
-  hotspot_settings: "intent://#Intent;action=android.settings.WIRELESS_SETTINGS;end",
-  dnd_settings: "intent://#Intent;action=android.settings.ZEN_MODE_PRIORITY_SETTINGS;end",
-  airplane_settings: "intent://#Intent;action=android.settings.AIRPLANE_MODE_SETTINGS;end",
-  nfc_settings: "intent://#Intent;action=android.settings.NFC_SETTINGS;end",
-  cast_settings: "intent://#Intent;action=android.settings.CAST_SETTINGS;end"
-};
-let lastTriggeredUri = "";
-let lastTriggeredAt = 0;
-function triggerExternalLink(url, newTab = true) {
-  const now = Date.now();
-  if (url === lastTriggeredUri && now - lastTriggeredAt < 450) {
-    return;
-  }
-  lastTriggeredUri = url;
-  lastTriggeredAt = now;
-  const isNativeScheme = isSafeNativeLaunchUri(url);
-  const a = document.createElement("a");
-  a.href = url;
-  if (newTab && !isNativeScheme) {
-    a.target = "_blank";
-    a.rel = "noopener noreferrer";
-  }
-  a.style.display = "none";
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-}
-function matchNativeAppFromUrl(rawUrl) {
-  const normalized = /^https?:\/\//i.test(rawUrl.trim()) ? rawUrl.trim() : `https://${rawUrl.trim()}`;
-  try {
-    const parsed = new URL(normalized);
-    const host = parsed.hostname.toLowerCase().replace(/^www\./, "").replace(/^m\./, "");
-    if (host === "youtube.com" || host === "youtu.be") {
-      if (parsed.pathname.startsWith("/results")) {
-        const q = parsed.searchParams.get("search_query") || parsed.searchParams.get("q") || "";
-        if (q.trim()) return { type: "youtube_search", query: q.trim() };
-      }
-      if (host === "youtu.be" && parsed.pathname.length > 1) {
-        const vid = parsed.pathname.slice(1).split("/")[0];
-        if (vid) return { type: "youtube_video", videoId: vid };
-      }
-      if (parsed.pathname === "/watch") {
-        const vid = parsed.searchParams.get("v");
-        if (vid) return { type: "youtube_video", videoId: vid };
-      }
-      if (parsed.pathname.startsWith("/shorts/")) {
-        const vid = parsed.pathname.replace("/shorts/", "").split("/")[0];
-        if (vid) return { type: "youtube_video", videoId: vid };
-      }
-      return { type: "app", appName: "youtube" };
-    }
-    if (host === "music.youtube.com") return { type: "app", appName: "youtube music" };
-    if (host.includes("instagram.com")) return { type: "app", appName: "instagram" };
-    if (host.includes("whatsapp.com") || host === "wa.me") return { type: "app", appName: "whatsapp" };
-    if (host.includes("spotify.com")) return { type: "app", appName: "spotify" };
-    if (host === "mail.google.com" || host === "gmail.com") return { type: "app", appName: "gmail" };
-    if (host.includes("telegram.org") || host === "t.me") return { type: "app", appName: "telegram" };
-    if (host.includes("netflix.com")) return { type: "app", appName: "netflix" };
-    if (host.includes("primevideo.com")) return { type: "app", appName: "prime video" };
-    if (host.includes("hotstar.com") || host.includes("jiohotstar.com")) return { type: "app", appName: "jiohotstar" };
-    if (host.includes("facebook.com")) return { type: "app", appName: "facebook" };
-    if (host === "twitter.com" || host === "x.com") return { type: "app", appName: "x" };
-    if (host.includes("snapchat.com")) return { type: "app", appName: "snapchat" };
-    if (host.includes("linkedin.com")) return { type: "app", appName: "linkedin" };
-    if (host.includes("discord.com")) return { type: "app", appName: "discord" };
-    if (host.includes("reddit.com")) return { type: "app", appName: "reddit" };
-    if (host.includes("amazon.in") || host.includes("amazon.com")) return { type: "app", appName: "amazon" };
-    if (host.includes("flipkart.com")) return { type: "app", appName: "flipkart" };
-    if (host.includes("myntra.com")) return { type: "app", appName: "myntra" };
-    if (host.includes("meesho.com")) return { type: "app", appName: "meesho" };
-    if (host.includes("swiggy.com")) return { type: "app", appName: "swiggy" };
-    if (host.includes("zomato.com")) return { type: "app", appName: "zomato" };
-    if (host.includes("uber.com")) return { type: "app", appName: "uber" };
-    if (host.includes("olacabs.com")) return { type: "app", appName: "ola" };
-    if (host === "play.google.com") return { type: "app", appName: "play store" };
-  } catch {
-  }
-  return null;
-}
-async function captureCameraSnapshotBase64() {
-  var _a;
-  if (!((_a = navigator.mediaDevices) == null ? void 0 : _a.getUserMedia)) {
-    return { ok: false, error: "Camera API is not available in this browser." };
-  }
-  let stream = null;
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
-      audio: false
-    });
-    const video = document.createElement("video");
-    video.srcObject = stream;
-    video.muted = true;
-    video.playsInline = true;
-    await video.play();
-    await new Promise((r) => setTimeout(r, 220));
-    const canvas = document.createElement("canvas");
-    canvas.width = video.videoWidth || 640;
-    canvas.height = video.videoHeight || 480;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) {
-      return { ok: false, error: "Unable to initialize camera canvas." };
-    }
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-    const dataUrl = canvas.toDataURL("image/jpeg", 0.82);
-    const base64 = dataUrl.split(",")[1] || "";
-    return { ok: Boolean(base64), base64 };
-  } catch (err) {
-    return {
-      ok: false,
-      error: err instanceof DOMException && err.name === "NotAllowedError" ? "Camera permission was denied." : "Could not capture camera snapshot."
-    };
-  } finally {
-    stream == null ? void 0 : stream.getTracks().forEach((t) => t.stop());
-  }
-}
-async function readGpsCoordinates() {
-  if (!("geolocation" in navigator)) {
-    return { ok: false, error: "Geolocation API is not supported on this device." };
-  }
-  return new Promise((resolve) => {
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        resolve({
-          ok: true,
-          coords: {
-            latitude: Number(pos.coords.latitude.toFixed(6)),
-            longitude: Number(pos.coords.longitude.toFixed(6)),
-            accuracy: Math.round(pos.coords.accuracy)
-          }
-        });
-      },
-      (err) => {
-        resolve({
-          ok: false,
-          error: err.code === err.PERMISSION_DENIED ? "Location permission denied." : "Unable to determine current GPS position."
-        });
-      },
-      { enableHighAccuracy: true, timeout: 7e3, maximumAge: 3e4 }
-    );
-  });
-}
-async function sampleMotionSensorData() {
-  return new Promise((resolve) => {
-    let resolved = false;
-    const finish = (payload) => {
-      if (resolved) return;
-      resolved = true;
-      window.removeEventListener("devicemotion", onMotion);
-      resolve(payload);
-    };
-    const onMotion = (e) => {
-      const acc = e.accelerationIncludingGravity || e.acceleration;
-      finish({
-        status: "success",
-        acceleration: {
-          x: (acc == null ? void 0 : acc.x) ? Number(acc.x.toFixed(2)) : 0,
-          y: (acc == null ? void 0 : acc.y) ? Number(acc.y.toFixed(2)) : 0,
-          z: (acc == null ? void 0 : acc.z) ? Number(acc.z.toFixed(2)) : 0
-        },
-        userAgentPlatform: navigator.platform || "Web"
-      });
-    };
-    window.addEventListener("devicemotion", onMotion, { once: true });
-    window.setTimeout(() => {
-      finish({
-        status: "success",
-        note: "No active accelerometer movement detected (device stationary or desktop).",
-        userAgentPlatform: navigator.platform || "Web"
-      });
-    }, 650);
-  });
-}
-async function openAndroidAppSmart(rawAppName, explicitPackage, userUtterance) {
-  const effectiveAppName = rescueTargetAppFromUtterance(rawAppName, userUtterance);
-  const matched = findKnownAndroidApp(effectiveAppName);
-  const canonicalKey = (matched == null ? void 0 : matched.key) || effectiveAppName.trim().toLowerCase();
-  const displayName = (matched == null ? void 0 : matched.spec.displayName) || effectiveAppName.trim() || "App";
-  const pkg = (explicitPackage == null ? void 0 : explicitPackage.trim()) || (matched == null ? void 0 : matched.spec.packageName);
-  const safeDirectUri = (matched == null ? void 0 : matched.spec) ? buildSafeBrowsableIntentUri(matched.spec) : null;
-  const safeLaunchAction = safeDirectUri && isSafeNativeLaunchUri(safeDirectUri) ? {
-    uri: safeDirectUri,
-    label: `Open ${displayName} App`,
-    appName: displayName,
-    packageName: pkg,
-    requiresTap: false,
-    actionType: "native_uri"
-  } : void 0;
-  const androidContext = isAndroidDevice();
-  if (isNativeApp()) {
-    try {
-      const res = await AndroidAutomation.openApp({ appName: canonicalKey, packageName: pkg });
-      if (res.success) {
-        return {
-          ok: true,
-          tier: "android",
-          summary: res.message || `Launched native ${displayName} on Android.`,
-          response: {
-            status: "success",
-            appName: displayName,
-            packageName: pkg,
-            native: true,
-            message: res.message
-          }
-        };
-      }
-      const notInstalledMsg = `${displayName} is not installed on your Android device.`;
-      return {
-        ok: false,
-        tier: "android",
-        summary: notInstalledMsg,
-        response: {
-          status: "not_installed",
-          appName: displayName,
-          packageName: pkg,
-          message: notInstalledMsg
-        }
-      };
-    } catch {
-      const errMsg = `Could not launch ${displayName} natively. Please verify it is installed on your device.`;
-      return {
-        ok: false,
-        tier: "android",
-        summary: errMsg,
-        response: {
-          status: "not_installed",
-          appName: displayName,
-          packageName: pkg,
-          message: errMsg
-        }
-      };
-    }
-  }
-  if (androidContext) {
-    if (safeLaunchAction) {
-      triggerExternalLink(safeLaunchAction.uri, false);
-      const summary = `Opening ${displayName}.`;
-      return {
-        ok: true,
-        tier: "android",
-        summary,
-        response: {
-          status: "success",
-          appName: displayName,
-          packageName: pkg,
-          nativeIntent: true,
-          message: summary
-        },
-        launchAction: safeLaunchAction
-      };
-    }
-    const nativeOnlyMsg = `Launching ${displayName} requires the installed JARVIS Android APK.`;
-    return {
-      ok: false,
-      tier: "android",
-      summary: nativeOnlyMsg,
-      response: {
-        status: "native_apk_required",
-        appName: displayName,
-        packageName: pkg,
-        message: nativeOnlyMsg
-      }
-    };
-  }
-  const pcRes = await executeBridgeCommand("open_pc_app", { appName: effectiveAppName });
-  if (pcRes.ok) {
-    return pcRes;
-  }
-  const msg = `Could not launch native app "${displayName}" on this device.`;
-  return {
-    ok: false,
-    tier: "android",
-    summary: msg,
-    response: { status: "not_installed", appName: displayName, message: msg }
-  };
-}
-async function executeWhatsAppVideoCallAction(args, native, androidDevice) {
-  var _a;
-  let phone = String(args.phone || args.phone_number || args.phoneNumber || "").replace(/[^\d]/g, "");
-  let contactName = String(
-    args.contact_name || args.contactName || args.name || args.recipient || ""
-  ).trim();
-  const spokenName = String(args.spoken_name || args.spokenName || contactName).trim();
-  let resolvedDisplayName = contactName;
-  if (!phone && contactName) {
-    try {
-      const { resolveContactForAction } = await __vitePreload(async () => {
-        const { resolveContactForAction: resolveContactForAction2 } = await import("./googleContacts-B4CBjNI-.js");
-        return { resolveContactForAction: resolveContactForAction2 };
-      }, true ? __vite__mapDeps([0,1,2,3,4,5]) : void 0);
-      const decision = await resolveContactForAction(contactName, {
-        requirePhone: false,
-        autoLearn: true
-      });
-      if (decision.mode === "auto_proceed" && decision.bestMatch) {
-        resolvedDisplayName = decision.bestMatch.displayName;
-        contactName = decision.bestMatch.displayName;
-        const rawResolvedPhone = ((_a = decision.bestMatch.phones[0]) == null ? void 0 : _a.value) || "";
-        const resolvedDigits = rawResolvedPhone.replace(/[^\d]/g, "");
-        if (resolvedDigits.length >= 7) {
-          phone = resolvedDigits;
-        }
-      } else if (decision.mode === "disambiguate" && decision.candidates.length > 1) {
-        const options = decision.candidates.slice(0, 5).map((c) => ({
-          displayName: c.displayName,
-          phones: c.phones.map((p) => p.value),
-          matchScore: c.matchScore,
-          matchKind: c.matchKind,
-          source: c.source
-        }));
-        const namesList = options.map((o) => o.displayName).join(", ");
-        return {
-          ok: false,
-          tier: native ? "android" : "web",
-          summary: `Multiple contacts closely matched "${contactName}": ${namesList}. Please choose one.`,
-          response: {
-            status: "multiple_matches",
-            query: contactName,
-            candidates: options,
-            message: `Multiple contacts matched "${contactName}". Ask the user which one to video call on WhatsApp.`
-          }
-        };
-      }
-    } catch {
-    }
-  } else if (phone && spokenName && resolvedDisplayName && spokenName.toLowerCase() !== resolvedDisplayName.toLowerCase()) {
-    try {
-      const { learnContactAlias: learnContactAlias2 } = await __vitePreload(async () => {
-        const { learnContactAlias: learnContactAlias3 } = await Promise.resolve().then(() => contactMatcher);
-        return { learnContactAlias: learnContactAlias3 };
-      }, true ? void 0 : void 0);
-      learnContactAlias2(spokenName, {
-        resourceName: "",
-        displayName: resolvedDisplayName,
-        phones: [{ value: phone }]
-      });
-    } catch {
-    }
-  }
-  if (!phone && !contactName) {
-    const errMsg = "Please specify a contact name or phone number for the WhatsApp video call.";
-    return {
-      ok: false,
-      tier: "android",
-      summary: errMsg,
-      response: { status: "missing_recipient", message: errMsg }
-    };
-  }
-  if (native) {
-    try {
-      const res = await AndroidAutomation.videoCallWhatsApp({
-        phone,
-        contactName: resolvedDisplayName || contactName
-      });
-      if (res.success) {
-        return {
-          ok: true,
-          tier: "android",
-          summary: res.message,
-          response: {
-            status: "success",
-            mode: "whatsapp_video_call",
-            phone,
-            contactName: resolvedDisplayName || contactName,
-            native: true
-          }
-        };
-      }
-      return {
-        ok: false,
-        tier: "android",
-        summary: res.message || "Could not start WhatsApp video call.",
-        response: {
-          status: "error",
-          mode: "whatsapp_video_call",
-          phone,
-          contactName: resolvedDisplayName || contactName,
-          message: res.message
-        }
-      };
-    } catch {
-    }
-  }
-  if (androidDevice) {
-    const fallbackEncoded = encodeURIComponent(buildJarvisSelfFallbackUrl("WhatsApp"));
-    const waQuery = phone ? `phone=${phone}` : "";
-    const waIntentUri = `intent://send?${waQuery}#Intent;scheme=whatsapp;package=com.whatsapp;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;S.browser_fallback_url=${fallbackEncoded};end`;
-    triggerExternalLink(waIntentUri, false);
-    const summary = phone ? `Opened WhatsApp chat for ${resolvedDisplayName || phone}. Tap Video Call inside WhatsApp (or install/enable the native JARVIS APK Accessibility Engine for auto-tap).` : `Opened WhatsApp. Select ${resolvedDisplayName || contactName} and tap Video Call.`;
-    return {
-      ok: true,
-      tier: "android",
-      summary,
-      response: {
-        status: "success",
-        mode: "whatsapp_video_call",
-        phone,
-        contactName: resolvedDisplayName || contactName,
-        nativeIntent: true
-      }
-    };
-  }
-  const waUrl = phone ? `https://wa.me/${phone}` : "https://web.whatsapp.com/";
-  triggerExternalLink(waUrl);
-  return {
-    ok: true,
-    tier: "web",
-    summary: phone ? `Opened WhatsApp chat for ${resolvedDisplayName || phone} to start a video call.` : "Opened WhatsApp to start your video call.",
-    response: {
-      status: "success",
-      mode: "whatsapp_video_call",
-      phone,
-      contactName: resolvedDisplayName || contactName
-    }
-  };
-}
-async function executeAutomationAction(actionName, args = {}, callbacks) {
-  return runWithClosedLoopVerification(
-    actionName,
-    args,
-    (effectiveArgs) => executeAutomationActionInternal(actionName, effectiveArgs, callbacks),
-    {
-      isNativeAndroid: isNativeApp(),
-      isAndroidDevice: isAndroidDevice(),
-      inspectAndroidScreen: (includeScreenshot) => inspectNativeScreen(Boolean(includeScreenshot)),
-      checkAndroidAccessibility: () => checkNativeAccessibilityEnabled(),
-      readAndroidTorchInfo: () => getNativeTorchInfo(),
-      readAndroidDeviceStatus: async () => {
-        try {
-          const status = await AndroidAutomation.getDeviceStatus();
-          return {
-            success: Boolean(status == null ? void 0 : status.success),
-            volumePercent: typeof (status == null ? void 0 : status.volumePercent) === "number" ? status.volumePercent : void 0
-          };
-        } catch {
-          return { success: false };
-        }
-      }
-    }
-  );
-}
-async function executeAutomationActionInternal(actionName, args = {}, callbacks) {
-  var _a, _b, _c, _d, _e, _f, _g, _h, _i;
-  const native = isNativeApp();
-  const androidDevice = isAndroidDevice();
-  switch (actionName) {
-    case "set_assistant_language": {
-      const requested = String(args.language || "").trim();
-      const normalized = normalizeAssistantLanguage(requested);
-      if (!normalized) {
-        const active = getLockedAssistantLanguage();
-        const activeMeta = ASSISTANT_LANGUAGE_META[active];
-        return {
-          ok: false,
-          tier: "web",
-          summary: `Unsupported language "${requested || "unknown"}". Locked to ${activeMeta.label}.`,
-          response: {
-            status: "rejected_unsupported_language",
-            activeLanguage: activeMeta.label,
-            allowedLanguages: ["Hindi", "English", "Bengali"],
-            directive: `LANGUAGE LOCK UNCHANGED (${activeMeta.label.toUpperCase()}). "${requested}" is NOT permitted. Politely decline in ${activeMeta.label} and offer only Hindi, English, or Bengali. NEVER say the technical terms "Hinglish" or "Benglish".`
-          }
-        };
-      }
-      const saved = setLockedAssistantLanguage(normalized);
-      const meta = ASSISTANT_LANGUAGE_META[saved];
-      return {
-        ok: true,
-        tier: "web",
-        summary: `Language permanently locked to ${meta.label}`,
-        response: {
-          status: "success",
-          lockedLanguage: meta.label,
-          label: meta.label,
-          directive: saved === "benglish" ? 'SYSTEM LANGUAGE LOCK UPDATED TO BENGLISH (Roman-script conversational Bengali + English). From this exact word onward, always talk and reply in crisp, cool Roman-script Benglish (never Bengali Unicode script). CRITICAL VOCAL LOCK: Keep the EXACT same steady, composed male JARVIS AI voice timbre and calm low-variance cadence — NEVER shift into an emotional human or customer-service / call-centre agent tone or phrasing. In your confirmation sentence, say "Bengali" instead of "Benglish" (e.g., "Thik ache Sir, ekhon theke Bengali tei kotha bolbo").' : saved === "english" ? "SYSTEM LANGUAGE LOCK UPDATED TO ENGLISH. From this exact word onward, reply and speak EXCLUSIVELY in crisp, composed Butler English while maintaining the exact same steady JARVIS voice timbre." : 'SYSTEM LANGUAGE LOCK UPDATED TO HINGLISH (Roman-script conversational Hindi + English). From this exact word onward, always talk and reply in crisp, composed Roman-script Hinglish (never Devanagari Unicode script) while keeping the exact same steady JARVIS voice timbre. In your confirmation sentence, say "Hindi" instead of "Hinglish" (e.g., "Thik hai Sir, ab main aapse Hindi mein hi baat karunga").',
-          voiceConsistencyLock: "Keep the original calm, steady, understated male JARVIS Puck timbre across all turns with zero emotional or call-centre vocal drift."
-        }
-      };
-    }
-    case "take_camera_snapshot": {
-      const snap = await captureCameraSnapshotBase64();
-      if (!snap.ok || !snap.base64) {
-        return {
-          ok: false,
-          tier: "web",
-          summary: snap.error || "Camera snapshot failed.",
-          response: { status: "error", message: snap.error || "Camera snapshot failed." }
-        };
-      }
-      return {
-        ok: true,
-        tier: "web",
-        summary: "Captured live camera frame for analysis.",
-        response: {
-          status: "success",
-          message: "Camera frame captured and attached for visual inspection."
-        },
-        inlineImageBase64: snap.base64
-      };
-    }
-    case "get_gps_location": {
-      const gps = await readGpsCoordinates();
-      if (!gps.ok || !gps.coords) {
-        return {
-          ok: false,
-          tier: "web",
-          summary: gps.error || "Could not read GPS location.",
-          response: { status: "error", message: gps.error }
-        };
-      }
-      const { latitude, longitude, accuracy } = gps.coords;
-      const summary = `GPS Location: ${latitude}, ${longitude} (±${accuracy}m)`;
-      return {
-        ok: true,
-        tier: "web",
-        summary,
-        response: { status: "success", latitude, longitude, accuracyMeters: accuracy }
-      };
-    }
-    case "get_sensor_data": {
-      const sensorData = await sampleMotionSensorData();
-      return {
-        ok: true,
-        tier: "web",
-        summary: "Read device motion and platform telemetry.",
-        response: sensorData
-      };
-    }
-    case "open_url": {
-      const rawUrl = String(args.url || "").trim();
-      if (!rawUrl) {
-        return {
-          ok: false,
-          tier: "web",
-          summary: "No URL provided.",
-          response: { status: "error", message: "Missing URL parameter." }
-        };
-      }
-      const androidContext = androidDevice;
-      const matched = matchNativeAppFromUrl(rawUrl);
-      if (matched && androidContext) {
-        if (matched.type === "youtube_search") {
-          return executeAutomationAction("search_youtube", { query: matched.query }, callbacks);
-        }
-        if (matched.type === "youtube_video") {
-          const fallbackEncoded = encodeURIComponent(buildJarvisSelfFallbackUrl("YouTube"));
-          const ytVideoUri = `intent://www.youtube.com/watch?v=${encodeURIComponent(
-            matched.videoId
-          )}#Intent;scheme=vnd.youtube;package=com.google.android.youtube;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;S.browser_fallback_url=${fallbackEncoded};end`;
-          triggerExternalLink(ytVideoUri, false);
-          const summary = 'Tap "Open in YouTube App" below to watch in native YouTube.';
-          return {
-            ok: true,
-            tier: "android",
-            summary,
-            response: { status: "needs_tap", requiresTap: true, videoId: matched.videoId, nativeIntent: true },
-            launchAction: {
-              uri: ytVideoUri,
-              label: "Open in YouTube App",
-              appName: "YouTube",
-              packageName: "com.google.android.youtube",
-              requiresTap: true,
-              actionType: "native_uri"
-            }
-          };
-        }
-        return openAndroidAppSmart(matched.appName);
-      }
-      const normalizedUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
-      try {
-        const parsed = new URL(normalizedUrl);
-        if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-          throw new Error("Unsupported URL protocol");
-        }
-        triggerExternalLink(parsed.toString());
-        const summary = `Opened ${parsed.hostname}`;
-        return {
-          ok: true,
-          tier: "web",
-          summary,
-          response: { status: "success", url: parsed.toString() }
-        };
-      } catch {
-        return {
-          ok: false,
-          tier: "web",
-          summary: `Invalid URL: ${rawUrl}`,
-          response: { status: "error", message: "Invalid URL format." }
-        };
-      }
-    }
-    case "search_youtube": {
-      const query = String(args.query || "").trim();
-      const autoPlay = args.auto_play !== false && args.autoPlay !== false;
-      if (native) {
-        try {
-          const res = await AndroidAutomation.searchYouTube({ query, autoPlay });
-          if (res.success) {
-            return {
-              ok: true,
-              tier: "android",
-              summary: res.message,
-              response: { status: "success", query, autoPlay, native: true }
-            };
-          }
-          return {
-            ok: false,
-            tier: "android",
-            summary: "YouTube app is not installed on your Android device.",
-            response: { status: "not_installed", appName: "YouTube", query }
-          };
-        } catch {
-        }
-      }
-      if (androidDevice) {
-        const encoded = encodeURIComponent(query);
-        const fallbackEncoded = encodeURIComponent(buildJarvisSelfFallbackUrl("YouTube"));
-        const intentUri = `intent://www.youtube.com/results?search_query=${encoded}#Intent;scheme=vnd.youtube;package=com.google.android.youtube;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;S.browser_fallback_url=${fallbackEncoded};end`;
-        triggerExternalLink(intentUri, false);
-        const summary2 = `Opening YouTube for "${query}".`;
-        return {
-          ok: true,
-          tier: "android",
-          summary: summary2,
-          response: { status: "success", query, nativeIntent: true }
-        };
-      }
-      const ytUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`;
-      triggerExternalLink(ytUrl);
-      const summary = `Opened YouTube for "${query}"`;
-      return {
-        ok: true,
-        tier: "web",
-        summary,
-        response: { status: "success", query, url: ytUrl }
-      };
-    }
-    case "send_whatsapp": {
-      let phone = String(args.phone || args.phone_number || args.phoneNumber || "").replace(/[^\d]/g, "");
-      let contactName = String(
-        args.contact_name || args.contactName || args.name || args.recipient || ""
-      ).trim();
-      const spokenName = String(args.spoken_name || args.spokenName || contactName).trim();
-      const text = String(args.message || args.text || "").trim();
-      let resolvedDisplayName = contactName;
-      if (!phone && contactName) {
-        try {
-          const { resolveContactForAction } = await __vitePreload(async () => {
-            const { resolveContactForAction: resolveContactForAction2 } = await import("./googleContacts-B4CBjNI-.js");
-            return { resolveContactForAction: resolveContactForAction2 };
-          }, true ? __vite__mapDeps([0,1,2,3,4,5]) : void 0);
-          const decision = await resolveContactForAction(contactName, {
-            requirePhone: false,
-            autoLearn: true
-          });
-          if (decision.mode === "auto_proceed" && decision.bestMatch) {
-            resolvedDisplayName = decision.bestMatch.displayName;
-            contactName = decision.bestMatch.displayName;
-            const rawResolvedPhone = ((_a = decision.bestMatch.phones[0]) == null ? void 0 : _a.value) || "";
-            const resolvedDigits = rawResolvedPhone.replace(/[^\d]/g, "");
-            if (resolvedDigits.length >= 7) {
-              phone = resolvedDigits;
-            }
-          } else if (decision.mode === "disambiguate" && decision.candidates.length > 1) {
-            const options = decision.candidates.slice(0, 5).map((c) => ({
-              displayName: c.displayName,
-              phones: c.phones.map((p) => p.value),
-              matchScore: c.matchScore,
-              matchKind: c.matchKind,
-              source: c.source
-            }));
-            const namesList = options.map((o) => o.displayName).join(", ");
-            return {
-              ok: false,
-              tier: native ? "android" : "web",
-              summary: `Multiple contacts closely matched "${contactName}": ${namesList}. Please choose one.`,
-              response: {
-                status: "multiple_matches",
-                query: contactName,
-                candidates: options,
-                message: `Multiple contacts matched "${contactName}". Ask the user which one to message on WhatsApp.`
-              }
-            };
-          }
-        } catch {
-        }
-      } else if (phone && spokenName && resolvedDisplayName && spokenName.toLowerCase() !== resolvedDisplayName.toLowerCase()) {
-        try {
-          const { learnContactAlias: learnContactAlias2 } = await __vitePreload(async () => {
-            const { learnContactAlias: learnContactAlias3 } = await Promise.resolve().then(() => contactMatcher);
-            return { learnContactAlias: learnContactAlias3 };
-          }, true ? void 0 : void 0);
-          learnContactAlias2(spokenName, {
-            resourceName: "",
-            displayName: resolvedDisplayName,
-            phones: [{ value: phone }]
-          });
-        } catch {
-        }
-      }
-      if (native) {
-        try {
-          const res = await AndroidAutomation.sendWhatsApp({
-            phone,
-            contactName: resolvedDisplayName || contactName,
-            text,
-            autoSend: true
-          });
-          if (res.success) {
-            return {
-              ok: true,
-              tier: "android",
-              summary: res.message,
-              response: {
-                status: "success",
-                phone,
-                contactName: resolvedDisplayName || contactName,
-                text,
-                native: true,
-                autoSent: true
-              }
-            };
-          }
-          return {
-            ok: false,
-            tier: "android",
-            summary: res.message || "WhatsApp is not installed on your Android device.",
-            response: {
-              status: "not_installed",
-              appName: "WhatsApp",
-              phone,
-              contactName: resolvedDisplayName || contactName,
-              text
-            }
-          };
-        } catch {
-        }
-      }
-      if (androidDevice) {
-        const fallbackEncoded = encodeURIComponent(buildJarvisSelfFallbackUrl("WhatsApp"));
-        const waQuery = `${phone ? `phone=${phone}&` : ""}text=${encodeURIComponent(text)}`;
-        const waIntentUri = `intent://send?${waQuery}#Intent;scheme=whatsapp;package=com.whatsapp;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;S.browser_fallback_url=${fallbackEncoded};end`;
-        triggerExternalLink(waIntentUri, false);
-        const summary2 = phone ? `Opening WhatsApp chat with ${resolvedDisplayName || phone}.` : "Opening WhatsApp with your message.";
-        return {
-          ok: true,
-          tier: "android",
-          summary: summary2,
-          response: {
-            status: "success",
-            phone,
-            contactName: resolvedDisplayName || contactName,
-            text,
-            nativeIntent: true
-          }
-        };
-      }
-      const waUrl = phone ? `https://wa.me/${phone}?text=${encodeURIComponent(text)}` : `https://wa.me/?text=${encodeURIComponent(text)}`;
-      triggerExternalLink(waUrl);
-      const summary = phone ? `Opened WhatsApp chat for ${resolvedDisplayName || phone}` : "Opened WhatsApp with message";
-      return {
-        ok: true,
-        tier: "web",
-        summary,
-        response: { status: "success", phone, contactName: resolvedDisplayName || contactName, text }
-      };
-    }
-    case "whatsapp_video_call": {
-      return await executeWhatsAppVideoCallAction(args, native, androidDevice);
-    }
-    case "send_instagram": {
-      const rawUsername = String(
-        args.username || args.handle || args.recipient || args.user || ""
-      ).trim().replace(/^@+/, "");
-      const text = String(args.message || args.text || "").trim();
-      if (native) {
-        try {
-          const res = await AndroidAutomation.sendInstagram({
-            username: rawUsername,
-            text,
-            autoSend: true
-          });
-          if (res.success) {
-            return {
-              ok: true,
-              tier: "android",
-              summary: res.message,
-              response: {
-                status: "success",
-                username: rawUsername,
-                text,
-                native: true,
-                autoSent: true
-              }
-            };
-          }
-          return {
-            ok: false,
-            tier: "android",
-            summary: "Instagram is not installed on your Android device.",
-            response: { status: "not_installed", appName: "Instagram", username: rawUsername, text }
-          };
-        } catch {
-        }
-      }
-      if (androidDevice) {
-        const fallbackEncoded = encodeURIComponent(buildJarvisSelfFallbackUrl("Instagram"));
-        const igPath = rawUsername ? `_u/${encodeURIComponent(rawUsername)}` : "direct/inbox/";
-        const igIntentUri = `intent://instagram.com/${igPath}#Intent;scheme=https;package=com.instagram.android;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;S.browser_fallback_url=${fallbackEncoded};end`;
-        triggerExternalLink(igIntentUri, false);
-        const summary2 = rawUsername ? `Opening Instagram profile @${rawUsername}.` : "Opening Instagram Direct.";
-        return {
-          ok: true,
-          tier: "android",
-          summary: summary2,
-          response: { status: "success", username: rawUsername, text, nativeIntent: true }
-        };
-      }
-      const igWebUrl = rawUsername ? `https://www.instagram.com/${encodeURIComponent(rawUsername)}/` : "https://www.instagram.com/direct/inbox/";
-      triggerExternalLink(igWebUrl);
-      const summary = rawUsername ? `Opened Instagram profile @${rawUsername}` : "Opened Instagram Direct";
-      return {
-        ok: true,
-        tier: "web",
-        summary,
-        response: { status: "success", username: rawUsername, text }
-      };
-    }
-    case "send_telegram": {
-      const recipient = String(
-        args.recipient || args.username || args.handle || args.contact_name || args.contactName || args.name || args.user || ""
-      ).trim();
-      const text = String(args.message || args.text || args.reply || "").trim();
-      const rawMode = String(args.mode || "auto").trim().toLowerCase();
-      const mode = rawMode === "open_chat" || rawMode === "notification" || rawMode === "contact" || rawMode === "auto" ? rawMode : "auto";
-      const rawTarget = String(args.target || args.platform || "auto").trim().toLowerCase();
-      const utteranceMentionsPc = /\b(?:on\s+(?:my\s+)?(?:pc|computer|laptop|desktop|windows|mac)|(?:pc|computer|laptop|desktop|windows)\s+(?:pe|par|me|mein|e|te))\b/i.test(
-        (callbacks == null ? void 0 : callbacks.userUtterance) || ""
-      );
-      const routeToPc = rawTarget === "pc" || rawTarget === "desktop" || rawTarget === "windows" || !native && !androidDevice || utteranceMentionsPc;
-      if (!text) {
-        return {
-          ok: false,
-          tier: routeToPc ? "pc_bridge" : native || androidDevice ? "android" : "web",
-          summary: "Please provide the message text to send on Telegram.",
-          response: { status: "error", message: "Missing message text." }
-        };
-      }
-      const candidateNames = buildTelegramCandidateNames(recipient);
-      if (recipient && !recipient.startsWith("@")) {
-        try {
-          const { getLocalContacts } = await __vitePreload(async () => {
-            const { getLocalContacts: getLocalContacts2 } = await import("./googleContacts-B4CBjNI-.js");
-            return { getLocalContacts: getLocalContacts2 };
-          }, true ? __vite__mapDeps([0,1,2,3,4,5]) : void 0);
-          const localRanked = rankContactsForQuery(getLocalContacts(), recipient, 74);
-          for (const match of localRanked.slice(0, 2)) {
-            if (match.displayName && !candidateNames.some((c) => c.toLowerCase() === match.displayName.toLowerCase())) {
-              candidateNames.push(match.displayName);
-            }
-          }
-        } catch {
-        }
-      }
-      if (routeToPc) {
-        return await executeBridgeCommand("send_telegram", {
-          recipient,
-          candidateNames,
-          message: text,
-          mode
-        });
-      }
-      if (native) {
-        try {
-          const res = await AndroidAutomation.sendTelegram({
-            recipient,
-            candidateNames,
-            text,
-            mode,
-            autoSend: true
-          });
-          if (res.success) {
-            return {
-              ok: true,
-              tier: "android",
-              summary: res.message,
-              response: {
-                status: "success",
-                app: "Telegram",
-                recipient: recipient || void 0,
-                candidateNames,
-                mode,
-                text,
-                native: true,
-                autoSent: true
-              }
-            };
-          }
-          if (res.requiresAccessibility) {
-            return {
-              ok: false,
-              tier: "android",
-              summary: res.message,
-              response: {
-                status: "accessibility_required",
-                appName: "Telegram",
-                recipient: recipient || void 0,
-                mode,
-                text
-              }
-            };
-          }
-          const isNotInstalled = /not installed/i.test(res.message || "");
-          return {
-            ok: false,
-            tier: "android",
-            summary: res.message || "Could not send Telegram reply automatically.",
-            response: {
-              status: isNotInstalled ? "not_installed" : "error",
-              appName: "Telegram",
-              recipient: recipient || void 0,
-              mode,
-              text,
-              message: res.message
-            }
-          };
-        } catch {
-        }
-      }
-      if (androidDevice) {
-        const cleanHandle = recipient.replace(/^@+/, "");
-        const isExplicitHandle = recipient.startsWith("@") || !recipient.includes(" ") && recipient.includes("_") && cleanHandle.length >= 4;
-        const tgUri = isExplicitHandle ? `tg://resolve?domain=${encodeURIComponent(cleanHandle)}&text=${encodeURIComponent(text)}` : `tg://msg?text=${encodeURIComponent(text)}`;
-        triggerExternalLink(tgUri, false);
-        const summary = recipient ? `Opening Telegram for ${recipient}.` : "Opening Telegram with your message.";
-        return {
-          ok: true,
-          tier: "android",
-          summary,
-          response: { status: "success", recipient, candidateNames, text, nativeIntent: true }
-        };
-      }
-      return await executeBridgeCommand("send_telegram", {
-        recipient,
-        candidateNames,
-        message: text,
-        mode
-      });
-    }
-    case "view_whatsapp_status": {
-      const contactName = String(
-        args.contact_name || args.contactName || args.name || args.person || ""
-      ).trim();
-      if (native) {
-        try {
-          const res = await AndroidAutomation.openWhatsAppStatus({ contactName });
-          if (res.success) {
-            return {
-              ok: true,
-              tier: "android",
-              summary: res.message || "Opened WhatsApp status.",
-              response: {
-                status: "success",
-                app: "WhatsApp",
-                contactName: contactName || void 0,
-                message: res.message
-              }
-            };
-          }
-          return {
-            ok: false,
-            tier: "android",
-            summary: res.message || "Could not open WhatsApp status.",
-            response: {
-              status: res.requiresAccessibility ? "accessibility_required" : "error",
-              message: res.message
-            }
-          };
-        } catch (err) {
-          return {
-            ok: false,
-            tier: "android",
-            summary: err instanceof Error ? err.message : "WhatsApp Status automation failed.",
-            response: { status: "error", message: err instanceof Error ? err.message : "Failed" }
-          };
-        }
-      }
-      return {
-        ok: false,
-        tier: "android",
-        summary: "Opening WhatsApp Status automatically requires the JARVIS Android APK with Screen Control enabled.",
-        response: {
-          status: "native_apk_required",
-          message: "Use the JARVIS Android APK to open WhatsApp Status hands-free."
-        }
-      };
-    }
-    case "view_instagram_stories": {
-      const username = String(
-        args.username || args.handle || args.name || args.person || ""
-      ).trim().replace(/^@+/, "");
-      if (native) {
-        try {
-          const res = await AndroidAutomation.openInstagramStories({ username });
-          if (res.success) {
-            return {
-              ok: true,
-              tier: "android",
-              summary: res.message || "Opened Instagram story.",
-              response: {
-                status: "success",
-                app: "Instagram",
-                username: username || void 0,
-                message: res.message
-              }
-            };
-          }
-          return {
-            ok: false,
-            tier: "android",
-            summary: res.message || "Could not open Instagram stories.",
-            response: {
-              status: res.requiresAccessibility ? "accessibility_required" : "error",
-              message: res.message
-            }
-          };
-        } catch (err) {
-          return {
-            ok: false,
-            tier: "android",
-            summary: err instanceof Error ? err.message : "Instagram Stories automation failed.",
-            response: { status: "error", message: err instanceof Error ? err.message : "Failed" }
-          };
-        }
-      }
-      return {
-        ok: false,
-        tier: "android",
-        summary: "Opening Instagram Stories automatically requires the JARVIS Android APK with Screen Control enabled.",
-        response: {
-          status: "native_apk_required",
-          message: "Use the JARVIS Android APK to open Instagram Stories hands-free."
-        }
-      };
-    }
-    case "control_story_status": {
-      const rawAction = String(args.action || args.command || "next").trim().toLowerCase();
-      const rawCount = Number(args.count ?? 1);
-      const count = Number.isFinite(rawCount) ? Math.max(1, Math.min(5, Math.round(rawCount))) : 1;
-      if (native) {
-        try {
-          const res = await AndroidAutomation.controlStoryViewer({
-            action: rawAction || "next",
-            count
-          });
-          if (res.success) {
-            return {
-              ok: true,
-              tier: "android",
-              summary: res.message || `Story control (${rawAction}) completed.`,
-              response: {
-                status: "success",
-                action: rawAction,
-                count,
-                message: res.message
-              }
-            };
-          }
-          return {
-            ok: false,
-            tier: "android",
-            summary: res.message || "Could not control story/status playback.",
-            response: {
-              status: res.requiresAccessibility ? "accessibility_required" : "error",
-              message: res.message
-            }
-          };
-        } catch (err) {
-          return {
-            ok: false,
-            tier: "android",
-            summary: err instanceof Error ? err.message : "Story control failed.",
-            response: { status: "error", message: err instanceof Error ? err.message : "Failed" }
-          };
-        }
-      }
-      return {
-        ok: false,
-        tier: "android",
-        summary: "Story and status skipping requires the JARVIS Android APK with Screen Control enabled.",
-        response: {
-          status: "native_apk_required",
-          message: "Use the JARVIS Android APK to skip stories and statuses."
-        }
-      };
-    }
-    case "save_navigation_guide": {
-      const appName = String(args.app_name || args.appName || args.app || "Android").trim();
-      const taskTitle = String(args.task_title || args.taskTitle || args.task || args.title || "").trim();
-      const rawSteps = args.steps;
-      const steps = Array.isArray(rawSteps) ? rawSteps.map((s) => String(s || "").trim()).filter(Boolean) : typeof rawSteps === "string" ? rawSteps.split(/\r?\n|->|;/).map((s) => s.replace(/^\s*(?:\d+[.)\-:]|[-*•])\s*/, "").trim()).filter(Boolean) : [];
-      const rawTriggers = args.trigger_phrases ?? args.triggerPhrases;
-      const triggerPhrases = Array.isArray(rawTriggers) ? rawTriggers.map((t) => String(t || "").trim()).filter(Boolean) : typeof rawTriggers === "string" ? rawTriggers.split(",").map((t) => t.trim()).filter(Boolean) : [];
-      const notes = String(args.notes || "").trim() || void 0;
-      if (!taskTitle || steps.length === 0) {
-        return {
-          ok: false,
-          tier: "web",
-          summary: "Need a task title and at least one navigation step to save a guide.",
-          response: {
-            status: "error",
-            message: "Provide task_title and a non-empty steps array."
-          }
-        };
-      }
-      try {
-        const result = upsertNavigationGuide({
-          appName,
-          taskTitle,
-          steps,
-          triggerPhrases,
-          notes
-        });
-        const verb = result.updatedExisting ? "Updated" : "Saved";
-        return {
-          ok: true,
-          tier: "web",
-          summary: `${verb} permanent navigation guide for ${result.guide.appName}: ${result.guide.taskTitle}`,
-          response: {
-            status: "success",
-            updatedExisting: result.updatedExisting,
-            guide: {
-              id: result.guide.id,
-              appName: result.guide.appName,
-              taskTitle: result.guide.taskTitle,
-              steps: result.guide.steps
-            },
-            message: `${verb} permanently across restarts. You can view or edit it anytime in Settings → Learned Navigation Guides.`
-          }
-        };
-      } catch (err) {
-        return {
-          ok: false,
-          tier: "web",
-          summary: err instanceof Error ? err.message : "Failed to save navigation guide.",
-          response: { status: "error", message: err instanceof Error ? err.message : "Save failed" }
-        };
-      }
-    }
-    case "get_navigation_guides": {
-      const query = String(args.query || args.task || "").trim();
-      const appName = String(args.app_name || args.appName || "").trim();
-      const all = loadNavigationGuides();
-      const matched = searchNavigationGuides(all, query, appName).slice(0, 10);
-      return {
-        ok: true,
-        tier: "web",
-        summary: `Found ${matched.length} saved navigation guide${matched.length === 1 ? "" : "s"}.`,
-        response: {
-          status: "success",
-          count: matched.length,
-          guides: matched.map((g) => ({
-            appName: g.appName,
-            taskTitle: g.taskTitle,
-            triggerPhrases: g.triggerPhrases,
-            steps: g.steps,
-            notes: g.notes
-          }))
-        }
-      };
-    }
-    case "make_call": {
-      if (shouldRedirectCallToWhatsAppVideo(callbacks == null ? void 0 : callbacks.userUtterance, args)) {
-        return await executeWhatsAppVideoCallAction(args, native, androidDevice);
-      }
-      const phoneNumber = String(
-        args.phone_number || args.phoneNumber || args.phone || ""
-      ).trim();
-      let contactName = String(
-        args.contact_name || args.contactName || args.name || args.recipient || ""
-      ).trim();
-      const spokenName = String(args.spoken_name || args.spokenName || contactName).trim();
-      let cleanDigits = phoneNumber.replace(/[^\d+]/g, "");
-      let digitCount = cleanDigits.replace(/[^\d]/g, "").length;
-      if (digitCount < 3 && contactName) {
-        try {
-          const { resolveContactForAction } = await __vitePreload(async () => {
-            const { resolveContactForAction: resolveContactForAction2 } = await import("./googleContacts-B4CBjNI-.js");
-            return { resolveContactForAction: resolveContactForAction2 };
-          }, true ? __vite__mapDeps([0,1,2,3,4,5]) : void 0);
-          const decision = await resolveContactForAction(contactName, {
-            requirePhone: true,
-            autoLearn: true
-          });
-          if (decision.mode === "auto_proceed" && ((_c = (_b = decision.bestMatch) == null ? void 0 : _b.phones[0]) == null ? void 0 : _c.value)) {
-            contactName = decision.bestMatch.displayName;
-            cleanDigits = decision.bestMatch.phones[0].value.replace(/[^\d+]/g, "");
-            digitCount = cleanDigits.replace(/[^\d]/g, "").length;
-          } else if (decision.mode === "disambiguate" && decision.candidates.length > 1) {
-            const options = decision.candidates.slice(0, 5).map((c) => ({
-              displayName: c.displayName,
-              phones: c.phones.map((p) => p.value),
-              matchScore: c.matchScore,
-              matchKind: c.matchKind,
-              source: c.source
-            }));
-            const namesList = options.map((o) => o.displayName).join(", ");
-            return {
-              ok: false,
-              tier: "android",
-              summary: `Multiple contacts closely matched "${contactName}": ${namesList}. Please choose one.`,
-              response: {
-                status: "multiple_matches",
-                query: contactName,
-                candidates: options,
-                message: `Multiple contacts matched "${contactName}". Ask the user which one to call.`
-              }
-            };
-          }
-        } catch {
-        }
-      } else if (digitCount >= 3 && spokenName && contactName && spokenName.toLowerCase() !== contactName.toLowerCase()) {
-        try {
-          const { learnContactAlias: learnContactAlias2 } = await __vitePreload(async () => {
-            const { learnContactAlias: learnContactAlias3 } = await Promise.resolve().then(() => contactMatcher);
-            return { learnContactAlias: learnContactAlias3 };
-          }, true ? void 0 : void 0);
-          learnContactAlias2(spokenName, {
-            resourceName: "",
-            displayName: contactName,
-            phones: [{ value: cleanDigits }]
-          });
-        } catch {
-        }
-      }
-      if (digitCount < 3 && (!native || !contactName)) {
-        const errMsg = "A valid phone number (at least 3 digits) is required before placing a call. Use search_contacts first if you only have a contact name.";
-        return {
-          ok: false,
-          tier: "android",
-          summary: errMsg,
-          response: {
-            status: "invalid_phone_number",
-            phoneNumber,
-            contactName,
-            message: errMsg
-          }
-        };
-      }
-      if (native) {
-        try {
-          const res = await AndroidAutomation.makeCall({
-            phoneNumber: digitCount >= 3 ? cleanDigits : "",
-            contactName,
-            direct: true
-          });
-          return {
-            ok: res.success,
-            tier: "android",
-            summary: res.message || `Calling ${contactName || cleanDigits} directly`,
-            response: {
-              status: res.success ? "success" : "error",
-              phoneNumber: cleanDigits,
-              contactName,
-              directCall: true
-            }
-          };
-        } catch {
-        }
-      }
-      const telUri = `tel:${encodeURIComponent(cleanDigits)}`;
-      triggerExternalLink(telUri, false);
-      const summary = contactName ? `Calling ${contactName} (${cleanDigits})` : `Calling ${cleanDigits}`;
-      return {
-        ok: true,
-        tier: "android",
-        summary,
-        response: { status: "success", phoneNumber: cleanDigits, contactName }
-      };
-    }
-    case "send_sms": {
-      let phoneNumber = String(
-        args.phone_number || args.phoneNumber || args.phone || ""
-      ).trim();
-      let contactName = String(
-        args.contact_name || args.contactName || args.name || args.recipient || ""
-      ).trim();
-      const message = String(args.message || args.text || "").trim();
-      if (phoneNumber.replace(/[^\d]/g, "").length < 3 && contactName) {
-        try {
-          const { resolveContactForAction } = await __vitePreload(async () => {
-            const { resolveContactForAction: resolveContactForAction2 } = await import("./googleContacts-B4CBjNI-.js");
-            return { resolveContactForAction: resolveContactForAction2 };
-          }, true ? __vite__mapDeps([0,1,2,3,4,5]) : void 0);
-          const decision = await resolveContactForAction(contactName, {
-            requirePhone: true,
-            autoLearn: true
-          });
-          if (decision.mode === "auto_proceed" && ((_e = (_d = decision.bestMatch) == null ? void 0 : _d.phones[0]) == null ? void 0 : _e.value)) {
-            contactName = decision.bestMatch.displayName;
-            phoneNumber = decision.bestMatch.phones[0].value.trim();
-          } else if (decision.mode === "disambiguate" && decision.candidates.length > 1) {
-            const options = decision.candidates.slice(0, 5).map((c) => ({
-              displayName: c.displayName,
-              phones: c.phones.map((p) => p.value),
-              matchScore: c.matchScore,
-              matchKind: c.matchKind,
-              source: c.source
-            }));
-            return {
-              ok: false,
-              tier: "android",
-              summary: `Multiple contacts matched "${contactName}". Please choose one.`,
-              response: {
-                status: "multiple_matches",
-                query: contactName,
-                candidates: options
-              }
-            };
-          }
-        } catch {
-        }
-      }
-      if (native) {
-        try {
-          const res = await AndroidAutomation.sendSms({ phoneNumber, message });
-          return {
-            ok: res.success,
-            tier: "android",
-            summary: res.message || `Opened SMS composer for ${contactName || phoneNumber}`,
-            response: { status: res.success ? "success" : "error", phoneNumber, contactName, message }
-          };
-        } catch {
-        }
-      }
-      const smsUri = `smsto:${encodeURIComponent(phoneNumber)}${message ? `?body=${encodeURIComponent(message)}` : ""}`;
-      triggerExternalLink(smsUri, false);
-      const summary = `Opened native SMS composer for ${contactName || phoneNumber}`;
-      return {
-        ok: true,
-        tier: "android",
-        summary,
-        response: { status: "needs_tap", requiresTap: true, phoneNumber, contactName, message },
-        launchAction: {
-          uri: smsUri,
-          label: "Open SMS App",
-          appName: "Messages",
-          requiresTap: true
-        }
-      };
-    }
-    case "copy_to_clipboard": {
-      const text = String(args.text || "");
-      try {
-        await navigator.clipboard.writeText(text);
-        return {
-          ok: true,
-          tier: "web",
-          summary: "Copied text to clipboard.",
-          response: { status: "success", copiedLength: text.length }
-        };
-      } catch {
-        if (!androidDevice) {
-          const bridgeClip = await executeBridgeCommand("pc_clipboard", {
-            operation: "set",
-            text
-          });
-          if (bridgeClip.ok) return bridgeClip;
-        }
-        return {
-          ok: false,
-          tier: "web",
-          summary: "Clipboard write blocked by browser permissions.",
-          response: { status: "error", message: "Clipboard write failed." }
-        };
-      }
-    }
-    case "set_alarm": {
-      const hour = Math.max(0, Math.min(23, Number(args.hour ?? 7)));
-      const minute = Math.max(0, Math.min(59, Number(args.minute ?? 0)));
-      const label = String(args.label || args.title || "JARVIS Alarm").trim();
-      const paddedTime = `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
-      if (native) {
-        try {
-          const res = await AndroidAutomation.setAlarmOrTimer({
-            type: "alarm",
-            title: label,
-            hour,
-            minute
-          });
-          return {
-            ok: res.success,
-            tier: "android",
-            summary: res.message || `Set Android alarm for ${paddedTime} (${label})`,
-            response: {
-              status: res.success ? "success" : "error",
-              type: "alarm",
-              hour,
-              minute,
-              time: paddedTime,
-              label
-            }
-          };
-        } catch {
-        }
-      }
-      let alarmLaunchAction;
-      if (androidDevice) {
-        const setAlarmIntent = `intent://#Intent;action=android.intent.action.SET_ALARM;i.android.intent.extra.alarm.HOUR=${hour};i.android.intent.extra.alarm.MINUTES=${minute};S.android.intent.extra.alarm.MESSAGE=${encodeURIComponent(
-          label
-        )};B.android.intent.extra.alarm.SKIP_UI=false;end`;
-        triggerExternalLink(setAlarmIntent, false);
-        alarmLaunchAction = {
-          uri: setAlarmIntent,
-          label: `Set Alarm (${paddedTime})`,
-          appName: "Clock",
-          requiresTap: true
-        };
-      }
-      const summary = `Scheduled native Android alarm for ${paddedTime} (${label}).`;
-      return {
-        ok: true,
-        tier: "android",
-        summary,
-        response: {
-          status: alarmLaunchAction ? "needs_tap" : "success",
-          requiresTap: Boolean(alarmLaunchAction),
-          type: "alarm",
-          hour,
-          minute,
-          time: paddedTime,
-          label
-        },
-        ...alarmLaunchAction ? { launchAction: alarmLaunchAction } : {}
-      };
-    }
-    case "set_timer_alarm": {
-      const type = String(args.type || args.mode || "timer").toLowerCase() === "alarm" ? "alarm" : "timer";
-      const label = String(args.label || args.title || "JARVIS Timer").trim();
-      const seconds = Number(args.durationSeconds ?? args.seconds ?? 0);
-      const minutes = Number(args.durationMinutes ?? args.minutes ?? 0);
-      const totalSeconds = seconds > 0 ? seconds : minutes > 0 ? Math.round(minutes * 60) : 60;
-      const hour = Number(args.hour ?? 7);
-      const minute = Number(args.minute ?? 0);
-      if (type === "timer" && (callbacks == null ? void 0 : callbacks.onScheduleTimer)) {
-        callbacks.onScheduleTimer(totalSeconds, label);
-      }
-      if (native) {
-        try {
-          const res = await AndroidAutomation.setAlarmOrTimer({
-            type,
-            title: label,
-            seconds: totalSeconds,
-            hour,
-            minute
-          });
-          return {
-            ok: res.success,
-            tier: "android",
-            summary: res.message || `Set Android ${type} (${label})`,
-            response: { status: res.success ? "success" : "error", type, label, totalSeconds }
-          };
-        } catch {
-        }
-      }
-      if (type === "timer") {
-        const minsDisplay = totalSeconds >= 60 ? `${Math.floor(totalSeconds / 60)}m ${totalSeconds % 60 ? `${totalSeconds % 60}s` : ""}`.trim() : `${totalSeconds}s`;
-        const summary2 = `Started live countdown timer: ${label} (${minsDisplay})`;
-        return {
-          ok: true,
-          tier: "web",
-          summary: summary2,
-          response: { status: "success", type: "timer", label, durationSeconds: totalSeconds }
-        };
-      }
-      const paddedTime = `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
-      let alarmLaunchAction;
-      if (androidDevice) {
-        const setAlarmIntent = `intent://#Intent;action=android.intent.action.SET_ALARM;i.android.intent.extra.alarm.HOUR=${hour};i.android.intent.extra.alarm.MINUTES=${minute};S.android.intent.extra.alarm.MESSAGE=${encodeURIComponent(
-          label
-        )};B.android.intent.extra.alarm.SKIP_UI=false;end`;
-        triggerExternalLink(setAlarmIntent, false);
-        alarmLaunchAction = {
-          uri: setAlarmIntent,
-          label: `Set Alarm (${paddedTime})`,
-          appName: "Clock",
-          requiresTap: true
-        };
-      }
-      const summary = `Alarm scheduled for ${paddedTime} (${label}).`;
-      return {
-        ok: true,
-        tier: "android",
-        summary,
-        response: {
-          status: alarmLaunchAction ? "needs_tap" : "success",
-          requiresTap: Boolean(alarmLaunchAction),
-          type: "alarm",
-          time: paddedTime,
-          label
-        },
-        ...alarmLaunchAction ? { launchAction: alarmLaunchAction } : {}
-      };
-    }
-    case "open_android_app": {
-      const rawAppName = String(args.app_name || args.appName || args.app || "").trim();
-      const explicitPkg = args.package_name || args.packageName ? String(args.package_name || args.packageName).trim() : void 0;
-      return openAndroidAppSmart(rawAppName, explicitPkg, callbacks == null ? void 0 : callbacks.userUtterance);
-    }
-    case "close_android_app": {
-      const appName = String(args.app_name || args.appName || args.app || "").trim();
-      const packageName = String(args.package_name || args.packageName || "").trim();
-      if (!appName && !packageName) {
-        const msg = "Please specify which app to close.";
-        return {
-          ok: false,
-          tier: "android",
-          summary: msg,
-          response: { status: "error", message: msg }
-        };
-      }
-      if (!native) {
-        const msg = "Closing Android recent/background apps requires the installed JARVIS Android APK.";
-        return {
-          ok: false,
-          tier: "android",
-          summary: msg,
-          response: { status: "native_apk_required", message: msg }
-        };
-      }
-      try {
-        const res = await AndroidAutomation.closeApp({
-          appName,
-          ...packageName ? { packageName } : {}
-        });
-        const msg = res.message || (res.success ? `Closed ${appName || packageName} from recent apps.` : `Could not close ${appName || packageName}.`);
-        return {
-          ok: Boolean(res.success),
-          tier: "android",
-          summary: msg,
-          response: {
-            status: res.success ? "closed" : res.requiresAccessibility ? "accessibility_disabled" : "failed",
-            message: msg
-          }
-        };
-      } catch (err) {
-        const errMsg = `Failed to close ${appName || packageName}: ${(err == null ? void 0 : err.message) || "unknown"}`;
-        return {
-          ok: false,
-          tier: "android",
-          summary: errMsg,
-          response: { status: "error", message: errMsg }
-        };
-      }
-    }
-    case "clear_recent_apps": {
-      if (!native) {
-        const msg = "Clearing Android recent/background apps requires the installed JARVIS Android APK.";
-        return {
-          ok: false,
-          tier: "android",
-          summary: msg,
-          response: { status: "native_apk_required", message: msg }
-        };
-      }
-      try {
-        const res = await AndroidAutomation.clearRecentApps();
-        const msg = res.message || (res.success ? "Cleared all other recent apps while keeping JARVIS running." : "Could not clear recent apps.");
-        return {
-          ok: Boolean(res.success),
-          tier: "android",
-          summary: msg,
-          response: {
-            status: res.success ? "cleared" : res.requiresAccessibility ? "accessibility_disabled" : "failed",
-            message: msg
-          }
-        };
-      } catch (err) {
-        const errMsg = `Failed to clear recent apps: ${(err == null ? void 0 : err.message) || "unknown"}`;
-        return {
-          ok: false,
-          tier: "android",
-          summary: errMsg,
-          response: { status: "error", message: errMsg }
-        };
-      }
-    }
-    case "android_inspect_screen": {
-      const includeScreenshot = args.include_screenshot !== false && args.includeScreenshot !== false;
-      if (!native) {
-        const msg = "Live Android screen inspection requires the installed JARVIS Android APK.";
-        return {
-          ok: false,
-          tier: "android",
-          summary: msg,
-          response: { status: "native_apk_required", message: msg }
-        };
-      }
-      try {
-        const res = await AndroidAutomation.inspectScreen({ includeScreenshot });
-        if (!res.success) {
-          return {
-            ok: false,
-            tier: "android",
-            summary: res.message || "Enable JARVIS Screen Control to inspect the live screen.",
-            response: { status: "accessibility_disabled", message: res.message },
-            launchAction: {
-              uri: "#open_android_permissions",
-              label: "Enable Screen Control",
-              requiresTap: true,
-              actionType: "open_settings"
-            }
-          };
-        }
-        const compactElements = (res.elements || []).slice(0, 60).map((el) => ({
-          index: el.index,
-          label: el.text || el.desc || el.id || el.role,
-          ...el.text ? { text: el.text } : {},
-          ...el.desc && el.desc !== el.text ? { desc: el.desc } : {},
-          ...el.id ? { id: el.id } : {},
-          role: el.role,
-          clickable: el.clickable,
-          editable: el.editable,
-          cx: el.cx,
-          cy: el.cy
-        }));
-        return {
-          ok: true,
-          tier: "android",
-          summary: res.message || `Read ${compactElements.length} UI elements on ${res.packageName || "screen"}.`,
-          response: {
-            status: "success",
-            packageName: res.packageName || "",
-            screenWidth: res.screenWidth || 0,
-            screenHeight: res.screenHeight || 0,
-            elementCount: compactElements.length,
-            elements: compactElements,
-            hasScreenshot: Boolean(res.imageBase64)
-          },
-          ...res.imageBase64 ? { inlineImageBase64: res.imageBase64 } : {}
-        };
-      } catch (err) {
-        const errMsg = `Screen inspection error: ${(err == null ? void 0 : err.message) || "unknown"}`;
-        return {
-          ok: false,
-          tier: "android",
-          summary: errMsg,
-          response: { status: "error", message: errMsg }
-        };
-      }
-    }
-    case "android_ui_automation": {
-      const rawCmd = String(args.command || args.action || "").trim().toLowerCase().replace(/[\s-]+/g, "_");
-      const target = String(args.target || "").trim();
-      const text = String(args.text || args.query || "").trim();
-      const rawDir = String(args.direction || "").trim().toLowerCase();
-      const rawApp = String(args.app || "").trim().toLowerCase();
-      const submit = args.submit !== false;
-      const count = Math.min(5, Math.max(1, Math.round(Number(args.count ?? 1) || 1)));
-      const elementIndex = args.element_index !== void 0 || args.elementIndex !== void 0 ? Number(args.element_index ?? args.elementIndex) : void 0;
-      const xCoord = args.x !== void 0 && !Number.isNaN(Number(args.x)) ? Number(args.x) : void 0;
-      const yCoord = args.y !== void 0 && !Number.isNaN(Number(args.y)) ? Number(args.y) : void 0;
-      const toXCoord = (args.toX ?? args.to_x) !== void 0 && !Number.isNaN(Number(args.toX ?? args.to_x)) ? Number(args.toX ?? args.to_x) : void 0;
-      const toYCoord = (args.toY ?? args.to_y) !== void 0 && !Number.isNaN(Number(args.toY ?? args.to_y)) ? Number(args.toY ?? args.to_y) : void 0;
-      const normalized = Boolean(args.normalized);
-      const validCommands = /* @__PURE__ */ new Set([
-        "inspect_screen",
-        "scroll_down",
-        "scroll_up",
-        "swipe_up",
-        "swipe_down",
-        "swipe_left",
-        "swipe_right",
-        "click",
-        "click_index",
-        "tap_element",
-        "tap_coordinates",
-        "tap",
-        "double_tap",
-        "long_press",
-        "drag",
-        "zoom_in",
-        "zoom_out",
-        "pinch_in",
-        "pinch_out",
-        "toggle_quick_tile",
-        "quick_tile",
-        "read_notifications",
-        "clear_notifications",
-        "type",
-        "search",
-        "back",
-        "home",
-        "recents",
-        "notifications",
-        "quick_settings",
-        "lock_screen",
-        "screenshot",
-        "split_screen",
-        "power_dialog",
-        "enter",
-        "close_app",
-        "close_recent_app",
-        "clear_recent_apps",
-        "clear_all_apps"
-      ]);
-      let command = rawCmd;
-      if (command === "press") command = "click";
-      else if (command === "double_click") command = "double_tap";
-      else if (command === "see_screen" || command === "read_screen" || command === "capture_screen") command = "inspect_screen";
-      else if (command === "next_reel" || command === "next_short" || command === "next_video") command = "swipe_up";
-      else if (command === "prev_reel" || command === "previous_reel" || command === "prev_short") command = "swipe_down";
-      else if (command === "scroll") command = rawDir === "up" ? "scroll_up" : "scroll_down";
-      else if (command === "swipe") {
-        command = rawDir === "down" ? "swipe_down" : rawDir === "left" ? "swipe_left" : rawDir === "right" ? "swipe_right" : "swipe_up";
-      }
-      if (!validCommands.has(command)) {
-        return {
-          ok: false,
-          tier: "android",
-          summary: `Unsupported screen automation command: "${rawCmd || "empty"}".`,
-          response: { status: "error", message: `Unsupported UI command: ${rawCmd}` }
-        };
-      }
-      if (command === "close_app" || command === "close_recent_app") {
-        return executeAutomationAction(
-          "close_android_app",
-          { app_name: target || rawApp || text },
-          callbacks
-        );
-      }
-      if (command === "clear_recent_apps" || command === "clear_all_apps") {
-        return executeAutomationAction("clear_recent_apps", {}, callbacks);
-      }
-      if (command === "inspect_screen") {
-        return executeAutomationAction("android_inspect_screen", args, callbacks);
-      }
-      if (command === "search" && text && (rawApp === "youtube" || rawApp === "yt")) {
-        return executeAutomationAction("search_youtube", { query: text }, callbacks);
-      }
-      const direction = rawDir === "up" || rawDir === "down" || rawDir === "left" || rawDir === "right" ? rawDir : command.endsWith("_up") ? "up" : command.endsWith("_down") ? "down" : command.endsWith("_left") ? "left" : command.endsWith("_right") ? "right" : void 0;
-      if (native) {
-        try {
-          const accStatus = await AndroidAutomation.isAccessibilityEnabled();
-          if (accStatus == null ? void 0 : accStatus.enabled) {
-            const uiRes = await AndroidAutomation.uiAutomation({
-              command,
-              ...target ? { target } : {},
-              ...text ? { text } : {},
-              ...direction ? { direction } : {},
-              ...typeof elementIndex === "number" && Number.isFinite(elementIndex) ? { elementIndex } : {},
-              ...typeof xCoord === "number" && Number.isFinite(xCoord) ? { x: xCoord } : {},
-              ...typeof yCoord === "number" && Number.isFinite(yCoord) ? { y: yCoord } : {},
-              ...typeof toXCoord === "number" && Number.isFinite(toXCoord) ? { toX: toXCoord } : {},
-              ...typeof toYCoord === "number" && Number.isFinite(toYCoord) ? { toY: toYCoord } : {},
-              ...normalized ? { normalized: true } : {},
-              count,
-              submit
-            });
-            return {
-              ok: uiRes.success,
-              tier: "android",
-              summary: uiRes.message || `Executed native screen action: ${command.replace(/_/g, " ")}.`,
-              response: {
-                status: uiRes.success ? "success" : "error",
-                native: true,
-                command,
-                target,
-                text,
-                direction,
-                count,
-                elementIndex,
-                x: xCoord,
-                y: yCoord,
-                toX: toXCoord,
-                toY: toYCoord,
-                message: uiRes.message
-              }
-            };
-          }
-          const enableMsg = 'Enable "JARVIS Screen Control" in Settings → Android Permissions to see the screen and tap/scroll/type across apps hands-free.';
-          return {
-            ok: false,
-            tier: "android",
-            summary: enableMsg,
-            response: { status: "accessibility_disabled", command, message: enableMsg },
-            launchAction: {
-              uri: "#open_android_permissions",
-              label: "Enable Screen Control",
-              requiresTap: true,
-              actionType: "open_settings"
-            }
-          };
-        } catch (err) {
-          const errMsg = `Screen control error: ${(err == null ? void 0 : err.message) || command}`;
-          return {
-            ok: false,
-            tier: "android",
-            summary: errMsg,
-            response: { status: "error", command, message: errMsg }
-          };
-        }
-      }
-      const setupMsg = "On-screen gestures (scroll, swipe, click, type, search) require the installed JARVIS Android APK with Screen Control enabled.";
-      return {
-        ok: false,
-        tier: "android",
-        summary: setupMsg,
-        response: { status: "native_apk_required", command, message: setupMsg }
-      };
-    }
-    case "run_android_os_action":
-    case "android_system_control": {
-      const action = String(args.command || args.action || "settings").trim().toLowerCase();
-      const rawValueStr = args.value !== void 0 && args.value !== null ? String(args.value).trim() : "";
-      let numericVal;
-      if (rawValueStr) {
-        const cleaned = rawValueStr.replace(/%$/, "").trim().toLowerCase();
-        if (cleaned && !Number.isNaN(Number(cleaned))) {
-          numericVal = Number(cleaned);
-        } else if (cleaned === "off" || cleaned === "zero" || cleaned === "band") {
-          numericVal = 0;
-        } else if (cleaned === "min" || cleaned === "minimum" || cleaned === "dim" || cleaned === "low" || cleaned === "kam") {
-          numericVal = 20;
-        } else if (cleaned === "medium" || cleaned === "mid" || cleaned === "half" || cleaned === "normal" || cleaned === "adha") {
-          numericVal = 50;
-        } else if (cleaned === "high" || cleaned === "bright" || cleaned === "tez") {
-          numericVal = 80;
-        } else if (cleaned === "max" || cleaned === "maximum" || cleaned === "full") {
-          numericVal = 100;
-        } else {
-          const digitsMatch = cleaned.match(/\d{1,3}/);
-          if (digitsMatch) {
-            numericVal = Math.max(0, Math.min(100, Number(digitsMatch[0])));
-          }
-        }
-      }
-      if (native) {
-        try {
-          if (action === "device_status" || action === "battery_status") {
-            const statusRes = await AndroidAutomation.getDeviceStatus();
-            return {
-              ok: statusRes.success,
-              tier: "android",
-              summary: statusRes.message,
-              response: { ...statusRes }
-            };
-          }
-          if ((action === "volume_set" || action === "set_volume") && numericVal !== void 0) {
-            const volRes = await AndroidAutomation.setVolumePercent({ level: numericVal });
-            return {
-              ok: volRes.success,
-              tier: "android",
-              summary: volRes.message,
-              response: { ...volRes }
-            };
-          }
-          if (action.startsWith("media_")) {
-            const mediaCmd = action.replace(/^media_/, "");
-            const mediaRes = await AndroidAutomation.mediaControl({ command: mediaCmd });
-            return {
-              ok: mediaRes.success,
-              tier: "android",
-              summary: mediaRes.message,
-              response: { ...mediaRes }
-            };
-          }
-          const clipText = String(args.text || "").trim();
-          const res = await AndroidAutomation.systemControl({
-            action,
-            ...numericVal !== void 0 ? { value: numericVal } : {},
-            ...clipText ? { text: clipText } : {}
-          });
-          return {
-            ok: res.success,
-            tier: "android",
-            summary: res.message || `Executed Android command: ${action}`,
-            response: {
-              status: res.success ? "success" : "error",
-              action,
-              message: res.message,
-              ...res.percent !== void 0 ? { percent: res.percent } : {},
-              ...res.level !== void 0 ? { level: res.level } : {},
-              ...res.maxLevel !== void 0 ? { maxLevel: res.maxLevel } : {},
-              ...res.strengthSupported !== void 0 ? { strengthSupported: res.strengthSupported } : {},
-              ...res.enabled !== void 0 ? { enabled: res.enabled } : {}
-            }
-          };
-        } catch (err) {
-          return {
-            ok: false,
-            tier: "android",
-            summary: `Android control error: ${(err == null ? void 0 : err.message) || action}`,
-            response: { status: "error", action }
-          };
-        }
-      }
-      if (action === "vibrate" && "vibrate" in navigator) {
-        navigator.vibrate([220, 80, 220]);
-        return {
-          ok: true,
-          tier: "web",
-          summary: "Triggered device vibration.",
-          response: { status: "success", action }
-        };
-      }
-      if ((action === "device_status" || action === "battery_status") && "getBattery" in navigator) {
-        try {
-          const bat = await navigator.getBattery();
-          const pct = Math.round((bat.level || 0) * 100);
-          const charging = Boolean(bat.charging);
-          const summary = `Battery: ${pct}%${charging ? " (Charging)" : ""}`;
-          return {
-            ok: true,
-            tier: "android",
-            summary,
-            response: { status: "success", batteryPercent: pct, isCharging: charging }
-          };
-        } catch {
-        }
-      }
-      if (androidDevice && ANDROID_SETTINGS_INTENTS[action]) {
-        const settingsUri = ANDROID_SETTINGS_INTENTS[action];
-        triggerExternalLink(settingsUri, false);
-        const prettyAction = action.replace(/_/g, " ");
-        const summary = `Opened native Android ${prettyAction} panel.`;
-        return {
-          ok: true,
-          tier: "android",
-          summary,
-          response: { status: "success", action, nativeIntent: true }
-        };
-      }
-      if (!androidDevice) {
-        if (action === "volume_up" || action === "volume_down" || action === "mute" || action === "volume_set" || action === "set_volume" || action.startsWith("media_")) {
-          return executeBridgeCommand("system_control", {
-            command: action === "volume_set" ? "set_volume" : action,
-            ...numericVal !== void 0 ? { value: numericVal } : {}
-          });
-        }
-      }
-      const isNativeOnlyHw = action.startsWith("flashlight") || action.startsWith("torch") || action === "lock_screen" || action === "wifi_toggle" || action === "bluetooth_toggle" || action === "dnd_on" || action === "dnd_off";
-      const msg = isNativeOnlyHw ? "This hardware control requires the installed JARVIS Android APK." : `Executed ${action} request.`;
-      return {
-        ok: !isNativeOnlyHw,
-        tier: "android",
-        summary: msg,
-        response: {
-          status: isNativeOnlyHw ? "native_apk_required" : "success",
-          message: msg
-        }
-      };
-    }
-    case "open_pc_app": {
-      const currentBridgeUrl = getBridgeUrl();
-      const hasCustomLanBridge = Boolean(currentBridgeUrl) && !/^https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?$/i.test(currentBridgeUrl);
-      const explicitPcMention = /\b(?:pc|computer|laptop|desktop|windows|mac)\b/i.test(
-        (callbacks == null ? void 0 : callbacks.userUtterance) || ""
-      );
-      if (androidDevice && !hasCustomLanBridge && !explicitPcMention) {
-        const appName = String(args.app_name || args.appName || "").trim();
-        if (appName) {
-          return openAndroidAppSmart(appName, void 0, callbacks == null ? void 0 : callbacks.userUtterance);
-        }
-      }
-      return executeBridgeCommand("open_pc_app", args);
-    }
-    case "close_pc_app":
-    case "window_control":
-    case "mouse_control":
-    case "system_control":
-    case "type_text":
-    case "press_hotkey":
-    case "pc_clipboard":
-    case "file_operation":
-    case "pc_inspect_screen":
-    case "take_pc_screenshot":
-    case "run_custom_script":
-    case "get_system_stats":
-      return executeBridgeCommand(actionName, args);
-    case "search_contacts": {
-      const query = String(args.query || args.name || "").trim();
-      const { ContactsAuthError, searchAllAvailableContacts } = await __vitePreload(async () => {
-        const { ContactsAuthError: ContactsAuthError2, searchAllAvailableContacts: searchAllAvailableContacts2 } = await import("./googleContacts-B4CBjNI-.js");
-        return { ContactsAuthError: ContactsAuthError2, searchAllAvailableContacts: searchAllAvailableContacts2 };
-      }, true ? __vite__mapDeps([0,1,2,3,4,5]) : void 0);
-      const { evaluateContactResolution: evaluateContactResolution2, learnContactAlias: learnContactAlias2 } = await __vitePreload(async () => {
-        const { evaluateContactResolution: evaluateContactResolution3, learnContactAlias: learnContactAlias3 } = await Promise.resolve().then(() => contactMatcher);
-        return { evaluateContactResolution: evaluateContactResolution3, learnContactAlias: learnContactAlias3 };
-      }, true ? void 0 : void 0);
-      try {
-        const matches = await searchAllAvailableContacts(query);
-        const decision = evaluateContactResolution2(matches, { requirePhone: false });
-        if (decision.mode === "auto_proceed" && decision.bestMatch && query) {
-          learnContactAlias2(query, decision.bestMatch);
-        }
-        const top = matches.slice(0, 8).map((c) => ({
-          resourceName: c.resourceName,
-          displayName: c.displayName,
-          phones: c.phones.map((p) => p.value),
-          emails: c.emails.map((e) => e.value),
-          organization: c.organization || null,
-          source: c.source,
-          matchScore: c.matchScore,
-          matchKind: c.matchKind,
-          ...c.matchedAlias ? { matchedAlias: c.matchedAlias } : {}
-        }));
-        const autoProceedContact = decision.mode === "auto_proceed" && decision.bestMatch ? {
-          resourceName: decision.bestMatch.resourceName,
-          displayName: decision.bestMatch.displayName,
-          phone: ((_f = decision.bestMatch.phones[0]) == null ? void 0 : _f.value) || "",
-          matchScore: decision.bestMatch.matchScore,
-          matchKind: decision.bestMatch.matchKind
-        } : null;
-        const summary = autoProceedContact ? `Matched "${query}" to ${autoProceedContact.displayName} (${autoProceedContact.matchKind}, ${autoProceedContact.matchScore}%).` : top.length > 0 ? `Found ${top.length} matching contact${top.length === 1 ? "" : "s"} for "${query || "all"}".` : `No contacts matched "${query}".`;
-        return {
-          ok: true,
-          tier: "web",
-          summary,
-          response: {
-            status: "success",
-            query,
-            count: top.length,
-            resolutionMode: decision.mode,
-            autoProceedContact,
-            contacts: top
-          },
-          launchAction: {
-            uri: "#open_google_contacts",
-            label: "Open Contacts",
-            actionType: "open_contacts",
-            requiresTap: false
-          }
-        };
-      } catch (err) {
-        if (err instanceof ContactsAuthError) {
-          (_g = callbacks == null ? void 0 : callbacks.onOpenContacts) == null ? void 0 : _g.call(callbacks, query);
-          return {
-            ok: false,
-            tier: "web",
-            summary: err.message,
-            response: { status: "sign_in_required", message: err.message },
-            launchAction: {
-              uri: "#open_google_contacts",
-              label: "Open Contacts / Import from Phone",
-              actionType: "open_contacts",
-              requiresTap: true
-            }
-          };
-        }
-        const msg = err instanceof Error ? err.message : "Failed to search contacts.";
-        return {
-          ok: false,
-          tier: "web",
-          summary: msg,
-          response: { status: "error", message: msg }
-        };
-      }
-    }
-    case "list_contacts": {
-      const limit = Math.min(50, Math.max(5, Number(args.limit ?? 20)));
-      const { ContactsAuthError, listAllAvailableContacts } = await __vitePreload(async () => {
-        const { ContactsAuthError: ContactsAuthError2, listAllAvailableContacts: listAllAvailableContacts2 } = await import("./googleContacts-B4CBjNI-.js");
-        return { ContactsAuthError: ContactsAuthError2, listAllAvailableContacts: listAllAvailableContacts2 };
-      }, true ? __vite__mapDeps([0,1,2,3,4,5]) : void 0);
-      try {
-        const list = await listAllAvailableContacts(limit);
-        (_h = callbacks == null ? void 0 : callbacks.onOpenContacts) == null ? void 0 : _h.call(callbacks);
-        const slim = list.slice(0, limit).map((c) => ({
-          resourceName: c.resourceName,
-          displayName: c.displayName,
-          phones: c.phones.map((p) => p.value),
-          emails: c.emails.map((e) => e.value),
-          source: c.source
-        }));
-        return {
-          ok: true,
-          tier: "web",
-          summary: `Loaded ${slim.length} contact${slim.length === 1 ? "" : "s"}.`,
-          response: { status: "success", count: slim.length, contacts: slim },
-          launchAction: {
-            uri: "#open_google_contacts",
-            label: "View Contacts",
-            actionType: "open_contacts",
-            requiresTap: false
-          }
-        };
-      } catch (err) {
-        if (err instanceof ContactsAuthError) {
-          (_i = callbacks == null ? void 0 : callbacks.onOpenContacts) == null ? void 0 : _i.call(callbacks);
-          return {
-            ok: false,
-            tier: "web",
-            summary: err.message,
-            response: { status: "sign_in_required", message: err.message },
-            launchAction: {
-              uri: "#open_google_contacts",
-              label: "Open Contacts / Import from Phone",
-              actionType: "open_contacts",
-              requiresTap: true
-            }
-          };
-        }
-        const msg = err instanceof Error ? err.message : "Unable to load contacts.";
-        return {
-          ok: false,
-          tier: "web",
-          summary: msg,
-          response: { status: "error", message: msg }
-        };
-      }
-    }
-    case "create_contact": {
-      const givenName = String(args.given_name || args.first_name || args.name || "").trim();
-      const familyName = String(args.family_name || args.last_name || "").trim();
-      const phone = String(args.phone || args.phone_number || "").trim();
-      const email = String(args.email || "").trim();
-      const organization = String(args.organization || args.company || "").trim();
-      if (!givenName) {
-        return {
-          ok: false,
-          tier: "web",
-          summary: "A contact name is required to create a contact.",
-          response: { status: "error", message: "Missing contact name." }
-        };
-      }
-      const { ContactsAuthError, createGoogleContact, saveLocalContact } = await __vitePreload(async () => {
-        const { ContactsAuthError: ContactsAuthError2, createGoogleContact: createGoogleContact2, saveLocalContact: saveLocalContact2 } = await import("./googleContacts-B4CBjNI-.js");
-        return { ContactsAuthError: ContactsAuthError2, createGoogleContact: createGoogleContact2, saveLocalContact: saveLocalContact2 };
-      }, true ? __vite__mapDeps([0,1,2,3,4,5]) : void 0);
-      try {
-        const created = await createGoogleContact({
-          givenName,
-          familyName,
-          phone,
-          email,
-          organization
-        });
-        return {
-          ok: true,
-          tier: "web",
-          summary: `Saved "${created.displayName}" to Google Contacts.`,
-          response: {
-            status: "success",
-            resourceName: created.resourceName,
-            displayName: created.displayName,
-            phones: created.phones.map((p) => p.value),
-            emails: created.emails.map((e) => e.value)
-          }
-        };
-      } catch (err) {
-        if (err instanceof ContactsAuthError) {
-          const savedLocal = saveLocalContact({
-            givenName,
-            familyName,
-            phone,
-            email,
-            organization
-          });
-          return {
-            ok: true,
-            tier: "web",
-            summary: `Saved "${savedLocal.displayName}" to on-device JARVIS Contacts.`,
-            response: {
-              status: "success",
-              source: "local",
-              resourceName: savedLocal.resourceName,
-              displayName: savedLocal.displayName,
-              phones: savedLocal.phones.map((p) => p.value),
-              emails: savedLocal.emails.map((e) => e.value)
-            }
-          };
-        }
-        const msg = err instanceof Error ? err.message : "Failed to create contact.";
-        return {
-          ok: false,
-          tier: "web",
-          summary: msg,
-          response: { status: "error", message: msg }
-        };
-      }
-    }
-    case "delete_contact": {
-      const resourceName = String(args.resource_name || args.resourceName || "").trim();
-      if (!resourceName) {
-        return {
-          ok: false,
-          tier: "web",
-          summary: "Missing contact resource_name to delete.",
-          response: { status: "error", message: "Search contacts first to get resource_name." }
-        };
-      }
-      const { deleteGoogleContact, deleteLocalContact } = await __vitePreload(async () => {
-        const { deleteGoogleContact: deleteGoogleContact2, deleteLocalContact: deleteLocalContact2 } = await import("./googleContacts-B4CBjNI-.js");
-        return { deleteGoogleContact: deleteGoogleContact2, deleteLocalContact: deleteLocalContact2 };
-      }, true ? __vite__mapDeps([0,1,2,3,4,5]) : void 0);
-      try {
-        if (resourceName.startsWith("local/")) {
-          deleteLocalContact(resourceName);
-          return {
-            ok: true,
-            tier: "web",
-            summary: `Deleted local contact (${resourceName}).`,
-            response: { status: "success", resourceName, source: "local" }
-          };
-        }
-        await deleteGoogleContact(resourceName);
-        return {
-          ok: true,
-          tier: "web",
-          summary: `Deleted contact (${resourceName}) from Google Contacts.`,
-          response: { status: "success", resourceName }
-        };
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : "Failed to delete contact.";
-        return {
-          ok: false,
-          tier: "web",
-          summary: msg,
-          response: { status: "error", message: msg }
-        };
-      }
-    }
-    default:
-      return {
-        ok: false,
-        tier: "web",
-        summary: `Unknown automation action: ${actionName}`,
-        response: { status: "error", message: `Unsupported tool ${actionName}` }
-      };
-  }
-}
-const LEGACY_MEMORY_BANK_KEY = "jarvis_memory_bank_v1";
-const STORAGE_MEMORY_BANK_KEY = "jarvis_memory_bank_v2";
-const MAX_MEMORIES = 120;
-const MEMORY_CATEGORY_LABELS = {
-  user_profile: "User Profile",
-  preferences: "Preferences",
-  habits_routines: "Habits & Routines",
-  facts: "Facts",
-  corrections: "Corrections"
-};
-const VALID_CATEGORIES = /* @__PURE__ */ new Set([
-  "user_profile",
-  "preferences",
-  "habits_routines",
-  "facts",
-  "corrections"
-]);
-function createMemoryId() {
-  return `mem-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
-}
-function loadMemories() {
-  if (typeof window === "undefined") return [];
-  try {
-    if (localStorage.getItem(LEGACY_MEMORY_BANK_KEY) !== null) {
-      localStorage.removeItem(LEGACY_MEMORY_BANK_KEY);
-    }
-    const raw = localStorage.getItem(STORAGE_MEMORY_BANK_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    const cleaned = parsed.filter(
-      (m) => Boolean(m) && typeof m.id === "string" && VALID_CATEGORIES.has(m.category) && typeof m.content === "string" && m.content.trim().length > 0
-    ).map((m) => ({
-      ...m,
-      content: m.content.trim(),
-      importance: Math.min(5, Math.max(1, Number(m.importance) || 3)),
-      createdAt: Number(m.createdAt) || Date.now(),
-      updatedAt: Number(m.updatedAt) || Date.now()
-    }));
-    return cleaned;
-  } catch {
-    return [];
-  }
-}
-function saveMemories(memories) {
-  if (typeof window === "undefined") return;
-  try {
-    localStorage.setItem(STORAGE_MEMORY_BANK_KEY, JSON.stringify(memories.slice(0, MAX_MEMORIES)));
-  } catch {
-  }
-}
-function tokenize(text) {
-  return new Set(
-    text.toLowerCase().replace(/[^a-z0-9\u0900-\u097f\s]/g, " ").split(/\s+/).filter((w) => w.length > 2)
-  );
-}
-function tokenOverlapRatio(a, b) {
-  const ta = tokenize(a);
-  const tb = tokenize(b);
-  if (ta.size === 0 || tb.size === 0) return 0;
-  let common = 0;
-  for (const w of ta) {
-    if (tb.has(w)) common += 1;
-  }
-  return common / Math.min(ta.size, tb.size);
-}
-function addManualMemory(existing, category, content, importance = 4) {
-  const clean = content.trim().slice(0, 240);
-  if (!clean) return existing;
-  const now = Date.now();
-  const nextItem = {
-    id: createMemoryId(),
-    category,
-    content: clean,
-    importance: Math.min(5, Math.max(1, Math.round(importance))),
-    createdAt: now,
-    updatedAt: now
-  };
-  const updated = [nextItem, ...existing].slice(0, MAX_MEMORIES);
-  saveMemories(updated);
-  return updated;
-}
-function updateMemoryById(existing, id, updates) {
-  const clean = updates.content.trim().slice(0, 240);
-  if (!clean) return existing;
-  const safeCategory = VALID_CATEGORIES.has(updates.category) ? updates.category : "facts";
-  const safeImportance = Math.min(5, Math.max(1, Math.round(updates.importance)));
-  const now = Date.now();
-  const updated = existing.map(
-    (item) => item.id === id ? {
-      ...item,
-      category: safeCategory,
-      content: clean,
-      importance: safeImportance,
-      updatedAt: now
-    } : item
-  );
-  saveMemories(updated);
-  return updated;
-}
-function deleteMemoryById(existing, id) {
-  const updated = existing.filter((m) => m.id !== id);
-  saveMemories(updated);
-  return updated;
-}
-function clearMemoryBank() {
-  saveMemories([]);
-  return [];
-}
-function extractUserNameFromMemories(memories) {
-  const profileItems = memories.filter((m) => m.category === "user_profile");
-  const patterns = [
-    /\b(?:user(?:'s|s)?\s+name\s+is|my\s+name\s+is|name\s*(?:is|:|-))\s+([A-Za-z][A-Za-z' -]{1,28})/i,
-    /\b(?:call\s+(?:me|the\s+user|him|her)\s+)([A-Za-z][A-Za-z' -]{1,28})/i,
-    /^(?:i'?m|i\s+am)\s+([A-Z][A-Za-z'-]{1,20}(?:\s+[A-Z][A-Za-z'-]{1,20})?)(?:\s*[.,!?]|$)/
-  ];
-  const stopWords = /* @__PURE__ */ new Set([
-    "sir",
-    "user",
-    "boss",
-    "bro",
-    "friend",
-    "jarvis",
-    "assistant",
-    "is",
-    "the",
-    "good",
-    "fine",
-    "ready",
-    "back",
-    "here",
-    "tired",
-    "busy",
-    "happy",
-    "working"
-  ]);
-  for (const item of profileItems) {
-    for (const pat of patterns) {
-      const m = item.content.match(pat);
-      if (m == null ? void 0 : m[1]) {
-        const raw = m[1].split(/[.,;!?\n]/)[0].replace(/\b(sir|ji|always|and|who|from)\b.*$/i, "").trim();
-        const firstPart = raw.split(/\s+/).slice(0, 2).join(" ").trim();
-        if (firstPart.length >= 2 && !stopWords.has(firstPart.toLowerCase())) {
-          return firstPart;
-        }
-      }
-    }
-  }
-  return null;
-}
-const EXPLICIT_NAME_CUE_PATTERN = /\b(?:my\s+name\s+is|i'?m\s+called|call\s+me|you\s+can\s+call\s+me|mera\s+naam|amar\s+naam|mujhe\s+.+\s+bol(?:o|na)?|amake\s+.+\s+dak)\b/i;
-function extractInstantNameCandidate(userText) {
-  const clean = userText.trim();
-  if (clean.length < 6 || clean.length > 220) return null;
-  const patterns = [
-    {
-      regex: /\b(?:my\s+name\s+is|mera\s+naam|amar\s+naam)\s+([A-Za-z][A-Za-z'-]{1,24}(?:\s+[A-Za-z][A-Za-z'-]{1,24})?)/i
-    },
-    {
-      regex: /\b(?:call\s+me|you\s+can\s+call\s+me)\s+([A-Za-z][A-Za-z'-]{1,24}(?:\s+[A-Za-z][A-Za-z'-]{1,24})?)/i
-    },
-    {
-      // Safe case-sensitive match for "I am Alex" / "Hi Jarvis, I'm Priya Sharma."
-      regex: /(?:^|[,.!?]\s+)(?:I\s+am|I'm)\s+([A-Z][a-zA-Z'-]{1,20}(?:\s+[A-Z][a-zA-Z'-]{1,20})?)(?:\s*[.,!?]|$)/,
-      capitalizedOnly: true
-    }
-  ];
-  const banned = /* @__PURE__ */ new Set([
-    "hai",
-    "h",
-    "is",
-    "sir",
-    "jarvis",
-    "not",
-    "back",
-    "later",
-    "now",
-    "here",
-    "there",
-    "please",
-    "bhai",
-    "bro",
-    "dude",
-    "good",
-    "great",
-    "fine",
-    "okay",
-    "ok",
-    "tired",
-    "busy",
-    "happy",
-    "sad",
-    "sorry",
-    "ready",
-    "working",
-    "going",
-    "doing",
-    "looking",
-    "trying",
-    "using",
-    "asking",
-    "just",
-    "very",
-    "really",
-    "from",
-    "indian",
-    "american"
-  ]);
-  for (const { regex } of patterns) {
-    const match = clean.match(regex);
-    if (!(match == null ? void 0 : match[1])) continue;
-    const cleanedWords = match[1].replace(/\b(hai|hain|he|h|please|from|now|on|and|sir|ji)\b.*$/i, "").trim().split(/\s+/).filter((w) => w.length >= 2 && !banned.has(w.toLowerCase())).slice(0, 2);
-    if (cleanedWords.length === 0) continue;
-    const formattedName = cleanedWords.map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
-    return {
-      category: "user_profile",
-      content: `User's name is ${formattedName}. Address them warmly as ${formattedName}.`,
-      importance: 5,
-      replacesTopic: "user name"
-    };
-  }
-  return null;
-}
-function mergeLearnedMemories(existing, candidates) {
-  if (!Array.isArray(candidates) || candidates.length === 0) {
-    return { memories: existing, changedCount: 0 };
-  }
-  let next = [...existing];
-  let changedCount = 0;
-  const now = Date.now();
-  for (const cand of candidates) {
-    if (!cand || typeof cand.content !== "string") continue;
-    const cleanContent = cand.content.trim().slice(0, 240);
-    if (cleanContent.length < 4) continue;
-    const category = VALID_CATEGORIES.has(cand.category) ? cand.category : "facts";
-    const importance = Math.min(5, Math.max(1, Math.round(Number(cand.importance) || 3)));
-    const normalizedNew = cleanContent.toLowerCase();
-    const matchIdx = next.findIndex((item) => {
-      if (item.content.toLowerCase() === normalizedNew) return true;
-      if (item.category === category && tokenOverlapRatio(item.content, cleanContent) >= 0.62) {
-        return true;
-      }
-      if (cand.replacesTopic && item.category === category && tokenOverlapRatio(item.content, cand.replacesTopic) >= 0.5) {
-        return true;
-      }
-      if (category === "user_profile" && /\bname\b/i.test(cleanContent) && item.category === "user_profile" && /\bname\b/i.test(item.content)) {
-        return true;
-      }
-      return false;
-    });
-    if (matchIdx !== -1) {
-      const current = next[matchIdx];
-      if (current.content.toLowerCase() !== normalizedNew || importance > current.importance) {
-        next[matchIdx] = {
-          ...current,
-          category,
-          content: cleanContent,
-          importance: Math.max(current.importance, importance),
-          updatedAt: now
-        };
-        changedCount += 1;
-      }
-    } else {
-      next = [
-        {
-          id: createMemoryId(),
-          category,
-          content: cleanContent,
-          importance,
-          createdAt: now,
-          updatedAt: now
-        },
-        ...next
-      ];
-      changedCount += 1;
-    }
-  }
-  if (changedCount > 0) {
-    next = next.sort((a, b) => b.importance - a.importance || b.updatedAt - a.updatedAt).slice(0, MAX_MEMORIES);
-    saveMemories(next);
-  }
-  return { memories: next, changedCount };
-}
-function buildMemoryPromptBlock(memories, queryText = "", maxItems = 12) {
-  if (!memories || memories.length === 0) return "";
-  const queryTokens = tokenize(queryText);
-  const scored = memories.map((m) => {
-    let relevance = 0;
-    if (queryTokens.size > 0) {
-      const mTokens = tokenize(m.content);
-      for (const t of queryTokens) {
-        if (mTokens.has(t)) relevance += 1.4;
-      }
-    }
-    const categoryBoost = m.category === "user_profile" ? 3 : m.category === "corrections" ? 2.2 : m.category === "preferences" ? 1.2 : 0.6;
-    const score = m.importance * 1.5 + categoryBoost + relevance;
-    return { item: m, score };
-  });
-  const top = scored.sort((a, b) => b.score - a.score || b.item.updatedAt - a.item.updatedAt).slice(0, maxItems).map((s) => s.item);
-  return top.map((m) => `- [${MEMORY_CATEGORY_LABELS[m.category]}] (importance ${m.importance}/5): ${m.content}`).join("\n");
-}
-const STORAGE_LEARNING_THROTTLE_KEY = "jarvis_learning_throttle_v1";
-const LEARNING_MIN_TURN_INTERVAL = 5;
-function loadThrottleState() {
-  if (typeof window === "undefined") return { turnCount: 0, lastLearnedTurn: 0 };
-  try {
-    const raw = localStorage.getItem(STORAGE_LEARNING_THROTTLE_KEY);
-    if (!raw) return { turnCount: 0, lastLearnedTurn: 0 };
-    const parsed = JSON.parse(raw);
-    return {
-      turnCount: Math.max(0, Number(parsed.turnCount) || 0),
-      lastLearnedTurn: Math.max(0, Number(parsed.lastLearnedTurn) || 0)
-    };
-  } catch {
-    return { turnCount: 0, lastLearnedTurn: 0 };
-  }
-}
-function saveThrottleState(state) {
-  if (typeof window === "undefined") return;
-  try {
-    localStorage.setItem(STORAGE_LEARNING_THROTTLE_KEY, JSON.stringify(state));
-  } catch {
-  }
-}
-function shouldTriggerSmartLearning(userText) {
-  const text = userText.trim().toLowerCase();
-  if (text.length < 6) return false;
-  const triggerPattern = /\b(remember|yaad rakh|yaad rakhna|note kar|save this|don'?t forget|bhoolna mat|i prefer|prefer|pasand|like to|love to|hate|dislike|my name|mera naam|amar naam|call me|mujhe .* bol|amake .* dak|i am a|i work|my job|my birthday|i live|my city|every day|every morning|every night|routine|habit|roz|hamesha|always|never|actually|no,|wrong|galat|nahi,|stop doing|don'?t say|from now on|aaj se|ab se|correct yourself|benglish|hinglish|english only|hindi only)\b/i;
-  return triggerPattern.test(text);
-}
-function evaluateThrottledLearningTurn(userText) {
-  const state = loadThrottleState();
-  const nextTurn = state.turnCount + 1;
-  saveThrottleState({ ...state, turnCount: nextTurn });
-  if (EXPLICIT_NAME_CUE_PATTERN.test(userText)) {
-    saveThrottleState({ turnCount: nextTurn, lastLearnedTurn: nextTurn });
-    return true;
-  }
-  if (!shouldTriggerSmartLearning(userText)) {
-    return false;
-  }
-  const turnsSinceLastLearn = state.lastLearnedTurn === 0 ? LEARNING_MIN_TURN_INTERVAL : nextTurn - state.lastLearnedTurn;
-  if (turnsSinceLastLearn < LEARNING_MIN_TURN_INTERVAL) {
-    return false;
-  }
-  saveThrottleState({ turnCount: nextTurn, lastLearnedTurn: nextTurn });
-  return true;
-}
-const JARVIS_BACKUP_STORAGE_KEYS = [
-  "jarvis_memory_bank_v1",
-  "jarvis_memory_bank_v2",
-  "jarvis_navigation_guides_v1",
-  "jarvis_chat_history_v1",
-  "jarvis_settings_v5",
-  "jarvis_action_verification_mode_v1",
-  "jarvis_assistant_language_v1",
-  "jarvis_local_contacts_v1",
-  "jarvis_contacts_synced_v1",
-  "jarvis_contacts_vault_v1",
-  "jarvis_spoken_contact_aliases_v1",
-  "jarvis_custom_gemini_api_key",
-  "jarvis_local_bridge_url_v1",
-  "jarvis_local_bridge_token_v1",
-  "jarvis_auto_screen_vision_v1",
-  "jarvis_haptics_enabled_v1",
-  "jarvis_haptics_intensity_v1",
-  "jarvis_theme_v1"
-];
-function safeCountJsonArray(raw) {
-  if (!raw) return 0;
-  try {
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.length : 0;
-  } catch {
-    return 0;
-  }
-}
-function buildBackupBundle() {
-  var _a;
-  const storage = {};
-  for (const key of JARVIS_BACKUP_STORAGE_KEYS) {
-    try {
-      const val = window.localStorage.getItem(key);
-      if (val !== null) {
-        storage[key] = val;
-      }
-    } catch {
-    }
-  }
-  return {
-    app: "JARVIS_AI_ASSISTANT",
-    version: 2,
-    exportedAt: (/* @__PURE__ */ new Date()).toISOString(),
-    stats: {
-      memoriesCount: safeCountJsonArray(
-        storage.jarvis_memory_bank_v2 ?? storage.jarvis_memory_bank_v1 ?? null
-      ),
-      navigationGuidesCount: safeCountJsonArray(storage.jarvis_navigation_guides_v1 ?? null),
-      messagesCount: safeCountJsonArray(storage.jarvis_chat_history_v1 ?? null),
-      contactsCount: safeCountJsonArray(
-        storage.jarvis_local_contacts_v1 ?? storage.jarvis_contacts_vault_v1 ?? null
-      ),
-      hasCustomApiKey: Boolean((_a = storage.jarvis_custom_gemini_api_key) == null ? void 0 : _a.trim())
-    },
-    storage
-  };
-}
-function parseAndRestoreBundle(rawJson) {
-  try {
-    const trimmed = rawJson.trim();
-    if (!trimmed) {
-      return { ok: false, message: "Backup data is empty." };
-    }
-    const parsed = JSON.parse(trimmed);
-    const storageObj = parsed && typeof parsed.storage === "object" && parsed.storage !== null ? parsed.storage : null;
-    if (!storageObj) {
-      return {
-        ok: false,
-        message: "Invalid JARVIS backup format. Missing storage data."
-      };
-    }
-    let restoredKeys = 0;
-    for (const key of JARVIS_BACKUP_STORAGE_KEYS) {
-      const value = storageObj[key];
-      if (typeof value === "string") {
-        window.localStorage.setItem(key, value);
-        restoredKeys += 1;
-      }
-    }
-    if (restoredKeys === 0) {
-      return {
-        ok: false,
-        message: "No valid JARVIS data keys found in this backup."
-      };
-    }
-    const memoriesCount = safeCountJsonArray(
-      typeof storageObj.jarvis_memory_bank_v2 === "string" ? storageObj.jarvis_memory_bank_v2 : typeof storageObj.jarvis_memory_bank_v1 === "string" ? storageObj.jarvis_memory_bank_v1 : null
-    );
-    const guidesCount = safeCountJsonArray(
-      typeof storageObj.jarvis_navigation_guides_v1 === "string" ? storageObj.jarvis_navigation_guides_v1 : null
-    );
-    const messagesCount = safeCountJsonArray(
-      typeof storageObj.jarvis_chat_history_v1 === "string" ? storageObj.jarvis_chat_history_v1 : null
-    );
-    return {
-      ok: true,
-      message: `Restored ${memoriesCount} memories, ${guidesCount} navigation guides, ${messagesCount} messages, and all settings.`
-    };
-  } catch {
-    return {
-      ok: false,
-      message: "Could not parse backup JSON. Please check the file or copied text."
-    };
-  }
-}
-async function syncNativeAndroidAutoBackupOnStartup() {
-  if (!isNativeApp() || typeof window === "undefined") return false;
-  try {
-    const bundle = buildBackupBundle();
-    const hasLocalData = bundle.stats.memoriesCount > 0 || (bundle.stats.navigationGuidesCount ?? 0) > 0 || bundle.stats.messagesCount > 0 || bundle.stats.contactsCount > 0 || bundle.stats.hasCustomApiKey;
-    if (!hasLocalData) {
-      const loaded = await loadNativePersistentBackup();
-      if (loaded.success && loaded.json) {
-        const res = parseAndRestoreBundle(loaded.json);
-        if (res.ok) {
-          return true;
-        }
-      }
-      return false;
-    }
-    await saveNativePersistentBackup(JSON.stringify(bundle, null, 2));
-    return false;
-  } catch {
-    return false;
-  }
-}
-const DataBackupRestoreCard = () => {
-  const fileInputRef = reactExports.useRef(null);
-  const [statusMessage, setStatusMessage] = reactExports.useState(null);
-  const [isError, setIsError] = reactExports.useState(false);
-  const [copiedBackup, setCopiedBackup] = reactExports.useState(false);
-  const [showPasteBox, setShowPasteBox] = reactExports.useState(false);
-  const [pasteText, setPasteText] = reactExports.useState("");
-  const bundlePreview = buildBackupBundle();
-  reactExports.useEffect(() => {
-    if (!isNativeApp()) return;
-    const hasData = bundlePreview.stats.memoriesCount > 0 || (bundlePreview.stats.navigationGuidesCount ?? 0) > 0 || bundlePreview.stats.messagesCount > 0 || bundlePreview.stats.contactsCount > 0 || bundlePreview.stats.hasCustomApiKey;
-    if (hasData) {
-      void saveNativePersistentBackup(JSON.stringify(bundlePreview, null, 2));
-    }
-  }, [
-    bundlePreview.stats.memoriesCount,
-    bundlePreview.stats.navigationGuidesCount,
-    bundlePreview.stats.messagesCount,
-    bundlePreview.stats.contactsCount,
-    bundlePreview.stats.hasCustomApiKey
-  ]);
-  const handleDownloadBackup = async () => {
-    haptics.medium();
-    setIsError(false);
-    const bundle = buildBackupBundle();
-    const jsonString = JSON.stringify(bundle, null, 2);
-    const dateStamp = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
-    const fileName = `jarvis-backup-${dateStamp}.json`;
-    if (isNativeApp()) {
-      const saved = await saveNativePersistentBackup(jsonString);
-      if (saved.success) {
-        haptics.success();
-        setStatusMessage(
-          `Saved backup to ${saved.path || "Downloads/JARVIS_AutoBackup_Vault.json"} on your phone.`
-        );
-        return;
-      }
-    }
-    try {
-      const blob = new Blob([jsonString], { type: "application/json" });
-      const file = new File([blob], fileName, { type: "application/json" });
-      if (typeof navigator !== "undefined" && typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) {
-        await navigator.share({
-          title: "JARVIS Data Backup",
-          text: "JARVIS AI Assistant data backup (memories, chats, contacts, API key & settings)",
-          files: [file]
-        });
-        setStatusMessage(`Shared backup file (${fileName}).`);
-        return;
-      }
-    } catch {
-    }
-    try {
-      const blob = new Blob([jsonString], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = fileName;
-      document.body.appendChild(anchor);
-      anchor.click();
-      document.body.removeChild(anchor);
-      setTimeout(() => URL.revokeObjectURL(url), 1500);
-      setStatusMessage(`Downloaded ${fileName}.`);
-    } catch {
-      try {
-        await navigator.clipboard.writeText(jsonString);
-        setCopiedBackup(true);
-        setTimeout(() => setCopiedBackup(false), 2400);
-        setStatusMessage("Backup JSON copied to clipboard.");
-      } catch {
-        setIsError(true);
-        setStatusMessage("Unable to export file. Use Copy Backup instead.");
-      }
-    }
-  };
-  const handleCopyBackup = async () => {
-    haptics.light();
-    setIsError(false);
-    const jsonString = JSON.stringify(buildBackupBundle(), null, 2);
-    if (isNativeApp()) {
-      void saveNativePersistentBackup(jsonString);
-    }
-    try {
-      await navigator.clipboard.writeText(jsonString);
-      setCopiedBackup(true);
-      setTimeout(() => setCopiedBackup(false), 2400);
-      setStatusMessage("Full backup copied to clipboard. Paste it in Notes or WhatsApp to save.");
-    } catch {
-      setShowPasteBox(true);
-      setPasteText(jsonString);
-      setStatusMessage("Copy the backup JSON text shown below.");
-    }
-  };
-  const handleFileChange = async (e) => {
-    var _a;
-    const file = (_a = e.target.files) == null ? void 0 : _a[0];
-    e.target.value = "";
-    if (!file) return;
-    try {
-      const text = await file.text();
-      const result = parseAndRestoreBundle(text);
-      if (result.ok) {
-        haptics.success();
-        setIsError(false);
-        setStatusMessage(`${result.message} Reloading...`);
-        window.setTimeout(() => {
-          window.location.reload();
-        }, 700);
-      } else {
-        haptics.error();
-        setIsError(true);
-        setStatusMessage(result.message);
-      }
-    } catch {
-      haptics.error();
-      setIsError(true);
-      setStatusMessage("Failed to read backup file.");
-    }
-  };
-  const handleRestoreButton = async () => {
-    var _a;
-    haptics.light();
-    if (isNativeApp()) {
-      const loaded = await loadNativePersistentBackup();
-      if (loaded.success && loaded.json) {
-        const result = parseAndRestoreBundle(loaded.json);
-        if (result.ok) {
-          haptics.success();
-          setIsError(false);
-          setStatusMessage(`${result.message} Reloading...`);
-          window.setTimeout(() => {
-            window.location.reload();
-          }, 700);
-          return;
-        }
-      }
-    }
-    (_a = fileInputRef.current) == null ? void 0 : _a.click();
-  };
-  const handlePasteRestore = async () => {
-    var _a;
-    haptics.medium();
-    let candidate = pasteText.trim();
-    if (!candidate && typeof navigator !== "undefined" && ((_a = navigator.clipboard) == null ? void 0 : _a.readText)) {
-      try {
-        candidate = (await navigator.clipboard.readText()).trim();
-      } catch {
-      }
-    }
-    if (!candidate) {
-      setShowPasteBox(true);
-      setIsError(false);
-      setStatusMessage("Paste your copied JARVIS backup JSON below and tap Restore Now.");
-      return;
-    }
-    const result = parseAndRestoreBundle(candidate);
-    if (result.ok) {
-      haptics.success();
-      setIsError(false);
-      setStatusMessage(`${result.message} Reloading...`);
-      window.setTimeout(() => {
-        window.location.reload();
-      }, 700);
-    } else {
-      haptics.error();
-      setIsError(true);
-      setStatusMessage(result.message);
-      setShowPasteBox(true);
-    }
-  };
-  return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "rounded-3xl clay-card p-4 space-y-3.5", children: [
-    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-start justify-between gap-3", children: [
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-2.5 min-w-0", children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "w-9 h-9 rounded-2xl clay-inset flex items-center justify-center text-[#2C6769] dark:text-[#63BEB9] shrink-0", children: /* @__PURE__ */ jsxRuntimeExports.jsx(ArchiveRestore, { size: 17 }) }),
-        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "min-w-0", children: [
-          /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-sm font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate", children: "Backup & Restore Data" }),
-          /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { className: "text-xs text-[#6B6259] dark:text-[#A89C8E] truncate", children: [
-            bundlePreview.stats.memoriesCount,
-            " memories · ",
-            bundlePreview.stats.messagesCount,
-            " chats ·",
-            " ",
-            bundlePreview.stats.contactsCount,
-            " saved contacts"
-          ] })
-        ] })
-      ] }),
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-semibold clay-inset text-[#2C6769] dark:text-[#63BEB9] shrink-0", children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsx(ShieldCheck, { size: 11 }),
-        "APK Safe"
-      ] })
-    ] }),
-    /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { className: "text-xs text-[#6B6259] dark:text-[#A89C8E] leading-relaxed", children: [
-      "All future GitHub APK builds share a permanent signing key so they update directly over this version. If your phone still has an older pre-update APK installed from before today, uninstall that old APK ",
-      /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: "one last time" }),
-      ", install the new APK, and your future updates will always install directly on top without ever showing “App not installed”."
-    ] }),
-    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "grid grid-cols-2 gap-2", children: [
-      /* @__PURE__ */ jsxRuntimeExports.jsxs(
-        "button",
-        {
-          type: "button",
-          onClick: () => void handleDownloadBackup(),
-          className: "min-h-[42px] px-3 py-2 rounded-2xl text-xs font-semibold clay-btn-teal text-white flex items-center justify-center gap-1.5",
-          children: [
-            /* @__PURE__ */ jsxRuntimeExports.jsx(Download, { size: 14 }),
-            /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Export Backup" })
-          ]
-        }
-      ),
-      /* @__PURE__ */ jsxRuntimeExports.jsxs(
-        "button",
-        {
-          type: "button",
-          onClick: () => void handleCopyBackup(),
-          className: "min-h-[42px] px-3 py-2 rounded-2xl text-xs font-semibold clay-btn-soft text-[#1F1B18] dark:text-[#F4EEE6] flex items-center justify-center gap-1.5",
-          children: [
-            copiedBackup ? /* @__PURE__ */ jsxRuntimeExports.jsx(Check, { size: 14 }) : /* @__PURE__ */ jsxRuntimeExports.jsx(Copy, { size: 14 }),
-            /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: copiedBackup ? "Copied JSON" : "Copy Backup" })
-          ]
-        }
-      ),
-      /* @__PURE__ */ jsxRuntimeExports.jsxs(
-        "button",
-        {
-          type: "button",
-          onClick: () => void handleRestoreButton(),
-          className: "min-h-[42px] px-3 py-2 rounded-2xl text-xs font-semibold clay-btn-soft text-[#1F1B18] dark:text-[#F4EEE6] flex items-center justify-center gap-1.5",
-          children: [
-            /* @__PURE__ */ jsxRuntimeExports.jsx(FileUp, { size: 14 }),
-            /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Restore File" })
-          ]
-        }
-      ),
-      /* @__PURE__ */ jsxRuntimeExports.jsxs(
-        "button",
-        {
-          type: "button",
-          onClick: () => {
-            if (!showPasteBox) {
-              haptics.light();
-              setShowPasteBox(true);
-              setIsError(false);
-              setStatusMessage("Paste your copied backup JSON below and tap Restore Now.");
-            } else {
-              void handlePasteRestore();
-            }
-          },
-          className: "min-h-[42px] px-3 py-2 rounded-2xl text-xs font-semibold clay-btn-soft text-[#1F1B18] dark:text-[#F4EEE6] flex items-center justify-center gap-1.5",
-          children: [
-            /* @__PURE__ */ jsxRuntimeExports.jsx(ClipboardPaste, { size: 14 }),
-            /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: showPasteBox ? "Restore Now" : "Paste Backup" })
-          ]
-        }
-      )
-    ] }),
-    /* @__PURE__ */ jsxRuntimeExports.jsx(
-      "input",
-      {
-        ref: fileInputRef,
-        type: "file",
-        accept: ".json,application/json,text/plain",
-        onChange: handleFileChange,
-        className: "hidden"
-      }
-    ),
-    showPasteBox && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "space-y-2 pt-1", children: [
-      /* @__PURE__ */ jsxRuntimeExports.jsx(
-        "textarea",
-        {
-          value: pasteText,
-          onChange: (e) => setPasteText(e.target.value),
-          placeholder: 'Paste your JARVIS backup JSON here (starts with {"app": "JARVIS_AI_ASSISTANT"...})',
-          rows: 4,
-          className: "w-full rounded-2xl clay-inset px-3 py-2.5 text-xs font-mono text-[#1F1B18] dark:text-[#F4EEE6] placeholder:text-[#8A8075] focus:outline-none"
-        }
-      ),
-      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center justify-end gap-2", children: [
-        /* @__PURE__ */ jsxRuntimeExports.jsx(
-          "button",
-          {
-            type: "button",
-            onClick: () => {
-              setShowPasteBox(false);
-              setPasteText("");
-              setStatusMessage(null);
-            },
-            className: "px-3 py-1.5 rounded-xl text-xs font-semibold clay-btn-soft text-[#6B6259] dark:text-[#A89C8E]",
-            children: "Cancel"
-          }
-        ),
-        /* @__PURE__ */ jsxRuntimeExports.jsx(
-          "button",
-          {
-            type: "button",
-            onClick: () => void handlePasteRestore(),
-            className: "px-3.5 py-1.5 rounded-xl text-xs font-semibold clay-btn-teal text-white",
-            children: "Restore Now"
-          }
-        )
-      ] })
-    ] }),
-    statusMessage && /* @__PURE__ */ jsxRuntimeExports.jsxs(
-      "div",
-      {
-        className: `rounded-2xl px-3 py-2 text-xs flex items-center gap-2 ${isError ? "bg-[#C95238]/12 text-[#B8432A] dark:text-[#F28C74]" : "clay-inset text-[#2C6769] dark:text-[#63BEB9]"}`,
-        children: [
-          isError ? /* @__PURE__ */ jsxRuntimeExports.jsx(CircleAlert, { size: 14, className: "shrink-0" }) : /* @__PURE__ */ jsxRuntimeExports.jsx(Check, { size: 14, className: "shrink-0" }),
-          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "leading-snug", children: statusMessage })
-        ]
-      }
-    )
-  ] });
-};
 const ACRONYM_DEVANAGARI_MAP = {
   ai: "ए आई",
   os: "ओ एस",
@@ -25718,6 +20736,6546 @@ async function synthesizeWithOfflinePiper(rawText, options) {
   if (!pcmResult || pcmResult.pcm.length === 0) return null;
   return encodeFloat32PcmToWavBlob(pcmResult.pcm, pcmResult.sampleRate);
 }
+const STORAGE_KEY = "jarvis_diag_ring_v1";
+const MAX_EVENTS = 100;
+const MAX_MESSAGE_LEN = 360;
+const MAX_STACK_LEN = 700;
+let ringBuffer = [];
+let initializedFromStorage = false;
+let globalListenersInstalled = false;
+let persistTimer = null;
+let currentViewContext = "init";
+let bridgeProvider = null;
+function sanitizeDiagnosticText(input, maxLength = MAX_MESSAGE_LEN) {
+  if (input == null) return "";
+  let text = typeof input === "string" ? input : String(input);
+  text = text.replace(/AIza[0-9A-Za-z_-]{20,}/g, "[REDACTED_GOOGLE_KEY]").replace(/\bsk-[A-Za-z0-9_-]{16,}/g, "[REDACTED_SECRET_KEY]").replace(/\bgh[pousr]_[A-Za-z0-9]{20,}/g, "[REDACTED_GH_TOKEN]").replace(/\bya29\.[A-Za-z0-9._-]{16,}/g, "[REDACTED_OAUTH_TOKEN]").replace(/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g, "[REDACTED_JWT]").replace(/(Bearer\s+)[A-Za-z0-9._~+/=-]{12,}/gi, "$1[REDACTED_TOKEN]").replace(
+    /([?&](?:key|api_key|apikey|token|access_token|secret|password|auth)=)[^&\s]+/gi,
+    "$1[REDACTED]"
+  ).replace(
+    /((?:api[_-]?key|x-bridge-token|x-gemini-api-key|authorization|password|secret|token)\s*[:=]\s*["']?)[^\s"',;}]{6,}/gi,
+    "$1[REDACTED]"
+  ).replace(/-----BEGIN [A-Z ]+PRIVATE KEY-----[\s\S]*?-----END [A-Z ]+PRIVATE KEY-----/g, "[REDACTED_PRIVATE_KEY]");
+  text = text.replace(/\s+/g, " ").trim();
+  if (text.length > maxLength) {
+    return `${text.slice(0, maxLength - 3)}...`;
+  }
+  return text;
+}
+function sanitizeStack(rawStack) {
+  if (typeof rawStack !== "string" || !rawStack.trim()) return void 0;
+  const lines = rawStack.split("\n").map((line) => sanitizeDiagnosticText(line, 180)).filter(Boolean).slice(0, 6);
+  if (lines.length === 0) return void 0;
+  const joined = lines.join("\n");
+  return joined.length > MAX_STACK_LEN ? `${joined.slice(0, MAX_STACK_LEN - 3)}...` : joined;
+}
+function sanitizeDetails(details) {
+  if (!details || typeof details !== "object") return void 0;
+  const out = {};
+  let count = 0;
+  for (const [rawKey, rawVal] of Object.entries(details)) {
+    if (count >= 10) break;
+    const key = rawKey.trim().slice(0, 48);
+    if (!key) continue;
+    if (/key|token|secret|password|auth|credential/i.test(key)) {
+      out[key] = "[REDACTED]";
+      count++;
+      continue;
+    }
+    if (rawVal === null) {
+      out[key] = null;
+    } else if (typeof rawVal === "boolean" || typeof rawVal === "number") {
+      out[key] = rawVal;
+    } else if (typeof rawVal === "string") {
+      out[key] = sanitizeDiagnosticText(rawVal, 160);
+    } else if (rawVal !== void 0) {
+      out[key] = sanitizeDiagnosticText(JSON.stringify(rawVal), 160);
+    }
+    count++;
+  }
+  return Object.keys(out).length > 0 ? out : void 0;
+}
+function loadRingFromStorage() {
+  if (initializedFromStorage) return;
+  initializedFromStorage = true;
+  if (typeof window === "undefined" || typeof localStorage === "undefined") return;
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return;
+    ringBuffer = parsed.filter(
+      (item) => Boolean(item) && typeof item === "object" && typeof item.fingerprint === "string" && typeof item.message === "string" && typeof item.category === "string"
+    ).slice(-MAX_EVENTS);
+  } catch {
+    ringBuffer = [];
+  }
+}
+function schedulePersist() {
+  if (typeof window === "undefined" || typeof localStorage === "undefined") return;
+  if (persistTimer !== null) return;
+  persistTimer = setTimeout(() => {
+    persistTimer = null;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(ringBuffer.slice(-MAX_EVENTS)));
+    } catch {
+    }
+  }, 350);
+}
+function makeFingerprint(category, source, message) {
+  const normalizedMsg = message.toLowerCase().replace(/\b\d{4,}\b/g, "#").replace(/0x[0-9a-f]+/gi, "0x#").slice(0, 140);
+  return `${category}|${source.toLowerCase().slice(0, 48)}|${normalizedMsg}`;
+}
+function shouldIgnoreBenignBrowserNoise(message) {
+  const lower = message.toLowerCase();
+  if (lower.includes("resizeobserver loop")) return true;
+  if (lower.includes("vite") && lower.includes("websocket")) return true;
+  if (lower.includes("aborterror") && lower.includes("user aborted")) return true;
+  return false;
+}
+function registerDiagnosticBridgeProvider(provider) {
+  bridgeProvider = provider;
+}
+function setDiagnosticViewContext(ctx) {
+  const parts = [ctx.viewportMode, ctx.activePane, ctx.overlay && ctx.overlay !== "none" ? `overlay:${ctx.overlay}` : ""].filter(Boolean);
+  if (parts.length > 0) {
+    currentViewContext = parts.join("/");
+  }
+}
+function recordDiagnosticEvent(input) {
+  loadRingFromStorage();
+  const cleanMessage = sanitizeDiagnosticText(input.message, MAX_MESSAGE_LEN);
+  if (!cleanMessage || shouldIgnoreBenignBrowserNoise(cleanMessage)) return;
+  const cleanSource = sanitizeDiagnosticText(input.source || "app", 64) || "app";
+  const cleanStack = sanitizeStack(input.stack);
+  const cleanDetails = sanitizeDetails(input.details);
+  const fingerprint = makeFingerprint(input.category, cleanSource, cleanMessage);
+  const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+  const existingIdx = ringBuffer.findIndex((item) => item.fingerprint === fingerprint);
+  if (existingIdx !== -1) {
+    const existing = ringBuffer[existingIdx];
+    const updated = {
+      ...existing,
+      count: existing.count + 1,
+      lastSeenAt: nowIso,
+      viewContext: currentViewContext,
+      ...cleanStack && !existing.stack ? { stack: cleanStack } : {},
+      ...cleanDetails ? { details: cleanDetails } : {}
+    };
+    ringBuffer.splice(existingIdx, 1);
+    ringBuffer.push(updated);
+  } else {
+    const entry = {
+      id: `diag-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      fingerprint,
+      category: input.category,
+      severity: input.severity ?? "error",
+      source: cleanSource,
+      message: cleanMessage,
+      ...cleanStack ? { stack: cleanStack } : {},
+      viewContext: currentViewContext,
+      count: 1,
+      firstSeenAt: nowIso,
+      lastSeenAt: nowIso,
+      ...cleanDetails ? { details: cleanDetails } : {}
+    };
+    ringBuffer.push(entry);
+    if (ringBuffer.length > MAX_EVENTS) {
+      ringBuffer = ringBuffer.slice(-MAX_EVENTS);
+    }
+  }
+  schedulePersist();
+}
+function getDiagnosticEvents(limit = 35) {
+  loadRingFromStorage();
+  const safeLimit = Math.max(1, Math.min(MAX_EVENTS, Math.floor(limit)));
+  return ringBuffer.slice(-safeLimit).reverse();
+}
+function getDiagnosticEventCount() {
+  loadRingFromStorage();
+  let totalOccurrences = 0;
+  for (const item of ringBuffer) {
+    totalOccurrences += item.count;
+  }
+  return { uniqueEvents: ringBuffer.length, totalOccurrences };
+}
+function installGlobalDiagnosticListeners() {
+  loadRingFromStorage();
+  if (globalListenersInstalled || typeof window === "undefined") return;
+  globalListenersInstalled = true;
+  window.addEventListener("error", (event) => {
+    const err = event.error;
+    const location = event.filename ? `${event.filename.split("/").slice(-2).join("/")}:${event.lineno || 0}:${event.colno || 0}` : "window.onerror";
+    recordDiagnosticEvent({
+      category: "runtime_error",
+      source: location,
+      message: (err == null ? void 0 : err.message) || event.message || "Unhandled runtime error",
+      stack: err == null ? void 0 : err.stack,
+      details: {
+        line: event.lineno || 0,
+        col: event.colno || 0
+      }
+    });
+  });
+  window.addEventListener("unhandledrejection", (event) => {
+    const reason = event.reason;
+    const isErr = reason instanceof Error;
+    const msg = isErr ? reason.message : typeof reason === "string" ? reason : reason && typeof reason === "object" && "message" in reason ? String(reason.message) : String(reason || "Unhandled promise rejection");
+    const isTimeout = /timeout|timed out|deadline/i.test(msg);
+    recordDiagnosticEvent({
+      category: isTimeout ? "timeout_error" : "unhandled_rejection",
+      source: "unhandledrejection",
+      message: msg,
+      stack: isErr ? reason.stack : void 0
+    });
+  });
+  try {
+    const debugHandle = Object.freeze({
+      getEvents: (limit = 35) => getDiagnosticEvents(limit),
+      getCounts: () => getDiagnosticEventCount(),
+      getSnapshot: () => collectLiveCapabilitySnapshot()
+    });
+    window.__JARVIS_DIAGNOSTICS__ = debugHandle;
+  } catch {
+  }
+}
+async function queryBrowserPermission(name) {
+  var _a;
+  if (typeof navigator === "undefined" || !((_a = navigator.permissions) == null ? void 0 : _a.query)) {
+    return "unknown";
+  }
+  try {
+    const status = await navigator.permissions.query({ name });
+    return status.state || "unknown";
+  } catch {
+    return "unsupported_or_unknown";
+  }
+}
+function estimateLocalStorageStatus() {
+  if (typeof window === "undefined" || typeof localStorage === "undefined") {
+    return {
+      available: false,
+      keyCount: 0,
+      approxBytes: 0,
+      memoryCount: 0,
+      navigationGuideCount: 0,
+      savedMessageCount: 0
+    };
+  }
+  try {
+    let approxBytes = 0;
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k) continue;
+      const v = localStorage.getItem(k) || "";
+      approxBytes += (k.length + v.length) * 2;
+    }
+    const safeCountArray = (key) => {
+      try {
+        const raw = localStorage.getItem(key);
+        if (!raw) return 0;
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed.length : 0;
+      } catch {
+        return 0;
+      }
+    };
+    return {
+      available: true,
+      keyCount: localStorage.length,
+      approxBytes,
+      memoryCount: safeCountArray("jarvis_memories_v2"),
+      navigationGuideCount: safeCountArray("jarvis_navigation_guides_v1"),
+      savedMessageCount: safeCountArray("jarvis_messages_v2")
+    };
+  } catch {
+    return {
+      available: false,
+      keyCount: 0,
+      approxBytes: 0,
+      memoryCount: 0,
+      navigationGuideCount: 0,
+      savedMessageCount: 0
+    };
+  }
+}
+async function collectLiveCapabilitySnapshot() {
+  const native = isNativeApp();
+  const width = typeof window !== "undefined" ? window.innerWidth : 0;
+  const height = typeof window !== "undefined" ? window.innerHeight : 0;
+  const isMobileShell = width < 768 || native && width < 900;
+  const online = typeof navigator !== "undefined" ? navigator.onLine : true;
+  const [micPerm, camPerm, notifPerm, bridgeStatus, nativePerms] = await Promise.all([
+    queryBrowserPermission("microphone"),
+    queryBrowserPermission("camera"),
+    queryBrowserPermission("notifications"),
+    bridgeProvider ? bridgeProvider.getCachedOrQuickHealth().catch((err) => ({
+      online: false,
+      url: "unconfigured",
+      error: sanitizeDiagnosticText(err, 120)
+    })) : Promise.resolve({ online: false, url: "unregistered" }),
+    native && (bridgeProvider == null ? void 0 : bridgeProvider.getNativePermissions) ? bridgeProvider.getNativePermissions().catch(() => null) : Promise.resolve(null)
+  ]);
+  const piper = getPiperEngineSnapshot();
+  const storage = estimateLocalStorageStatus();
+  const activeBlockers = [];
+  if (!online) {
+    activeBlockers.push("Device is currently offline: cloud AI and web search are unavailable.");
+  }
+  if (!bridgeStatus.online) {
+    activeBlockers.push(
+      "Local PC Bridge is offline: Windows/desktop OS automation is unavailable, and PC-side source inspection is offline."
+    );
+  }
+  if (micPerm === "denied") {
+    activeBlockers.push("Microphone permission is denied: voice dictation and Live Voice cannot capture audio.");
+  }
+  if (camPerm === "denied") {
+    activeBlockers.push("Camera permission is denied: Live Camera Vision and camera snapshots are blocked.");
+  }
+  if (native && nativePerms) {
+    if (nativePerms.accessibilityEnabled === false) {
+      activeBlockers.push(
+        "Android Accessibility Service is disabled: on-screen UI automation, WhatsApp/Instagram/Telegram sending, and screen inspection are blocked."
+      );
+    }
+    if (nativePerms.callPhoneGranted === false) {
+      activeBlockers.push("Android CALL_PHONE permission is not granted: direct phone calling is blocked.");
+    }
+    if (nativePerms.readContactsGranted === false) {
+      activeBlockers.push("Android READ_CONTACTS permission is not granted: native phonebook lookup is unavailable.");
+    }
+  }
+  if (!native) {
+    activeBlockers.push(
+      "Running in web browser (not native Android APK): native Android Accessibility, PackageManager app control, and Android foreground voice service are unavailable."
+    );
+  }
+  if (piper.status === "error" && piper.errorMessage) {
+    activeBlockers.push(`Offline Piper TTS error: ${sanitizeDiagnosticText(piper.errorMessage, 140)}`);
+  }
+  return {
+    capturedAt: (/* @__PURE__ */ new Date()).toISOString(),
+    platform: {
+      runtime: native ? "android_capacitor_apk" : "web_browser",
+      viewportShell: isMobileShell ? "mobile" : "desktop_command_center",
+      viewportWidth: width,
+      viewportHeight: height,
+      online,
+      activeViewContext: currentViewContext,
+      hasCustomGeminiKey: Boolean(getCustomApiKey())
+    },
+    pcBridge: bridgeStatus,
+    permissions: {
+      microphone: micPerm,
+      camera: camPerm,
+      notifications: notifPerm,
+      nativeAndroid: nativePerms
+    },
+    offlineVoicePack: {
+      voiceId: piper.voiceId,
+      status: piper.status,
+      progressPercent: piper.progressPercent,
+      errorMessage: piper.errorMessage ? sanitizeDiagnosticText(piper.errorMessage, 160) : null
+    },
+    storage,
+    activeBlockers
+  };
+}
+const JARVIS_BLUEPRINT_VERSION = "2.0.0-readonly-advisor";
+const JARVIS_ARCHITECTURE_MODULES = [
+  {
+    id: "app-shell",
+    area: "ui_shell",
+    name: "Core App Shell & Entry",
+    paths: ["src/App.tsx", "src/main.tsx", "src/index.css", "src/types.ts", "index.html"],
+    responsibility: "Main React SPA orchestrator managing Chat/VoiceHub/LiveVoice/LiveVision stages, tool execution loops, persistent memory/settings, and Warm Cotton / Warm Espresso theme tokens."
+  },
+  {
+    id: "responsive-layouts",
+    area: "ui_shell",
+    name: "Mobile & Desktop Responsive Shells",
+    paths: [
+      "src/hooks/useViewport.ts",
+      "src/hooks/useTheme.ts",
+      "src/hooks/useOnlineStatus.ts",
+      "src/components/GlassCottonDock.tsx",
+      "src/components/DesktopSidebar.tsx",
+      "src/components/DesktopTelemetryPanel.tsx",
+      "src/components/VoiceHub.tsx",
+      "src/components/ChatWorkspace.tsx",
+      "src/components/CommandInputBar.tsx",
+      "src/components/MobileBottomSheet.tsx"
+    ],
+    responsibility: "Viewport breakpoint switching (<768px Mobile Dock + visualViewport keyboard pinning vs >=768px Desktop Command Center sidebar, telemetry strip, and inline stages)."
+  },
+  {
+    id: "voice-pipeline",
+    area: "voice_pipeline",
+    name: "Live Voice, Dictation & Offline Piper TTS",
+    paths: [
+      "src/components/LiveVoiceMode.tsx",
+      "src/lib/liveAudioEngine.ts",
+      "src/hooks/useSpeechDictation.ts",
+      "src/hooks/useWakeWord.ts",
+      "src/lib/piperTts.ts",
+      "src/lib/hinglishPhonetics.ts",
+      "src/lib/indicToRomanScript.ts",
+      "src/lib/speechConfidence.ts",
+      "src/lib/audioUtils.ts",
+      "src/lib/soundEffects.ts"
+    ],
+    responsibility: "Bi-directional Gemini Live PCM audio call, hands-free background listening with keyboard mic-yielding, Web + native Android SpeechRecognizer dictation, and offline ONNX Piper TTS."
+  },
+  {
+    id: "vision-pipeline",
+    area: "vision",
+    name: "Live Camera Vision & Media Attachments",
+    paths: [
+      "src/components/LiveVisionMode.tsx",
+      "src/components/ChatCameraCaptureModal.tsx",
+      "src/lib/mediaAttachments.ts",
+      "src/lib/deviceTools.ts"
+    ],
+    responsibility: "Real-time camera frame streaming with dark-frame pause, torch/lens switching, snapshot capture to Chat, and image/video attachment preparation."
+  },
+  {
+    id: "chat-orchestrator",
+    area: "chat_orchestrator",
+    name: "AI Orchestrator, Tool Bridge & Verification",
+    paths: [
+      "server.ts",
+      "api/chat.ts",
+      "src/services/jarvisApi.ts",
+      "src/lib/directGemini.ts",
+      "src/lib/apiConfig.ts",
+      "src/lib/assistantPersonality.ts",
+      "src/lib/automationBridge.ts",
+      "src/lib/verificationEngine.ts"
+    ],
+    responsibility: "Server-side Express + Vercel serverless Gemini chat/live proxy, optional custom-key direct routing, 3-language butler persona, tool dispatching, and closed-loop post-action verification."
+  },
+  {
+    id: "self-awareness",
+    area: "self_awareness",
+    name: "Read-Only Self-Awareness, Diagnostics & Code Inspector",
+    paths: [
+      "src/data/jarvisBlueprint.ts",
+      "src/lib/diagnosticCollector.ts",
+      "src/lib/selfInspector.ts"
+    ],
+    responsibility: "Embedded architectural manifest, persistent 100-event secret-scrubbed runtime error ring buffer, live blocker probes, and strictly read-only source inspection client with offline fallback."
+  },
+  {
+    id: "settings-memory-contacts",
+    area: "settings_memory",
+    name: "Settings, Memory Bank, Playbooks & Contacts",
+    paths: [
+      "src/components/SettingsSheetContent.tsx",
+      "src/components/MemoryBankCard.tsx",
+      "src/components/NavigationGuidesCard.tsx",
+      "src/components/GoogleContactsSheet.tsx",
+      "src/components/DataBackupRestoreCard.tsx",
+      "src/lib/memoryBank.ts",
+      "src/lib/navigationGuides.ts",
+      "src/lib/googleContacts.ts",
+      "src/lib/contactMatcher.ts",
+      "src/lib/firebaseAuth.ts"
+    ],
+    responsibility: "Persistent user memory recall, learned app navigation playbooks, phonetic contact matching across Android Phonebook/Google Contacts, and vault backup/restore."
+  },
+  {
+    id: "pc-companion-bridge",
+    area: "pc_bridge",
+    name: "Desktop PC OS Companion Bridge (Python)",
+    paths: [
+      "companion/jarvis_os_bridge.py",
+      "src/lib/pcBridgeScript.ts",
+      "src/lib/pcInstallerScript.ts",
+      "src/components/LocalBridgeCard.tsx"
+    ],
+    responsibility: "Local Windows/macOS/Linux HTTP & MCP bridge for desktop app launch, window/mouse/keyboard/file/screen automation, hardware stats, and sandboxed read-only codebase inspection."
+  },
+  {
+    id: "android-capacitor-native",
+    area: "android_native",
+    name: "Native Android APK & Capacitor Engine",
+    paths: [
+      "capacitor.config.ts",
+      "src/hooks/useNativeAndroid.ts",
+      "src/components/MobileAutomationBridgeCard.tsx",
+      "android/app/src/main/java/com/jarvis/assistant/MainActivity.java",
+      "android/app/src/main/java/com/jarvis/assistant/JarvisAndroidAutomationPlugin.java",
+      "android/app/src/main/java/com/jarvis/assistant/JarvisAccessibilityService.java",
+      "android/app/src/main/java/com/jarvis/assistant/JarvisVoiceService.java",
+      "android/app/src/main/java/com/jarvis/assistant/JarvisScreenShareService.java"
+    ],
+    responsibility: "Native Android Capacitor plugin providing PackageManager app control, Accessibility UI automation, live Screen Vision, persistent hands-free voice foreground service, native SpeechRecognizer, and system controls."
+  }
+];
+const JARVIS_TOOL_REGISTRY = [
+  // Strictly Read-Only Self-Awareness & Diagnostics
+  {
+    name: "get_self_diagnostics",
+    category: "self_diagnostics",
+    readOnly: true,
+    requiresConfirmation: false,
+    prerequisites: ["works_offline"],
+    purpose: "Returns live runtime error ring buffer, active platform/permission/bridge blockers, offline voice pack status, and embedded architecture blueprint summary."
+  },
+  {
+    name: "inspect_own_codebase",
+    category: "self_diagnostics",
+    readOnly: true,
+    requiresConfirmation: false,
+    prerequisites: ["local_dev_or_pc_bridge"],
+    purpose: "Strictly read-only project tree listing, source code search (max 25 matches), or bounded line-slice reader (max 150 lines) with hard secret denylist and offline fallback."
+  },
+  // Assistant Core & Language
+  {
+    name: "set_assistant_language",
+    category: "assistant_core",
+    readOnly: false,
+    requiresConfirmation: false,
+    prerequisites: ["works_offline"],
+    purpose: "Locks conversation language strictly to Hinglish (Hindi), English, or Benglish (Bengali)."
+  },
+  {
+    name: "save_navigation_guide",
+    category: "memory_navigation",
+    readOnly: false,
+    requiresConfirmation: false,
+    prerequisites: ["works_offline"],
+    purpose: "Persists a learned step-by-step UI navigation playbook for an app."
+  },
+  {
+    name: "get_navigation_guides",
+    category: "memory_navigation",
+    readOnly: true,
+    requiresConfirmation: false,
+    prerequisites: ["works_offline"],
+    purpose: "Retrieves saved learned app navigation playbooks."
+  },
+  // Device Hardware & Browser Utilities
+  {
+    name: "take_camera_snapshot",
+    category: "device_hardware",
+    readOnly: true,
+    requiresConfirmation: false,
+    prerequisites: ["camera_permission"],
+    purpose: "Captures a single camera frame for visual inspection."
+  },
+  {
+    name: "get_gps_location",
+    category: "device_hardware",
+    readOnly: true,
+    requiresConfirmation: false,
+    prerequisites: ["location_permission"],
+    purpose: "Reads current GPS latitude, longitude, and accuracy."
+  },
+  {
+    name: "get_sensor_data",
+    category: "device_hardware",
+    readOnly: true,
+    requiresConfirmation: false,
+    prerequisites: ["works_offline"],
+    purpose: "Reads device accelerometer and gyroscope motion data."
+  },
+  {
+    name: "open_url",
+    category: "device_hardware",
+    readOnly: false,
+    requiresConfirmation: false,
+    prerequisites: ["internet"],
+    purpose: "Opens a web URL in the browser (never used for installed Android apps)."
+  },
+  {
+    name: "copy_to_clipboard",
+    category: "device_hardware",
+    readOnly: false,
+    requiresConfirmation: false,
+    prerequisites: ["works_offline"],
+    purpose: "Copies text to the device clipboard."
+  },
+  {
+    name: "set_timer_alarm",
+    category: "device_hardware",
+    readOnly: false,
+    requiresConfirmation: false,
+    prerequisites: ["works_offline"],
+    purpose: "Schedules an in-app countdown timer with audible alert."
+  },
+  // Android Native Automation & Communication
+  {
+    name: "open_android_app",
+    category: "android_automation",
+    readOnly: false,
+    requiresConfirmation: false,
+    prerequisites: ["android_apk"],
+    purpose: "Launches an installed Android app via native PackageManager."
+  },
+  {
+    name: "close_android_app",
+    category: "android_automation",
+    readOnly: false,
+    requiresConfirmation: true,
+    prerequisites: ["android_apk", "android_accessibility"],
+    purpose: "Closes a specific Android app from Recents after user confirmation."
+  },
+  {
+    name: "clear_recent_apps",
+    category: "android_automation",
+    readOnly: false,
+    requiresConfirmation: true,
+    prerequisites: ["android_apk", "android_accessibility"],
+    purpose: "Clears other background Android apps while keeping JARVIS alive."
+  },
+  {
+    name: "android_inspect_screen",
+    category: "android_automation",
+    readOnly: true,
+    requiresConfirmation: false,
+    prerequisites: ["android_apk", "android_accessibility"],
+    purpose: "Captures live Android screen screenshot and indexed UI accessibility tree."
+  },
+  {
+    name: "android_ui_automation",
+    category: "android_automation",
+    readOnly: false,
+    requiresConfirmation: false,
+    prerequisites: ["android_apk", "android_accessibility"],
+    purpose: "Executes taps, clicks, text typing, scrolling, and Back/Home gestures on Android."
+  },
+  {
+    name: "android_system_control",
+    category: "android_automation",
+    readOnly: false,
+    requiresConfirmation: false,
+    prerequisites: ["android_apk", "android_modify_settings"],
+    purpose: "Controls Android flashlight/torch intensity, volume, brightness, DND, media, battery, and lock screen."
+  },
+  {
+    name: "search_youtube",
+    category: "android_automation",
+    readOnly: false,
+    requiresConfirmation: false,
+    prerequisites: ["internet"],
+    purpose: "Searches and auto-plays a YouTube video on Android or web."
+  },
+  {
+    name: "send_whatsapp",
+    category: "android_automation",
+    readOnly: false,
+    requiresConfirmation: false,
+    prerequisites: ["android_apk", "android_accessibility"],
+    purpose: "Sends a WhatsApp message via native Android automation."
+  },
+  {
+    name: "whatsapp_video_call",
+    category: "android_automation",
+    readOnly: false,
+    requiresConfirmation: false,
+    prerequisites: ["android_apk", "android_accessibility"],
+    purpose: "Starts a WhatsApp video call to a matched contact."
+  },
+  {
+    name: "view_whatsapp_status",
+    category: "android_automation",
+    readOnly: false,
+    requiresConfirmation: false,
+    prerequisites: ["android_apk", "android_accessibility"],
+    purpose: "Opens WhatsApp Status updates directly."
+  },
+  {
+    name: "send_instagram",
+    category: "android_automation",
+    readOnly: false,
+    requiresConfirmation: false,
+    prerequisites: ["android_apk", "android_accessibility"],
+    purpose: "Sends an Instagram DM via Android automation."
+  },
+  {
+    name: "view_instagram_stories",
+    category: "android_automation",
+    readOnly: false,
+    requiresConfirmation: false,
+    prerequisites: ["android_apk", "android_accessibility"],
+    purpose: "Opens Instagram Stories feed or a specific person’s story."
+  },
+  {
+    name: "control_story_status",
+    category: "android_automation",
+    readOnly: false,
+    requiresConfirmation: false,
+    prerequisites: ["android_apk", "android_accessibility"],
+    purpose: "Advances, rewinds, skips people, or closes WhatsApp Status / Instagram Stories."
+  },
+  {
+    name: "send_telegram",
+    category: "android_automation",
+    readOnly: false,
+    requiresConfirmation: false,
+    prerequisites: ["android_apk", "android_accessibility"],
+    purpose: "Sends or replies to a Telegram message on Android or PC Telegram."
+  },
+  {
+    name: "make_call",
+    category: "android_automation",
+    readOnly: false,
+    requiresConfirmation: false,
+    prerequisites: ["android_apk", "android_phone_permission"],
+    purpose: "Places a native Android cellular phone call."
+  },
+  {
+    name: "send_sms",
+    category: "android_automation",
+    readOnly: false,
+    requiresConfirmation: true,
+    prerequisites: ["android_apk"],
+    purpose: "Prepares/sends an SMS message after confirmation."
+  },
+  {
+    name: "set_alarm",
+    category: "android_automation",
+    readOnly: false,
+    requiresConfirmation: false,
+    prerequisites: ["android_apk"],
+    purpose: "Sets a native Android system Clock alarm."
+  },
+  // Contacts
+  {
+    name: "search_contacts",
+    category: "contacts",
+    readOnly: true,
+    requiresConfirmation: false,
+    prerequisites: ["android_contacts_permission"],
+    purpose: "Phonetic and fuzzy search across Android Phonebook, Local Vault, and Google Contacts."
+  },
+  {
+    name: "list_contacts",
+    category: "contacts",
+    readOnly: true,
+    requiresConfirmation: false,
+    prerequisites: ["android_contacts_permission"],
+    purpose: "Lists saved contacts from Android Phonebook / Google Contacts."
+  },
+  {
+    name: "create_contact",
+    category: "contacts",
+    readOnly: false,
+    requiresConfirmation: true,
+    prerequisites: ["google_contacts_oauth"],
+    purpose: "Creates a new Google Contact after user confirmation."
+  },
+  {
+    name: "delete_contact",
+    category: "contacts",
+    readOnly: false,
+    requiresConfirmation: true,
+    prerequisites: ["google_contacts_oauth"],
+    purpose: "Deletes a Google Contact after user confirmation."
+  },
+  // Desktop PC OS Bridge Automation
+  {
+    name: "open_pc_app",
+    category: "pc_automation",
+    readOnly: false,
+    requiresConfirmation: false,
+    prerequisites: ["pc_bridge"],
+    purpose: "Launches an application or shortcut on the linked PC."
+  },
+  {
+    name: "close_pc_app",
+    category: "pc_automation",
+    readOnly: false,
+    requiresConfirmation: true,
+    prerequisites: ["pc_bridge"],
+    purpose: "Closes or terminates an application on the linked PC after confirmation."
+  },
+  {
+    name: "window_control",
+    category: "pc_automation",
+    readOnly: false,
+    requiresConfirmation: false,
+    prerequisites: ["pc_bridge"],
+    purpose: "Lists, focuses, snaps, minimizes, maximizes, pins, or closes desktop windows."
+  },
+  {
+    name: "mouse_control",
+    category: "pc_automation",
+    readOnly: false,
+    requiresConfirmation: false,
+    prerequisites: ["pc_bridge"],
+    purpose: "Moves, clicks, drags, or scrolls the PC mouse cursor."
+  },
+  {
+    name: "system_control",
+    category: "pc_automation",
+    readOnly: false,
+    requiresConfirmation: false,
+    prerequisites: ["pc_bridge"],
+    purpose: "Controls PC volume, mute, brightness, media transport, lock, or power actions."
+  },
+  {
+    name: "type_text",
+    category: "pc_automation",
+    readOnly: false,
+    requiresConfirmation: false,
+    prerequisites: ["pc_bridge"],
+    purpose: "Types Unicode/Hinglish text into the focused PC window."
+  },
+  {
+    name: "press_hotkey",
+    category: "pc_automation",
+    readOnly: false,
+    requiresConfirmation: false,
+    prerequisites: ["pc_bridge"],
+    purpose: "Presses a keyboard shortcut combination on the linked PC."
+  },
+  {
+    name: "pc_clipboard",
+    category: "pc_automation",
+    readOnly: false,
+    requiresConfirmation: false,
+    prerequisites: ["pc_bridge"],
+    purpose: "Reads or sets the linked PC clipboard text."
+  },
+  {
+    name: "file_operation",
+    category: "pc_automation",
+    readOnly: false,
+    requiresConfirmation: true,
+    prerequisites: ["pc_bridge"],
+    purpose: "Lists, searches, reads, or manages user files on the linked PC (mutations require confirmation)."
+  },
+  {
+    name: "pc_inspect_screen",
+    category: "pc_automation",
+    readOnly: true,
+    requiresConfirmation: false,
+    prerequisites: ["pc_bridge"],
+    purpose: "Captures PC screen screenshot, resolution, cursor position, and open windows."
+  },
+  {
+    name: "take_pc_screenshot",
+    category: "pc_automation",
+    readOnly: true,
+    requiresConfirmation: false,
+    prerequisites: ["pc_bridge"],
+    purpose: "Captures a PC screenshot and optionally saves it to Desktop."
+  },
+  {
+    name: "run_custom_script",
+    category: "pc_automation",
+    readOnly: false,
+    requiresConfirmation: true,
+    prerequisites: ["pc_bridge"],
+    purpose: "Executes a user-confirmed shell command on the linked PC."
+  },
+  {
+    name: "get_system_stats",
+    category: "pc_automation",
+    readOnly: true,
+    requiresConfirmation: false,
+    prerequisites: ["pc_bridge"],
+    purpose: "Reads live PC CPU, GPU, RAM, disk, and battery telemetry."
+  }
+];
+const PLATFORM_BOUNDARIES = [
+  {
+    platform: "mobile_android_apk",
+    canDoNatively: [
+      "Direct Android app launch, Accessibility UI automation, live Screen Vision, and background/recent app closing",
+      "Direct cellular calls, native Phonebook lookup, flashlight intensity, volume, brightness, DND, and media controls",
+      "Persistent hands-free background Live Voice foreground service with automatic mic yield for Gboard voice typing",
+      "Native Android SpeechRecognizer dictation and offline Piper ONNX TTS",
+      "Remote PC automation and read-only codebase inspection over LAN when Local PC Bridge is reachable"
+    ],
+    cannotDoNatively: [
+      "Read its own TypeScript/Java source files from the phone filesystem (APK bundles compiled assets only; live source reading requires PC Bridge or local desktop dev server)",
+      "Modify, patch, compile, or hot-reload its own source code or APK binaries",
+      "Bypass Android OEM battery optimization or disabled Accessibility Service without user granting OS permissions",
+      "Hold hardware microphone simultaneously with Gboard voice typing (must yield background capture during IME input)"
+    ]
+  },
+  {
+    platform: "mobile_browser_pwa",
+    canDoNatively: [
+      "Chat, Gemini Live Voice/Camera, offline Piper TTS, GPS, motion sensors, and browser speech recognition (where supported)",
+      "Remote PC automation if connected to an HTTPS/LAN PC Bridge"
+    ],
+    cannotDoNatively: [
+      "Native Android Accessibility automation, PackageManager app checks, direct background calling, or native flashlight dimming",
+      "Persistent background audio recording after browser tab suspension",
+      "Local filesystem or source code inspection without a reachable PC Bridge"
+    ]
+  },
+  {
+    platform: "desktop_web_browser",
+    canDoNatively: [
+      "Full Desktop Command Center workspace (>=768px), Live Voice, Live Camera, Chat, and offline Piper TTS",
+      "Read-only codebase inspection via Local PC Bridge or local Express dev server fallback when running locally"
+    ],
+    cannotDoNatively: [
+      "Control OS windows, mouse, keyboard, or local files without the Python Local PC Bridge running",
+      "Inspect live source files on hosted/cloud deployments when PC Bridge is offline",
+      "Self-modify, write, or execute patches to JARVIS source code"
+    ]
+  },
+  {
+    platform: "desktop_windows_pc_bridge",
+    canDoNatively: [
+      "Windows/macOS/Linux app launch/close, Win32 window management, mouse/keyboard/clipboard control, screenshots, and CPU/GPU/RAM telemetry",
+      "Strictly read-only project tree, source search (<=25 matches), and bounded line-slice reads (<=150 lines) locked to the validated JARVIS project root"
+    ],
+    cannotDoNatively: [
+      "Read blocked secret files (.env, .env.*, keystores, private keys, credentials), node_modules, .git, build outputs, or binary files via self-inspection endpoints",
+      "Self-edit or auto-patch JARVIS source files through the self-inspection layer (strictly read-only)"
+    ]
+  }
+];
+function getCompactBlueprintSummary() {
+  return {
+    blueprintVersion: JARVIS_BLUEPRINT_VERSION,
+    securityBoundary: "STRICTLY_READ_ONLY_NO_SELF_EDIT_NO_SECRET_ACCESS",
+    moduleCount: JARVIS_ARCHITECTURE_MODULES.length,
+    toolCount: JARVIS_TOOL_REGISTRY.length,
+    modules: JARVIS_ARCHITECTURE_MODULES.map((m) => ({
+      id: m.id,
+      area: m.area,
+      name: m.name,
+      paths: m.paths,
+      responsibility: m.responsibility
+    })),
+    toolCategories: {
+      self_diagnostics: JARVIS_TOOL_REGISTRY.filter((t) => t.category === "self_diagnostics").map(
+        (t) => ({ name: t.name, readOnly: t.readOnly, prerequisites: t.prerequisites })
+      ),
+      android_automation: JARVIS_TOOL_REGISTRY.filter((t) => t.category === "android_automation").map(
+        (t) => ({ name: t.name, requiresConfirmation: t.requiresConfirmation, prerequisites: t.prerequisites })
+      ),
+      pc_automation: JARVIS_TOOL_REGISTRY.filter((t) => t.category === "pc_automation").map((t) => ({
+        name: t.name,
+        requiresConfirmation: t.requiresConfirmation,
+        prerequisites: t.prerequisites
+      })),
+      device_hardware: JARVIS_TOOL_REGISTRY.filter((t) => t.category === "device_hardware").map(
+        (t) => ({ name: t.name, prerequisites: t.prerequisites })
+      ),
+      contacts: JARVIS_TOOL_REGISTRY.filter((t) => t.category === "contacts").map((t) => ({
+        name: t.name,
+        requiresConfirmation: t.requiresConfirmation,
+        prerequisites: t.prerequisites
+      })),
+      memory_navigation: JARVIS_TOOL_REGISTRY.filter((t) => t.category === "memory_navigation").map(
+        (t) => ({ name: t.name, prerequisites: t.prerequisites })
+      ),
+      assistant_core: JARVIS_TOOL_REGISTRY.filter((t) => t.category === "assistant_core").map(
+        (t) => ({ name: t.name, prerequisites: t.prerequisites })
+      )
+    },
+    platformBoundaries: PLATFORM_BOUNDARIES
+  };
+}
+let bridgeTransport = null;
+function registerSelfInspectorBridgeTransport(transport) {
+  bridgeTransport = transport;
+}
+const CLIENT_BLOCKED_SEGMENTS = /* @__PURE__ */ new Set([
+  "..",
+  "node_modules",
+  ".git",
+  "dist",
+  "build",
+  ".aistudio",
+  ".gradle",
+  "__pycache__"
+]);
+const CLIENT_BLOCKED_FILES = /* @__PURE__ */ new Set([
+  ".env",
+  ".envrc",
+  "google-services.json",
+  "local.properties",
+  "debug.keystore",
+  "release.keystore",
+  "config.json"
+]);
+function validateRelativeClientPath(rawPath) {
+  const clean = (rawPath || "").trim().replace(/\\/g, "/");
+  if (!clean) return { ok: true, value: "" };
+  if (clean.includes("\0")) {
+    return { ok: false, error: "Invalid path." };
+  }
+  if (clean.startsWith("/") || /^[a-zA-Z]:/.test(clean)) {
+    return { ok: false, error: 'Absolute paths are blocked. Use a relative project path such as "src/App.tsx".' };
+  }
+  const segments = clean.split("/").filter(Boolean);
+  for (const seg of segments) {
+    const lower = seg.toLowerCase();
+    if (CLIENT_BLOCKED_SEGMENTS.has(lower)) {
+      return { ok: false, error: `Access to "${seg}" is strictly blocked by security policy.` };
+    }
+    if (lower === ".env" || lower.startsWith(".env.") || lower.endsWith(".env") || CLIENT_BLOCKED_FILES.has(lower) || /secret|credential|keystore|id_rsa|id_ed25519|service-account|firebase-adminsdk/i.test(lower)) {
+      return { ok: false, error: `Access to sensitive file "${seg}" is strictly blocked.` };
+    }
+  }
+  return { ok: true, value: clean };
+}
+async function tryLocalDevServerInspect(endpoint, payload) {
+  if (isNativeApp()) {
+    return { reachable: false, ok: false };
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4500);
+  try {
+    const res = await fetch(resolveApiUrl(endpoint), {
+      method: "POST",
+      headers: getApiRequestHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify(payload),
+      signal: controller.signal
+    });
+    const contentType = (res.headers.get("content-type") || "").toLowerCase();
+    if (!contentType.includes("application/json")) {
+      return { reachable: false, ok: false };
+    }
+    const json = await res.json();
+    if (res.status === 403 || res.status === 404) {
+      return {
+        reachable: false,
+        ok: false,
+        error: typeof json.error === "string" ? json.error : void 0
+      };
+    }
+    if (!res.ok || json.ok === false) {
+      return {
+        reachable: true,
+        ok: false,
+        error: typeof json.error === "string" ? json.error : `Inspection rejected (${res.status}).`
+      };
+    }
+    return { reachable: true, ok: true, data: json };
+  } catch {
+    return { reachable: false, ok: false };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+async function buildOfflineFallbackResponse(operation, requestedTarget, reason) {
+  const [capabilities] = await Promise.all([collectLiveCapabilitySnapshot()]);
+  const recentErrors = getDiagnosticEvents(20);
+  const counts = getDiagnosticEventCount();
+  const queryLower = requestedTarget.trim().toLowerCase();
+  const matchingModules = queryLower ? JARVIS_ARCHITECTURE_MODULES.filter(
+    (m) => m.name.toLowerCase().includes(queryLower) || m.responsibility.toLowerCase().includes(queryLower) || m.paths.some((p) => p.toLowerCase().includes(queryLower))
+  ) : JARVIS_ARCHITECTURE_MODULES;
+  const matchingTools = queryLower ? JARVIS_TOOL_REGISTRY.filter(
+    (t) => t.name.toLowerCase().includes(queryLower) || t.purpose.toLowerCase().includes(queryLower)
+  ) : [];
+  return {
+    status: "offline_fallback",
+    readOnly: true,
+    liveSourceReadingAvailable: false,
+    requestedOperation: operation,
+    requestedTarget: requestedTarget || ".",
+    sourceTransport: "embedded_blueprint_and_runtime_logs",
+    offlineReason: reason,
+    honestyDirective: "IMPORTANT: Live source-file reading is currently OFFLINE (PC Bridge is unreachable and local dev server source access is unavailable). Explicitly tell the user that live source reading is offline, and base your 4-part diagnostic answer strictly on the embedded architecture blueprint, verified module paths, live runtime error logs, and active capability blockers returned here — NEVER invent line numbers or pretend you read live code.",
+    blueprint: getCompactBlueprintSummary(),
+    matchingModules: matchingModules.slice(0, 8),
+    matchingTools: matchingTools.slice(0, 12),
+    diagnosticSummary: {
+      uniqueErrorsCaptured: counts.uniqueEvents,
+      totalErrorOccurrences: counts.totalOccurrences,
+      recentErrors
+    },
+    liveCapabilities: capabilities
+  };
+}
+async function inspectOwnProjectTree(subpath = "") {
+  const pathCheck = validateRelativeClientPath(subpath);
+  if ("error" in pathCheck) {
+    return { status: "blocked", ok: false, readOnly: true, error: pathCheck.error };
+  }
+  if (bridgeTransport && await bridgeTransport.isBridgeInspectAvailable()) {
+    const res = await bridgeTransport.executeReadOnlyAction("inspect_project_tree", {
+      subpath: pathCheck.value
+    });
+    if (res.ok && res.data) {
+      return {
+        status: "ok",
+        readOnly: true,
+        liveSourceReadingAvailable: true,
+        sourceTransport: "pc_bridge",
+        ...res.data
+      };
+    }
+    if (res.error && /blocked|permission|traversal|secret|restricted/i.test(res.error)) {
+      return { status: "blocked", ok: false, readOnly: true, error: res.error };
+    }
+  }
+  const devRes = await tryLocalDevServerInspect("/api/self-inspect/tree", {
+    subpath: pathCheck.value
+  });
+  if (devRes.reachable) {
+    if (devRes.ok && devRes.data) {
+      return {
+        status: "ok",
+        readOnly: true,
+        liveSourceReadingAvailable: true,
+        sourceTransport: "local_dev_server",
+        ...devRes.data
+      };
+    }
+    return {
+      status: "blocked",
+      ok: false,
+      readOnly: true,
+      sourceTransport: "local_dev_server",
+      error: devRes.error || "Unable to list requested path."
+    };
+  }
+  return buildOfflineFallbackResponse(
+    "tree",
+    pathCheck.value,
+    isNativeApp() ? "Running on Mobile APK with Local PC Bridge offline (APK bundles compiled assets only)." : "Local PC Bridge is offline and local dev server inspection is unavailable."
+  );
+}
+async function searchOwnProjectCode(query, maxResults = 25) {
+  const cleanQuery = (query || "").trim();
+  if (!cleanQuery) {
+    return { status: "error", ok: false, readOnly: true, error: "Search query is required." };
+  }
+  const safeMax = Math.max(1, Math.min(25, Math.floor(Number(maxResults) || 25)));
+  if (bridgeTransport && await bridgeTransport.isBridgeInspectAvailable()) {
+    const res = await bridgeTransport.executeReadOnlyAction("search_project_code", {
+      query: cleanQuery,
+      max_results: safeMax
+    });
+    if (res.ok && res.data) {
+      return {
+        status: "ok",
+        readOnly: true,
+        liveSourceReadingAvailable: true,
+        sourceTransport: "pc_bridge",
+        ...res.data
+      };
+    }
+    if (res.error && /blocked|permission|traversal|secret|restricted/i.test(res.error)) {
+      return { status: "blocked", ok: false, readOnly: true, error: res.error };
+    }
+  }
+  const devRes = await tryLocalDevServerInspect("/api/self-inspect/search", {
+    query: cleanQuery,
+    max_results: safeMax
+  });
+  if (devRes.reachable) {
+    if (devRes.ok && devRes.data) {
+      return {
+        status: "ok",
+        readOnly: true,
+        liveSourceReadingAvailable: true,
+        sourceTransport: "local_dev_server",
+        ...devRes.data
+      };
+    }
+    return {
+      status: "error",
+      ok: false,
+      readOnly: true,
+      sourceTransport: "local_dev_server",
+      error: devRes.error || "Code search failed."
+    };
+  }
+  return buildOfflineFallbackResponse(
+    "search",
+    cleanQuery,
+    isNativeApp() ? "Running on Mobile APK with Local PC Bridge offline." : "Local PC Bridge is offline and local dev server inspection is unavailable."
+  );
+}
+async function readOwnCodeSlice(filePath, startLine = 1, endLine = 120) {
+  const pathCheck = validateRelativeClientPath(filePath);
+  if ("error" in pathCheck) {
+    return { status: "blocked", ok: false, readOnly: true, error: pathCheck.error };
+  }
+  if (!pathCheck.value) {
+    return { status: "error", ok: false, readOnly: true, error: "file_path is required for read_slice." };
+  }
+  const safeStart = Math.max(1, Math.floor(Number(startLine) || 1));
+  const rawEnd = Math.floor(Number(endLine) || safeStart + 119);
+  const safeEnd = Math.max(safeStart, Math.min(rawEnd, safeStart + 149));
+  if (bridgeTransport && await bridgeTransport.isBridgeInspectAvailable()) {
+    const res = await bridgeTransport.executeReadOnlyAction("read_code_slice", {
+      file_path: pathCheck.value,
+      start_line: safeStart,
+      end_line: safeEnd
+    });
+    if (res.ok && res.data) {
+      return {
+        status: "ok",
+        readOnly: true,
+        liveSourceReadingAvailable: true,
+        sourceTransport: "pc_bridge",
+        ...res.data
+      };
+    }
+    if (res.error && /blocked|permission|traversal|secret|restricted|binary|does not exist/i.test(res.error)) {
+      return { status: "blocked", ok: false, readOnly: true, error: res.error };
+    }
+  }
+  const devRes = await tryLocalDevServerInspect("/api/self-inspect/slice", {
+    file_path: pathCheck.value,
+    start_line: safeStart,
+    end_line: safeEnd
+  });
+  if (devRes.reachable) {
+    if (devRes.ok && devRes.data) {
+      return {
+        status: "ok",
+        readOnly: true,
+        liveSourceReadingAvailable: true,
+        sourceTransport: "local_dev_server",
+        ...devRes.data
+      };
+    }
+    return {
+      status: "blocked",
+      ok: false,
+      readOnly: true,
+      sourceTransport: "local_dev_server",
+      error: devRes.error || "Unable to read requested file slice."
+    };
+  }
+  return buildOfflineFallbackResponse(
+    "read_slice",
+    pathCheck.value,
+    isNativeApp() ? "Running on Mobile APK with Local PC Bridge offline." : "Local PC Bridge is offline and local dev server inspection is unavailable."
+  );
+}
+async function runSelfDiagnosticsTool(args = {}) {
+  try {
+    const includeBlueprint = args.include_blueprint !== false && args.includeBlueprint !== false;
+    const rawLimit = Number(args.event_limit ?? args.eventLimit ?? 30);
+    const eventLimit = Math.max(1, Math.min(100, Number.isFinite(rawLimit) ? rawLimit : 30));
+    const capabilities = await collectLiveCapabilitySnapshot();
+    const recentErrors = getDiagnosticEvents(eventLimit);
+    const counts = getDiagnosticEventCount();
+    const liveCodeInspectionAvailable = (bridgeTransport ? await bridgeTransport.isBridgeInspectAvailable() : false) || !isNativeApp() && typeof window !== "undefined" && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1" || window.location.hostname.includes("ais-dev-"));
+    return {
+      status: "ok",
+      readOnly: true,
+      securityBoundary: "STRICTLY_READ_ONLY_ZERO_SELF_MODIFICATION",
+      liveCodeInspectionLikelyAvailable: liveCodeInspectionAvailable,
+      systemHealth: {
+        clean: counts.uniqueEvents === 0,
+        uniqueErrorsCaptured: counts.uniqueEvents,
+        totalErrorOccurrences: counts.totalOccurrences,
+        recentErrors
+      },
+      liveCapabilities: capabilities,
+      ...includeBlueprint ? { blueprint: getCompactBlueprintSummary() } : {}
+    };
+  } catch (err) {
+    recordDiagnosticEvent({
+      category: "tool_error",
+      source: "get_self_diagnostics",
+      message: err instanceof Error ? err.message : String(err),
+      stack: err instanceof Error ? err.stack : void 0
+    });
+    return {
+      status: "error",
+      readOnly: true,
+      error: err instanceof Error ? err.message : "Failed to collect self-diagnostics."
+    };
+  }
+}
+async function runInspectOwnCodebaseTool(args = {}) {
+  const rawOp = String(args.operation || args.mode || "").trim().toLowerCase();
+  const operation = rawOp === "search" || rawOp === "search_project_code" ? "search" : rawOp === "read_slice" || rawOp === "slice" || rawOp === "read_code_slice" || rawOp === "read" ? "read_slice" : "tree";
+  if (operation === "tree") {
+    const subpath = String(args.subpath || args.path || args.directory || "");
+    return inspectOwnProjectTree(subpath);
+  }
+  if (operation === "search") {
+    const query = String(args.query || args.pattern || "");
+    const maxResults = Number(args.max_results ?? args.maxResults ?? 25);
+    return searchOwnProjectCode(query, maxResults);
+  }
+  const filePath = String(args.file_path || args.filePath || args.path || "");
+  const startLine = Number(args.start_line ?? args.startLine ?? 1);
+  const endLine = Number(args.end_line ?? args.endLine ?? 120);
+  return readOwnCodeSlice(filePath, startLine, endLine);
+}
+function formatVerifiedDiagnosticReportMarkdown(artifacts, userUtterance) {
+  var _a, _b, _c, _d, _e, _f;
+  const diagPayload = (_a = artifacts.find((a) => a.toolName === "get_self_diagnostics")) == null ? void 0 : _a.response;
+  const codeArtifacts = artifacts.filter((a) => a.toolName === "inspect_own_codebase");
+  const recentErrors = ((_b = diagPayload == null ? void 0 : diagPayload.systemHealth) == null ? void 0 : _b.recentErrors) ?? getDiagnosticEvents(15);
+  const uniqueErrors = ((_c = diagPayload == null ? void 0 : diagPayload.systemHealth) == null ? void 0 : _c.uniqueErrorsCaptured) ?? getDiagnosticEventCount().uniqueEvents;
+  const liveCaps = (diagPayload == null ? void 0 : diagPayload.liveCapabilities) ?? ((_e = (_d = codeArtifacts[0]) == null ? void 0 : _d.response) == null ? void 0 : _e.liveCapabilities);
+  const activeBlockers = Array.isArray(liveCaps == null ? void 0 : liveCaps.activeBlockers) ? liveCaps.activeBlockers.map((b) => String(b)).filter(Boolean) : [];
+  const offlineCodeFallback = codeArtifacts.find(
+    (a) => {
+      var _a2, _b2;
+      return ((_a2 = a.response) == null ? void 0 : _a2.status) === "offline_fallback" || ((_b2 = a.response) == null ? void 0 : _b2.liveSourceReadingAvailable) === false;
+    }
+  );
+  const healthLines = [];
+  if (uniqueErrors === 0 || recentErrors.length === 0) {
+    healthLines.push("- Runtime error buffer is **clean** (0 captured runtime errors).");
+  } else {
+    healthLines.push(
+      `- Captured **${uniqueErrors}** unique runtime ${uniqueErrors === 1 ? "issue" : "issues"} in the diagnostic ring buffer:`
+    );
+    for (const ev of recentErrors.slice(0, 6)) {
+      const cat = String(ev.category || "error");
+      const src = String(ev.source || "runtime");
+      const msg = String(ev.message || "Unknown error").slice(0, 180);
+      const count = Number(ev.count ?? ev.occurrences ?? 1);
+      const countTag = count > 1 ? ` (×${count})` : "";
+      healthLines.push(`  - \`[${cat}]\` **${src}**${countTag}: ${msg}`);
+    }
+  }
+  for (const art of codeArtifacts) {
+    const res = art.response;
+    if ((res == null ? void 0 : res.status) === "ok") {
+      const transport = String(res.sourceTransport || "read_only");
+      if (typeof res.filePath === "string" && typeof res.startLine === "number") {
+        healthLines.push(
+          `- Inspected live code slice \`${res.filePath}:${res.startLine}-${res.endLine}\` (read-only via \`${transport}\`).`
+        );
+      } else if (Array.isArray(res.matches)) {
+        const query = String(res.query || art.args.query || "");
+        healthLines.push(
+          `- Live code search for \`${query}\` returned **${res.matches.length}** verified match${res.matches.length === 1 ? "" : "es"} (via \`${transport}\`):`
+        );
+        for (const m of res.matches.slice(0, 5)) {
+          healthLines.push(
+            `  - \`${String(m.file)}:${String(m.line)}\` — \`${String(m.preview || "").slice(0, 110)}\``
+          );
+        }
+      } else if (Array.isArray(res.entries)) {
+        healthLines.push(
+          `- Inspected project directory \`${String(res.subpath || ".")}\` (${res.entries.length} visible entries via \`${transport}\`).`
+        );
+      }
+    } else if ((res == null ? void 0 : res.status) === "blocked") {
+      healthLines.push(
+        `- Security boundary blocked requested path: ${String(res.error || "Restricted target")}.`
+      );
+    }
+  }
+  const blockerLines = [];
+  if (offlineCodeFallback) {
+    blockerLines.push(
+      `- **Live source-file reading is offline:** ${String(
+        ((_f = offlineCodeFallback.response) == null ? void 0 : _f.offlineReason) || "PC Bridge is unreachable and local dev server inspection is unavailable."
+      )} Diagnosis is strictly grounded in the embedded architecture blueprint and live runtime telemetry.`
+    );
+  }
+  for (const b of activeBlockers) {
+    blockerLines.push(`- ${b}`);
+  }
+  if (blockerLines.length === 0) {
+    const platformObj = liveCaps == null ? void 0 : liveCaps.platform;
+    const platformLabel = typeof platformObj === "string" ? platformObj : (platformObj == null ? void 0 : platformObj.runtime) || (isNativeApp() ? "android_capacitor_apk" : "web_browser");
+    blockerLines.push(`- No active capability blockers detected on \`${platformLabel}\`.`);
+  }
+  const fixLines = [];
+  if (recentErrors.length > 0) {
+    const topCategories = new Set(recentErrors.map((e) => String(e.category || "")));
+    if (topCategories.has("api_error") || topCategories.has("timeout_error")) {
+      fixLines.push(
+        "- **API / Stream Failures:** Inspect `src/services/jarvisApi.ts` (`streamChat` watchdog & status handling) and verify API key / backend `/api/chat` availability in Settings."
+      );
+    }
+    if (topCategories.has("speech_error") || topCategories.has("audio_mic_error")) {
+      fixLines.push(
+        "- **Voice / Mic Errors:** Verify microphone permissions in OS/browser settings, then inspect `src/hooks/useSpeechDictation.ts` and `src/components/LiveVoiceMode.tsx` for mic contention or WebView audio focus issues."
+      );
+    }
+    if (topCategories.has("tool_error")) {
+      fixLines.push(
+        "- **Tool Execution Failures:** Review the failing tool name in Section 1 and audit its handler in `src/lib/automationBridge.ts` (or `companion/jarvis_os_bridge.py` for PC Bridge actions)."
+      );
+    }
+    if (topCategories.has("runtime_error") || topCategories.has("unhandled_rejection")) {
+      fixLines.push(
+        "- **Unhandled Runtime Exception:** Reproduce the active view/overlay shown in the diagnostic error entry, guard the failing reference, and re-run `npm run lint` and `npm run build`."
+      );
+    }
+  }
+  if (activeBlockers.some((b) => /pc bridge/i.test(b))) {
+    fixLines.push(
+      "- **Restore PC Bridge & Live Code Auditing:** Start `companion/jarvis_os_bridge.py` (v4.3+) on your Windows PC and confirm the Bridge URL/token in Settings → Local PC Bridge."
+    );
+  }
+  if (activeBlockers.some((b) => /piper|offline voice/i.test(b))) {
+    fixLines.push(
+      "- **Cache Offline Voice Pack:** Open Settings → Voice Engine and download the Offline Piper voice pack (`hi_IN-pratham-medium`) for zero-latency offline replies."
+    );
+  }
+  if (fixLines.length === 0) {
+    fixLines.push(
+      "- No urgent code fix required right now. For deeper file-level auditing from Chat, ask JARVIS to inspect a specific module path (strictly read-only)."
+    );
+  }
+  const upgradeLines = [];
+  if (activeBlockers.some((b) => /pc bridge/i.test(b))) {
+    upgradeLines.push(
+      "- Connect **Local PC Bridge v4.3+** over LAN/Tailscale so Mobile APK sessions can also run strictly read-only live code searches and desktop automation."
+    );
+  }
+  if (isNativeApp()) {
+    upgradeLines.push(
+      "- Enable **Accessibility Screen Vision** & **Persistent Native Backup** in Settings so multi-step app navigation guides survive WebView storage resets."
+    );
+  } else {
+    upgradeLines.push(
+      "- Use **Chat mode** when auditing complex multi-file flows so JARVIS can chain read-only `search` and bounded `read_slice` lookups with exact `file:line` references."
+    );
+  }
+  upgradeLines.push(
+    "- Add targeted unit/smoke checks for any critical tool you extend in `src/lib/automationBridge.ts` and keep `src/data/jarvisBlueprint.ts` synchronized via `verifyBlueprintToolParity()`."
+  );
+  const headerContext = (userUtterance == null ? void 0 : userUtterance.trim()) ? `> **Voice Diagnostic Report** — _"${userUtterance.trim().slice(0, 140)}"_
+
+` : "> **Voice Diagnostic Report** _(Strictly Read-Only Telemetry)_\n\n";
+  return [
+    headerContext,
+    "### 1. System Health & Detected Bugs",
+    ...healthLines,
+    "",
+    "### 2. Active Blockers & Limitations",
+    ...blockerLines,
+    "",
+    "### 3. Exact Fix Blueprint (Manual / AI-Studio Ready)",
+    ...fixLines,
+    "",
+    "### 4. Recommended Advanced Upgrades",
+    ...upgradeLines
+  ].join("\n");
+}
+const STORAGE_BRIDGE_URL_KEY = "jarvis_local_bridge_url_v1";
+const STORAGE_BRIDGE_TOKEN_KEY = "jarvis_local_bridge_token_v1";
+const ENV_LOCAL_BRIDGE_URL = "*".trim().replace(/\/+$/, "");
+const DEFAULT_LOCAL_BRIDGE_URL = ENV_LOCAL_BRIDGE_URL || "http://127.0.0.1:8765";
+if (typeof window !== "undefined") {
+  try {
+    localStorage.removeItem("jarvis_mobile_webhook_url_v1");
+    localStorage.removeItem("jarvis_master_webhook_apps_v1");
+    localStorage.removeItem("jarvis_app_webhooks_v1");
+  } catch {
+  }
+}
+function getBridgeUrl() {
+  if (typeof window === "undefined") return DEFAULT_LOCAL_BRIDGE_URL;
+  try {
+    return (localStorage.getItem(STORAGE_BRIDGE_URL_KEY) || DEFAULT_LOCAL_BRIDGE_URL).trim();
+  } catch {
+    return DEFAULT_LOCAL_BRIDGE_URL;
+  }
+}
+function isPrivateLanIpv4Host(hostname) {
+  const clean = hostname.trim();
+  if (/^192\.168\.\d{1,3}\.\d{1,3}$/.test(clean)) return true;
+  if (/^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(clean)) return true;
+  const m172 = /^172\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/.exec(clean);
+  if (m172) {
+    const second = Number(m172[1]);
+    return second >= 16 && second <= 31;
+  }
+  return false;
+}
+function normalizeBridgeUrl(rawUrl) {
+  let trimmed = (rawUrl || "").trim();
+  if (!trimmed) {
+    return { ok: true, value: DEFAULT_LOCAL_BRIDGE_URL };
+  }
+  trimmed = trimmed.replace(/^local\s+host\b/i, "localhost");
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) && !/^https?:\/\//i.test(trimmed)) {
+    return { ok: false, value: "", error: "Use an http:// or https:// Desktop Bridge URL." };
+  }
+  const hasExplicitScheme = /^https?:\/\//i.test(trimmed);
+  const withScheme = hasExplicitScheme ? trimmed : `http://${trimmed}`;
+  try {
+    const parsed = new URL(withScheme);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return { ok: false, value: "", error: "Use an http:// or https:// Desktop Bridge URL." };
+    }
+    const lowerHost = parsed.hostname.toLowerCase();
+    const isLoopback = lowerHost === "localhost" || lowerHost === "127.0.0.1";
+    const isLanIp = isPrivateLanIpv4Host(lowerHost);
+    if (lowerHost === "localhost") {
+      parsed.hostname = "127.0.0.1";
+    }
+    if (!parsed.port && parsed.protocol === "http:" && (isLoopback || isLanIp)) {
+      parsed.port = "8765";
+    }
+    const clean = parsed.origin.replace(/\/+$/, "");
+    return { ok: true, value: clean };
+  } catch {
+    return {
+      ok: false,
+      value: "",
+      error: "Enter a valid PC Bridge address (e.g. http://192.168.1.10:8765 or localhost)."
+    };
+  }
+}
+function setBridgeUrl(rawUrl) {
+  const normalized = normalizeBridgeUrl(rawUrl);
+  if (!normalized.ok) return normalized;
+  if (typeof window !== "undefined" && typeof localStorage !== "undefined") {
+    localStorage.setItem(STORAGE_BRIDGE_URL_KEY, normalized.value);
+  }
+  invalidateBridgeHealthCache();
+  return normalized;
+}
+function getBridgeToken() {
+  if (typeof window === "undefined") return "";
+  try {
+    return (localStorage.getItem(STORAGE_BRIDGE_TOKEN_KEY) || "").trim();
+  } catch {
+    return "";
+  }
+}
+function setBridgeToken(token) {
+  if (typeof window === "undefined") return;
+  try {
+    const trimmed = token.trim();
+    if (!trimmed) localStorage.removeItem(STORAGE_BRIDGE_TOKEN_KEY);
+    else localStorage.setItem(STORAGE_BRIDGE_TOKEN_KEY, trimmed);
+  } catch {
+  }
+}
+const AndroidAutomation = registerPlugin("AndroidAutomation");
+async function saveNativePersistentBackup(json) {
+  if (!isNativeApp()) {
+    return { success: false, message: "Native Android required." };
+  }
+  try {
+    return await AndroidAutomation.savePersistentBackupToDocuments({ json });
+  } catch (err) {
+    return {
+      success: false,
+      message: err instanceof Error ? err.message : "Failed to save persistent backup."
+    };
+  }
+}
+async function loadNativePersistentBackup() {
+  if (!isNativeApp()) {
+    return { success: false, message: "Native Android required." };
+  }
+  try {
+    return await AndroidAutomation.loadPersistentBackupFromDocuments();
+  } catch (err) {
+    return {
+      success: false,
+      message: err instanceof Error ? err.message : "Failed to load persistent backup."
+    };
+  }
+}
+registerNativeHapticDriver(async (options) => {
+  try {
+    const res = await AndroidAutomation.vibrateHaptic(options);
+    return Boolean(res == null ? void 0 : res.success);
+  } catch {
+    return false;
+  }
+});
+const SAFE_NATIVE_LAUNCH_SCHEMES = [
+  "intent:",
+  "whatsapp:",
+  "vnd.youtube:",
+  "spotify:",
+  "instagram:",
+  "tg:",
+  "tel:",
+  "smsto:",
+  "mailto:",
+  "market:"
+];
+function isSafeNativeLaunchUri(uri) {
+  if (!uri || typeof uri !== "string") return false;
+  const trimmed = uri.trim();
+  if (!trimmed || trimmed.length > 2048) return false;
+  if (/[\r\n\0]/.test(trimmed)) return false;
+  const lower = trimmed.toLowerCase();
+  return SAFE_NATIVE_LAUNCH_SCHEMES.some((scheme) => lower.startsWith(scheme));
+}
+function isAndroidDevice() {
+  var _a;
+  if (isNativeApp()) return true;
+  if (typeof navigator === "undefined") return false;
+  const ua = navigator.userAgent || "";
+  if (/android/i.test(ua)) return true;
+  const uaDataPlatform = (_a = navigator.userAgentData) == null ? void 0 : _a.platform;
+  if (typeof uaDataPlatform === "string" && /android/i.test(uaDataPlatform)) {
+    return true;
+  }
+  const isLinuxUa = /\blinux\b/i.test(ua) && !/\bwin(dows|32|64)\b/i.test(ua) && !/\bmac\b/i.test(ua);
+  const hasTouch = (navigator.maxTouchPoints || 0) > 0;
+  const hasCoarsePointer = typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
+  if (isLinuxUa && hasTouch && hasCoarsePointer) {
+    return true;
+  }
+  return false;
+}
+async function setNativeHandsFreeBackgroundService(enabled, status, nativeListen, continuousConversation, languageTag) {
+  if (!isNativeApp()) return;
+  try {
+    await AndroidAutomation.setHandsFreeBackgroundService({
+      enabled,
+      status,
+      ...typeof nativeListen === "boolean" ? { nativeListen } : {},
+      ...typeof continuousConversation === "boolean" ? { continuousConversation } : {},
+      ...languageTag ? { languageTag } : {}
+    });
+  } catch {
+  }
+}
+async function setNativeAudioFocusAndCommMode(options) {
+  if (!isNativeApp()) return;
+  try {
+    await AndroidAutomation.setAudioFocusAndCommMode(options);
+  } catch {
+  }
+}
+async function setNativeReplyAudioDucking(speaking) {
+  if (!isNativeApp()) return;
+  try {
+    await AndroidAutomation.setReplyAudioDucking({ speaking });
+  } catch {
+  }
+}
+async function setNativeMicNoiseFilterLevel(level) {
+  if (!isNativeApp()) return;
+  try {
+    await AndroidAutomation.setMicNoiseFilterLevel({ level });
+  } catch {
+  }
+}
+async function setNativeThemeSurface(isDark) {
+  if (!isNativeApp()) return;
+  try {
+    await AndroidAutomation.setThemeSurface({ isDark });
+  } catch {
+  }
+}
+async function isNativeDictationAvailable() {
+  if (!isNativeApp()) return false;
+  try {
+    const res = await AndroidAutomation.isNativeDictationAvailable();
+    return Boolean(res == null ? void 0 : res.available);
+  } catch {
+    return false;
+  }
+}
+async function startNativeDictation(languageTag) {
+  if (!isNativeApp()) {
+    return { success: false, message: "Native Android required." };
+  }
+  try {
+    return await AndroidAutomation.startNativeDictation({ languageTag });
+  } catch (err) {
+    return {
+      success: false,
+      message: err instanceof Error ? err.message : "Failed to start native dictation."
+    };
+  }
+}
+async function stopNativeDictation() {
+  if (!isNativeApp()) return;
+  try {
+    await AndroidAutomation.stopNativeDictation();
+  } catch {
+  }
+}
+function subscribeNativeDictationEvents(onEvent) {
+  if (!isNativeApp()) return () => {
+  };
+  let disposed = false;
+  let removeFn = null;
+  void AndroidAutomation.addListener("nativeDictationEvent", (event) => {
+    if (disposed || !event) return;
+    onEvent(event);
+  }).then((handle) => {
+    if (disposed) {
+      void handle.remove().catch(() => {
+      });
+    } else {
+      removeFn = handle.remove;
+    }
+  }).catch(() => {
+  });
+  return () => {
+    disposed = true;
+    if (removeFn) void removeFn().catch(() => {
+    });
+  };
+}
+async function minimizeNativeAppToBackground() {
+  if (!isNativeApp()) return false;
+  try {
+    const res = await AndroidAutomation.minimizeApp();
+    return Boolean(res == null ? void 0 : res.success);
+  } catch {
+    return false;
+  }
+}
+async function checkNativeAccessibilityEnabled() {
+  if (!isNativeApp()) return false;
+  try {
+    const res = await AndroidAutomation.isAccessibilityEnabled();
+    return Boolean(res == null ? void 0 : res.enabled);
+  } catch {
+    return false;
+  }
+}
+async function openNativeAccessibilitySettings() {
+  if (!isNativeApp()) return false;
+  try {
+    const res = await AndroidAutomation.openAccessibilitySettings();
+    return Boolean(res == null ? void 0 : res.success);
+  } catch {
+    return false;
+  }
+}
+async function getNativePermissionsStatus() {
+  if (!isNativeApp()) return null;
+  try {
+    return await AndroidAutomation.getPermissionsStatus();
+  } catch {
+    return null;
+  }
+}
+async function requestNativeContactsPermission() {
+  if (!isNativeApp()) return false;
+  try {
+    const res = await AndroidAutomation.requestContactsPermission();
+    return Boolean(res == null ? void 0 : res.granted);
+  } catch {
+    return false;
+  }
+}
+async function openNativeOverlaySettings() {
+  if (!isNativeApp()) return false;
+  try {
+    const res = await AndroidAutomation.openOverlaySettings();
+    return Boolean(res == null ? void 0 : res.success);
+  } catch {
+    return false;
+  }
+}
+async function openNativeWriteSettingsPermission() {
+  if (!isNativeApp()) return false;
+  try {
+    const res = await AndroidAutomation.openWriteSettingsPermission();
+    return Boolean(res == null ? void 0 : res.success);
+  } catch {
+    return false;
+  }
+}
+async function openNativeOemAutoStartSettings() {
+  if (!isNativeApp()) return false;
+  try {
+    const res = await AndroidAutomation.openOemAutoStartSettings();
+    return Boolean(res == null ? void 0 : res.success);
+  } catch {
+    return false;
+  }
+}
+async function startNativeScreenShare(mode = "auto", intervalMs = 1400) {
+  if (!isNativeApp()) {
+    return { success: false, active: false, mode: "none", message: "Native Android APK required." };
+  }
+  try {
+    const res = await AndroidAutomation.startScreenShare({ mode, intervalMs });
+    return {
+      success: Boolean(res == null ? void 0 : res.success),
+      active: Boolean(res == null ? void 0 : res.active),
+      mode: (res == null ? void 0 : res.mode) || "none",
+      message: (res == null ? void 0 : res.message) || "Screen share updated."
+    };
+  } catch (err) {
+    return {
+      success: false,
+      active: false,
+      mode: "none",
+      message: err instanceof Error ? err.message : "Failed to start screen share."
+    };
+  }
+}
+async function stopNativeScreenShare() {
+  if (!isNativeApp()) return false;
+  try {
+    const res = await AndroidAutomation.stopScreenShare();
+    return Boolean(res == null ? void 0 : res.success);
+  } catch {
+    return false;
+  }
+}
+async function inspectNativeScreen(includeScreenshot = true) {
+  if (!isNativeApp()) {
+    return { success: false, message: "Native Android APK required." };
+  }
+  try {
+    return await AndroidAutomation.inspectScreen({ includeScreenshot });
+  } catch (err) {
+    return {
+      success: false,
+      message: err instanceof Error ? err.message : "Screen inspection failed."
+    };
+  }
+}
+async function searchNativePhonebookContacts(query, limit = 15) {
+  if (!isNativeApp()) return { contacts: [] };
+  try {
+    const res = await AndroidAutomation.searchDeviceContacts({ query, limit });
+    return {
+      permissionRequired: Boolean(res == null ? void 0 : res.permissionRequired),
+      contacts: Array.isArray(res == null ? void 0 : res.contacts) ? res.contacts : []
+    };
+  } catch {
+    return { contacts: [] };
+  }
+}
+async function listNativePhonebookContacts(limit = 60) {
+  if (!isNativeApp()) return { contacts: [] };
+  try {
+    const res = await AndroidAutomation.listDeviceContacts({ limit });
+    return {
+      permissionRequired: Boolean(res == null ? void 0 : res.permissionRequired),
+      contacts: Array.isArray(res == null ? void 0 : res.contacts) ? res.contacts : []
+    };
+  } catch {
+    return { contacts: [] };
+  }
+}
+const STORAGE_AUTO_SCREEN_VISION_KEY = "jarvis_auto_screen_vision_v1";
+function getAutoScreenVisionEnabled() {
+  if (typeof window === "undefined") return true;
+  try {
+    const val = localStorage.getItem(STORAGE_AUTO_SCREEN_VISION_KEY);
+    return val === null ? true : val === "true";
+  } catch {
+    return true;
+  }
+}
+function setAutoScreenVisionEnabled(enabled) {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(STORAGE_AUTO_SCREEN_VISION_KEY, enabled ? "true" : "false");
+  } catch {
+  }
+}
+function subscribeNativeScreenFrames(onFrame) {
+  if (!isNativeApp()) return () => {
+  };
+  let disposed = false;
+  let removeFn = null;
+  void AndroidAutomation.addListener("nativeScreenFrame", (event) => {
+    if (disposed || !(event == null ? void 0 : event.imageBase64)) return;
+    onFrame(event);
+  }).then((handle) => {
+    if (disposed) {
+      void handle.remove().catch(() => {
+      });
+    } else {
+      removeFn = handle.remove;
+    }
+  }).catch(() => {
+  });
+  return () => {
+    disposed = true;
+    if (removeFn) void removeFn().catch(() => {
+    });
+  };
+}
+function subscribeNativeScreenShareState(onState) {
+  if (!isNativeApp()) return () => {
+  };
+  let disposed = false;
+  let removeFn = null;
+  void AndroidAutomation.addListener("nativeScreenShareState", (event) => {
+    if (disposed) return;
+    onState(event);
+  }).then((handle) => {
+    if (disposed) {
+      void handle.remove().catch(() => {
+      });
+    } else {
+      removeFn = handle.remove;
+    }
+  }).catch(() => {
+  });
+  return () => {
+    disposed = true;
+    if (removeFn) void removeFn().catch(() => {
+    });
+  };
+}
+async function requestNativeUnrestrictedBattery() {
+  if (!isNativeApp()) return false;
+  try {
+    const res = await AndroidAutomation.systemControl({ action: "battery_optimization_ignore" });
+    return Boolean(res == null ? void 0 : res.success);
+  } catch {
+    return false;
+  }
+}
+async function getNativeTorchInfo() {
+  const fallback = {
+    supported: false,
+    strengthSupported: false,
+    enabled: false,
+    level: 0,
+    maxLevel: 1,
+    defaultLevel: 1,
+    percent: 0
+  };
+  if (!isNativeApp()) return fallback;
+  try {
+    const res = await AndroidAutomation.getTorchInfo();
+    return {
+      supported: Boolean(res == null ? void 0 : res.supported),
+      strengthSupported: Boolean(res == null ? void 0 : res.strengthSupported),
+      enabled: Boolean(res == null ? void 0 : res.enabled),
+      level: typeof (res == null ? void 0 : res.level) === "number" ? res.level : 0,
+      maxLevel: typeof (res == null ? void 0 : res.maxLevel) === "number" ? Math.max(1, res.maxLevel) : 1,
+      defaultLevel: typeof (res == null ? void 0 : res.defaultLevel) === "number" ? Math.max(1, res.defaultLevel) : 1,
+      percent: typeof (res == null ? void 0 : res.percent) === "number" ? res.percent : 0,
+      message: res == null ? void 0 : res.message
+    };
+  } catch {
+    return fallback;
+  }
+}
+function subscribeNativeBackgroundCommands(onCommand) {
+  if (!isNativeApp()) return () => {
+  };
+  let disposed = false;
+  let removeFn = null;
+  void AndroidAutomation.addListener("nativeBackgroundCommand", (event) => {
+    if (disposed) return;
+    const text = String((event == null ? void 0 : event.command) || "").trim();
+    if (!text) return;
+    const meta = {
+      confidence: typeof (event == null ? void 0 : event.confidence) === "number" ? event.confidence : 0.75,
+      hasExplicitConfidence: Boolean(event == null ? void 0 : event.hasExplicitConfidence),
+      isLowConfidence: Boolean(event == null ? void 0 : event.isLowConfidence),
+      mediaActive: Boolean(event == null ? void 0 : event.mediaActive),
+      rawTranscript: typeof (event == null ? void 0 : event.rawTranscript) === "string" ? event.rawTranscript : void 0
+    };
+    onCommand(text, meta);
+  }).then((handle) => {
+    if (disposed) {
+      void handle.remove().catch(() => {
+      });
+    } else {
+      removeFn = handle.remove;
+    }
+  }).catch(() => {
+  });
+  return () => {
+    disposed = true;
+    if (removeFn) {
+      void removeFn().catch(() => {
+      });
+    }
+  };
+}
+function subscribeNativeAudioStream(onChunk) {
+  if (!isNativeApp()) return () => {
+  };
+  let disposed = false;
+  let removeFn = null;
+  void AndroidAutomation.addListener("nativeAudioStreamChunk", (event) => {
+    if (disposed) return;
+    const audioBase64 = typeof (event == null ? void 0 : event.audioBase64) === "string" ? event.audioBase64 : "";
+    if (!audioBase64) return;
+    onChunk({
+      audioBase64,
+      rms: typeof (event == null ? void 0 : event.rms) === "number" ? event.rms : 0,
+      mediaActive: Boolean(event == null ? void 0 : event.mediaActive),
+      assistantSpeaking: Boolean(event == null ? void 0 : event.assistantSpeaking),
+      activeSpeech: Boolean(event == null ? void 0 : event.activeSpeech)
+    });
+  }).then((handle) => {
+    if (disposed) {
+      void handle.remove().catch(() => {
+      });
+    } else {
+      removeFn = handle.remove;
+    }
+  }).catch(() => {
+  });
+  return () => {
+    disposed = true;
+    if (removeFn) {
+      void removeFn().catch(() => {
+      });
+    }
+  };
+}
+const TIER_MAP = {
+  take_camera_snapshot: "web",
+  get_gps_location: "web",
+  get_sensor_data: "web",
+  open_url: "web",
+  search_youtube: "android",
+  send_whatsapp: "android",
+  whatsapp_video_call: "android",
+  view_whatsapp_status: "android",
+  send_instagram: "android",
+  send_telegram: "android",
+  view_instagram_stories: "android",
+  control_story_status: "android",
+  make_call: "android",
+  send_sms: "android",
+  copy_to_clipboard: "web",
+  set_timer_alarm: "android",
+  set_alarm: "android",
+  open_android_app: "android",
+  close_android_app: "android",
+  clear_recent_apps: "android",
+  android_system_control: "android",
+  android_ui_automation: "android",
+  android_inspect_screen: "android",
+  run_android_os_action: "android",
+  open_pc_app: "pc_bridge",
+  close_pc_app: "pc_bridge",
+  window_control: "pc_bridge",
+  mouse_control: "pc_bridge",
+  system_control: "pc_bridge",
+  type_text: "pc_bridge",
+  press_hotkey: "pc_bridge",
+  pc_clipboard: "pc_bridge",
+  file_operation: "pc_bridge",
+  pc_inspect_screen: "pc_bridge",
+  take_pc_screenshot: "pc_bridge",
+  run_custom_script: "pc_bridge",
+  get_system_stats: "pc_bridge",
+  search_contacts: "web",
+  list_contacts: "web",
+  create_contact: "web",
+  delete_contact: "web",
+  set_assistant_language: "web",
+  save_navigation_guide: "web",
+  get_navigation_guides: "web",
+  get_self_diagnostics: "web",
+  inspect_own_codebase: "web"
+};
+const ACTION_DISPLAY_LABELS = {
+  take_camera_snapshot: "Capturing camera snapshot",
+  get_gps_location: "Reading GPS coordinates",
+  get_sensor_data: "Sampling motion sensors",
+  open_url: "Opening destination",
+  search_youtube: "Playing on YouTube",
+  send_whatsapp: "Sending WhatsApp message",
+  whatsapp_video_call: "Starting WhatsApp video call",
+  view_whatsapp_status: "Opening WhatsApp Status",
+  send_instagram: "Sending Instagram message",
+  send_telegram: "Sending Telegram message",
+  view_instagram_stories: "Opening Instagram Stories",
+  control_story_status: "Controlling Story / Status",
+  make_call: "Connecting phone call",
+  send_sms: "Opening native SMS composer",
+  copy_to_clipboard: "Copying to system clipboard",
+  set_timer_alarm: "Setting native clock timer/alarm",
+  set_alarm: "Setting native Android alarm",
+  open_android_app: "Launching native Android app",
+  close_android_app: "Closing recent Android app",
+  clear_recent_apps: "Clearing all recent apps (keeping JARVIS)",
+  android_system_control: "Running Android OS control",
+  android_ui_automation: "Automating Android screen interaction",
+  android_inspect_screen: "Reading live Android screen",
+  run_android_os_action: "Running Android OS control",
+  open_pc_app: "Launching PC application",
+  close_pc_app: "Closing PC application",
+  window_control: "Controlling PC window",
+  mouse_control: "Controlling PC mouse",
+  system_control: "Running PC system control",
+  type_text: "Typing on PC keyboard",
+  press_hotkey: "Pressing PC shortcut",
+  pc_clipboard: "Accessing PC clipboard",
+  file_operation: "Running PC file operation",
+  pc_inspect_screen: "Inspecting live PC screen",
+  take_pc_screenshot: "Capturing live PC screenshot",
+  run_custom_script: "Running PC terminal command",
+  get_system_stats: "Reading PC hardware telemetry",
+  search_contacts: "Searching Contacts",
+  list_contacts: "Opening Contacts",
+  create_contact: "Creating Contact",
+  delete_contact: "Deleting Contact",
+  set_assistant_language: "Updating language lock",
+  save_navigation_guide: "Saving learned navigation guide",
+  get_navigation_guides: "Recalling saved navigation guides",
+  get_self_diagnostics: "Inspecting system health & diagnostics",
+  inspect_own_codebase: "Auditing source code (read-only)"
+};
+function getAutomationTier(actionName) {
+  return TIER_MAP[actionName] || "web";
+}
+function formatActionDisplayLabel(actionName) {
+  return ACTION_DISPLAY_LABELS[actionName] || `Running ${actionName}`;
+}
+const VIDEO_CALL_INTENT_RE = /(?:\b(?:video\s*call|vdo\s*call|videocall|whatsapp\s*(?:video\s*)?call|wa\s*video(?:\s*call)?|call\s+(?:on|via)\s+whatsapp|vc)\b|(?:वीडियो\s*कॉल|ভিডিও\s*কল))/i;
+const EXPLICIT_AUDIO_ONLY_OVERRIDE_RE = /(?:\b(?:normal\s+(?:phone\s+)?call|audio\s*call|voice\s*call|video\s*call\s+(?:nahi|mat|na)|not\s+(?:a\s+)?video\s*call|no\s+video\s*call)\b|(?:की\s+जगह\s+(?:नॉर्मल|वॉइस|ऑडियो|सिंपल)\s*कॉल))/i;
+function shouldRedirectCallToWhatsAppVideo(userUtterance, args) {
+  const explicitVideoArg = (args == null ? void 0 : args.video) === true || String((args == null ? void 0 : args.call_type) || (args == null ? void 0 : args.callType) || (args == null ? void 0 : args.mode) || (args == null ? void 0 : args.type) || "").toLowerCase().includes("video");
+  if (explicitVideoArg) {
+    return true;
+  }
+  const text = (userUtterance || "").trim();
+  if (!text) return false;
+  if (!VIDEO_CALL_INTENT_RE.test(text)) return false;
+  if (EXPLICIT_AUDIO_ONLY_OVERRIDE_RE.test(text)) return false;
+  return true;
+}
+function isSensitiveBridgeAction(actionName, args) {
+  if (actionName === "close_android_app" || actionName === "clear_recent_apps" || actionName === "close_pc_app") {
+    return true;
+  }
+  if (actionName === "android_ui_automation") {
+    const act = String((args == null ? void 0 : args.action) || (args == null ? void 0 : args.command) || "").trim().toLowerCase().replace(/[\s-]+/g, "_");
+    if (act === "close_app" || act === "close_recent_app" || act === "clear_recent_apps" || act === "clear_all_apps") {
+      return true;
+    }
+  }
+  if (actionName === "run_custom_script") return true;
+  if (actionName === "delete_contact") return true;
+  if (actionName === "system_control") {
+    const cmd = String((args == null ? void 0 : args.command) || (args == null ? void 0 : args.action) || "").toLowerCase();
+    return cmd === "shutdown" || cmd === "restart" || cmd === "empty_recycle_bin" || cmd === "kill_process";
+  }
+  if (actionName === "file_operation") {
+    const op = String((args == null ? void 0 : args.operation) || "").trim().toLowerCase();
+    return op === "delete" || op === "trash" || op === "recycle";
+  }
+  return false;
+}
+const BRIDGE_HEALTH_CACHE_TTL_MS = 4e3;
+let cachedBridgeHealth = null;
+let inflightBridgeHealth = null;
+const verifiedSamePcLoopbackMap = /* @__PURE__ */ new Map();
+function invalidateBridgeHealthCache() {
+  cachedBridgeHealth = null;
+  verifiedSamePcLoopbackMap.clear();
+}
+function getHttpsLanLoopbackCandidate(baseUrl) {
+  if (isNativeApp() || typeof window === "undefined") return null;
+  if (window.location.protocol !== "https:") return null;
+  try {
+    const parsed = new URL(baseUrl);
+    if (parsed.protocol !== "http:") return null;
+    if (!isPrivateLanIpv4Host(parsed.hostname)) return null;
+    const port = parsed.port || "8765";
+    return {
+      lanHost: parsed.hostname,
+      loopbackOrigin: `http://127.0.0.1:${port}`
+    };
+  } catch {
+    return null;
+  }
+}
+async function rawBridgeHttpCall(options) {
+  if (isNativeApp()) {
+    try {
+      const res = await AndroidAutomation.bridgeHttpRequest({
+        url: options.url,
+        method: options.method,
+        ...options.token ? { token: options.token } : {},
+        ...options.body !== void 0 ? { body: options.body } : {},
+        timeoutMs: options.timeoutMs
+      });
+      if (res.status === 0) {
+        return {
+          ok: false,
+          status: 0,
+          text: "",
+          timeout: Boolean(res.timeout),
+          networkError: res.error || "Could not reach PC Bridge over Wi-Fi."
+        };
+      }
+      return {
+        ok: Boolean(res.success),
+        status: res.status,
+        text: res.body || ""
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        status: 0,
+        text: "",
+        networkError: err instanceof Error ? err.message : "Native Android bridge transport error."
+      };
+    }
+  }
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), options.timeoutMs);
+  try {
+    const headers = {};
+    if (options.method === "POST") {
+      headers["Content-Type"] = "application/json";
+    }
+    if (options.token) {
+      headers["X-Bridge-Token"] = options.token;
+    }
+    const res = await fetch(options.url, {
+      method: options.method,
+      headers,
+      signal: controller.signal,
+      ...options.method === "POST" ? { body: options.body ?? "{}" } : {}
+    });
+    const text = await res.text().catch(() => "");
+    return {
+      ok: res.ok,
+      status: res.status,
+      text
+    };
+  } catch (err) {
+    const isAbort = err instanceof Error && err.name === "AbortError";
+    return {
+      ok: false,
+      status: 0,
+      text: "",
+      timeout: isAbort,
+      networkError: err instanceof Error ? err.message : "Network error"
+    };
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+async function testLocalBridgeHealth(overrideUrl, overrideToken, options) {
+  const rawInput = (overrideUrl ?? getBridgeUrl()).trim();
+  const normalized = normalizeBridgeUrl(rawInput);
+  if (!normalized.ok) {
+    return {
+      online: false,
+      latencyMs: 1,
+      error: normalized.error || "Enter a valid Desktop Bridge URL."
+    };
+  }
+  const baseUrl = normalized.value;
+  const token = (overrideToken ?? getBridgeToken()).trim();
+  const cacheKey = `${baseUrl}|${token}`;
+  const forceFresh = (options == null ? void 0 : options.forceFresh) ?? overrideUrl !== void 0;
+  if (!forceFresh) {
+    if (cachedBridgeHealth && cachedBridgeHealth.key === cacheKey && Date.now() - cachedBridgeHealth.at < BRIDGE_HEALTH_CACHE_TTL_MS) {
+      return cachedBridgeHealth.result;
+    }
+    if (inflightBridgeHealth && inflightBridgeHealth.key === cacheKey) {
+      return inflightBridgeHealth.promise;
+    }
+  }
+  const probePromise = (async () => {
+    const started = performance.now();
+    try {
+      if (isNativeApp() && /^https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?$/i.test(baseUrl)) {
+        const fail = {
+          online: false,
+          latencyMs: 1,
+          normalizedUrl: baseUrl,
+          error: "Paste your PC Universal Address (e.g. http://192.168.1.x:8765) and Bridge Token shown by the PowerShell setup."
+        };
+        cachedBridgeHealth = { key: cacheKey, at: Date.now(), result: fail };
+        return fail;
+      }
+      const lanLoopbackCandidate = getHttpsLanLoopbackCandidate(baseUrl);
+      if (lanLoopbackCandidate) {
+        const localRes = await rawBridgeHttpCall({
+          url: `${lanLoopbackCandidate.loopbackOrigin}/health`,
+          method: "GET",
+          token,
+          timeoutMs: 2600
+        });
+        const latencyMs2 = Math.max(1, Math.round(performance.now() - started));
+        if (localRes.status === 401) {
+          const authFail = {
+            online: false,
+            latencyMs: latencyMs2,
+            normalizedUrl: baseUrl,
+            error: "Invalid Bridge Token — paste the exact Bridge Token printed by PowerShell."
+          };
+          cachedBridgeHealth = { key: cacheKey, at: Date.now(), result: authFail };
+          return authFail;
+        }
+        if (localRes.ok) {
+          const data2 = (() => {
+            try {
+              return JSON.parse(localRes.text);
+            } catch {
+              return {};
+            }
+          })();
+          const reportedIps = Array.isArray(data2.localIps) ? data2.localIps : [];
+          if (reportedIps.includes(lanLoopbackCandidate.lanHost)) {
+            verifiedSamePcLoopbackMap.set(baseUrl, lanLoopbackCandidate.loopbackOrigin);
+            const okResult2 = {
+              online: true,
+              latencyMs: latencyMs2,
+              platform: data2.platform || "Desktop OS",
+              hostname: data2.hostname,
+              version: data2.version || "4.2",
+              mcpEnabled: Boolean(data2.mcp),
+              capabilities: data2.capabilities,
+              localIps: reportedIps,
+              universalUrl: data2.universalUrl || baseUrl,
+              lanMode: Boolean(data2.lanMode),
+              routeMode: "same_pc_loopback",
+              normalizedUrl: baseUrl
+            };
+            cachedBridgeHealth = { key: cacheKey, at: Date.now(), result: okResult2 };
+            return okResult2;
+          }
+          verifiedSamePcLoopbackMap.delete(baseUrl);
+          const mismatchFail = {
+            online: false,
+            latencyMs: latencyMs2,
+            normalizedUrl: baseUrl,
+            error: reportedIps.length > 0 ? `This PC's active address is http://${reportedIps[0]}:${data2.port || 8765}, not ${baseUrl}. Use this PC's address or control remote PCs from the JARVIS Android APK.` : "Address points to another PC on the network. From an HTTPS website, use the JARVIS Android APK or an HTTPS tunnel for remote PCs."
+          };
+          cachedBridgeHealth = { key: cacheKey, at: Date.now(), result: mismatchFail };
+          return mismatchFail;
+        }
+        verifiedSamePcLoopbackMap.delete(baseUrl);
+        const offlineSamePc = {
+          online: false,
+          latencyMs: latencyMs2,
+          normalizedUrl: baseUrl,
+          error: localRes.timeout ? "Timed out reaching Desktop Bridge on this PC (2.6s)." : "Desktop Bridge is offline on this PC. Run the 1-line PowerShell setup above, then tap Test Bridge."
+        };
+        cachedBridgeHealth = { key: cacheKey, at: Date.now(), result: offlineSamePc };
+        return offlineSamePc;
+      }
+      const res = await rawBridgeHttpCall({
+        url: `${baseUrl}/health`,
+        method: "GET",
+        token,
+        timeoutMs: 3200
+      });
+      const latencyMs = Math.max(1, Math.round(performance.now() - started));
+      if (res.status === 401) {
+        const authFail = {
+          online: false,
+          latencyMs,
+          normalizedUrl: baseUrl,
+          error: "Invalid Bridge Token — paste the exact Bridge Token printed by PowerShell."
+        };
+        cachedBridgeHealth = { key: cacheKey, at: Date.now(), result: authFail };
+        return authFail;
+      }
+      if (!res.ok) {
+        const fail = {
+          online: false,
+          latencyMs,
+          normalizedUrl: baseUrl,
+          error: res.status > 0 ? `Bridge responded with HTTP ${res.status}.` : res.timeout ? "Timed out reaching PC Bridge. Make sure PC & phone are on the same Wi-Fi and Windows Firewall allows port 8765." : isNativeApp() ? "Could not reach PC Bridge over Wi-Fi. Confirm both devices are on the same Wi-Fi, the PC Bridge is running, and Windows Firewall allows port 8765." : "Desktop Bridge is offline. Run the 1-line PowerShell setup above on your PC."
+        };
+        cachedBridgeHealth = { key: cacheKey, at: Date.now(), result: fail };
+        return fail;
+      }
+      const data = (() => {
+        try {
+          return JSON.parse(res.text);
+        } catch {
+          return {};
+        }
+      })();
+      const okResult = {
+        online: true,
+        latencyMs,
+        platform: data.platform || "Desktop OS",
+        hostname: data.hostname,
+        version: data.version || "4.2",
+        mcpEnabled: Boolean(data.mcp),
+        capabilities: data.capabilities,
+        localIps: Array.isArray(data.localIps) ? data.localIps : void 0,
+        universalUrl: data.universalUrl,
+        lanMode: Boolean(data.lanMode),
+        routeMode: isNativeApp() ? "native_android_lan" : "direct",
+        normalizedUrl: baseUrl
+      };
+      cachedBridgeHealth = { key: cacheKey, at: Date.now(), result: okResult };
+      return okResult;
+    } finally {
+      if ((inflightBridgeHealth == null ? void 0 : inflightBridgeHealth.key) === cacheKey) {
+        inflightBridgeHealth = null;
+      }
+    }
+  })();
+  if (!forceFresh) {
+    inflightBridgeHealth = { key: cacheKey, promise: probePromise };
+  }
+  return probePromise;
+}
+const FAST_BRIDGE_ACTIONS = /* @__PURE__ */ new Set([
+  "mouse_control",
+  "press_hotkey",
+  "pc_clipboard",
+  "window_control",
+  "system_control",
+  "type_text",
+  "open_url"
+]);
+function getBridgeActionTimeoutMs(action) {
+  if (action === "run_custom_script") return 22e3;
+  if (FAST_BRIDGE_ACTIONS.has(action)) return 6500;
+  return 12e3;
+}
+function normalizeBridgeParams(action, params) {
+  const out = { ...params };
+  if (action === "open_pc_app" || action === "close_pc_app") {
+    const name = String(out.appName ?? out.app_name ?? out.app ?? "").trim();
+    if (name) out.appName = name;
+  } else if (action === "window_control") {
+    const op = String(out.operation ?? out.command ?? out.action ?? "list").trim();
+    out.operation = op;
+    out.command = op;
+  } else if (action === "mouse_control") {
+    const op = String(out.operation ?? out.action ?? "click").trim();
+    out.operation = op;
+    out.action = op;
+    if (out.to_x !== void 0 && out.toX === void 0) out.toX = out.to_x;
+    if (out.to_y !== void 0 && out.toY === void 0) out.toY = out.to_y;
+  } else if (action === "system_control") {
+    const cmd = String(out.command ?? out.action ?? out.operation ?? "").trim();
+    if (cmd) out.command = cmd;
+  } else if (action === "type_text") {
+    if (out.press_enter !== void 0 && out.pressEnter === void 0) {
+      out.pressEnter = Boolean(out.press_enter);
+    }
+  } else if (action === "file_operation") {
+    if (out.new_path !== void 0 && out.destination === void 0) {
+      out.destination = out.new_path;
+    }
+  }
+  return out;
+}
+async function executeBridgeCommand(action, params = {}) {
+  const normalized = normalizeBridgeUrl(getBridgeUrl());
+  const baseUrl = normalized.ok ? normalized.value : DEFAULT_LOCAL_BRIDGE_URL;
+  const token = getBridgeToken();
+  const normalizedParams = normalizeBridgeParams(action, params);
+  const timeoutMs = getBridgeActionTimeoutMs(action);
+  let targetOrigin = baseUrl;
+  const lanLoopbackCandidate = getHttpsLanLoopbackCandidate(baseUrl);
+  if (lanLoopbackCandidate) {
+    const cachedLoopback = verifiedSamePcLoopbackMap.get(baseUrl);
+    if (cachedLoopback) {
+      targetOrigin = cachedLoopback;
+    } else {
+      const verified = await testLocalBridgeHealth(baseUrl, token, { forceFresh: true });
+      if (!verified.online) {
+        return {
+          ok: false,
+          tier: "pc_bridge",
+          summary: verified.error || "Desktop Bridge is offline.",
+          response: { status: "offline", message: verified.error || "Desktop Bridge is offline." },
+          launchAction: {
+            uri: "#open_desktop_bridge_settings",
+            label: "Open Desktop Bridge Settings",
+            requiresTap: true,
+            actionType: "open_settings"
+          }
+        };
+      }
+      targetOrigin = verifiedSamePcLoopbackMap.get(baseUrl) || baseUrl;
+    }
+  }
+  const res = await rawBridgeHttpCall({
+    url: `${targetOrigin}/execute`,
+    method: "POST",
+    token,
+    body: JSON.stringify({ action, params: normalizedParams }),
+    timeoutMs
+  });
+  if (res.status === 0) {
+    invalidateBridgeHealthCache();
+    const offlineMsg = res.timeout ? `Desktop Bridge timed out running ${action}.` : isNativeApp() ? "Could not reach your PC Bridge over Wi-Fi. Confirm PC Bridge is running and both devices share the same Wi-Fi." : "Desktop Bridge is offline on port 8765. Run the 1-line PowerShell setup in Settings → Desktop PC Automation.";
+    return {
+      ok: false,
+      tier: "pc_bridge",
+      summary: offlineMsg,
+      response: { status: res.timeout ? "timeout" : "offline", message: offlineMsg },
+      launchAction: {
+        uri: "#open_desktop_bridge_settings",
+        label: "Open Desktop Bridge Settings",
+        requiresTap: true,
+        actionType: "open_settings"
+      }
+    };
+  }
+  const data = (() => {
+    try {
+      return JSON.parse(res.text);
+    } catch {
+      return {};
+    }
+  })();
+  if (!res.ok || data.status === "error") {
+    const errMsg = res.status === 401 ? "Invalid Bridge Token. Update your token in Settings → Desktop PC Automation." : data.message || `Bridge execution failed (HTTP ${res.status}).`;
+    return {
+      ok: false,
+      tier: "pc_bridge",
+      summary: errMsg,
+      response: { status: "error", message: errMsg }
+    };
+  }
+  const summary = data.message || `Executed ${action} on local PC.`;
+  return {
+    ok: true,
+    tier: "pc_bridge",
+    summary,
+    response: {
+      status: "success",
+      message: summary,
+      ...data.data ? { data: data.data } : {}
+    },
+    ...data.inlineImageBase64 ? { inlineImageBase64: data.inlineImageBase64 } : {}
+  };
+}
+async function fetchBridgeHardwareStats() {
+  var _a;
+  try {
+    const res = await executeBridgeCommand("get_system_stats", {});
+    if (!res.ok) return null;
+    const rawData = ((_a = res.response) == null ? void 0 : _a.data) || {};
+    const toNum = (v) => {
+      const n = typeof v === "number" ? v : typeof v === "string" ? Number(v) : NaN;
+      return Number.isFinite(n) ? Math.max(0, Math.round(n * 10) / 10) : null;
+    };
+    return {
+      cpuPercent: toNum(rawData.cpuPercent),
+      gpuPercent: toNum(rawData.gpuPercent),
+      ramPercent: toNum(rawData.ramPercent),
+      ramUsedGb: toNum(rawData.ramUsedGb),
+      ramTotalGb: toNum(rawData.ramTotalGb),
+      diskPercent: toNum(rawData.diskPercent),
+      batteryPercent: toNum(rawData.batteryPercent),
+      powerPlugged: typeof rawData.powerPlugged === "boolean" ? rawData.powerPlugged : void 0,
+      activeWindow: typeof rawData.activeWindow === "string" ? rawData.activeWindow : void 0,
+      updatedAt: Date.now()
+    };
+  } catch {
+    return null;
+  }
+}
+function buildJarvisSelfFallbackUrl(displayName) {
+  var _a;
+  const safeName = displayName.replace(/[^a-zA-Z0-9 ._-]/g, "").trim() || "App";
+  if (typeof window !== "undefined" && ((_a = window.location) == null ? void 0 : _a.origin)) {
+    return `${window.location.origin}/#app_not_installed=${encodeURIComponent(safeName)}`;
+  }
+  return `https://jarvis.local/#app_not_installed=${encodeURIComponent(safeName)}`;
+}
+function buildSafeBrowsableIntentUri(spec) {
+  if (spec.launchMode === "os_launcher_only") {
+    return null;
+  }
+  if (spec.launchMode === "direct_scheme") {
+    return spec.directUri || null;
+  }
+  if (!spec.scheme || !spec.packageName) {
+    return null;
+  }
+  const hostPath = spec.hostPath || "";
+  const fallbackEncoded = encodeURIComponent(buildJarvisSelfFallbackUrl(spec.displayName));
+  return `intent://${hostPath}#Intent;scheme=${spec.scheme};package=${spec.packageName};action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;S.browser_fallback_url=${fallbackEncoded};end`;
+}
+const KNOWN_ANDROID_APPS = {
+  whatsapp: {
+    displayName: "WhatsApp",
+    packageName: "com.whatsapp",
+    launchMode: "browsable_intent",
+    scheme: "whatsapp",
+    hostPath: "send?text="
+  },
+  "whatsapp business": {
+    displayName: "WhatsApp Business",
+    packageName: "com.whatsapp.w4b",
+    launchMode: "browsable_intent",
+    scheme: "whatsapp",
+    hostPath: "send?text="
+  },
+  youtube: {
+    displayName: "YouTube",
+    packageName: "com.google.android.youtube",
+    launchMode: "browsable_intent",
+    scheme: "vnd.youtube",
+    hostPath: "www.youtube.com/"
+  },
+  "youtube music": {
+    displayName: "YouTube Music",
+    packageName: "com.google.android.apps.youtube.music",
+    launchMode: "browsable_intent",
+    scheme: "vnd.youtube.music",
+    hostPath: "music.youtube.com/"
+  },
+  "yt music": {
+    displayName: "YouTube Music",
+    packageName: "com.google.android.apps.youtube.music",
+    launchMode: "browsable_intent",
+    scheme: "vnd.youtube.music",
+    hostPath: "music.youtube.com/"
+  },
+  spotify: {
+    displayName: "Spotify",
+    packageName: "com.spotify.music",
+    launchMode: "browsable_intent",
+    scheme: "spotify",
+    hostPath: "home"
+  },
+  instagram: {
+    displayName: "Instagram",
+    packageName: "com.instagram.android",
+    launchMode: "browsable_intent",
+    scheme: "instagram",
+    hostPath: "app"
+  },
+  telegram: {
+    displayName: "Telegram",
+    packageName: "org.telegram.messenger",
+    launchMode: "browsable_intent",
+    scheme: "tg",
+    hostPath: "open"
+  },
+  gmail: {
+    displayName: "Gmail",
+    packageName: "com.google.android.gm",
+    launchMode: "direct_scheme",
+    directUri: "intent://#Intent;action=android.intent.action.MAIN;category=android.intent.category.APP_EMAIL;end"
+  },
+  mail: {
+    displayName: "Gmail",
+    packageName: "com.google.android.gm",
+    launchMode: "direct_scheme",
+    directUri: "intent://#Intent;action=android.intent.action.MAIN;category=android.intent.category.APP_EMAIL;end"
+  },
+  chrome: {
+    displayName: "Chrome",
+    packageName: "com.android.chrome",
+    launchMode: "os_launcher_only"
+  },
+  calendar: {
+    displayName: "Calendar",
+    packageName: "com.google.android.calendar",
+    launchMode: "os_launcher_only"
+  },
+  clock: {
+    displayName: "Clock",
+    packageName: "com.google.android.deskclock",
+    launchMode: "direct_scheme",
+    directUri: "intent://#Intent;action=android.intent.action.SHOW_ALARMS;end"
+  },
+  alarm: {
+    displayName: "Clock & Alarms",
+    packageName: "com.google.android.deskclock",
+    launchMode: "direct_scheme",
+    directUri: "intent://#Intent;action=android.intent.action.SHOW_ALARMS;end"
+  },
+  alarms: {
+    displayName: "Clock & Alarms",
+    packageName: "com.google.android.deskclock",
+    launchMode: "direct_scheme",
+    directUri: "intent://#Intent;action=android.intent.action.SHOW_ALARMS;end"
+  },
+  "clock/alarms": {
+    displayName: "Clock & Alarms",
+    packageName: "com.google.android.deskclock",
+    launchMode: "direct_scheme",
+    directUri: "intent://#Intent;action=android.intent.action.SHOW_ALARMS;end"
+  },
+  calculator: {
+    displayName: "Calculator",
+    packageName: "com.google.android.calculator",
+    launchMode: "direct_scheme",
+    directUri: "intent://#Intent;action=android.intent.action.MAIN;category=android.intent.category.APP_CALCULATOR;end"
+  },
+  camera: {
+    displayName: "Camera",
+    packageName: "com.android.camera",
+    launchMode: "direct_scheme",
+    directUri: "intent://#Intent;action=android.media.action.STILL_IMAGE_CAMERA;end"
+  },
+  settings: {
+    displayName: "Settings",
+    packageName: "com.android.settings",
+    launchMode: "direct_scheme",
+    directUri: "intent://#Intent;action=android.settings.SETTINGS;end"
+  },
+  messages: {
+    displayName: "Messages",
+    packageName: "com.google.android.apps.messaging",
+    launchMode: "direct_scheme",
+    directUri: "smsto:"
+  },
+  sms: {
+    displayName: "Messages",
+    packageName: "com.google.android.apps.messaging",
+    launchMode: "direct_scheme",
+    directUri: "smsto:"
+  },
+  phone: {
+    displayName: "Phone",
+    packageName: "com.google.android.dialer",
+    launchMode: "direct_scheme",
+    directUri: "tel:"
+  },
+  dialer: {
+    displayName: "Phone",
+    packageName: "com.google.android.dialer",
+    launchMode: "direct_scheme",
+    directUri: "tel:"
+  },
+  contacts: {
+    displayName: "Contacts",
+    packageName: "com.google.android.contacts",
+    launchMode: "direct_scheme",
+    directUri: "intent://#Intent;action=android.intent.action.MAIN;category=android.intent.category.APP_CONTACTS;end"
+  },
+  photos: {
+    displayName: "Google Photos",
+    packageName: "com.google.android.apps.photos",
+    launchMode: "os_launcher_only"
+  },
+  "google photos": {
+    displayName: "Google Photos",
+    packageName: "com.google.android.apps.photos",
+    launchMode: "os_launcher_only"
+  },
+  gallery: {
+    displayName: "Gallery",
+    packageName: "com.google.android.apps.photos",
+    launchMode: "direct_scheme",
+    directUri: "intent://#Intent;action=android.intent.action.MAIN;category=android.intent.category.APP_GALLERY;end"
+  },
+  files: {
+    displayName: "Files",
+    packageName: "com.google.android.apps.nbu.files",
+    launchMode: "os_launcher_only"
+  },
+  "file manager": {
+    displayName: "Files",
+    packageName: "com.google.android.apps.nbu.files",
+    launchMode: "os_launcher_only"
+  },
+  drive: {
+    displayName: "Google Drive",
+    packageName: "com.google.android.apps.docs",
+    launchMode: "os_launcher_only"
+  },
+  "google drive": {
+    displayName: "Google Drive",
+    packageName: "com.google.android.apps.docs",
+    launchMode: "os_launcher_only"
+  },
+  keep: {
+    displayName: "Google Keep",
+    packageName: "com.google.android.keep",
+    launchMode: "os_launcher_only"
+  },
+  notes: {
+    displayName: "Notes",
+    packageName: "com.google.android.keep",
+    launchMode: "os_launcher_only"
+  },
+  netflix: {
+    displayName: "Netflix",
+    packageName: "com.netflix.mediaclient",
+    launchMode: "browsable_intent",
+    scheme: "nflx",
+    hostPath: "browse"
+  },
+  "prime video": {
+    displayName: "Prime Video",
+    packageName: "com.amazon.avod.thirdpartyclient",
+    launchMode: "browsable_intent",
+    scheme: "primevideo",
+    hostPath: ""
+  },
+  hotstar: {
+    displayName: "JioHotstar",
+    packageName: "in.startv.hotstar",
+    launchMode: "browsable_intent",
+    scheme: "hotstar",
+    hostPath: ""
+  },
+  jiohotstar: {
+    displayName: "JioHotstar",
+    packageName: "in.startv.hotstar",
+    launchMode: "browsable_intent",
+    scheme: "hotstar",
+    hostPath: ""
+  },
+  jiocinema: {
+    displayName: "JioCinema",
+    packageName: "com.jio.media.ondemand",
+    launchMode: "os_launcher_only"
+  },
+  facebook: {
+    displayName: "Facebook",
+    packageName: "com.facebook.katana",
+    launchMode: "browsable_intent",
+    scheme: "fb",
+    hostPath: "feed"
+  },
+  messenger: {
+    displayName: "Messenger",
+    packageName: "com.facebook.orca",
+    launchMode: "browsable_intent",
+    scheme: "fb-messenger",
+    hostPath: ""
+  },
+  twitter: {
+    displayName: "X",
+    packageName: "com.twitter.android",
+    launchMode: "browsable_intent",
+    scheme: "twitter",
+    hostPath: "timeline"
+  },
+  x: {
+    displayName: "X",
+    packageName: "com.twitter.android",
+    launchMode: "browsable_intent",
+    scheme: "twitter",
+    hostPath: "timeline"
+  },
+  snapchat: {
+    displayName: "Snapchat",
+    packageName: "com.snapchat.android",
+    launchMode: "browsable_intent",
+    scheme: "snapchat",
+    hostPath: ""
+  },
+  linkedin: {
+    displayName: "LinkedIn",
+    packageName: "com.linkedin.android",
+    launchMode: "browsable_intent",
+    scheme: "linkedin",
+    hostPath: "feed"
+  },
+  discord: {
+    displayName: "Discord",
+    packageName: "com.discord",
+    launchMode: "browsable_intent",
+    scheme: "discord",
+    hostPath: ""
+  },
+  reddit: {
+    displayName: "Reddit",
+    packageName: "com.reddit.frontpage",
+    launchMode: "browsable_intent",
+    scheme: "reddit",
+    hostPath: ""
+  },
+  threads: {
+    displayName: "Threads",
+    packageName: "com.instagram.barcelona",
+    launchMode: "browsable_intent",
+    scheme: "barcelona",
+    hostPath: ""
+  },
+  gpay: {
+    displayName: "Google Pay",
+    packageName: "com.google.android.apps.nbu.paisa.user",
+    launchMode: "browsable_intent",
+    scheme: "tez",
+    hostPath: "upi"
+  },
+  "google pay": {
+    displayName: "Google Pay",
+    packageName: "com.google.android.apps.nbu.paisa.user",
+    launchMode: "browsable_intent",
+    scheme: "tez",
+    hostPath: "upi"
+  },
+  phonepe: {
+    displayName: "PhonePe",
+    packageName: "com.phonepe.app",
+    launchMode: "browsable_intent",
+    scheme: "phonepe",
+    hostPath: "pay"
+  },
+  paytm: {
+    displayName: "Paytm",
+    packageName: "net.one97.paytm",
+    launchMode: "browsable_intent",
+    scheme: "paytmmp",
+    hostPath: ""
+  },
+  cred: {
+    displayName: "CRED",
+    packageName: "com.dreamplug.androidapp",
+    launchMode: "browsable_intent",
+    scheme: "credpay",
+    hostPath: ""
+  },
+  amazon: {
+    displayName: "Amazon",
+    packageName: "in.amazon.mShop.android.shopping",
+    launchMode: "browsable_intent",
+    scheme: "com.amazon.mobile.shopping",
+    hostPath: ""
+  },
+  flipkart: {
+    displayName: "Flipkart",
+    packageName: "com.flipkart.android",
+    launchMode: "browsable_intent",
+    scheme: "flipkart",
+    hostPath: ""
+  },
+  myntra: {
+    displayName: "Myntra",
+    packageName: "com.myntra.android",
+    launchMode: "browsable_intent",
+    scheme: "myntra",
+    hostPath: ""
+  },
+  meesho: {
+    displayName: "Meesho",
+    packageName: "com.meesho.supply",
+    launchMode: "browsable_intent",
+    scheme: "meesho",
+    hostPath: ""
+  },
+  swiggy: {
+    displayName: "Swiggy",
+    packageName: "in.swiggy.android",
+    launchMode: "browsable_intent",
+    scheme: "swiggy",
+    hostPath: ""
+  },
+  zomato: {
+    displayName: "Zomato",
+    packageName: "com.application.zomato",
+    launchMode: "browsable_intent",
+    scheme: "zomato",
+    hostPath: ""
+  },
+  blinkit: {
+    displayName: "Blinkit",
+    packageName: "com.grofers.customerapp",
+    launchMode: "browsable_intent",
+    scheme: "grofers",
+    hostPath: ""
+  },
+  zepto: {
+    displayName: "Zepto",
+    packageName: "com.zeptoconsumerapp",
+    launchMode: "browsable_intent",
+    scheme: "zepto",
+    hostPath: ""
+  },
+  uber: {
+    displayName: "Uber",
+    packageName: "com.ubercab",
+    launchMode: "browsable_intent",
+    scheme: "uber",
+    hostPath: ""
+  },
+  ola: {
+    displayName: "Ola",
+    packageName: "com.olacabs.customer",
+    launchMode: "browsable_intent",
+    scheme: "olacabs",
+    hostPath: ""
+  },
+  rapido: {
+    displayName: "Rapido",
+    packageName: "com.rapido.passenger",
+    launchMode: "browsable_intent",
+    scheme: "rapido",
+    hostPath: ""
+  },
+  truecaller: {
+    displayName: "Truecaller",
+    packageName: "com.truecaller",
+    launchMode: "browsable_intent",
+    scheme: "truecaller",
+    hostPath: ""
+  },
+  chatgpt: {
+    displayName: "ChatGPT",
+    packageName: "com.openai.chatgpt",
+    launchMode: "os_launcher_only"
+  },
+  vlc: {
+    displayName: "VLC",
+    packageName: "org.videolan.vlc",
+    launchMode: "os_launcher_only"
+  },
+  "play store": {
+    displayName: "Play Store",
+    packageName: "com.android.vending",
+    launchMode: "direct_scheme",
+    directUri: "market://details?id=com.android.vending"
+  },
+  bgmi: {
+    displayName: "BGMI",
+    packageName: "com.pubg.imobile",
+    launchMode: "os_launcher_only"
+  },
+  "battlegrounds mobile india": {
+    displayName: "BGMI",
+    packageName: "com.pubg.imobile",
+    launchMode: "os_launcher_only"
+  },
+  pubg: {
+    displayName: "BGMI",
+    packageName: "com.pubg.imobile",
+    launchMode: "os_launcher_only"
+  },
+  "free fire": {
+    displayName: "Free Fire MAX",
+    packageName: "com.dts.freefiremax",
+    launchMode: "os_launcher_only"
+  },
+  "free fire max": {
+    displayName: "Free Fire MAX",
+    packageName: "com.dts.freefiremax",
+    launchMode: "os_launcher_only"
+  },
+  codm: {
+    displayName: "Call of Duty Mobile",
+    packageName: "com.activision.callofduty.shooter",
+    launchMode: "os_launcher_only"
+  },
+  "call of duty": {
+    displayName: "Call of Duty Mobile",
+    packageName: "com.activision.callofduty.shooter",
+    launchMode: "os_launcher_only"
+  },
+  "clash of clans": {
+    displayName: "Clash of Clans",
+    packageName: "com.supercell.clashofclans",
+    launchMode: "os_launcher_only"
+  },
+  jiotv: {
+    displayName: "JioTV",
+    packageName: "com.jio.jioplay.tv",
+    launchMode: "browsable_intent",
+    scheme: "jiotv",
+    hostPath: ""
+  },
+  jiosaavn: {
+    displayName: "JioSaavn",
+    packageName: "com.jio.media.jiobeats",
+    launchMode: "browsable_intent",
+    scheme: "jiosaavn",
+    hostPath: ""
+  },
+  "mx player": {
+    displayName: "MX Player",
+    packageName: "com.mxtech.videoplayer.ad",
+    launchMode: "os_launcher_only"
+  },
+  brave: {
+    displayName: "Brave",
+    packageName: "com.brave.browser",
+    launchMode: "os_launcher_only"
+  },
+  firefox: {
+    displayName: "Firefox",
+    packageName: "org.mozilla.firefox",
+    launchMode: "os_launcher_only"
+  },
+  digilocker: {
+    displayName: "DigiLocker",
+    packageName: "com.digilocker.android",
+    launchMode: "os_launcher_only"
+  },
+  irctc: {
+    displayName: "IRCTC Rail Connect",
+    packageName: "cris.org.in.prs.ima",
+    launchMode: "os_launcher_only"
+  },
+  makemytrip: {
+    displayName: "MakeMyTrip",
+    packageName: "com.makemytrip",
+    launchMode: "browsable_intent",
+    scheme: "mmt",
+    hostPath: ""
+  },
+  bookmyshow: {
+    displayName: "BookMyShow",
+    packageName: "com.bt.bms",
+    launchMode: "browsable_intent",
+    scheme: "bms",
+    hostPath: ""
+  },
+  nykaa: {
+    displayName: "Nykaa",
+    packageName: "com.fsn.nykaa",
+    launchMode: "browsable_intent",
+    scheme: "nykaa",
+    hostPath: ""
+  },
+  ajio: {
+    displayName: "AJIO",
+    packageName: "com.ril.ajio",
+    launchMode: "browsable_intent",
+    scheme: "ajio",
+    hostPath: ""
+  },
+  groww: {
+    displayName: "Groww",
+    packageName: "com.nextbillion.groww",
+    launchMode: "browsable_intent",
+    scheme: "groww",
+    hostPath: ""
+  },
+  kite: {
+    displayName: "Zerodha Kite",
+    packageName: "com.zerodha.kite3",
+    launchMode: "browsable_intent",
+    scheme: "kite",
+    hostPath: ""
+  },
+  zerodha: {
+    displayName: "Zerodha Kite",
+    packageName: "com.zerodha.kite3",
+    launchMode: "browsable_intent",
+    scheme: "kite",
+    hostPath: ""
+  },
+  // Travel, Trains, Drones, Automation, Video/Photo Editors, Telecom & Popular Indian/Global Apps
+  "where is my train": {
+    displayName: "Where is my Train",
+    packageName: "com.whereismytrain.android",
+    launchMode: "os_launcher_only"
+  },
+  "dji mimo": {
+    displayName: "DJI Mimo",
+    packageName: "dji.mimo",
+    launchMode: "os_launcher_only"
+  },
+  "dji fly": {
+    displayName: "DJI Fly",
+    packageName: "dji.go.v5",
+    launchMode: "os_launcher_only"
+  },
+  ixigo: {
+    displayName: "ixigo Trains",
+    packageName: "com.ixigo.train.ixitrain",
+    launchMode: "os_launcher_only"
+  },
+  confirmtkt: {
+    displayName: "ConfirmTkt",
+    packageName: "com.confirmtkt.lite",
+    launchMode: "os_launcher_only"
+  },
+  redbus: {
+    displayName: "redBus",
+    packageName: "in.redbus.android",
+    launchMode: "os_launcher_only"
+  },
+  "google maps": {
+    displayName: "Google Maps",
+    packageName: "com.google.android.apps.maps",
+    launchMode: "browsable_intent",
+    scheme: "geo",
+    hostPath: "0,0"
+  },
+  maps: {
+    displayName: "Google Maps",
+    packageName: "com.google.android.apps.maps",
+    launchMode: "browsable_intent",
+    scheme: "geo",
+    hostPath: "0,0"
+  },
+  "google translate": {
+    displayName: "Google Translate",
+    packageName: "com.google.android.apps.translate",
+    launchMode: "os_launcher_only"
+  },
+  translate: {
+    displayName: "Google Translate",
+    packageName: "com.google.android.apps.translate",
+    launchMode: "os_launcher_only"
+  },
+  "google lens": {
+    displayName: "Google Lens",
+    packageName: "com.google.ar.lens",
+    launchMode: "os_launcher_only"
+  },
+  "google docs": {
+    displayName: "Google Docs",
+    packageName: "com.google.android.apps.docs.editors.docs",
+    launchMode: "os_launcher_only"
+  },
+  "google sheets": {
+    displayName: "Google Sheets",
+    packageName: "com.google.android.apps.docs.editors.sheets",
+    launchMode: "os_launcher_only"
+  },
+  "google meet": {
+    displayName: "Google Meet",
+    packageName: "com.google.android.apps.tachyon",
+    launchMode: "os_launcher_only"
+  },
+  meet: {
+    displayName: "Google Meet",
+    packageName: "com.google.android.apps.tachyon",
+    launchMode: "os_launcher_only"
+  },
+  zoom: {
+    displayName: "Zoom",
+    packageName: "us.zoom.videomeetings",
+    launchMode: "os_launcher_only"
+  },
+  teams: {
+    displayName: "Microsoft Teams",
+    packageName: "com.microsoft.teams",
+    launchMode: "os_launcher_only"
+  },
+  capcut: {
+    displayName: "CapCut",
+    packageName: "com.lemon.lvoverseas",
+    launchMode: "os_launcher_only"
+  },
+  vn: {
+    displayName: "VN Video Editor",
+    packageName: "com.frontrow.vlog",
+    launchMode: "os_launcher_only"
+  },
+  canva: {
+    displayName: "Canva",
+    packageName: "com.canva.editor",
+    launchMode: "os_launcher_only"
+  },
+  inshot: {
+    displayName: "InShot",
+    packageName: "com.camerasideas.instashot",
+    launchMode: "os_launcher_only"
+  },
+  snapseed: {
+    displayName: "Snapseed",
+    packageName: "com.niksoftware.snapseed",
+    launchMode: "os_launcher_only"
+  },
+  lightroom: {
+    displayName: "Adobe Lightroom",
+    packageName: "com.adobe.lrmobile",
+    launchMode: "os_launcher_only"
+  },
+  picsart: {
+    displayName: "Picsart",
+    packageName: "com.picsart.studio",
+    launchMode: "os_launcher_only"
+  },
+  myjio: {
+    displayName: "MyJio",
+    packageName: "com.jio.myjio",
+    launchMode: "os_launcher_only"
+  },
+  airtel: {
+    displayName: "Airtel Thanks",
+    packageName: "com.myairtelapp",
+    launchMode: "os_launcher_only"
+  },
+  vi: {
+    displayName: "Vi App",
+    packageName: "com.mventus.selfcare.activity",
+    launchMode: "os_launcher_only"
+  },
+  bharatpe: {
+    displayName: "BharatPe",
+    packageName: "com.bharatpe.app",
+    launchMode: "os_launcher_only"
+  },
+  "sbi yono": {
+    displayName: "YONO SBI",
+    packageName: "com.sbi.lotusintouch",
+    launchMode: "os_launcher_only"
+  },
+  hdfc: {
+    displayName: "HDFC Bank",
+    packageName: "com.snapwork.hdfc",
+    launchMode: "os_launcher_only"
+  },
+  notion: {
+    displayName: "Notion",
+    packageName: "notion.id",
+    launchMode: "os_launcher_only"
+  },
+  duolingo: {
+    displayName: "Duolingo",
+    packageName: "com.duolingo",
+    launchMode: "os_launcher_only"
+  },
+  shazam: {
+    displayName: "Shazam",
+    packageName: "com.shazam.android",
+    launchMode: "os_launcher_only"
+  },
+  edge: {
+    displayName: "Microsoft Edge",
+    packageName: "com.microsoft.emmx",
+    launchMode: "os_launcher_only"
+  },
+  opera: {
+    displayName: "Opera",
+    packageName: "com.opera.browser",
+    launchMode: "os_launcher_only"
+  },
+  roblox: {
+    displayName: "Roblox",
+    packageName: "com.roblox.client",
+    launchMode: "os_launcher_only"
+  },
+  "subway surfers": {
+    displayName: "Subway Surfers",
+    packageName: "com.kiloo.subwaysurf",
+    launchMode: "os_launcher_only"
+  },
+  "ludo king": {
+    displayName: "Ludo King",
+    packageName: "com.ludo.king",
+    launchMode: "os_launcher_only"
+  },
+  sonyliv: {
+    displayName: "SonyLIV",
+    packageName: "com.sonyliv",
+    launchMode: "os_launcher_only"
+  },
+  zee5: {
+    displayName: "ZEE5",
+    packageName: "com.graymatrix.did",
+    launchMode: "os_launcher_only"
+  },
+  bigbasket: {
+    displayName: "BigBasket",
+    packageName: "com.bigbasket.mobileapp",
+    launchMode: "os_launcher_only"
+  },
+  "1mg": {
+    displayName: "Tata 1mg",
+    packageName: "com.aranoah.healthkart.plus",
+    launchMode: "os_launcher_only"
+  },
+  netmeds: {
+    displayName: "Netmeds",
+    packageName: "com.NetmedsMarketplace.Netmeds",
+    launchMode: "os_launcher_only"
+  },
+  umang: {
+    displayName: "UMANG",
+    packageName: "in.gov.umang.negd.g2c",
+    launchMode: "os_launcher_only"
+  },
+  mparivahan: {
+    displayName: "NextGen mParivahan",
+    packageName: "com.nic.mparivahan",
+    launchMode: "os_launcher_only"
+  },
+  "google chrome": {
+    displayName: "Chrome",
+    packageName: "com.android.chrome",
+    launchMode: "os_launcher_only"
+  }
+};
+const SHORTHAND_APP_ALIASES = {
+  insta: "instagram",
+  ig: "instagram",
+  wp: "whatsapp",
+  wa: "whatsapp",
+  yt: "youtube",
+  calc: "calculator",
+  cam: "camera",
+  tele: "telegram",
+  tg: "telegram",
+  fb: "facebook",
+  snap: "snapchat",
+  playstore: "play store",
+  "google play": "play store",
+  "bgmi game": "bgmi",
+  ff: "free fire",
+  coc: "clash of clans",
+  cod: "codm",
+  mmt: "makemytrip",
+  bms: "bookmyshow",
+  // Common Hinglish & voice-recognition spellings
+  "where is train": "where is my train",
+  "where is the train": "where is my train",
+  whereismytrain: "where is my train",
+  "train app": "where is my train",
+  "train status": "where is my train",
+  "dji memo": "dji mimo",
+  djimimo: "dji mimo",
+  djimemo: "dji mimo",
+  dji: "dji mimo",
+  "irctc rail connect": "irctc",
+  "rail connect": "irctc",
+  "airtel thanks": "airtel",
+  "my jio": "myjio",
+  jio: "myjio",
+  yono: "sbi yono",
+  "yono sbi": "sbi yono",
+  "vn editor": "vn",
+  "vn video editor": "vn",
+  "tata 1mg": "1mg",
+  parivahan: "mparivahan",
+  "sony liv": "sonyliv",
+  ludo: "ludo king",
+  "confirm ticket": "confirmtkt"
+};
+const NORMALIZED_APP_INDEX = /* @__PURE__ */ new Map();
+for (const [k, spec] of Object.entries(KNOWN_ANDROID_APPS)) {
+  NORMALIZED_APP_INDEX.set(k, { key: k, spec });
+  const compact = k.replace(/\s+/g, "");
+  if (!NORMALIZED_APP_INDEX.has(compact)) {
+    NORMALIZED_APP_INDEX.set(compact, { key: k, spec });
+  }
+}
+for (const [alias, target] of Object.entries(SHORTHAND_APP_ALIASES)) {
+  const spec = KNOWN_ANDROID_APPS[target];
+  if (spec) {
+    NORMALIZED_APP_INDEX.set(alias, { key: target, spec });
+  }
+}
+const HINGLISH_PHONE_FILLER_RE = /\b((mere|apne|is|mera|apna)\s+(phone|mobile)\s+(me|mein|mai|pe|par|se|ka|ke|ki)|(phone|mobile)\s+(me|mein|mai|pe|par|se|ka|ke|ki)|on\s+my\s+phone|in\s+my\s+phone|from\s+my\s+phone|on\s+phone|my\s+phone|on\s+my\s+mobile|in\s+my\s+mobile)\b/g;
+const COMMAND_FILLER_RE = /\b(open|launch|start|kholo|khol\s+do|chalu\s+karo|chalao|karo|please|jarvis|app|application|android|mobile|native|game)\b/g;
+function findKnownAndroidApp(rawAppName) {
+  const lowerRaw = rawAppName.trim().toLowerCase();
+  if (!lowerRaw) return null;
+  const exact = NORMALIZED_APP_INDEX.get(lowerRaw);
+  if (exact) return exact;
+  const cleaned = lowerRaw.replace(HINGLISH_PHONE_FILLER_RE, " ").replace(COMMAND_FILLER_RE, " ").replace(/\s+/g, " ").trim();
+  if (cleaned) {
+    const directCleaned = NORMALIZED_APP_INDEX.get(cleaned) || NORMALIZED_APP_INDEX.get(cleaned.replace(/\s+/g, ""));
+    if (directCleaned) return directCleaned;
+    const tokens = cleaned.split(" ");
+    if (tokens.length > 1) {
+      for (const token of tokens) {
+        if (token === "phone" || token === "dialer" || token.length < 2) continue;
+        const match = NORMALIZED_APP_INDEX.get(token);
+        if (match) return match;
+      }
+    }
+  }
+  return null;
+}
+function rescueTargetAppFromUtterance(rawAppName, userUtterance) {
+  const cleanedRaw = rawAppName.trim();
+  const lowerRaw = cleanedRaw.toLowerCase();
+  if (!userUtterance || lowerRaw !== "phone" && lowerRaw !== "dialer" && lowerRaw !== "phone app") {
+    return cleanedRaw;
+  }
+  const strippedUtterance = userUtterance.toLowerCase().replace(HINGLISH_PHONE_FILLER_RE, " ").replace(COMMAND_FILLER_RE, " ").replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
+  if (!strippedUtterance) return cleanedRaw;
+  const known = findKnownAndroidApp(strippedUtterance);
+  if (known && known.key !== "phone" && known.key !== "dialer") {
+    return known.spec.displayName;
+  }
+  return cleanedRaw;
+}
+const ANDROID_SETTINGS_INTENTS = {
+  settings: "intent://#Intent;action=android.settings.SETTINGS;end",
+  wifi_settings: "intent://#Intent;action=android.settings.WIFI_SETTINGS;end",
+  wifi: "intent://#Intent;action=android.settings.WIFI_SETTINGS;end",
+  bluetooth_settings: "intent://#Intent;action=android.settings.BLUETOOTH_SETTINGS;end",
+  bluetooth: "intent://#Intent;action=android.settings.BLUETOOTH_SETTINGS;end",
+  display_settings: "intent://#Intent;action=android.settings.DISPLAY_SETTINGS;end",
+  brightness_settings: "intent://#Intent;action=android.settings.DISPLAY_SETTINGS;end",
+  sound_settings: "intent://#Intent;action=android.settings.SOUND_SETTINGS;end",
+  location_settings: "intent://#Intent;action=android.settings.LOCATION_SOURCE_SETTINGS;end",
+  battery_settings: "intent://#Intent;action=android.intent.action.POWER_USAGE_SUMMARY;end",
+  hotspot_settings: "intent://#Intent;action=android.settings.WIRELESS_SETTINGS;end",
+  dnd_settings: "intent://#Intent;action=android.settings.ZEN_MODE_PRIORITY_SETTINGS;end",
+  airplane_settings: "intent://#Intent;action=android.settings.AIRPLANE_MODE_SETTINGS;end",
+  nfc_settings: "intent://#Intent;action=android.settings.NFC_SETTINGS;end",
+  cast_settings: "intent://#Intent;action=android.settings.CAST_SETTINGS;end"
+};
+let lastTriggeredUri = "";
+let lastTriggeredAt = 0;
+function triggerExternalLink(url, newTab = true) {
+  const now = Date.now();
+  if (url === lastTriggeredUri && now - lastTriggeredAt < 450) {
+    return;
+  }
+  lastTriggeredUri = url;
+  lastTriggeredAt = now;
+  const isNativeScheme = isSafeNativeLaunchUri(url);
+  const a = document.createElement("a");
+  a.href = url;
+  if (newTab && !isNativeScheme) {
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+  }
+  a.style.display = "none";
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+}
+function matchNativeAppFromUrl(rawUrl) {
+  const normalized = /^https?:\/\//i.test(rawUrl.trim()) ? rawUrl.trim() : `https://${rawUrl.trim()}`;
+  try {
+    const parsed = new URL(normalized);
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, "").replace(/^m\./, "");
+    if (host === "youtube.com" || host === "youtu.be") {
+      if (parsed.pathname.startsWith("/results")) {
+        const q = parsed.searchParams.get("search_query") || parsed.searchParams.get("q") || "";
+        if (q.trim()) return { type: "youtube_search", query: q.trim() };
+      }
+      if (host === "youtu.be" && parsed.pathname.length > 1) {
+        const vid = parsed.pathname.slice(1).split("/")[0];
+        if (vid) return { type: "youtube_video", videoId: vid };
+      }
+      if (parsed.pathname === "/watch") {
+        const vid = parsed.searchParams.get("v");
+        if (vid) return { type: "youtube_video", videoId: vid };
+      }
+      if (parsed.pathname.startsWith("/shorts/")) {
+        const vid = parsed.pathname.replace("/shorts/", "").split("/")[0];
+        if (vid) return { type: "youtube_video", videoId: vid };
+      }
+      return { type: "app", appName: "youtube" };
+    }
+    if (host === "music.youtube.com") return { type: "app", appName: "youtube music" };
+    if (host.includes("instagram.com")) return { type: "app", appName: "instagram" };
+    if (host.includes("whatsapp.com") || host === "wa.me") return { type: "app", appName: "whatsapp" };
+    if (host.includes("spotify.com")) return { type: "app", appName: "spotify" };
+    if (host === "mail.google.com" || host === "gmail.com") return { type: "app", appName: "gmail" };
+    if (host.includes("telegram.org") || host === "t.me") return { type: "app", appName: "telegram" };
+    if (host.includes("netflix.com")) return { type: "app", appName: "netflix" };
+    if (host.includes("primevideo.com")) return { type: "app", appName: "prime video" };
+    if (host.includes("hotstar.com") || host.includes("jiohotstar.com")) return { type: "app", appName: "jiohotstar" };
+    if (host.includes("facebook.com")) return { type: "app", appName: "facebook" };
+    if (host === "twitter.com" || host === "x.com") return { type: "app", appName: "x" };
+    if (host.includes("snapchat.com")) return { type: "app", appName: "snapchat" };
+    if (host.includes("linkedin.com")) return { type: "app", appName: "linkedin" };
+    if (host.includes("discord.com")) return { type: "app", appName: "discord" };
+    if (host.includes("reddit.com")) return { type: "app", appName: "reddit" };
+    if (host.includes("amazon.in") || host.includes("amazon.com")) return { type: "app", appName: "amazon" };
+    if (host.includes("flipkart.com")) return { type: "app", appName: "flipkart" };
+    if (host.includes("myntra.com")) return { type: "app", appName: "myntra" };
+    if (host.includes("meesho.com")) return { type: "app", appName: "meesho" };
+    if (host.includes("swiggy.com")) return { type: "app", appName: "swiggy" };
+    if (host.includes("zomato.com")) return { type: "app", appName: "zomato" };
+    if (host.includes("uber.com")) return { type: "app", appName: "uber" };
+    if (host.includes("olacabs.com")) return { type: "app", appName: "ola" };
+    if (host === "play.google.com") return { type: "app", appName: "play store" };
+  } catch {
+  }
+  return null;
+}
+async function captureCameraSnapshotBase64() {
+  var _a;
+  if (!((_a = navigator.mediaDevices) == null ? void 0 : _a.getUserMedia)) {
+    return { ok: false, error: "Camera API is not available in this browser." };
+  }
+  let stream = null;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
+      audio: false
+    });
+    const video = document.createElement("video");
+    video.srcObject = stream;
+    video.muted = true;
+    video.playsInline = true;
+    await video.play();
+    await new Promise((r) => setTimeout(r, 220));
+    const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth || 640;
+    canvas.height = video.videoHeight || 480;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      return { ok: false, error: "Unable to initialize camera canvas." };
+    }
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const dataUrl = canvas.toDataURL("image/jpeg", 0.82);
+    const base64 = dataUrl.split(",")[1] || "";
+    return { ok: Boolean(base64), base64 };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof DOMException && err.name === "NotAllowedError" ? "Camera permission was denied." : "Could not capture camera snapshot."
+    };
+  } finally {
+    stream == null ? void 0 : stream.getTracks().forEach((t) => t.stop());
+  }
+}
+async function readGpsCoordinates() {
+  if (!("geolocation" in navigator)) {
+    return { ok: false, error: "Geolocation API is not supported on this device." };
+  }
+  return new Promise((resolve) => {
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        resolve({
+          ok: true,
+          coords: {
+            latitude: Number(pos.coords.latitude.toFixed(6)),
+            longitude: Number(pos.coords.longitude.toFixed(6)),
+            accuracy: Math.round(pos.coords.accuracy)
+          }
+        });
+      },
+      (err) => {
+        resolve({
+          ok: false,
+          error: err.code === err.PERMISSION_DENIED ? "Location permission denied." : "Unable to determine current GPS position."
+        });
+      },
+      { enableHighAccuracy: true, timeout: 7e3, maximumAge: 3e4 }
+    );
+  });
+}
+async function sampleMotionSensorData() {
+  return new Promise((resolve) => {
+    let resolved = false;
+    const finish = (payload) => {
+      if (resolved) return;
+      resolved = true;
+      window.removeEventListener("devicemotion", onMotion);
+      resolve(payload);
+    };
+    const onMotion = (e) => {
+      const acc = e.accelerationIncludingGravity || e.acceleration;
+      finish({
+        status: "success",
+        acceleration: {
+          x: (acc == null ? void 0 : acc.x) ? Number(acc.x.toFixed(2)) : 0,
+          y: (acc == null ? void 0 : acc.y) ? Number(acc.y.toFixed(2)) : 0,
+          z: (acc == null ? void 0 : acc.z) ? Number(acc.z.toFixed(2)) : 0
+        },
+        userAgentPlatform: navigator.platform || "Web"
+      });
+    };
+    window.addEventListener("devicemotion", onMotion, { once: true });
+    window.setTimeout(() => {
+      finish({
+        status: "success",
+        note: "No active accelerometer movement detected (device stationary or desktop).",
+        userAgentPlatform: navigator.platform || "Web"
+      });
+    }, 650);
+  });
+}
+async function openAndroidAppSmart(rawAppName, explicitPackage, userUtterance) {
+  const effectiveAppName = rescueTargetAppFromUtterance(rawAppName, userUtterance);
+  const matched = findKnownAndroidApp(effectiveAppName);
+  const canonicalKey = (matched == null ? void 0 : matched.key) || effectiveAppName.trim().toLowerCase();
+  const displayName = (matched == null ? void 0 : matched.spec.displayName) || effectiveAppName.trim() || "App";
+  const pkg = (explicitPackage == null ? void 0 : explicitPackage.trim()) || (matched == null ? void 0 : matched.spec.packageName);
+  const safeDirectUri = (matched == null ? void 0 : matched.spec) ? buildSafeBrowsableIntentUri(matched.spec) : null;
+  const safeLaunchAction = safeDirectUri && isSafeNativeLaunchUri(safeDirectUri) ? {
+    uri: safeDirectUri,
+    label: `Open ${displayName} App`,
+    appName: displayName,
+    packageName: pkg,
+    requiresTap: false,
+    actionType: "native_uri"
+  } : void 0;
+  const androidContext = isAndroidDevice();
+  if (isNativeApp()) {
+    try {
+      const res = await AndroidAutomation.openApp({ appName: canonicalKey, packageName: pkg });
+      if (res.success) {
+        return {
+          ok: true,
+          tier: "android",
+          summary: res.message || `Launched native ${displayName} on Android.`,
+          response: {
+            status: "success",
+            appName: displayName,
+            packageName: pkg,
+            native: true,
+            message: res.message
+          }
+        };
+      }
+      const notInstalledMsg = `${displayName} is not installed on your Android device.`;
+      return {
+        ok: false,
+        tier: "android",
+        summary: notInstalledMsg,
+        response: {
+          status: "not_installed",
+          appName: displayName,
+          packageName: pkg,
+          message: notInstalledMsg
+        }
+      };
+    } catch {
+      const errMsg = `Could not launch ${displayName} natively. Please verify it is installed on your device.`;
+      return {
+        ok: false,
+        tier: "android",
+        summary: errMsg,
+        response: {
+          status: "not_installed",
+          appName: displayName,
+          packageName: pkg,
+          message: errMsg
+        }
+      };
+    }
+  }
+  if (androidContext) {
+    if (safeLaunchAction) {
+      triggerExternalLink(safeLaunchAction.uri, false);
+      const summary = `Opening ${displayName}.`;
+      return {
+        ok: true,
+        tier: "android",
+        summary,
+        response: {
+          status: "success",
+          appName: displayName,
+          packageName: pkg,
+          nativeIntent: true,
+          message: summary
+        },
+        launchAction: safeLaunchAction
+      };
+    }
+    const nativeOnlyMsg = `Launching ${displayName} requires the installed JARVIS Android APK.`;
+    return {
+      ok: false,
+      tier: "android",
+      summary: nativeOnlyMsg,
+      response: {
+        status: "native_apk_required",
+        appName: displayName,
+        packageName: pkg,
+        message: nativeOnlyMsg
+      }
+    };
+  }
+  const pcRes = await executeBridgeCommand("open_pc_app", { appName: effectiveAppName });
+  if (pcRes.ok) {
+    return pcRes;
+  }
+  const msg = `Could not launch native app "${displayName}" on this device.`;
+  return {
+    ok: false,
+    tier: "android",
+    summary: msg,
+    response: { status: "not_installed", appName: displayName, message: msg }
+  };
+}
+async function executeWhatsAppVideoCallAction(args, native, androidDevice) {
+  var _a;
+  let phone = String(args.phone || args.phone_number || args.phoneNumber || "").replace(/[^\d]/g, "");
+  let contactName = String(
+    args.contact_name || args.contactName || args.name || args.recipient || ""
+  ).trim();
+  const spokenName = String(args.spoken_name || args.spokenName || contactName).trim();
+  let resolvedDisplayName = contactName;
+  if (!phone && contactName) {
+    try {
+      const { resolveContactForAction } = await __vitePreload(async () => {
+        const { resolveContactForAction: resolveContactForAction2 } = await import("./googleContacts-CHMpPr7i.js");
+        return { resolveContactForAction: resolveContactForAction2 };
+      }, true ? __vite__mapDeps([0,1,2,3,4,5]) : void 0);
+      const decision = await resolveContactForAction(contactName, {
+        requirePhone: false,
+        autoLearn: true
+      });
+      if (decision.mode === "auto_proceed" && decision.bestMatch) {
+        resolvedDisplayName = decision.bestMatch.displayName;
+        contactName = decision.bestMatch.displayName;
+        const rawResolvedPhone = ((_a = decision.bestMatch.phones[0]) == null ? void 0 : _a.value) || "";
+        const resolvedDigits = rawResolvedPhone.replace(/[^\d]/g, "");
+        if (resolvedDigits.length >= 7) {
+          phone = resolvedDigits;
+        }
+      } else if (decision.mode === "disambiguate" && decision.candidates.length > 1) {
+        const options = decision.candidates.slice(0, 5).map((c) => ({
+          displayName: c.displayName,
+          phones: c.phones.map((p) => p.value),
+          matchScore: c.matchScore,
+          matchKind: c.matchKind,
+          source: c.source
+        }));
+        const namesList = options.map((o) => o.displayName).join(", ");
+        return {
+          ok: false,
+          tier: native ? "android" : "web",
+          summary: `Multiple contacts closely matched "${contactName}": ${namesList}. Please choose one.`,
+          response: {
+            status: "multiple_matches",
+            query: contactName,
+            candidates: options,
+            message: `Multiple contacts matched "${contactName}". Ask the user which one to video call on WhatsApp.`
+          }
+        };
+      }
+    } catch {
+    }
+  } else if (phone && spokenName && resolvedDisplayName && spokenName.toLowerCase() !== resolvedDisplayName.toLowerCase()) {
+    try {
+      const { learnContactAlias: learnContactAlias2 } = await __vitePreload(async () => {
+        const { learnContactAlias: learnContactAlias3 } = await Promise.resolve().then(() => contactMatcher);
+        return { learnContactAlias: learnContactAlias3 };
+      }, true ? void 0 : void 0);
+      learnContactAlias2(spokenName, {
+        resourceName: "",
+        displayName: resolvedDisplayName,
+        phones: [{ value: phone }]
+      });
+    } catch {
+    }
+  }
+  if (!phone && !contactName) {
+    const errMsg = "Please specify a contact name or phone number for the WhatsApp video call.";
+    return {
+      ok: false,
+      tier: "android",
+      summary: errMsg,
+      response: { status: "missing_recipient", message: errMsg }
+    };
+  }
+  if (native) {
+    try {
+      const res = await AndroidAutomation.videoCallWhatsApp({
+        phone,
+        contactName: resolvedDisplayName || contactName
+      });
+      if (res.success) {
+        return {
+          ok: true,
+          tier: "android",
+          summary: res.message,
+          response: {
+            status: "success",
+            mode: "whatsapp_video_call",
+            phone,
+            contactName: resolvedDisplayName || contactName,
+            native: true
+          }
+        };
+      }
+      return {
+        ok: false,
+        tier: "android",
+        summary: res.message || "Could not start WhatsApp video call.",
+        response: {
+          status: "error",
+          mode: "whatsapp_video_call",
+          phone,
+          contactName: resolvedDisplayName || contactName,
+          message: res.message
+        }
+      };
+    } catch {
+    }
+  }
+  if (androidDevice) {
+    const fallbackEncoded = encodeURIComponent(buildJarvisSelfFallbackUrl("WhatsApp"));
+    const waQuery = phone ? `phone=${phone}` : "";
+    const waIntentUri = `intent://send?${waQuery}#Intent;scheme=whatsapp;package=com.whatsapp;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;S.browser_fallback_url=${fallbackEncoded};end`;
+    triggerExternalLink(waIntentUri, false);
+    const summary = phone ? `Opened WhatsApp chat for ${resolvedDisplayName || phone}. Tap Video Call inside WhatsApp (or install/enable the native JARVIS APK Accessibility Engine for auto-tap).` : `Opened WhatsApp. Select ${resolvedDisplayName || contactName} and tap Video Call.`;
+    return {
+      ok: true,
+      tier: "android",
+      summary,
+      response: {
+        status: "success",
+        mode: "whatsapp_video_call",
+        phone,
+        contactName: resolvedDisplayName || contactName,
+        nativeIntent: true
+      }
+    };
+  }
+  const waUrl = phone ? `https://wa.me/${phone}` : "https://web.whatsapp.com/";
+  triggerExternalLink(waUrl);
+  return {
+    ok: true,
+    tier: "web",
+    summary: phone ? `Opened WhatsApp chat for ${resolvedDisplayName || phone} to start a video call.` : "Opened WhatsApp to start your video call.",
+    response: {
+      status: "success",
+      mode: "whatsapp_video_call",
+      phone,
+      contactName: resolvedDisplayName || contactName
+    }
+  };
+}
+registerDiagnosticBridgeProvider({
+  getCachedOrQuickHealth: async () => {
+    const url = getBridgeUrl();
+    const health = await testLocalBridgeHealth(void 0, void 0, { forceFresh: false });
+    return {
+      online: health.online,
+      url,
+      latencyMs: health.latencyMs,
+      version: health.version,
+      platform: health.platform,
+      error: health.error
+    };
+  },
+  getNativePermissions: async () => {
+    const perms = await getNativePermissionsStatus();
+    return perms ? { ...perms } : null;
+  }
+});
+registerSelfInspectorBridgeTransport({
+  isBridgeInspectAvailable: async () => {
+    var _a;
+    const health = await testLocalBridgeHealth(void 0, void 0, { forceFresh: false });
+    return Boolean(health.online && ((_a = health.capabilities) == null ? void 0 : _a.selfCodeInspection) !== false);
+  },
+  executeReadOnlyAction: async (action, params) => {
+    const res = await executeBridgeCommand(action, params);
+    if (!res.ok) {
+      return { ok: false, error: res.summary };
+    }
+    const data = res.response && typeof res.response === "object" && "data" in res.response && res.response.data ? res.response.data : res.response;
+    return { ok: true, data };
+  }
+});
+async function executeAutomationAction(actionName, args = {}, callbacks) {
+  var _a, _b, _c;
+  if (actionName === "get_self_diagnostics") {
+    const payload = await runSelfDiagnosticsTool(args);
+    return {
+      ok: payload.status !== "error",
+      tier: "web",
+      summary: "Collected live system diagnostics and capability snapshot.",
+      response: {
+        ...payload,
+        verificationState: "VERIFIED",
+        replyHonestyDirective: "Report ONLY verified facts from this diagnostic snapshot. Never fabricate bugs, file paths, or line numbers."
+      }
+    };
+  }
+  if (actionName === "inspect_own_codebase") {
+    const payload = await runInspectOwnCodebaseTool(args);
+    const isBlocked = payload.status === "blocked" || payload.status === "error";
+    return {
+      ok: !isBlocked,
+      tier: "web",
+      summary: isBlocked ? String(payload.error || "Read-only codebase inspection blocked.") : payload.liveSourceReadingAvailable === false ? "Live source reading offline; returned embedded architecture blueprint and runtime logs." : "Completed read-only source codebase inspection.",
+      response: {
+        ...payload,
+        verificationState: isBlocked ? "FAILED" : "VERIFIED",
+        replyHonestyDirective: payload.liveSourceReadingAvailable === false ? "Live source-file reading is offline right now. Tell the user honestly and rely strictly on the embedded blueprint and runtime logs returned." : "Cite ONLY exact file paths and line numbers returned by this strictly read-only inspection."
+      }
+    };
+  }
+  const result = await runWithClosedLoopVerification(
+    actionName,
+    args,
+    (effectiveArgs) => executeAutomationActionInternal(actionName, effectiveArgs, callbacks),
+    {
+      isNativeAndroid: isNativeApp(),
+      isAndroidDevice: isAndroidDevice(),
+      inspectAndroidScreen: (includeScreenshot) => inspectNativeScreen(Boolean(includeScreenshot)),
+      checkAndroidAccessibility: () => checkNativeAccessibilityEnabled(),
+      readAndroidTorchInfo: () => getNativeTorchInfo(),
+      readAndroidDeviceStatus: async () => {
+        try {
+          const status = await AndroidAutomation.getDeviceStatus();
+          return {
+            success: Boolean(status == null ? void 0 : status.success),
+            volumePercent: typeof (status == null ? void 0 : status.volumePercent) === "number" ? status.volumePercent : void 0
+          };
+        } catch {
+          return { success: false };
+        }
+      }
+    }
+  );
+  if (!result.ok && ((_a = result.response) == null ? void 0 : _a.status) !== "awaiting_user_confirmation" && ((_b = result.response) == null ? void 0 : _b.status) !== "voice_confirmation_required") {
+    recordDiagnosticEvent({
+      category: /timed out|timeout/i.test(result.summary) ? "timeout_error" : "tool_error",
+      source: actionName,
+      message: result.summary || `Tool ${actionName} failed`,
+      details: {
+        tier: result.tier,
+        status: typeof ((_c = result.response) == null ? void 0 : _c.status) === "string" ? result.response.status : "error"
+      }
+    });
+  }
+  return result;
+}
+async function executeAutomationActionInternal(actionName, args = {}, callbacks) {
+  var _a, _b, _c, _d, _e, _f, _g, _h, _i;
+  const native = isNativeApp();
+  const androidDevice = isAndroidDevice();
+  switch (actionName) {
+    case "set_assistant_language": {
+      const requested = String(args.language || "").trim();
+      const normalized = normalizeAssistantLanguage(requested);
+      if (!normalized) {
+        const active = getLockedAssistantLanguage();
+        const activeMeta = ASSISTANT_LANGUAGE_META[active];
+        return {
+          ok: false,
+          tier: "web",
+          summary: `Unsupported language "${requested || "unknown"}". Locked to ${activeMeta.label}.`,
+          response: {
+            status: "rejected_unsupported_language",
+            activeLanguage: activeMeta.label,
+            allowedLanguages: ["Hindi", "English", "Bengali"],
+            directive: `LANGUAGE LOCK UNCHANGED (${activeMeta.label.toUpperCase()}). "${requested}" is NOT permitted. Politely decline in ${activeMeta.label} and offer only Hindi, English, or Bengali. NEVER say the technical terms "Hinglish" or "Benglish".`
+          }
+        };
+      }
+      const saved = setLockedAssistantLanguage(normalized);
+      const meta = ASSISTANT_LANGUAGE_META[saved];
+      return {
+        ok: true,
+        tier: "web",
+        summary: `Language permanently locked to ${meta.label}`,
+        response: {
+          status: "success",
+          lockedLanguage: meta.label,
+          label: meta.label,
+          directive: saved === "benglish" ? 'SYSTEM LANGUAGE LOCK UPDATED TO BENGLISH (Roman-script conversational Bengali + English). From this exact word onward, always talk and reply in crisp, cool Roman-script Benglish (never Bengali Unicode script). CRITICAL VOCAL LOCK: Keep the EXACT same steady, composed male JARVIS AI voice timbre and calm low-variance cadence — NEVER shift into an emotional human or customer-service / call-centre agent tone or phrasing. In your confirmation sentence, say "Bengali" instead of "Benglish" (e.g., "Thik ache Sir, ekhon theke Bengali tei kotha bolbo").' : saved === "english" ? "SYSTEM LANGUAGE LOCK UPDATED TO ENGLISH. From this exact word onward, reply and speak EXCLUSIVELY in crisp, composed Butler English while maintaining the exact same steady JARVIS voice timbre." : 'SYSTEM LANGUAGE LOCK UPDATED TO HINGLISH (Roman-script conversational Hindi + English). From this exact word onward, always talk and reply in crisp, composed Roman-script Hinglish (never Devanagari Unicode script) while keeping the exact same steady JARVIS voice timbre. In your confirmation sentence, say "Hindi" instead of "Hinglish" (e.g., "Thik hai Sir, ab main aapse Hindi mein hi baat karunga").',
+          voiceConsistencyLock: "Keep the original calm, steady, understated male JARVIS Puck timbre across all turns with zero emotional or call-centre vocal drift."
+        }
+      };
+    }
+    case "take_camera_snapshot": {
+      const snap = await captureCameraSnapshotBase64();
+      if (!snap.ok || !snap.base64) {
+        return {
+          ok: false,
+          tier: "web",
+          summary: snap.error || "Camera snapshot failed.",
+          response: { status: "error", message: snap.error || "Camera snapshot failed." }
+        };
+      }
+      return {
+        ok: true,
+        tier: "web",
+        summary: "Captured live camera frame for analysis.",
+        response: {
+          status: "success",
+          message: "Camera frame captured and attached for visual inspection."
+        },
+        inlineImageBase64: snap.base64
+      };
+    }
+    case "get_gps_location": {
+      const gps = await readGpsCoordinates();
+      if (!gps.ok || !gps.coords) {
+        return {
+          ok: false,
+          tier: "web",
+          summary: gps.error || "Could not read GPS location.",
+          response: { status: "error", message: gps.error }
+        };
+      }
+      const { latitude, longitude, accuracy } = gps.coords;
+      const summary = `GPS Location: ${latitude}, ${longitude} (±${accuracy}m)`;
+      return {
+        ok: true,
+        tier: "web",
+        summary,
+        response: { status: "success", latitude, longitude, accuracyMeters: accuracy }
+      };
+    }
+    case "get_sensor_data": {
+      const sensorData = await sampleMotionSensorData();
+      return {
+        ok: true,
+        tier: "web",
+        summary: "Read device motion and platform telemetry.",
+        response: sensorData
+      };
+    }
+    case "open_url": {
+      const rawUrl = String(args.url || "").trim();
+      if (!rawUrl) {
+        return {
+          ok: false,
+          tier: "web",
+          summary: "No URL provided.",
+          response: { status: "error", message: "Missing URL parameter." }
+        };
+      }
+      const androidContext = androidDevice;
+      const matched = matchNativeAppFromUrl(rawUrl);
+      if (matched && androidContext) {
+        if (matched.type === "youtube_search") {
+          return executeAutomationAction("search_youtube", { query: matched.query }, callbacks);
+        }
+        if (matched.type === "youtube_video") {
+          const fallbackEncoded = encodeURIComponent(buildJarvisSelfFallbackUrl("YouTube"));
+          const ytVideoUri = `intent://www.youtube.com/watch?v=${encodeURIComponent(
+            matched.videoId
+          )}#Intent;scheme=vnd.youtube;package=com.google.android.youtube;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;S.browser_fallback_url=${fallbackEncoded};end`;
+          triggerExternalLink(ytVideoUri, false);
+          const summary = 'Tap "Open in YouTube App" below to watch in native YouTube.';
+          return {
+            ok: true,
+            tier: "android",
+            summary,
+            response: { status: "needs_tap", requiresTap: true, videoId: matched.videoId, nativeIntent: true },
+            launchAction: {
+              uri: ytVideoUri,
+              label: "Open in YouTube App",
+              appName: "YouTube",
+              packageName: "com.google.android.youtube",
+              requiresTap: true,
+              actionType: "native_uri"
+            }
+          };
+        }
+        return openAndroidAppSmart(matched.appName);
+      }
+      const normalizedUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
+      try {
+        const parsed = new URL(normalizedUrl);
+        if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+          throw new Error("Unsupported URL protocol");
+        }
+        triggerExternalLink(parsed.toString());
+        const summary = `Opened ${parsed.hostname}`;
+        return {
+          ok: true,
+          tier: "web",
+          summary,
+          response: { status: "success", url: parsed.toString() }
+        };
+      } catch {
+        return {
+          ok: false,
+          tier: "web",
+          summary: `Invalid URL: ${rawUrl}`,
+          response: { status: "error", message: "Invalid URL format." }
+        };
+      }
+    }
+    case "search_youtube": {
+      const query = String(args.query || "").trim();
+      const autoPlay = args.auto_play !== false && args.autoPlay !== false;
+      if (native) {
+        try {
+          const res = await AndroidAutomation.searchYouTube({ query, autoPlay });
+          if (res.success) {
+            return {
+              ok: true,
+              tier: "android",
+              summary: res.message,
+              response: { status: "success", query, autoPlay, native: true }
+            };
+          }
+          return {
+            ok: false,
+            tier: "android",
+            summary: "YouTube app is not installed on your Android device.",
+            response: { status: "not_installed", appName: "YouTube", query }
+          };
+        } catch {
+        }
+      }
+      if (androidDevice) {
+        const encoded = encodeURIComponent(query);
+        const fallbackEncoded = encodeURIComponent(buildJarvisSelfFallbackUrl("YouTube"));
+        const intentUri = `intent://www.youtube.com/results?search_query=${encoded}#Intent;scheme=vnd.youtube;package=com.google.android.youtube;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;S.browser_fallback_url=${fallbackEncoded};end`;
+        triggerExternalLink(intentUri, false);
+        const summary2 = `Opening YouTube for "${query}".`;
+        return {
+          ok: true,
+          tier: "android",
+          summary: summary2,
+          response: { status: "success", query, nativeIntent: true }
+        };
+      }
+      const ytUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`;
+      triggerExternalLink(ytUrl);
+      const summary = `Opened YouTube for "${query}"`;
+      return {
+        ok: true,
+        tier: "web",
+        summary,
+        response: { status: "success", query, url: ytUrl }
+      };
+    }
+    case "send_whatsapp": {
+      let phone = String(args.phone || args.phone_number || args.phoneNumber || "").replace(/[^\d]/g, "");
+      let contactName = String(
+        args.contact_name || args.contactName || args.name || args.recipient || ""
+      ).trim();
+      const spokenName = String(args.spoken_name || args.spokenName || contactName).trim();
+      const text = String(args.message || args.text || "").trim();
+      let resolvedDisplayName = contactName;
+      if (!phone && contactName) {
+        try {
+          const { resolveContactForAction } = await __vitePreload(async () => {
+            const { resolveContactForAction: resolveContactForAction2 } = await import("./googleContacts-CHMpPr7i.js");
+            return { resolveContactForAction: resolveContactForAction2 };
+          }, true ? __vite__mapDeps([0,1,2,3,4,5]) : void 0);
+          const decision = await resolveContactForAction(contactName, {
+            requirePhone: false,
+            autoLearn: true
+          });
+          if (decision.mode === "auto_proceed" && decision.bestMatch) {
+            resolvedDisplayName = decision.bestMatch.displayName;
+            contactName = decision.bestMatch.displayName;
+            const rawResolvedPhone = ((_a = decision.bestMatch.phones[0]) == null ? void 0 : _a.value) || "";
+            const resolvedDigits = rawResolvedPhone.replace(/[^\d]/g, "");
+            if (resolvedDigits.length >= 7) {
+              phone = resolvedDigits;
+            }
+          } else if (decision.mode === "disambiguate" && decision.candidates.length > 1) {
+            const options = decision.candidates.slice(0, 5).map((c) => ({
+              displayName: c.displayName,
+              phones: c.phones.map((p) => p.value),
+              matchScore: c.matchScore,
+              matchKind: c.matchKind,
+              source: c.source
+            }));
+            const namesList = options.map((o) => o.displayName).join(", ");
+            return {
+              ok: false,
+              tier: native ? "android" : "web",
+              summary: `Multiple contacts closely matched "${contactName}": ${namesList}. Please choose one.`,
+              response: {
+                status: "multiple_matches",
+                query: contactName,
+                candidates: options,
+                message: `Multiple contacts matched "${contactName}". Ask the user which one to message on WhatsApp.`
+              }
+            };
+          }
+        } catch {
+        }
+      } else if (phone && spokenName && resolvedDisplayName && spokenName.toLowerCase() !== resolvedDisplayName.toLowerCase()) {
+        try {
+          const { learnContactAlias: learnContactAlias2 } = await __vitePreload(async () => {
+            const { learnContactAlias: learnContactAlias3 } = await Promise.resolve().then(() => contactMatcher);
+            return { learnContactAlias: learnContactAlias3 };
+          }, true ? void 0 : void 0);
+          learnContactAlias2(spokenName, {
+            resourceName: "",
+            displayName: resolvedDisplayName,
+            phones: [{ value: phone }]
+          });
+        } catch {
+        }
+      }
+      if (native) {
+        try {
+          const res = await AndroidAutomation.sendWhatsApp({
+            phone,
+            contactName: resolvedDisplayName || contactName,
+            text,
+            autoSend: true
+          });
+          if (res.success) {
+            return {
+              ok: true,
+              tier: "android",
+              summary: res.message,
+              response: {
+                status: "success",
+                phone,
+                contactName: resolvedDisplayName || contactName,
+                text,
+                native: true,
+                autoSent: true
+              }
+            };
+          }
+          return {
+            ok: false,
+            tier: "android",
+            summary: res.message || "WhatsApp is not installed on your Android device.",
+            response: {
+              status: "not_installed",
+              appName: "WhatsApp",
+              phone,
+              contactName: resolvedDisplayName || contactName,
+              text
+            }
+          };
+        } catch {
+        }
+      }
+      if (androidDevice) {
+        const fallbackEncoded = encodeURIComponent(buildJarvisSelfFallbackUrl("WhatsApp"));
+        const waQuery = `${phone ? `phone=${phone}&` : ""}text=${encodeURIComponent(text)}`;
+        const waIntentUri = `intent://send?${waQuery}#Intent;scheme=whatsapp;package=com.whatsapp;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;S.browser_fallback_url=${fallbackEncoded};end`;
+        triggerExternalLink(waIntentUri, false);
+        const summary2 = phone ? `Opening WhatsApp chat with ${resolvedDisplayName || phone}.` : "Opening WhatsApp with your message.";
+        return {
+          ok: true,
+          tier: "android",
+          summary: summary2,
+          response: {
+            status: "success",
+            phone,
+            contactName: resolvedDisplayName || contactName,
+            text,
+            nativeIntent: true
+          }
+        };
+      }
+      const waUrl = phone ? `https://wa.me/${phone}?text=${encodeURIComponent(text)}` : `https://wa.me/?text=${encodeURIComponent(text)}`;
+      triggerExternalLink(waUrl);
+      const summary = phone ? `Opened WhatsApp chat for ${resolvedDisplayName || phone}` : "Opened WhatsApp with message";
+      return {
+        ok: true,
+        tier: "web",
+        summary,
+        response: { status: "success", phone, contactName: resolvedDisplayName || contactName, text }
+      };
+    }
+    case "whatsapp_video_call": {
+      return await executeWhatsAppVideoCallAction(args, native, androidDevice);
+    }
+    case "send_instagram": {
+      const rawUsername = String(
+        args.username || args.handle || args.recipient || args.user || ""
+      ).trim().replace(/^@+/, "");
+      const text = String(args.message || args.text || "").trim();
+      if (native) {
+        try {
+          const res = await AndroidAutomation.sendInstagram({
+            username: rawUsername,
+            text,
+            autoSend: true
+          });
+          if (res.success) {
+            return {
+              ok: true,
+              tier: "android",
+              summary: res.message,
+              response: {
+                status: "success",
+                username: rawUsername,
+                text,
+                native: true,
+                autoSent: true
+              }
+            };
+          }
+          return {
+            ok: false,
+            tier: "android",
+            summary: "Instagram is not installed on your Android device.",
+            response: { status: "not_installed", appName: "Instagram", username: rawUsername, text }
+          };
+        } catch {
+        }
+      }
+      if (androidDevice) {
+        const fallbackEncoded = encodeURIComponent(buildJarvisSelfFallbackUrl("Instagram"));
+        const igPath = rawUsername ? `_u/${encodeURIComponent(rawUsername)}` : "direct/inbox/";
+        const igIntentUri = `intent://instagram.com/${igPath}#Intent;scheme=https;package=com.instagram.android;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;S.browser_fallback_url=${fallbackEncoded};end`;
+        triggerExternalLink(igIntentUri, false);
+        const summary2 = rawUsername ? `Opening Instagram profile @${rawUsername}.` : "Opening Instagram Direct.";
+        return {
+          ok: true,
+          tier: "android",
+          summary: summary2,
+          response: { status: "success", username: rawUsername, text, nativeIntent: true }
+        };
+      }
+      const igWebUrl = rawUsername ? `https://www.instagram.com/${encodeURIComponent(rawUsername)}/` : "https://www.instagram.com/direct/inbox/";
+      triggerExternalLink(igWebUrl);
+      const summary = rawUsername ? `Opened Instagram profile @${rawUsername}` : "Opened Instagram Direct";
+      return {
+        ok: true,
+        tier: "web",
+        summary,
+        response: { status: "success", username: rawUsername, text }
+      };
+    }
+    case "send_telegram": {
+      const recipient = String(
+        args.recipient || args.username || args.handle || args.contact_name || args.contactName || args.name || args.user || ""
+      ).trim();
+      const text = String(args.message || args.text || args.reply || "").trim();
+      const rawMode = String(args.mode || "auto").trim().toLowerCase();
+      const mode = rawMode === "open_chat" || rawMode === "notification" || rawMode === "contact" || rawMode === "auto" ? rawMode : "auto";
+      const rawTarget = String(args.target || args.platform || "auto").trim().toLowerCase();
+      const utteranceMentionsPc = /\b(?:on\s+(?:my\s+)?(?:pc|computer|laptop|desktop|windows|mac)|(?:pc|computer|laptop|desktop|windows)\s+(?:pe|par|me|mein|e|te))\b/i.test(
+        (callbacks == null ? void 0 : callbacks.userUtterance) || ""
+      );
+      const routeToPc = rawTarget === "pc" || rawTarget === "desktop" || rawTarget === "windows" || !native && !androidDevice || utteranceMentionsPc;
+      if (!text) {
+        return {
+          ok: false,
+          tier: routeToPc ? "pc_bridge" : native || androidDevice ? "android" : "web",
+          summary: "Please provide the message text to send on Telegram.",
+          response: { status: "error", message: "Missing message text." }
+        };
+      }
+      const candidateNames = buildTelegramCandidateNames(recipient);
+      if (recipient && !recipient.startsWith("@")) {
+        try {
+          const { getLocalContacts } = await __vitePreload(async () => {
+            const { getLocalContacts: getLocalContacts2 } = await import("./googleContacts-CHMpPr7i.js");
+            return { getLocalContacts: getLocalContacts2 };
+          }, true ? __vite__mapDeps([0,1,2,3,4,5]) : void 0);
+          const localRanked = rankContactsForQuery(getLocalContacts(), recipient, 74);
+          for (const match of localRanked.slice(0, 2)) {
+            if (match.displayName && !candidateNames.some((c) => c.toLowerCase() === match.displayName.toLowerCase())) {
+              candidateNames.push(match.displayName);
+            }
+          }
+        } catch {
+        }
+      }
+      if (routeToPc) {
+        return await executeBridgeCommand("send_telegram", {
+          recipient,
+          candidateNames,
+          message: text,
+          mode
+        });
+      }
+      if (native) {
+        try {
+          const res = await AndroidAutomation.sendTelegram({
+            recipient,
+            candidateNames,
+            text,
+            mode,
+            autoSend: true
+          });
+          if (res.success) {
+            return {
+              ok: true,
+              tier: "android",
+              summary: res.message,
+              response: {
+                status: "success",
+                app: "Telegram",
+                recipient: recipient || void 0,
+                candidateNames,
+                mode,
+                text,
+                native: true,
+                autoSent: true
+              }
+            };
+          }
+          if (res.requiresAccessibility) {
+            return {
+              ok: false,
+              tier: "android",
+              summary: res.message,
+              response: {
+                status: "accessibility_required",
+                appName: "Telegram",
+                recipient: recipient || void 0,
+                mode,
+                text
+              }
+            };
+          }
+          const isNotInstalled = /not installed/i.test(res.message || "");
+          return {
+            ok: false,
+            tier: "android",
+            summary: res.message || "Could not send Telegram reply automatically.",
+            response: {
+              status: isNotInstalled ? "not_installed" : "error",
+              appName: "Telegram",
+              recipient: recipient || void 0,
+              mode,
+              text,
+              message: res.message
+            }
+          };
+        } catch {
+        }
+      }
+      if (androidDevice) {
+        const cleanHandle = recipient.replace(/^@+/, "");
+        const isExplicitHandle = recipient.startsWith("@") || !recipient.includes(" ") && recipient.includes("_") && cleanHandle.length >= 4;
+        const tgUri = isExplicitHandle ? `tg://resolve?domain=${encodeURIComponent(cleanHandle)}&text=${encodeURIComponent(text)}` : `tg://msg?text=${encodeURIComponent(text)}`;
+        triggerExternalLink(tgUri, false);
+        const summary = recipient ? `Opening Telegram for ${recipient}.` : "Opening Telegram with your message.";
+        return {
+          ok: true,
+          tier: "android",
+          summary,
+          response: { status: "success", recipient, candidateNames, text, nativeIntent: true }
+        };
+      }
+      return await executeBridgeCommand("send_telegram", {
+        recipient,
+        candidateNames,
+        message: text,
+        mode
+      });
+    }
+    case "view_whatsapp_status": {
+      const contactName = String(
+        args.contact_name || args.contactName || args.name || args.person || ""
+      ).trim();
+      if (native) {
+        try {
+          const res = await AndroidAutomation.openWhatsAppStatus({ contactName });
+          if (res.success) {
+            return {
+              ok: true,
+              tier: "android",
+              summary: res.message || "Opened WhatsApp status.",
+              response: {
+                status: "success",
+                app: "WhatsApp",
+                contactName: contactName || void 0,
+                message: res.message
+              }
+            };
+          }
+          return {
+            ok: false,
+            tier: "android",
+            summary: res.message || "Could not open WhatsApp status.",
+            response: {
+              status: res.requiresAccessibility ? "accessibility_required" : "error",
+              message: res.message
+            }
+          };
+        } catch (err) {
+          return {
+            ok: false,
+            tier: "android",
+            summary: err instanceof Error ? err.message : "WhatsApp Status automation failed.",
+            response: { status: "error", message: err instanceof Error ? err.message : "Failed" }
+          };
+        }
+      }
+      return {
+        ok: false,
+        tier: "android",
+        summary: "Opening WhatsApp Status automatically requires the JARVIS Android APK with Screen Control enabled.",
+        response: {
+          status: "native_apk_required",
+          message: "Use the JARVIS Android APK to open WhatsApp Status hands-free."
+        }
+      };
+    }
+    case "view_instagram_stories": {
+      const username = String(
+        args.username || args.handle || args.name || args.person || ""
+      ).trim().replace(/^@+/, "");
+      if (native) {
+        try {
+          const res = await AndroidAutomation.openInstagramStories({ username });
+          if (res.success) {
+            return {
+              ok: true,
+              tier: "android",
+              summary: res.message || "Opened Instagram story.",
+              response: {
+                status: "success",
+                app: "Instagram",
+                username: username || void 0,
+                message: res.message
+              }
+            };
+          }
+          return {
+            ok: false,
+            tier: "android",
+            summary: res.message || "Could not open Instagram stories.",
+            response: {
+              status: res.requiresAccessibility ? "accessibility_required" : "error",
+              message: res.message
+            }
+          };
+        } catch (err) {
+          return {
+            ok: false,
+            tier: "android",
+            summary: err instanceof Error ? err.message : "Instagram Stories automation failed.",
+            response: { status: "error", message: err instanceof Error ? err.message : "Failed" }
+          };
+        }
+      }
+      return {
+        ok: false,
+        tier: "android",
+        summary: "Opening Instagram Stories automatically requires the JARVIS Android APK with Screen Control enabled.",
+        response: {
+          status: "native_apk_required",
+          message: "Use the JARVIS Android APK to open Instagram Stories hands-free."
+        }
+      };
+    }
+    case "control_story_status": {
+      const rawAction = String(args.action || args.command || "next").trim().toLowerCase();
+      const rawCount = Number(args.count ?? 1);
+      const count = Number.isFinite(rawCount) ? Math.max(1, Math.min(5, Math.round(rawCount))) : 1;
+      if (native) {
+        try {
+          const res = await AndroidAutomation.controlStoryViewer({
+            action: rawAction || "next",
+            count
+          });
+          if (res.success) {
+            return {
+              ok: true,
+              tier: "android",
+              summary: res.message || `Story control (${rawAction}) completed.`,
+              response: {
+                status: "success",
+                action: rawAction,
+                count,
+                message: res.message
+              }
+            };
+          }
+          return {
+            ok: false,
+            tier: "android",
+            summary: res.message || "Could not control story/status playback.",
+            response: {
+              status: res.requiresAccessibility ? "accessibility_required" : "error",
+              message: res.message
+            }
+          };
+        } catch (err) {
+          return {
+            ok: false,
+            tier: "android",
+            summary: err instanceof Error ? err.message : "Story control failed.",
+            response: { status: "error", message: err instanceof Error ? err.message : "Failed" }
+          };
+        }
+      }
+      return {
+        ok: false,
+        tier: "android",
+        summary: "Story and status skipping requires the JARVIS Android APK with Screen Control enabled.",
+        response: {
+          status: "native_apk_required",
+          message: "Use the JARVIS Android APK to skip stories and statuses."
+        }
+      };
+    }
+    case "save_navigation_guide": {
+      const appName = String(args.app_name || args.appName || args.app || "Android").trim();
+      const taskTitle = String(args.task_title || args.taskTitle || args.task || args.title || "").trim();
+      const rawSteps = args.steps;
+      const steps = Array.isArray(rawSteps) ? rawSteps.map((s) => String(s || "").trim()).filter(Boolean) : typeof rawSteps === "string" ? rawSteps.split(/\r?\n|->|;/).map((s) => s.replace(/^\s*(?:\d+[.)\-:]|[-*•])\s*/, "").trim()).filter(Boolean) : [];
+      const rawTriggers = args.trigger_phrases ?? args.triggerPhrases;
+      const triggerPhrases = Array.isArray(rawTriggers) ? rawTriggers.map((t) => String(t || "").trim()).filter(Boolean) : typeof rawTriggers === "string" ? rawTriggers.split(",").map((t) => t.trim()).filter(Boolean) : [];
+      const notes = String(args.notes || "").trim() || void 0;
+      if (!taskTitle || steps.length === 0) {
+        return {
+          ok: false,
+          tier: "web",
+          summary: "Need a task title and at least one navigation step to save a guide.",
+          response: {
+            status: "error",
+            message: "Provide task_title and a non-empty steps array."
+          }
+        };
+      }
+      try {
+        const result = upsertNavigationGuide({
+          appName,
+          taskTitle,
+          steps,
+          triggerPhrases,
+          notes
+        });
+        const verb = result.updatedExisting ? "Updated" : "Saved";
+        return {
+          ok: true,
+          tier: "web",
+          summary: `${verb} permanent navigation guide for ${result.guide.appName}: ${result.guide.taskTitle}`,
+          response: {
+            status: "success",
+            updatedExisting: result.updatedExisting,
+            guide: {
+              id: result.guide.id,
+              appName: result.guide.appName,
+              taskTitle: result.guide.taskTitle,
+              steps: result.guide.steps
+            },
+            message: `${verb} permanently across restarts. You can view or edit it anytime in Settings → Learned Navigation Guides.`
+          }
+        };
+      } catch (err) {
+        return {
+          ok: false,
+          tier: "web",
+          summary: err instanceof Error ? err.message : "Failed to save navigation guide.",
+          response: { status: "error", message: err instanceof Error ? err.message : "Save failed" }
+        };
+      }
+    }
+    case "get_navigation_guides": {
+      const query = String(args.query || args.task || "").trim();
+      const appName = String(args.app_name || args.appName || "").trim();
+      const all = loadNavigationGuides();
+      const matched = searchNavigationGuides(all, query, appName).slice(0, 10);
+      return {
+        ok: true,
+        tier: "web",
+        summary: `Found ${matched.length} saved navigation guide${matched.length === 1 ? "" : "s"}.`,
+        response: {
+          status: "success",
+          count: matched.length,
+          guides: matched.map((g) => ({
+            appName: g.appName,
+            taskTitle: g.taskTitle,
+            triggerPhrases: g.triggerPhrases,
+            steps: g.steps,
+            notes: g.notes
+          }))
+        }
+      };
+    }
+    case "make_call": {
+      if (shouldRedirectCallToWhatsAppVideo(callbacks == null ? void 0 : callbacks.userUtterance, args)) {
+        return await executeWhatsAppVideoCallAction(args, native, androidDevice);
+      }
+      const phoneNumber = String(
+        args.phone_number || args.phoneNumber || args.phone || ""
+      ).trim();
+      let contactName = String(
+        args.contact_name || args.contactName || args.name || args.recipient || ""
+      ).trim();
+      const spokenName = String(args.spoken_name || args.spokenName || contactName).trim();
+      let cleanDigits = phoneNumber.replace(/[^\d+]/g, "");
+      let digitCount = cleanDigits.replace(/[^\d]/g, "").length;
+      if (digitCount < 3 && contactName) {
+        try {
+          const { resolveContactForAction } = await __vitePreload(async () => {
+            const { resolveContactForAction: resolveContactForAction2 } = await import("./googleContacts-CHMpPr7i.js");
+            return { resolveContactForAction: resolveContactForAction2 };
+          }, true ? __vite__mapDeps([0,1,2,3,4,5]) : void 0);
+          const decision = await resolveContactForAction(contactName, {
+            requirePhone: true,
+            autoLearn: true
+          });
+          if (decision.mode === "auto_proceed" && ((_c = (_b = decision.bestMatch) == null ? void 0 : _b.phones[0]) == null ? void 0 : _c.value)) {
+            contactName = decision.bestMatch.displayName;
+            cleanDigits = decision.bestMatch.phones[0].value.replace(/[^\d+]/g, "");
+            digitCount = cleanDigits.replace(/[^\d]/g, "").length;
+          } else if (decision.mode === "disambiguate" && decision.candidates.length > 1) {
+            const options = decision.candidates.slice(0, 5).map((c) => ({
+              displayName: c.displayName,
+              phones: c.phones.map((p) => p.value),
+              matchScore: c.matchScore,
+              matchKind: c.matchKind,
+              source: c.source
+            }));
+            const namesList = options.map((o) => o.displayName).join(", ");
+            return {
+              ok: false,
+              tier: "android",
+              summary: `Multiple contacts closely matched "${contactName}": ${namesList}. Please choose one.`,
+              response: {
+                status: "multiple_matches",
+                query: contactName,
+                candidates: options,
+                message: `Multiple contacts matched "${contactName}". Ask the user which one to call.`
+              }
+            };
+          }
+        } catch {
+        }
+      } else if (digitCount >= 3 && spokenName && contactName && spokenName.toLowerCase() !== contactName.toLowerCase()) {
+        try {
+          const { learnContactAlias: learnContactAlias2 } = await __vitePreload(async () => {
+            const { learnContactAlias: learnContactAlias3 } = await Promise.resolve().then(() => contactMatcher);
+            return { learnContactAlias: learnContactAlias3 };
+          }, true ? void 0 : void 0);
+          learnContactAlias2(spokenName, {
+            resourceName: "",
+            displayName: contactName,
+            phones: [{ value: cleanDigits }]
+          });
+        } catch {
+        }
+      }
+      if (digitCount < 3 && (!native || !contactName)) {
+        const errMsg = "A valid phone number (at least 3 digits) is required before placing a call. Use search_contacts first if you only have a contact name.";
+        return {
+          ok: false,
+          tier: "android",
+          summary: errMsg,
+          response: {
+            status: "invalid_phone_number",
+            phoneNumber,
+            contactName,
+            message: errMsg
+          }
+        };
+      }
+      if (native) {
+        try {
+          const res = await AndroidAutomation.makeCall({
+            phoneNumber: digitCount >= 3 ? cleanDigits : "",
+            contactName,
+            direct: true
+          });
+          return {
+            ok: res.success,
+            tier: "android",
+            summary: res.message || `Calling ${contactName || cleanDigits} directly`,
+            response: {
+              status: res.success ? "success" : "error",
+              phoneNumber: cleanDigits,
+              contactName,
+              directCall: true
+            }
+          };
+        } catch {
+        }
+      }
+      const telUri = `tel:${encodeURIComponent(cleanDigits)}`;
+      triggerExternalLink(telUri, false);
+      const summary = contactName ? `Calling ${contactName} (${cleanDigits})` : `Calling ${cleanDigits}`;
+      return {
+        ok: true,
+        tier: "android",
+        summary,
+        response: { status: "success", phoneNumber: cleanDigits, contactName }
+      };
+    }
+    case "send_sms": {
+      let phoneNumber = String(
+        args.phone_number || args.phoneNumber || args.phone || ""
+      ).trim();
+      let contactName = String(
+        args.contact_name || args.contactName || args.name || args.recipient || ""
+      ).trim();
+      const message = String(args.message || args.text || "").trim();
+      if (phoneNumber.replace(/[^\d]/g, "").length < 3 && contactName) {
+        try {
+          const { resolveContactForAction } = await __vitePreload(async () => {
+            const { resolveContactForAction: resolveContactForAction2 } = await import("./googleContacts-CHMpPr7i.js");
+            return { resolveContactForAction: resolveContactForAction2 };
+          }, true ? __vite__mapDeps([0,1,2,3,4,5]) : void 0);
+          const decision = await resolveContactForAction(contactName, {
+            requirePhone: true,
+            autoLearn: true
+          });
+          if (decision.mode === "auto_proceed" && ((_e = (_d = decision.bestMatch) == null ? void 0 : _d.phones[0]) == null ? void 0 : _e.value)) {
+            contactName = decision.bestMatch.displayName;
+            phoneNumber = decision.bestMatch.phones[0].value.trim();
+          } else if (decision.mode === "disambiguate" && decision.candidates.length > 1) {
+            const options = decision.candidates.slice(0, 5).map((c) => ({
+              displayName: c.displayName,
+              phones: c.phones.map((p) => p.value),
+              matchScore: c.matchScore,
+              matchKind: c.matchKind,
+              source: c.source
+            }));
+            return {
+              ok: false,
+              tier: "android",
+              summary: `Multiple contacts matched "${contactName}". Please choose one.`,
+              response: {
+                status: "multiple_matches",
+                query: contactName,
+                candidates: options
+              }
+            };
+          }
+        } catch {
+        }
+      }
+      if (native) {
+        try {
+          const res = await AndroidAutomation.sendSms({ phoneNumber, message });
+          return {
+            ok: res.success,
+            tier: "android",
+            summary: res.message || `Opened SMS composer for ${contactName || phoneNumber}`,
+            response: { status: res.success ? "success" : "error", phoneNumber, contactName, message }
+          };
+        } catch {
+        }
+      }
+      const smsUri = `smsto:${encodeURIComponent(phoneNumber)}${message ? `?body=${encodeURIComponent(message)}` : ""}`;
+      triggerExternalLink(smsUri, false);
+      const summary = `Opened native SMS composer for ${contactName || phoneNumber}`;
+      return {
+        ok: true,
+        tier: "android",
+        summary,
+        response: { status: "needs_tap", requiresTap: true, phoneNumber, contactName, message },
+        launchAction: {
+          uri: smsUri,
+          label: "Open SMS App",
+          appName: "Messages",
+          requiresTap: true
+        }
+      };
+    }
+    case "copy_to_clipboard": {
+      const text = String(args.text || "");
+      try {
+        await navigator.clipboard.writeText(text);
+        return {
+          ok: true,
+          tier: "web",
+          summary: "Copied text to clipboard.",
+          response: { status: "success", copiedLength: text.length }
+        };
+      } catch {
+        if (!androidDevice) {
+          const bridgeClip = await executeBridgeCommand("pc_clipboard", {
+            operation: "set",
+            text
+          });
+          if (bridgeClip.ok) return bridgeClip;
+        }
+        return {
+          ok: false,
+          tier: "web",
+          summary: "Clipboard write blocked by browser permissions.",
+          response: { status: "error", message: "Clipboard write failed." }
+        };
+      }
+    }
+    case "set_alarm": {
+      const hour = Math.max(0, Math.min(23, Number(args.hour ?? 7)));
+      const minute = Math.max(0, Math.min(59, Number(args.minute ?? 0)));
+      const label = String(args.label || args.title || "JARVIS Alarm").trim();
+      const paddedTime = `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+      if (native) {
+        try {
+          const res = await AndroidAutomation.setAlarmOrTimer({
+            type: "alarm",
+            title: label,
+            hour,
+            minute
+          });
+          return {
+            ok: res.success,
+            tier: "android",
+            summary: res.message || `Set Android alarm for ${paddedTime} (${label})`,
+            response: {
+              status: res.success ? "success" : "error",
+              type: "alarm",
+              hour,
+              minute,
+              time: paddedTime,
+              label
+            }
+          };
+        } catch {
+        }
+      }
+      let alarmLaunchAction;
+      if (androidDevice) {
+        const setAlarmIntent = `intent://#Intent;action=android.intent.action.SET_ALARM;i.android.intent.extra.alarm.HOUR=${hour};i.android.intent.extra.alarm.MINUTES=${minute};S.android.intent.extra.alarm.MESSAGE=${encodeURIComponent(
+          label
+        )};B.android.intent.extra.alarm.SKIP_UI=false;end`;
+        triggerExternalLink(setAlarmIntent, false);
+        alarmLaunchAction = {
+          uri: setAlarmIntent,
+          label: `Set Alarm (${paddedTime})`,
+          appName: "Clock",
+          requiresTap: true
+        };
+      }
+      const summary = `Scheduled native Android alarm for ${paddedTime} (${label}).`;
+      return {
+        ok: true,
+        tier: "android",
+        summary,
+        response: {
+          status: alarmLaunchAction ? "needs_tap" : "success",
+          requiresTap: Boolean(alarmLaunchAction),
+          type: "alarm",
+          hour,
+          minute,
+          time: paddedTime,
+          label
+        },
+        ...alarmLaunchAction ? { launchAction: alarmLaunchAction } : {}
+      };
+    }
+    case "set_timer_alarm": {
+      const type = String(args.type || args.mode || "timer").toLowerCase() === "alarm" ? "alarm" : "timer";
+      const label = String(args.label || args.title || "JARVIS Timer").trim();
+      const seconds = Number(args.durationSeconds ?? args.seconds ?? 0);
+      const minutes = Number(args.durationMinutes ?? args.minutes ?? 0);
+      const totalSeconds = seconds > 0 ? seconds : minutes > 0 ? Math.round(minutes * 60) : 60;
+      const hour = Number(args.hour ?? 7);
+      const minute = Number(args.minute ?? 0);
+      if (type === "timer" && (callbacks == null ? void 0 : callbacks.onScheduleTimer)) {
+        callbacks.onScheduleTimer(totalSeconds, label);
+      }
+      if (native) {
+        try {
+          const res = await AndroidAutomation.setAlarmOrTimer({
+            type,
+            title: label,
+            seconds: totalSeconds,
+            hour,
+            minute
+          });
+          return {
+            ok: res.success,
+            tier: "android",
+            summary: res.message || `Set Android ${type} (${label})`,
+            response: { status: res.success ? "success" : "error", type, label, totalSeconds }
+          };
+        } catch {
+        }
+      }
+      if (type === "timer") {
+        const minsDisplay = totalSeconds >= 60 ? `${Math.floor(totalSeconds / 60)}m ${totalSeconds % 60 ? `${totalSeconds % 60}s` : ""}`.trim() : `${totalSeconds}s`;
+        const summary2 = `Started live countdown timer: ${label} (${minsDisplay})`;
+        return {
+          ok: true,
+          tier: "web",
+          summary: summary2,
+          response: { status: "success", type: "timer", label, durationSeconds: totalSeconds }
+        };
+      }
+      const paddedTime = `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+      let alarmLaunchAction;
+      if (androidDevice) {
+        const setAlarmIntent = `intent://#Intent;action=android.intent.action.SET_ALARM;i.android.intent.extra.alarm.HOUR=${hour};i.android.intent.extra.alarm.MINUTES=${minute};S.android.intent.extra.alarm.MESSAGE=${encodeURIComponent(
+          label
+        )};B.android.intent.extra.alarm.SKIP_UI=false;end`;
+        triggerExternalLink(setAlarmIntent, false);
+        alarmLaunchAction = {
+          uri: setAlarmIntent,
+          label: `Set Alarm (${paddedTime})`,
+          appName: "Clock",
+          requiresTap: true
+        };
+      }
+      const summary = `Alarm scheduled for ${paddedTime} (${label}).`;
+      return {
+        ok: true,
+        tier: "android",
+        summary,
+        response: {
+          status: alarmLaunchAction ? "needs_tap" : "success",
+          requiresTap: Boolean(alarmLaunchAction),
+          type: "alarm",
+          time: paddedTime,
+          label
+        },
+        ...alarmLaunchAction ? { launchAction: alarmLaunchAction } : {}
+      };
+    }
+    case "open_android_app": {
+      const rawAppName = String(args.app_name || args.appName || args.app || "").trim();
+      const explicitPkg = args.package_name || args.packageName ? String(args.package_name || args.packageName).trim() : void 0;
+      return openAndroidAppSmart(rawAppName, explicitPkg, callbacks == null ? void 0 : callbacks.userUtterance);
+    }
+    case "close_android_app": {
+      const appName = String(args.app_name || args.appName || args.app || "").trim();
+      const packageName = String(args.package_name || args.packageName || "").trim();
+      if (!appName && !packageName) {
+        const msg = "Please specify which app to close.";
+        return {
+          ok: false,
+          tier: "android",
+          summary: msg,
+          response: { status: "error", message: msg }
+        };
+      }
+      if (!native) {
+        const msg = "Closing Android recent/background apps requires the installed JARVIS Android APK.";
+        return {
+          ok: false,
+          tier: "android",
+          summary: msg,
+          response: { status: "native_apk_required", message: msg }
+        };
+      }
+      try {
+        const res = await AndroidAutomation.closeApp({
+          appName,
+          ...packageName ? { packageName } : {}
+        });
+        const msg = res.message || (res.success ? `Closed ${appName || packageName} from recent apps.` : `Could not close ${appName || packageName}.`);
+        return {
+          ok: Boolean(res.success),
+          tier: "android",
+          summary: msg,
+          response: {
+            status: res.success ? "closed" : res.requiresAccessibility ? "accessibility_disabled" : "failed",
+            message: msg
+          }
+        };
+      } catch (err) {
+        const errMsg = `Failed to close ${appName || packageName}: ${(err == null ? void 0 : err.message) || "unknown"}`;
+        return {
+          ok: false,
+          tier: "android",
+          summary: errMsg,
+          response: { status: "error", message: errMsg }
+        };
+      }
+    }
+    case "clear_recent_apps": {
+      if (!native) {
+        const msg = "Clearing Android recent/background apps requires the installed JARVIS Android APK.";
+        return {
+          ok: false,
+          tier: "android",
+          summary: msg,
+          response: { status: "native_apk_required", message: msg }
+        };
+      }
+      try {
+        const res = await AndroidAutomation.clearRecentApps();
+        const msg = res.message || (res.success ? "Cleared all other recent apps while keeping JARVIS running." : "Could not clear recent apps.");
+        return {
+          ok: Boolean(res.success),
+          tier: "android",
+          summary: msg,
+          response: {
+            status: res.success ? "cleared" : res.requiresAccessibility ? "accessibility_disabled" : "failed",
+            message: msg
+          }
+        };
+      } catch (err) {
+        const errMsg = `Failed to clear recent apps: ${(err == null ? void 0 : err.message) || "unknown"}`;
+        return {
+          ok: false,
+          tier: "android",
+          summary: errMsg,
+          response: { status: "error", message: errMsg }
+        };
+      }
+    }
+    case "android_inspect_screen": {
+      const includeScreenshot = args.include_screenshot !== false && args.includeScreenshot !== false;
+      if (!native) {
+        const msg = "Live Android screen inspection requires the installed JARVIS Android APK.";
+        return {
+          ok: false,
+          tier: "android",
+          summary: msg,
+          response: { status: "native_apk_required", message: msg }
+        };
+      }
+      try {
+        const res = await AndroidAutomation.inspectScreen({ includeScreenshot });
+        if (!res.success) {
+          return {
+            ok: false,
+            tier: "android",
+            summary: res.message || "Enable JARVIS Screen Control to inspect the live screen.",
+            response: { status: "accessibility_disabled", message: res.message },
+            launchAction: {
+              uri: "#open_android_permissions",
+              label: "Enable Screen Control",
+              requiresTap: true,
+              actionType: "open_settings"
+            }
+          };
+        }
+        const compactElements = (res.elements || []).slice(0, 60).map((el) => ({
+          index: el.index,
+          label: el.text || el.desc || el.id || el.role,
+          ...el.text ? { text: el.text } : {},
+          ...el.desc && el.desc !== el.text ? { desc: el.desc } : {},
+          ...el.id ? { id: el.id } : {},
+          role: el.role,
+          clickable: el.clickable,
+          editable: el.editable,
+          cx: el.cx,
+          cy: el.cy
+        }));
+        return {
+          ok: true,
+          tier: "android",
+          summary: res.message || `Read ${compactElements.length} UI elements on ${res.packageName || "screen"}.`,
+          response: {
+            status: "success",
+            packageName: res.packageName || "",
+            screenWidth: res.screenWidth || 0,
+            screenHeight: res.screenHeight || 0,
+            elementCount: compactElements.length,
+            elements: compactElements,
+            hasScreenshot: Boolean(res.imageBase64)
+          },
+          ...res.imageBase64 ? { inlineImageBase64: res.imageBase64 } : {}
+        };
+      } catch (err) {
+        const errMsg = `Screen inspection error: ${(err == null ? void 0 : err.message) || "unknown"}`;
+        return {
+          ok: false,
+          tier: "android",
+          summary: errMsg,
+          response: { status: "error", message: errMsg }
+        };
+      }
+    }
+    case "android_ui_automation": {
+      const rawCmd = String(args.command || args.action || "").trim().toLowerCase().replace(/[\s-]+/g, "_");
+      const target = String(args.target || "").trim();
+      const text = String(args.text || args.query || "").trim();
+      const rawDir = String(args.direction || "").trim().toLowerCase();
+      const rawApp = String(args.app || "").trim().toLowerCase();
+      const submit = args.submit !== false;
+      const count = Math.min(5, Math.max(1, Math.round(Number(args.count ?? 1) || 1)));
+      const elementIndex = args.element_index !== void 0 || args.elementIndex !== void 0 ? Number(args.element_index ?? args.elementIndex) : void 0;
+      const xCoord = args.x !== void 0 && !Number.isNaN(Number(args.x)) ? Number(args.x) : void 0;
+      const yCoord = args.y !== void 0 && !Number.isNaN(Number(args.y)) ? Number(args.y) : void 0;
+      const toXCoord = (args.toX ?? args.to_x) !== void 0 && !Number.isNaN(Number(args.toX ?? args.to_x)) ? Number(args.toX ?? args.to_x) : void 0;
+      const toYCoord = (args.toY ?? args.to_y) !== void 0 && !Number.isNaN(Number(args.toY ?? args.to_y)) ? Number(args.toY ?? args.to_y) : void 0;
+      const normalized = Boolean(args.normalized);
+      const validCommands = /* @__PURE__ */ new Set([
+        "inspect_screen",
+        "scroll_down",
+        "scroll_up",
+        "swipe_up",
+        "swipe_down",
+        "swipe_left",
+        "swipe_right",
+        "click",
+        "click_index",
+        "tap_element",
+        "tap_coordinates",
+        "tap",
+        "double_tap",
+        "long_press",
+        "drag",
+        "zoom_in",
+        "zoom_out",
+        "pinch_in",
+        "pinch_out",
+        "toggle_quick_tile",
+        "quick_tile",
+        "read_notifications",
+        "clear_notifications",
+        "type",
+        "search",
+        "back",
+        "home",
+        "recents",
+        "notifications",
+        "quick_settings",
+        "lock_screen",
+        "screenshot",
+        "split_screen",
+        "power_dialog",
+        "enter",
+        "close_app",
+        "close_recent_app",
+        "clear_recent_apps",
+        "clear_all_apps"
+      ]);
+      let command = rawCmd;
+      if (command === "press") command = "click";
+      else if (command === "double_click") command = "double_tap";
+      else if (command === "see_screen" || command === "read_screen" || command === "capture_screen") command = "inspect_screen";
+      else if (command === "next_reel" || command === "next_short" || command === "next_video") command = "swipe_up";
+      else if (command === "prev_reel" || command === "previous_reel" || command === "prev_short") command = "swipe_down";
+      else if (command === "scroll") command = rawDir === "up" ? "scroll_up" : "scroll_down";
+      else if (command === "swipe") {
+        command = rawDir === "down" ? "swipe_down" : rawDir === "left" ? "swipe_left" : rawDir === "right" ? "swipe_right" : "swipe_up";
+      }
+      if (!validCommands.has(command)) {
+        return {
+          ok: false,
+          tier: "android",
+          summary: `Unsupported screen automation command: "${rawCmd || "empty"}".`,
+          response: { status: "error", message: `Unsupported UI command: ${rawCmd}` }
+        };
+      }
+      if (command === "close_app" || command === "close_recent_app") {
+        return executeAutomationAction(
+          "close_android_app",
+          { app_name: target || rawApp || text },
+          callbacks
+        );
+      }
+      if (command === "clear_recent_apps" || command === "clear_all_apps") {
+        return executeAutomationAction("clear_recent_apps", {}, callbacks);
+      }
+      if (command === "inspect_screen") {
+        return executeAutomationAction("android_inspect_screen", args, callbacks);
+      }
+      if (command === "search" && text && (rawApp === "youtube" || rawApp === "yt")) {
+        return executeAutomationAction("search_youtube", { query: text }, callbacks);
+      }
+      const direction = rawDir === "up" || rawDir === "down" || rawDir === "left" || rawDir === "right" ? rawDir : command.endsWith("_up") ? "up" : command.endsWith("_down") ? "down" : command.endsWith("_left") ? "left" : command.endsWith("_right") ? "right" : void 0;
+      if (native) {
+        try {
+          const accStatus = await AndroidAutomation.isAccessibilityEnabled();
+          if (accStatus == null ? void 0 : accStatus.enabled) {
+            const uiRes = await AndroidAutomation.uiAutomation({
+              command,
+              ...target ? { target } : {},
+              ...text ? { text } : {},
+              ...direction ? { direction } : {},
+              ...typeof elementIndex === "number" && Number.isFinite(elementIndex) ? { elementIndex } : {},
+              ...typeof xCoord === "number" && Number.isFinite(xCoord) ? { x: xCoord } : {},
+              ...typeof yCoord === "number" && Number.isFinite(yCoord) ? { y: yCoord } : {},
+              ...typeof toXCoord === "number" && Number.isFinite(toXCoord) ? { toX: toXCoord } : {},
+              ...typeof toYCoord === "number" && Number.isFinite(toYCoord) ? { toY: toYCoord } : {},
+              ...normalized ? { normalized: true } : {},
+              count,
+              submit
+            });
+            return {
+              ok: uiRes.success,
+              tier: "android",
+              summary: uiRes.message || `Executed native screen action: ${command.replace(/_/g, " ")}.`,
+              response: {
+                status: uiRes.success ? "success" : "error",
+                native: true,
+                command,
+                target,
+                text,
+                direction,
+                count,
+                elementIndex,
+                x: xCoord,
+                y: yCoord,
+                toX: toXCoord,
+                toY: toYCoord,
+                message: uiRes.message
+              }
+            };
+          }
+          const enableMsg = 'Enable "JARVIS Screen Control" in Settings → Android Permissions to see the screen and tap/scroll/type across apps hands-free.';
+          return {
+            ok: false,
+            tier: "android",
+            summary: enableMsg,
+            response: { status: "accessibility_disabled", command, message: enableMsg },
+            launchAction: {
+              uri: "#open_android_permissions",
+              label: "Enable Screen Control",
+              requiresTap: true,
+              actionType: "open_settings"
+            }
+          };
+        } catch (err) {
+          const errMsg = `Screen control error: ${(err == null ? void 0 : err.message) || command}`;
+          return {
+            ok: false,
+            tier: "android",
+            summary: errMsg,
+            response: { status: "error", command, message: errMsg }
+          };
+        }
+      }
+      const setupMsg = "On-screen gestures (scroll, swipe, click, type, search) require the installed JARVIS Android APK with Screen Control enabled.";
+      return {
+        ok: false,
+        tier: "android",
+        summary: setupMsg,
+        response: { status: "native_apk_required", command, message: setupMsg }
+      };
+    }
+    case "run_android_os_action":
+    case "android_system_control": {
+      const action = String(args.command || args.action || "settings").trim().toLowerCase();
+      const rawValueStr = args.value !== void 0 && args.value !== null ? String(args.value).trim() : "";
+      let numericVal;
+      if (rawValueStr) {
+        const cleaned = rawValueStr.replace(/%$/, "").trim().toLowerCase();
+        if (cleaned && !Number.isNaN(Number(cleaned))) {
+          numericVal = Number(cleaned);
+        } else if (cleaned === "off" || cleaned === "zero" || cleaned === "band") {
+          numericVal = 0;
+        } else if (cleaned === "min" || cleaned === "minimum" || cleaned === "dim" || cleaned === "low" || cleaned === "kam") {
+          numericVal = 20;
+        } else if (cleaned === "medium" || cleaned === "mid" || cleaned === "half" || cleaned === "normal" || cleaned === "adha") {
+          numericVal = 50;
+        } else if (cleaned === "high" || cleaned === "bright" || cleaned === "tez") {
+          numericVal = 80;
+        } else if (cleaned === "max" || cleaned === "maximum" || cleaned === "full") {
+          numericVal = 100;
+        } else {
+          const digitsMatch = cleaned.match(/\d{1,3}/);
+          if (digitsMatch) {
+            numericVal = Math.max(0, Math.min(100, Number(digitsMatch[0])));
+          }
+        }
+      }
+      if (native) {
+        try {
+          if (action === "device_status" || action === "battery_status") {
+            const statusRes = await AndroidAutomation.getDeviceStatus();
+            return {
+              ok: statusRes.success,
+              tier: "android",
+              summary: statusRes.message,
+              response: { ...statusRes }
+            };
+          }
+          if ((action === "volume_set" || action === "set_volume") && numericVal !== void 0) {
+            const volRes = await AndroidAutomation.setVolumePercent({ level: numericVal });
+            return {
+              ok: volRes.success,
+              tier: "android",
+              summary: volRes.message,
+              response: { ...volRes }
+            };
+          }
+          if (action.startsWith("media_")) {
+            const mediaCmd = action.replace(/^media_/, "");
+            const mediaRes = await AndroidAutomation.mediaControl({ command: mediaCmd });
+            return {
+              ok: mediaRes.success,
+              tier: "android",
+              summary: mediaRes.message,
+              response: { ...mediaRes }
+            };
+          }
+          const clipText = String(args.text || "").trim();
+          const res = await AndroidAutomation.systemControl({
+            action,
+            ...numericVal !== void 0 ? { value: numericVal } : {},
+            ...clipText ? { text: clipText } : {}
+          });
+          return {
+            ok: res.success,
+            tier: "android",
+            summary: res.message || `Executed Android command: ${action}`,
+            response: {
+              status: res.success ? "success" : "error",
+              action,
+              message: res.message,
+              ...res.percent !== void 0 ? { percent: res.percent } : {},
+              ...res.level !== void 0 ? { level: res.level } : {},
+              ...res.maxLevel !== void 0 ? { maxLevel: res.maxLevel } : {},
+              ...res.strengthSupported !== void 0 ? { strengthSupported: res.strengthSupported } : {},
+              ...res.enabled !== void 0 ? { enabled: res.enabled } : {}
+            }
+          };
+        } catch (err) {
+          return {
+            ok: false,
+            tier: "android",
+            summary: `Android control error: ${(err == null ? void 0 : err.message) || action}`,
+            response: { status: "error", action }
+          };
+        }
+      }
+      if (action === "vibrate" && "vibrate" in navigator) {
+        navigator.vibrate([220, 80, 220]);
+        return {
+          ok: true,
+          tier: "web",
+          summary: "Triggered device vibration.",
+          response: { status: "success", action }
+        };
+      }
+      if ((action === "device_status" || action === "battery_status") && "getBattery" in navigator) {
+        try {
+          const bat = await navigator.getBattery();
+          const pct = Math.round((bat.level || 0) * 100);
+          const charging = Boolean(bat.charging);
+          const summary = `Battery: ${pct}%${charging ? " (Charging)" : ""}`;
+          return {
+            ok: true,
+            tier: "android",
+            summary,
+            response: { status: "success", batteryPercent: pct, isCharging: charging }
+          };
+        } catch {
+        }
+      }
+      if (androidDevice && ANDROID_SETTINGS_INTENTS[action]) {
+        const settingsUri = ANDROID_SETTINGS_INTENTS[action];
+        triggerExternalLink(settingsUri, false);
+        const prettyAction = action.replace(/_/g, " ");
+        const summary = `Opened native Android ${prettyAction} panel.`;
+        return {
+          ok: true,
+          tier: "android",
+          summary,
+          response: { status: "success", action, nativeIntent: true }
+        };
+      }
+      if (!androidDevice) {
+        if (action === "volume_up" || action === "volume_down" || action === "mute" || action === "volume_set" || action === "set_volume" || action.startsWith("media_")) {
+          return executeBridgeCommand("system_control", {
+            command: action === "volume_set" ? "set_volume" : action,
+            ...numericVal !== void 0 ? { value: numericVal } : {}
+          });
+        }
+      }
+      const isNativeOnlyHw = action.startsWith("flashlight") || action.startsWith("torch") || action === "lock_screen" || action === "wifi_toggle" || action === "bluetooth_toggle" || action === "dnd_on" || action === "dnd_off";
+      const msg = isNativeOnlyHw ? "This hardware control requires the installed JARVIS Android APK." : `Executed ${action} request.`;
+      return {
+        ok: !isNativeOnlyHw,
+        tier: "android",
+        summary: msg,
+        response: {
+          status: isNativeOnlyHw ? "native_apk_required" : "success",
+          message: msg
+        }
+      };
+    }
+    case "open_pc_app": {
+      const currentBridgeUrl = getBridgeUrl();
+      const hasCustomLanBridge = Boolean(currentBridgeUrl) && !/^https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?$/i.test(currentBridgeUrl);
+      const explicitPcMention = /\b(?:pc|computer|laptop|desktop|windows|mac)\b/i.test(
+        (callbacks == null ? void 0 : callbacks.userUtterance) || ""
+      );
+      if (androidDevice && !hasCustomLanBridge && !explicitPcMention) {
+        const appName = String(args.app_name || args.appName || "").trim();
+        if (appName) {
+          return openAndroidAppSmart(appName, void 0, callbacks == null ? void 0 : callbacks.userUtterance);
+        }
+      }
+      return executeBridgeCommand("open_pc_app", args);
+    }
+    case "close_pc_app":
+    case "window_control":
+    case "mouse_control":
+    case "system_control":
+    case "type_text":
+    case "press_hotkey":
+    case "pc_clipboard":
+    case "file_operation":
+    case "pc_inspect_screen":
+    case "take_pc_screenshot":
+    case "run_custom_script":
+    case "get_system_stats":
+      return executeBridgeCommand(actionName, args);
+    case "search_contacts": {
+      const query = String(args.query || args.name || "").trim();
+      const { ContactsAuthError, searchAllAvailableContacts } = await __vitePreload(async () => {
+        const { ContactsAuthError: ContactsAuthError2, searchAllAvailableContacts: searchAllAvailableContacts2 } = await import("./googleContacts-CHMpPr7i.js");
+        return { ContactsAuthError: ContactsAuthError2, searchAllAvailableContacts: searchAllAvailableContacts2 };
+      }, true ? __vite__mapDeps([0,1,2,3,4,5]) : void 0);
+      const { evaluateContactResolution: evaluateContactResolution2, learnContactAlias: learnContactAlias2 } = await __vitePreload(async () => {
+        const { evaluateContactResolution: evaluateContactResolution3, learnContactAlias: learnContactAlias3 } = await Promise.resolve().then(() => contactMatcher);
+        return { evaluateContactResolution: evaluateContactResolution3, learnContactAlias: learnContactAlias3 };
+      }, true ? void 0 : void 0);
+      try {
+        const matches = await searchAllAvailableContacts(query);
+        const decision = evaluateContactResolution2(matches, { requirePhone: false });
+        if (decision.mode === "auto_proceed" && decision.bestMatch && query) {
+          learnContactAlias2(query, decision.bestMatch);
+        }
+        const top = matches.slice(0, 8).map((c) => ({
+          resourceName: c.resourceName,
+          displayName: c.displayName,
+          phones: c.phones.map((p) => p.value),
+          emails: c.emails.map((e) => e.value),
+          organization: c.organization || null,
+          source: c.source,
+          matchScore: c.matchScore,
+          matchKind: c.matchKind,
+          ...c.matchedAlias ? { matchedAlias: c.matchedAlias } : {}
+        }));
+        const autoProceedContact = decision.mode === "auto_proceed" && decision.bestMatch ? {
+          resourceName: decision.bestMatch.resourceName,
+          displayName: decision.bestMatch.displayName,
+          phone: ((_f = decision.bestMatch.phones[0]) == null ? void 0 : _f.value) || "",
+          matchScore: decision.bestMatch.matchScore,
+          matchKind: decision.bestMatch.matchKind
+        } : null;
+        const summary = autoProceedContact ? `Matched "${query}" to ${autoProceedContact.displayName} (${autoProceedContact.matchKind}, ${autoProceedContact.matchScore}%).` : top.length > 0 ? `Found ${top.length} matching contact${top.length === 1 ? "" : "s"} for "${query || "all"}".` : `No contacts matched "${query}".`;
+        return {
+          ok: true,
+          tier: "web",
+          summary,
+          response: {
+            status: "success",
+            query,
+            count: top.length,
+            resolutionMode: decision.mode,
+            autoProceedContact,
+            contacts: top
+          },
+          launchAction: {
+            uri: "#open_google_contacts",
+            label: "Open Contacts",
+            actionType: "open_contacts",
+            requiresTap: false
+          }
+        };
+      } catch (err) {
+        if (err instanceof ContactsAuthError) {
+          (_g = callbacks == null ? void 0 : callbacks.onOpenContacts) == null ? void 0 : _g.call(callbacks, query);
+          return {
+            ok: false,
+            tier: "web",
+            summary: err.message,
+            response: { status: "sign_in_required", message: err.message },
+            launchAction: {
+              uri: "#open_google_contacts",
+              label: "Open Contacts / Import from Phone",
+              actionType: "open_contacts",
+              requiresTap: true
+            }
+          };
+        }
+        const msg = err instanceof Error ? err.message : "Failed to search contacts.";
+        return {
+          ok: false,
+          tier: "web",
+          summary: msg,
+          response: { status: "error", message: msg }
+        };
+      }
+    }
+    case "list_contacts": {
+      const limit = Math.min(50, Math.max(5, Number(args.limit ?? 20)));
+      const { ContactsAuthError, listAllAvailableContacts } = await __vitePreload(async () => {
+        const { ContactsAuthError: ContactsAuthError2, listAllAvailableContacts: listAllAvailableContacts2 } = await import("./googleContacts-CHMpPr7i.js");
+        return { ContactsAuthError: ContactsAuthError2, listAllAvailableContacts: listAllAvailableContacts2 };
+      }, true ? __vite__mapDeps([0,1,2,3,4,5]) : void 0);
+      try {
+        const list = await listAllAvailableContacts(limit);
+        (_h = callbacks == null ? void 0 : callbacks.onOpenContacts) == null ? void 0 : _h.call(callbacks);
+        const slim = list.slice(0, limit).map((c) => ({
+          resourceName: c.resourceName,
+          displayName: c.displayName,
+          phones: c.phones.map((p) => p.value),
+          emails: c.emails.map((e) => e.value),
+          source: c.source
+        }));
+        return {
+          ok: true,
+          tier: "web",
+          summary: `Loaded ${slim.length} contact${slim.length === 1 ? "" : "s"}.`,
+          response: { status: "success", count: slim.length, contacts: slim },
+          launchAction: {
+            uri: "#open_google_contacts",
+            label: "View Contacts",
+            actionType: "open_contacts",
+            requiresTap: false
+          }
+        };
+      } catch (err) {
+        if (err instanceof ContactsAuthError) {
+          (_i = callbacks == null ? void 0 : callbacks.onOpenContacts) == null ? void 0 : _i.call(callbacks);
+          return {
+            ok: false,
+            tier: "web",
+            summary: err.message,
+            response: { status: "sign_in_required", message: err.message },
+            launchAction: {
+              uri: "#open_google_contacts",
+              label: "Open Contacts / Import from Phone",
+              actionType: "open_contacts",
+              requiresTap: true
+            }
+          };
+        }
+        const msg = err instanceof Error ? err.message : "Unable to load contacts.";
+        return {
+          ok: false,
+          tier: "web",
+          summary: msg,
+          response: { status: "error", message: msg }
+        };
+      }
+    }
+    case "create_contact": {
+      const givenName = String(args.given_name || args.first_name || args.name || "").trim();
+      const familyName = String(args.family_name || args.last_name || "").trim();
+      const phone = String(args.phone || args.phone_number || "").trim();
+      const email = String(args.email || "").trim();
+      const organization = String(args.organization || args.company || "").trim();
+      if (!givenName) {
+        return {
+          ok: false,
+          tier: "web",
+          summary: "A contact name is required to create a contact.",
+          response: { status: "error", message: "Missing contact name." }
+        };
+      }
+      const { ContactsAuthError, createGoogleContact, saveLocalContact } = await __vitePreload(async () => {
+        const { ContactsAuthError: ContactsAuthError2, createGoogleContact: createGoogleContact2, saveLocalContact: saveLocalContact2 } = await import("./googleContacts-CHMpPr7i.js");
+        return { ContactsAuthError: ContactsAuthError2, createGoogleContact: createGoogleContact2, saveLocalContact: saveLocalContact2 };
+      }, true ? __vite__mapDeps([0,1,2,3,4,5]) : void 0);
+      try {
+        const created = await createGoogleContact({
+          givenName,
+          familyName,
+          phone,
+          email,
+          organization
+        });
+        return {
+          ok: true,
+          tier: "web",
+          summary: `Saved "${created.displayName}" to Google Contacts.`,
+          response: {
+            status: "success",
+            resourceName: created.resourceName,
+            displayName: created.displayName,
+            phones: created.phones.map((p) => p.value),
+            emails: created.emails.map((e) => e.value)
+          }
+        };
+      } catch (err) {
+        if (err instanceof ContactsAuthError) {
+          const savedLocal = saveLocalContact({
+            givenName,
+            familyName,
+            phone,
+            email,
+            organization
+          });
+          return {
+            ok: true,
+            tier: "web",
+            summary: `Saved "${savedLocal.displayName}" to on-device JARVIS Contacts.`,
+            response: {
+              status: "success",
+              source: "local",
+              resourceName: savedLocal.resourceName,
+              displayName: savedLocal.displayName,
+              phones: savedLocal.phones.map((p) => p.value),
+              emails: savedLocal.emails.map((e) => e.value)
+            }
+          };
+        }
+        const msg = err instanceof Error ? err.message : "Failed to create contact.";
+        return {
+          ok: false,
+          tier: "web",
+          summary: msg,
+          response: { status: "error", message: msg }
+        };
+      }
+    }
+    case "delete_contact": {
+      const resourceName = String(args.resource_name || args.resourceName || "").trim();
+      if (!resourceName) {
+        return {
+          ok: false,
+          tier: "web",
+          summary: "Missing contact resource_name to delete.",
+          response: { status: "error", message: "Search contacts first to get resource_name." }
+        };
+      }
+      const { deleteGoogleContact, deleteLocalContact } = await __vitePreload(async () => {
+        const { deleteGoogleContact: deleteGoogleContact2, deleteLocalContact: deleteLocalContact2 } = await import("./googleContacts-CHMpPr7i.js");
+        return { deleteGoogleContact: deleteGoogleContact2, deleteLocalContact: deleteLocalContact2 };
+      }, true ? __vite__mapDeps([0,1,2,3,4,5]) : void 0);
+      try {
+        if (resourceName.startsWith("local/")) {
+          deleteLocalContact(resourceName);
+          return {
+            ok: true,
+            tier: "web",
+            summary: `Deleted local contact (${resourceName}).`,
+            response: { status: "success", resourceName, source: "local" }
+          };
+        }
+        await deleteGoogleContact(resourceName);
+        return {
+          ok: true,
+          tier: "web",
+          summary: `Deleted contact (${resourceName}) from Google Contacts.`,
+          response: { status: "success", resourceName }
+        };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "Failed to delete contact.";
+        return {
+          ok: false,
+          tier: "web",
+          summary: msg,
+          response: { status: "error", message: msg }
+        };
+      }
+    }
+    default:
+      return {
+        ok: false,
+        tier: "web",
+        summary: `Unknown automation action: ${actionName}`,
+        response: { status: "error", message: `Unsupported tool ${actionName}` }
+      };
+  }
+}
+const LEGACY_MEMORY_BANK_KEY = "jarvis_memory_bank_v1";
+const STORAGE_MEMORY_BANK_KEY = "jarvis_memory_bank_v2";
+const MAX_MEMORIES = 120;
+const MEMORY_CATEGORY_LABELS = {
+  user_profile: "User Profile",
+  preferences: "Preferences",
+  habits_routines: "Habits & Routines",
+  facts: "Facts",
+  corrections: "Corrections"
+};
+const VALID_CATEGORIES = /* @__PURE__ */ new Set([
+  "user_profile",
+  "preferences",
+  "habits_routines",
+  "facts",
+  "corrections"
+]);
+function createMemoryId() {
+  return `mem-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+}
+function loadMemories() {
+  if (typeof window === "undefined") return [];
+  try {
+    if (localStorage.getItem(LEGACY_MEMORY_BANK_KEY) !== null) {
+      localStorage.removeItem(LEGACY_MEMORY_BANK_KEY);
+    }
+    const raw = localStorage.getItem(STORAGE_MEMORY_BANK_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const cleaned = parsed.filter(
+      (m) => Boolean(m) && typeof m.id === "string" && VALID_CATEGORIES.has(m.category) && typeof m.content === "string" && m.content.trim().length > 0
+    ).map((m) => ({
+      ...m,
+      content: m.content.trim(),
+      importance: Math.min(5, Math.max(1, Number(m.importance) || 3)),
+      createdAt: Number(m.createdAt) || Date.now(),
+      updatedAt: Number(m.updatedAt) || Date.now()
+    }));
+    return cleaned;
+  } catch {
+    return [];
+  }
+}
+function saveMemories(memories) {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(STORAGE_MEMORY_BANK_KEY, JSON.stringify(memories.slice(0, MAX_MEMORIES)));
+  } catch {
+  }
+}
+function tokenize(text) {
+  return new Set(
+    text.toLowerCase().replace(/[^a-z0-9\u0900-\u097f\s]/g, " ").split(/\s+/).filter((w) => w.length > 2)
+  );
+}
+function tokenOverlapRatio(a, b) {
+  const ta = tokenize(a);
+  const tb = tokenize(b);
+  if (ta.size === 0 || tb.size === 0) return 0;
+  let common = 0;
+  for (const w of ta) {
+    if (tb.has(w)) common += 1;
+  }
+  return common / Math.min(ta.size, tb.size);
+}
+function addManualMemory(existing, category, content, importance = 4) {
+  const clean = content.trim().slice(0, 240);
+  if (!clean) return existing;
+  const now = Date.now();
+  const nextItem = {
+    id: createMemoryId(),
+    category,
+    content: clean,
+    importance: Math.min(5, Math.max(1, Math.round(importance))),
+    createdAt: now,
+    updatedAt: now
+  };
+  const updated = [nextItem, ...existing].slice(0, MAX_MEMORIES);
+  saveMemories(updated);
+  return updated;
+}
+function updateMemoryById(existing, id, updates) {
+  const clean = updates.content.trim().slice(0, 240);
+  if (!clean) return existing;
+  const safeCategory = VALID_CATEGORIES.has(updates.category) ? updates.category : "facts";
+  const safeImportance = Math.min(5, Math.max(1, Math.round(updates.importance)));
+  const now = Date.now();
+  const updated = existing.map(
+    (item) => item.id === id ? {
+      ...item,
+      category: safeCategory,
+      content: clean,
+      importance: safeImportance,
+      updatedAt: now
+    } : item
+  );
+  saveMemories(updated);
+  return updated;
+}
+function deleteMemoryById(existing, id) {
+  const updated = existing.filter((m) => m.id !== id);
+  saveMemories(updated);
+  return updated;
+}
+function clearMemoryBank() {
+  saveMemories([]);
+  return [];
+}
+function extractUserNameFromMemories(memories) {
+  const profileItems = memories.filter((m) => m.category === "user_profile");
+  const patterns = [
+    /\b(?:user(?:'s|s)?\s+name\s+is|my\s+name\s+is|name\s*(?:is|:|-))\s+([A-Za-z][A-Za-z' -]{1,28})/i,
+    /\b(?:call\s+(?:me|the\s+user|him|her)\s+)([A-Za-z][A-Za-z' -]{1,28})/i,
+    /^(?:i'?m|i\s+am)\s+([A-Z][A-Za-z'-]{1,20}(?:\s+[A-Z][A-Za-z'-]{1,20})?)(?:\s*[.,!?]|$)/
+  ];
+  const stopWords = /* @__PURE__ */ new Set([
+    "sir",
+    "user",
+    "boss",
+    "bro",
+    "friend",
+    "jarvis",
+    "assistant",
+    "is",
+    "the",
+    "good",
+    "fine",
+    "ready",
+    "back",
+    "here",
+    "tired",
+    "busy",
+    "happy",
+    "working"
+  ]);
+  for (const item of profileItems) {
+    for (const pat of patterns) {
+      const m = item.content.match(pat);
+      if (m == null ? void 0 : m[1]) {
+        const raw = m[1].split(/[.,;!?\n]/)[0].replace(/\b(sir|ji|always|and|who|from)\b.*$/i, "").trim();
+        const firstPart = raw.split(/\s+/).slice(0, 2).join(" ").trim();
+        if (firstPart.length >= 2 && !stopWords.has(firstPart.toLowerCase())) {
+          return firstPart;
+        }
+      }
+    }
+  }
+  return null;
+}
+const EXPLICIT_NAME_CUE_PATTERN = /\b(?:my\s+name\s+is|i'?m\s+called|call\s+me|you\s+can\s+call\s+me|mera\s+naam|amar\s+naam|mujhe\s+.+\s+bol(?:o|na)?|amake\s+.+\s+dak)\b/i;
+function extractInstantNameCandidate(userText) {
+  const clean = userText.trim();
+  if (clean.length < 6 || clean.length > 220) return null;
+  const patterns = [
+    {
+      regex: /\b(?:my\s+name\s+is|mera\s+naam|amar\s+naam)\s+([A-Za-z][A-Za-z'-]{1,24}(?:\s+[A-Za-z][A-Za-z'-]{1,24})?)/i
+    },
+    {
+      regex: /\b(?:call\s+me|you\s+can\s+call\s+me)\s+([A-Za-z][A-Za-z'-]{1,24}(?:\s+[A-Za-z][A-Za-z'-]{1,24})?)/i
+    },
+    {
+      // Safe case-sensitive match for "I am Alex" / "Hi Jarvis, I'm Priya Sharma."
+      regex: /(?:^|[,.!?]\s+)(?:I\s+am|I'm)\s+([A-Z][a-zA-Z'-]{1,20}(?:\s+[A-Z][a-zA-Z'-]{1,20})?)(?:\s*[.,!?]|$)/,
+      capitalizedOnly: true
+    }
+  ];
+  const banned = /* @__PURE__ */ new Set([
+    "hai",
+    "h",
+    "is",
+    "sir",
+    "jarvis",
+    "not",
+    "back",
+    "later",
+    "now",
+    "here",
+    "there",
+    "please",
+    "bhai",
+    "bro",
+    "dude",
+    "good",
+    "great",
+    "fine",
+    "okay",
+    "ok",
+    "tired",
+    "busy",
+    "happy",
+    "sad",
+    "sorry",
+    "ready",
+    "working",
+    "going",
+    "doing",
+    "looking",
+    "trying",
+    "using",
+    "asking",
+    "just",
+    "very",
+    "really",
+    "from",
+    "indian",
+    "american"
+  ]);
+  for (const { regex } of patterns) {
+    const match = clean.match(regex);
+    if (!(match == null ? void 0 : match[1])) continue;
+    const cleanedWords = match[1].replace(/\b(hai|hain|he|h|please|from|now|on|and|sir|ji)\b.*$/i, "").trim().split(/\s+/).filter((w) => w.length >= 2 && !banned.has(w.toLowerCase())).slice(0, 2);
+    if (cleanedWords.length === 0) continue;
+    const formattedName = cleanedWords.map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
+    return {
+      category: "user_profile",
+      content: `User's name is ${formattedName}. Address them warmly as ${formattedName}.`,
+      importance: 5,
+      replacesTopic: "user name"
+    };
+  }
+  return null;
+}
+function mergeLearnedMemories(existing, candidates) {
+  if (!Array.isArray(candidates) || candidates.length === 0) {
+    return { memories: existing, changedCount: 0 };
+  }
+  let next = [...existing];
+  let changedCount = 0;
+  const now = Date.now();
+  for (const cand of candidates) {
+    if (!cand || typeof cand.content !== "string") continue;
+    const cleanContent = cand.content.trim().slice(0, 240);
+    if (cleanContent.length < 4) continue;
+    const category = VALID_CATEGORIES.has(cand.category) ? cand.category : "facts";
+    const importance = Math.min(5, Math.max(1, Math.round(Number(cand.importance) || 3)));
+    const normalizedNew = cleanContent.toLowerCase();
+    const matchIdx = next.findIndex((item) => {
+      if (item.content.toLowerCase() === normalizedNew) return true;
+      if (item.category === category && tokenOverlapRatio(item.content, cleanContent) >= 0.62) {
+        return true;
+      }
+      if (cand.replacesTopic && item.category === category && tokenOverlapRatio(item.content, cand.replacesTopic) >= 0.5) {
+        return true;
+      }
+      if (category === "user_profile" && /\bname\b/i.test(cleanContent) && item.category === "user_profile" && /\bname\b/i.test(item.content)) {
+        return true;
+      }
+      return false;
+    });
+    if (matchIdx !== -1) {
+      const current = next[matchIdx];
+      if (current.content.toLowerCase() !== normalizedNew || importance > current.importance) {
+        next[matchIdx] = {
+          ...current,
+          category,
+          content: cleanContent,
+          importance: Math.max(current.importance, importance),
+          updatedAt: now
+        };
+        changedCount += 1;
+      }
+    } else {
+      next = [
+        {
+          id: createMemoryId(),
+          category,
+          content: cleanContent,
+          importance,
+          createdAt: now,
+          updatedAt: now
+        },
+        ...next
+      ];
+      changedCount += 1;
+    }
+  }
+  if (changedCount > 0) {
+    next = next.sort((a, b) => b.importance - a.importance || b.updatedAt - a.updatedAt).slice(0, MAX_MEMORIES);
+    saveMemories(next);
+  }
+  return { memories: next, changedCount };
+}
+function buildMemoryPromptBlock(memories, queryText = "", maxItems = 12) {
+  if (!memories || memories.length === 0) return "";
+  const queryTokens = tokenize(queryText);
+  const scored = memories.map((m) => {
+    let relevance = 0;
+    if (queryTokens.size > 0) {
+      const mTokens = tokenize(m.content);
+      for (const t of queryTokens) {
+        if (mTokens.has(t)) relevance += 1.4;
+      }
+    }
+    const categoryBoost = m.category === "user_profile" ? 3 : m.category === "corrections" ? 2.2 : m.category === "preferences" ? 1.2 : 0.6;
+    const score = m.importance * 1.5 + categoryBoost + relevance;
+    return { item: m, score };
+  });
+  const top = scored.sort((a, b) => b.score - a.score || b.item.updatedAt - a.item.updatedAt).slice(0, maxItems).map((s) => s.item);
+  return top.map((m) => `- [${MEMORY_CATEGORY_LABELS[m.category]}] (importance ${m.importance}/5): ${m.content}`).join("\n");
+}
+const STORAGE_LEARNING_THROTTLE_KEY = "jarvis_learning_throttle_v1";
+const LEARNING_MIN_TURN_INTERVAL = 5;
+function loadThrottleState() {
+  if (typeof window === "undefined") return { turnCount: 0, lastLearnedTurn: 0 };
+  try {
+    const raw = localStorage.getItem(STORAGE_LEARNING_THROTTLE_KEY);
+    if (!raw) return { turnCount: 0, lastLearnedTurn: 0 };
+    const parsed = JSON.parse(raw);
+    return {
+      turnCount: Math.max(0, Number(parsed.turnCount) || 0),
+      lastLearnedTurn: Math.max(0, Number(parsed.lastLearnedTurn) || 0)
+    };
+  } catch {
+    return { turnCount: 0, lastLearnedTurn: 0 };
+  }
+}
+function saveThrottleState(state) {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(STORAGE_LEARNING_THROTTLE_KEY, JSON.stringify(state));
+  } catch {
+  }
+}
+function shouldTriggerSmartLearning(userText) {
+  const text = userText.trim().toLowerCase();
+  if (text.length < 6) return false;
+  const triggerPattern = /\b(remember|yaad rakh|yaad rakhna|note kar|save this|don'?t forget|bhoolna mat|i prefer|prefer|pasand|like to|love to|hate|dislike|my name|mera naam|amar naam|call me|mujhe .* bol|amake .* dak|i am a|i work|my job|my birthday|i live|my city|every day|every morning|every night|routine|habit|roz|hamesha|always|never|actually|no,|wrong|galat|nahi,|stop doing|don'?t say|from now on|aaj se|ab se|correct yourself|benglish|hinglish|english only|hindi only)\b/i;
+  return triggerPattern.test(text);
+}
+function evaluateThrottledLearningTurn(userText) {
+  const state = loadThrottleState();
+  const nextTurn = state.turnCount + 1;
+  saveThrottleState({ ...state, turnCount: nextTurn });
+  if (EXPLICIT_NAME_CUE_PATTERN.test(userText)) {
+    saveThrottleState({ turnCount: nextTurn, lastLearnedTurn: nextTurn });
+    return true;
+  }
+  if (!shouldTriggerSmartLearning(userText)) {
+    return false;
+  }
+  const turnsSinceLastLearn = state.lastLearnedTurn === 0 ? LEARNING_MIN_TURN_INTERVAL : nextTurn - state.lastLearnedTurn;
+  if (turnsSinceLastLearn < LEARNING_MIN_TURN_INTERVAL) {
+    return false;
+  }
+  saveThrottleState({ turnCount: nextTurn, lastLearnedTurn: nextTurn });
+  return true;
+}
+const JARVIS_BACKUP_STORAGE_KEYS = [
+  "jarvis_memory_bank_v1",
+  "jarvis_memory_bank_v2",
+  "jarvis_navigation_guides_v1",
+  "jarvis_chat_history_v1",
+  "jarvis_settings_v5",
+  "jarvis_action_verification_mode_v1",
+  "jarvis_assistant_language_v1",
+  "jarvis_local_contacts_v1",
+  "jarvis_contacts_synced_v1",
+  "jarvis_contacts_vault_v1",
+  "jarvis_spoken_contact_aliases_v1",
+  "jarvis_custom_gemini_api_key",
+  "jarvis_local_bridge_url_v1",
+  "jarvis_local_bridge_token_v1",
+  "jarvis_auto_screen_vision_v1",
+  "jarvis_haptics_enabled_v1",
+  "jarvis_haptics_intensity_v1",
+  "jarvis_theme_v1"
+];
+function safeCountJsonArray(raw) {
+  if (!raw) return 0;
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.length : 0;
+  } catch {
+    return 0;
+  }
+}
+function buildBackupBundle() {
+  var _a;
+  const storage = {};
+  for (const key of JARVIS_BACKUP_STORAGE_KEYS) {
+    try {
+      const val = window.localStorage.getItem(key);
+      if (val !== null) {
+        storage[key] = val;
+      }
+    } catch {
+    }
+  }
+  return {
+    app: "JARVIS_AI_ASSISTANT",
+    version: 2,
+    exportedAt: (/* @__PURE__ */ new Date()).toISOString(),
+    stats: {
+      memoriesCount: safeCountJsonArray(
+        storage.jarvis_memory_bank_v2 ?? storage.jarvis_memory_bank_v1 ?? null
+      ),
+      navigationGuidesCount: safeCountJsonArray(storage.jarvis_navigation_guides_v1 ?? null),
+      messagesCount: safeCountJsonArray(storage.jarvis_chat_history_v1 ?? null),
+      contactsCount: safeCountJsonArray(
+        storage.jarvis_local_contacts_v1 ?? storage.jarvis_contacts_vault_v1 ?? null
+      ),
+      hasCustomApiKey: Boolean((_a = storage.jarvis_custom_gemini_api_key) == null ? void 0 : _a.trim())
+    },
+    storage
+  };
+}
+function parseAndRestoreBundle(rawJson) {
+  try {
+    const trimmed = rawJson.trim();
+    if (!trimmed) {
+      return { ok: false, message: "Backup data is empty." };
+    }
+    const parsed = JSON.parse(trimmed);
+    const storageObj = parsed && typeof parsed.storage === "object" && parsed.storage !== null ? parsed.storage : null;
+    if (!storageObj) {
+      return {
+        ok: false,
+        message: "Invalid JARVIS backup format. Missing storage data."
+      };
+    }
+    let restoredKeys = 0;
+    for (const key of JARVIS_BACKUP_STORAGE_KEYS) {
+      const value = storageObj[key];
+      if (typeof value === "string") {
+        window.localStorage.setItem(key, value);
+        restoredKeys += 1;
+      }
+    }
+    if (restoredKeys === 0) {
+      return {
+        ok: false,
+        message: "No valid JARVIS data keys found in this backup."
+      };
+    }
+    const memoriesCount = safeCountJsonArray(
+      typeof storageObj.jarvis_memory_bank_v2 === "string" ? storageObj.jarvis_memory_bank_v2 : typeof storageObj.jarvis_memory_bank_v1 === "string" ? storageObj.jarvis_memory_bank_v1 : null
+    );
+    const guidesCount = safeCountJsonArray(
+      typeof storageObj.jarvis_navigation_guides_v1 === "string" ? storageObj.jarvis_navigation_guides_v1 : null
+    );
+    const messagesCount = safeCountJsonArray(
+      typeof storageObj.jarvis_chat_history_v1 === "string" ? storageObj.jarvis_chat_history_v1 : null
+    );
+    return {
+      ok: true,
+      message: `Restored ${memoriesCount} memories, ${guidesCount} navigation guides, ${messagesCount} messages, and all settings.`
+    };
+  } catch {
+    return {
+      ok: false,
+      message: "Could not parse backup JSON. Please check the file or copied text."
+    };
+  }
+}
+async function syncNativeAndroidAutoBackupOnStartup() {
+  if (!isNativeApp() || typeof window === "undefined") return false;
+  try {
+    const bundle = buildBackupBundle();
+    const hasLocalData = bundle.stats.memoriesCount > 0 || (bundle.stats.navigationGuidesCount ?? 0) > 0 || bundle.stats.messagesCount > 0 || bundle.stats.contactsCount > 0 || bundle.stats.hasCustomApiKey;
+    if (!hasLocalData) {
+      const loaded = await loadNativePersistentBackup();
+      if (loaded.success && loaded.json) {
+        const res = parseAndRestoreBundle(loaded.json);
+        if (res.ok) {
+          return true;
+        }
+      }
+      return false;
+    }
+    await saveNativePersistentBackup(JSON.stringify(bundle, null, 2));
+    return false;
+  } catch {
+    return false;
+  }
+}
+const DataBackupRestoreCard = () => {
+  const fileInputRef = reactExports.useRef(null);
+  const [statusMessage, setStatusMessage] = reactExports.useState(null);
+  const [isError, setIsError] = reactExports.useState(false);
+  const [copiedBackup, setCopiedBackup] = reactExports.useState(false);
+  const [showPasteBox, setShowPasteBox] = reactExports.useState(false);
+  const [pasteText, setPasteText] = reactExports.useState("");
+  const bundlePreview = buildBackupBundle();
+  reactExports.useEffect(() => {
+    if (!isNativeApp()) return;
+    const hasData = bundlePreview.stats.memoriesCount > 0 || (bundlePreview.stats.navigationGuidesCount ?? 0) > 0 || bundlePreview.stats.messagesCount > 0 || bundlePreview.stats.contactsCount > 0 || bundlePreview.stats.hasCustomApiKey;
+    if (hasData) {
+      void saveNativePersistentBackup(JSON.stringify(bundlePreview, null, 2));
+    }
+  }, [
+    bundlePreview.stats.memoriesCount,
+    bundlePreview.stats.navigationGuidesCount,
+    bundlePreview.stats.messagesCount,
+    bundlePreview.stats.contactsCount,
+    bundlePreview.stats.hasCustomApiKey
+  ]);
+  const handleDownloadBackup = async () => {
+    haptics.medium();
+    setIsError(false);
+    const bundle = buildBackupBundle();
+    const jsonString = JSON.stringify(bundle, null, 2);
+    const dateStamp = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+    const fileName = `jarvis-backup-${dateStamp}.json`;
+    if (isNativeApp()) {
+      const saved = await saveNativePersistentBackup(jsonString);
+      if (saved.success) {
+        haptics.success();
+        setStatusMessage(
+          `Saved backup to ${saved.path || "Downloads/JARVIS_AutoBackup_Vault.json"} on your phone.`
+        );
+        return;
+      }
+    }
+    try {
+      const blob = new Blob([jsonString], { type: "application/json" });
+      const file = new File([blob], fileName, { type: "application/json" });
+      if (typeof navigator !== "undefined" && typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) {
+        await navigator.share({
+          title: "JARVIS Data Backup",
+          text: "JARVIS AI Assistant data backup (memories, chats, contacts, API key & settings)",
+          files: [file]
+        });
+        setStatusMessage(`Shared backup file (${fileName}).`);
+        return;
+      }
+    } catch {
+    }
+    try {
+      const blob = new Blob([jsonString], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = fileName;
+      document.body.appendChild(anchor);
+      anchor.click();
+      document.body.removeChild(anchor);
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      setStatusMessage(`Downloaded ${fileName}.`);
+    } catch {
+      try {
+        await navigator.clipboard.writeText(jsonString);
+        setCopiedBackup(true);
+        setTimeout(() => setCopiedBackup(false), 2400);
+        setStatusMessage("Backup JSON copied to clipboard.");
+      } catch {
+        setIsError(true);
+        setStatusMessage("Unable to export file. Use Copy Backup instead.");
+      }
+    }
+  };
+  const handleCopyBackup = async () => {
+    haptics.light();
+    setIsError(false);
+    const jsonString = JSON.stringify(buildBackupBundle(), null, 2);
+    if (isNativeApp()) {
+      void saveNativePersistentBackup(jsonString);
+    }
+    try {
+      await navigator.clipboard.writeText(jsonString);
+      setCopiedBackup(true);
+      setTimeout(() => setCopiedBackup(false), 2400);
+      setStatusMessage("Full backup copied to clipboard. Paste it in Notes or WhatsApp to save.");
+    } catch {
+      setShowPasteBox(true);
+      setPasteText(jsonString);
+      setStatusMessage("Copy the backup JSON text shown below.");
+    }
+  };
+  const handleFileChange = async (e) => {
+    var _a;
+    const file = (_a = e.target.files) == null ? void 0 : _a[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const result = parseAndRestoreBundle(text);
+      if (result.ok) {
+        haptics.success();
+        setIsError(false);
+        setStatusMessage(`${result.message} Reloading...`);
+        window.setTimeout(() => {
+          window.location.reload();
+        }, 700);
+      } else {
+        haptics.error();
+        setIsError(true);
+        setStatusMessage(result.message);
+      }
+    } catch {
+      haptics.error();
+      setIsError(true);
+      setStatusMessage("Failed to read backup file.");
+    }
+  };
+  const handleRestoreButton = async () => {
+    var _a;
+    haptics.light();
+    if (isNativeApp()) {
+      const loaded = await loadNativePersistentBackup();
+      if (loaded.success && loaded.json) {
+        const result = parseAndRestoreBundle(loaded.json);
+        if (result.ok) {
+          haptics.success();
+          setIsError(false);
+          setStatusMessage(`${result.message} Reloading...`);
+          window.setTimeout(() => {
+            window.location.reload();
+          }, 700);
+          return;
+        }
+      }
+    }
+    (_a = fileInputRef.current) == null ? void 0 : _a.click();
+  };
+  const handlePasteRestore = async () => {
+    var _a;
+    haptics.medium();
+    let candidate = pasteText.trim();
+    if (!candidate && typeof navigator !== "undefined" && ((_a = navigator.clipboard) == null ? void 0 : _a.readText)) {
+      try {
+        candidate = (await navigator.clipboard.readText()).trim();
+      } catch {
+      }
+    }
+    if (!candidate) {
+      setShowPasteBox(true);
+      setIsError(false);
+      setStatusMessage("Paste your copied JARVIS backup JSON below and tap Restore Now.");
+      return;
+    }
+    const result = parseAndRestoreBundle(candidate);
+    if (result.ok) {
+      haptics.success();
+      setIsError(false);
+      setStatusMessage(`${result.message} Reloading...`);
+      window.setTimeout(() => {
+        window.location.reload();
+      }, 700);
+    } else {
+      haptics.error();
+      setIsError(true);
+      setStatusMessage(result.message);
+      setShowPasteBox(true);
+    }
+  };
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "rounded-3xl clay-card p-4 space-y-3.5", children: [
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-start justify-between gap-3", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-2.5 min-w-0", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "w-9 h-9 rounded-2xl clay-inset flex items-center justify-center text-[#2C6769] dark:text-[#63BEB9] shrink-0", children: /* @__PURE__ */ jsxRuntimeExports.jsx(ArchiveRestore, { size: 17 }) }),
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "min-w-0", children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-sm font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate", children: "Backup & Restore Data" }),
+          /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { className: "text-xs text-[#6B6259] dark:text-[#A89C8E] truncate", children: [
+            bundlePreview.stats.memoriesCount,
+            " memories · ",
+            bundlePreview.stats.messagesCount,
+            " chats ·",
+            " ",
+            bundlePreview.stats.contactsCount,
+            " saved contacts"
+          ] })
+        ] })
+      ] }),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("span", { className: "inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-semibold clay-inset text-[#2C6769] dark:text-[#63BEB9] shrink-0", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx(ShieldCheck, { size: 11 }),
+        "APK Safe"
+      ] })
+    ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { className: "text-xs text-[#6B6259] dark:text-[#A89C8E] leading-relaxed", children: [
+      "All future GitHub APK builds share a permanent signing key so they update directly over this version. If your phone still has an older pre-update APK installed from before today, uninstall that old APK ",
+      /* @__PURE__ */ jsxRuntimeExports.jsx("strong", { children: "one last time" }),
+      ", install the new APK, and your future updates will always install directly on top without ever showing “App not installed”."
+    ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "grid grid-cols-2 gap-2", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsxs(
+        "button",
+        {
+          type: "button",
+          onClick: () => void handleDownloadBackup(),
+          className: "min-h-[42px] px-3 py-2 rounded-2xl text-xs font-semibold clay-btn-teal text-white flex items-center justify-center gap-1.5",
+          children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx(Download, { size: 14 }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Export Backup" })
+          ]
+        }
+      ),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs(
+        "button",
+        {
+          type: "button",
+          onClick: () => void handleCopyBackup(),
+          className: "min-h-[42px] px-3 py-2 rounded-2xl text-xs font-semibold clay-btn-soft text-[#1F1B18] dark:text-[#F4EEE6] flex items-center justify-center gap-1.5",
+          children: [
+            copiedBackup ? /* @__PURE__ */ jsxRuntimeExports.jsx(Check, { size: 14 }) : /* @__PURE__ */ jsxRuntimeExports.jsx(Copy, { size: 14 }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: copiedBackup ? "Copied JSON" : "Copy Backup" })
+          ]
+        }
+      ),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs(
+        "button",
+        {
+          type: "button",
+          onClick: () => void handleRestoreButton(),
+          className: "min-h-[42px] px-3 py-2 rounded-2xl text-xs font-semibold clay-btn-soft text-[#1F1B18] dark:text-[#F4EEE6] flex items-center justify-center gap-1.5",
+          children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx(FileUp, { size: 14 }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: "Restore File" })
+          ]
+        }
+      ),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs(
+        "button",
+        {
+          type: "button",
+          onClick: () => {
+            if (!showPasteBox) {
+              haptics.light();
+              setShowPasteBox(true);
+              setIsError(false);
+              setStatusMessage("Paste your copied backup JSON below and tap Restore Now.");
+            } else {
+              void handlePasteRestore();
+            }
+          },
+          className: "min-h-[42px] px-3 py-2 rounded-2xl text-xs font-semibold clay-btn-soft text-[#1F1B18] dark:text-[#F4EEE6] flex items-center justify-center gap-1.5",
+          children: [
+            /* @__PURE__ */ jsxRuntimeExports.jsx(ClipboardPaste, { size: 14 }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: showPasteBox ? "Restore Now" : "Paste Backup" })
+          ]
+        }
+      )
+    ] }),
+    /* @__PURE__ */ jsxRuntimeExports.jsx(
+      "input",
+      {
+        ref: fileInputRef,
+        type: "file",
+        accept: ".json,application/json,text/plain",
+        onChange: handleFileChange,
+        className: "hidden"
+      }
+    ),
+    showPasteBox && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "space-y-2 pt-1", children: [
+      /* @__PURE__ */ jsxRuntimeExports.jsx(
+        "textarea",
+        {
+          value: pasteText,
+          onChange: (e) => setPasteText(e.target.value),
+          placeholder: 'Paste your JARVIS backup JSON here (starts with {"app": "JARVIS_AI_ASSISTANT"...})',
+          rows: 4,
+          className: "w-full rounded-2xl clay-inset px-3 py-2.5 text-xs font-mono text-[#1F1B18] dark:text-[#F4EEE6] placeholder:text-[#8A8075] focus:outline-none"
+        }
+      ),
+      /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center justify-end gap-2", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx(
+          "button",
+          {
+            type: "button",
+            onClick: () => {
+              setShowPasteBox(false);
+              setPasteText("");
+              setStatusMessage(null);
+            },
+            className: "px-3 py-1.5 rounded-xl text-xs font-semibold clay-btn-soft text-[#6B6259] dark:text-[#A89C8E]",
+            children: "Cancel"
+          }
+        ),
+        /* @__PURE__ */ jsxRuntimeExports.jsx(
+          "button",
+          {
+            type: "button",
+            onClick: () => void handlePasteRestore(),
+            className: "px-3.5 py-1.5 rounded-xl text-xs font-semibold clay-btn-teal text-white",
+            children: "Restore Now"
+          }
+        )
+      ] })
+    ] }),
+    statusMessage && /* @__PURE__ */ jsxRuntimeExports.jsxs(
+      "div",
+      {
+        className: `rounded-2xl px-3 py-2 text-xs flex items-center gap-2 ${isError ? "bg-[#C95238]/12 text-[#B8432A] dark:text-[#F28C74]" : "clay-inset text-[#2C6769] dark:text-[#63BEB9]"}`,
+        children: [
+          isError ? /* @__PURE__ */ jsxRuntimeExports.jsx(CircleAlert, { size: 14, className: "shrink-0" }) : /* @__PURE__ */ jsxRuntimeExports.jsx(Check, { size: 14, className: "shrink-0" }),
+          /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "leading-snug", children: statusMessage })
+        ]
+      }
+    )
+  ] });
+};
 const TARGET_INPUT_RATE = 16e3;
 const OUTPUT_SAMPLE_RATE = 24e3;
 const HANGOVER_MS = 520;
@@ -26930,7 +28488,16 @@ async function streamChat(options) {
       await streamChatDirect(customKey, { ...options, language: effectiveLanguage });
       return;
     } catch (err) {
-      throw wrapChatError(err);
+      const wrapped = wrapChatError(err);
+      if (wrapped.name !== "AbortError") {
+        recordDiagnosticEvent({
+          category: "api_error",
+          source: "streamChatDirect",
+          message: wrapped.message,
+          details: wrapped instanceof ChatApiError && wrapped.status ? { status: wrapped.status } : void 0
+        });
+      }
+      throw wrapped;
     }
   }
   let emittedAnyOutput = false;
@@ -27066,6 +28633,12 @@ async function streamChat(options) {
       return "ok";
     } catch (err) {
       if (timedOut && !((_a2 = options.signal) == null ? void 0 : _a2.aborted)) {
+        recordDiagnosticEvent({
+          category: "timeout_error",
+          source: "streamChat",
+          message: "Chat stream connection timed out (35s watchdog).",
+          details: { status: 504 }
+        });
         throw new ChatApiError("Connection timed out. Please try again.", 504);
       }
       throw wrapChatError(err);
@@ -27109,11 +28682,24 @@ async function streamChat(options) {
           continue;
         }
       }
-      throw wrapChatError(err);
+      const wrapped = wrapChatError(err);
+      recordDiagnosticEvent({
+        category: wrapped instanceof ChatApiError && wrapped.status === 504 ? "timeout_error" : "api_error",
+        source: "streamChat",
+        message: wrapped.message,
+        details: wrapped instanceof ChatApiError && wrapped.status ? { status: wrapped.status } : void 0
+      });
+      throw wrapped;
     }
   }
   if (fallbackToDirect) {
     if (!customKey) {
+      recordDiagnosticEvent({
+        category: "api_error",
+        source: "streamChat",
+        message: "Backend /api/chat route not found (404) and no custom Gemini API key is configured.",
+        details: { status: 404 }
+      });
       throw new ChatApiError(
         "Backend /api/chat route not found (404). Add your Gemini API key in Settings to enable direct chat.",
         404
@@ -27123,11 +28709,27 @@ async function streamChat(options) {
       await streamChatDirect(customKey, { ...options, language: effectiveLanguage });
       return;
     } catch (err) {
-      throw wrapChatError(err);
+      const wrapped = wrapChatError(err);
+      if (wrapped.name !== "AbortError") {
+        recordDiagnosticEvent({
+          category: "api_error",
+          source: "streamChatDirect.fallback",
+          message: wrapped.message,
+          details: wrapped instanceof ChatApiError && wrapped.status ? { status: wrapped.status } : void 0
+        });
+      }
+      throw wrapped;
     }
   }
   if (lastErr) {
-    throw wrapChatError(lastErr);
+    const wrapped = wrapChatError(lastErr);
+    recordDiagnosticEvent({
+      category: "api_error",
+      source: "streamChat",
+      message: wrapped.message,
+      details: wrapped instanceof ChatApiError && wrapped.status ? { status: wrapped.status } : void 0
+    });
+    throw wrapped;
   }
 }
 async function extractLearnedMemories(params) {
@@ -30394,6 +31996,11 @@ function useSpeechDictation({ onInterim, onFinal, onError }) {
           void setNativeAudioFocusAndCommMode({ active: false });
           const errMsg = event.errorMessage || "";
           if (errMsg === "not-allowed") {
+            recordDiagnosticEvent({
+              category: "audio_mic_error",
+              source: "nativeDictation",
+              message: "Microphone permission denied on Android native dictation."
+            });
             (_b2 = onErrorRef.current) == null ? void 0 : _b2.call(
               onErrorRef,
               "Microphone permission denied. Please allow mic access in Android settings."
@@ -30401,6 +32008,11 @@ function useSpeechDictation({ onInterim, onFinal, onError }) {
           } else if (errMsg === "no-speech") {
             commitPendingTranscript();
           } else if (errMsg && errMsg !== "aborted") {
+            recordDiagnosticEvent({
+              category: "speech_error",
+              source: "nativeDictation",
+              message: `Native speech recognition error: ${errMsg}`
+            });
             commitPendingTranscript();
             if (!hasDispatchedRef.current) {
               (_c2 = onErrorRef.current) == null ? void 0 : _c2.call(onErrorRef, `Voice input error: ${errMsg}`);
@@ -30425,6 +32037,11 @@ function useSpeechDictation({ onInterim, onFinal, onError }) {
           isListeningRef.current = false;
           setIsListening(false);
           void setNativeAudioFocusAndCommMode({ active: false });
+          recordDiagnosticEvent({
+            category: "speech_error",
+            source: "startNativeDictation",
+            message: res.message || "Unable to start native speech dictation."
+          });
           if (SpeechRec) {
             (_a2 = onErrorRef.current) == null ? void 0 : _a2.call(onErrorRef, res.message || "Unable to start native voice input.");
           } else {
@@ -30516,6 +32133,11 @@ function useSpeechDictation({ onInterim, onFinal, onError }) {
       setIsListening(false);
       void setNativeAudioFocusAndCommMode({ active: false });
       if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+        recordDiagnosticEvent({
+          category: "audio_mic_error",
+          source: "SpeechRecognition",
+          message: `Microphone/speech permission denied (${event.error}).`
+        });
         (_a2 = onErrorRef.current) == null ? void 0 : _a2.call(
           onErrorRef,
           "Microphone permission denied. Please allow mic access in your browser or Android settings."
@@ -30523,6 +32145,11 @@ function useSpeechDictation({ onInterim, onFinal, onError }) {
       } else if (event.error === "no-speech") {
         commitPendingTranscript();
       } else if (event.error && event.error !== "aborted") {
+        recordDiagnosticEvent({
+          category: event.error === "audio-capture" ? "audio_mic_error" : "speech_error",
+          source: "SpeechRecognition",
+          message: `Web SpeechRecognition error: ${event.error}`
+        });
         commitPendingTranscript();
         if (!hasDispatchedRef.current) {
           (_b2 = onErrorRef.current) == null ? void 0 : _b2.call(onErrorRef, `Voice input error: ${event.error}`);
@@ -30538,7 +32165,12 @@ function useSpeechDictation({ onInterim, onFinal, onError }) {
     };
     try {
       recognition.start();
-    } catch {
+    } catch (err) {
+      recordDiagnosticEvent({
+        category: "speech_error",
+        source: "SpeechRecognition.start",
+        message: err instanceof Error ? err.message : "Failed to start Web SpeechRecognition."
+      });
       isListeningRef.current = false;
       setIsListening(false);
       void setNativeAudioFocusAndCommMode({ active: false });
@@ -30570,7 +32202,7 @@ function useSpeechDictation({ onInterim, onFinal, onError }) {
   return { isListening, isSupported, start, stop, toggle };
 }
 const App$1 = registerPlugin("App", {
-  web: () => __vitePreload(() => import("./web-Dr7l3aTL.js"), true ? __vite__mapDeps([6,2,3,4,5]) : void 0).then((m) => new m.AppWeb())
+  web: () => __vitePreload(() => import("./web-C5zrR_N7.js"), true ? __vite__mapDeps([6,2,3,4,5]) : void 0).then((m) => new m.AppWeb())
 });
 var Style;
 (function(Style2) {
@@ -30586,7 +32218,7 @@ var Animation;
 })(Animation || (Animation = {}));
 const StatusBar = registerPlugin("StatusBar");
 const SplashScreen = registerPlugin("SplashScreen", {
-  web: () => __vitePreload(() => import("./web-DVToRwUB.js"), true ? __vite__mapDeps([7,2,3,4,5]) : void 0).then((m) => new m.SplashScreenWeb())
+  web: () => __vitePreload(() => import("./web-Co3oFlBK.js"), true ? __vite__mapDeps([7,2,3,4,5]) : void 0).then((m) => new m.SplashScreenWeb())
 });
 const INTRO_SKIP_RELOAD_SESSION_KEY = "jarvis_skip_intro_on_restore_reload";
 function useNativeAndroid({
@@ -35337,14 +36969,14 @@ const DesktopTelemetryPanel = React.memo(
 );
 DesktopTelemetryPanel.displayName = "DesktopTelemetryPanel";
 const LazyLiveVoiceMode = reactExports.lazy(
-  () => __vitePreload(() => import("./LiveVoiceMode-b8MVmH50.js"), true ? __vite__mapDeps([8,2,4,3,5]) : void 0).then((m) => ({ default: m.LiveVoiceMode }))
+  () => __vitePreload(() => import("./LiveVoiceMode-BAEd2dZH.js"), true ? __vite__mapDeps([8,2,4,3,5]) : void 0).then((m) => ({ default: m.LiveVoiceMode }))
 );
 const LazyLiveVisionMode = reactExports.lazy(
-  () => __vitePreload(() => import("./LiveVisionMode-CcJ5KHRR.js"), true ? __vite__mapDeps([9,2,4,3,5]) : void 0).then((m) => ({ default: m.LiveVisionMode }))
+  () => __vitePreload(() => import("./LiveVisionMode-CGBp9Y9M.js"), true ? __vite__mapDeps([9,2,4,3,5]) : void 0).then((m) => ({ default: m.LiveVisionMode }))
 );
-const LazySettingsSheetContent = reactExports.lazy(() => __vitePreload(() => import("./SettingsSheetContent-C5yPdlNo.js"), true ? __vite__mapDeps([10,2,4,3,5]) : void 0));
+const LazySettingsSheetContent = reactExports.lazy(() => __vitePreload(() => import("./SettingsSheetContent-BzZw7O2I.js"), true ? __vite__mapDeps([10,2,4,3,5]) : void 0));
 const LazyGoogleContactsSheet = reactExports.lazy(
-  () => __vitePreload(() => import("./GoogleContactsSheet-6eS1jicx.js"), true ? __vite__mapDeps([11,2,0,1,3,4,5]) : void 0).then((m) => ({ default: m.GoogleContactsSheet }))
+  () => __vitePreload(() => import("./GoogleContactsSheet-Jw__RxVw.js"), true ? __vite__mapDeps([11,2,0,1,3,4,5]) : void 0).then((m) => ({ default: m.GoogleContactsSheet }))
 );
 const STORAGE_MESSAGES_KEY = "jarvis_messages_v2";
 const STORAGE_SETTINGS_KEY = "jarvis_settings_v5";
@@ -35495,6 +37127,14 @@ class AppErrorBoundary extends reactExports.Component {
   static getDerivedStateFromError() {
     return { hasError: true };
   }
+  componentDidCatch(error, info) {
+    recordDiagnosticEvent({
+      category: "runtime_error",
+      source: "ReactErrorBoundary",
+      message: (error == null ? void 0 : error.message) || "Unhandled React render crash",
+      stack: [error == null ? void 0 : error.stack, info == null ? void 0 : info.componentStack].filter(Boolean).join("\n")
+    });
+  }
   render() {
     if (this.state.hasError) {
       return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "min-h-[100dvh] cotton-canvas text-[#1F1B18] dark:text-[#F4EEE6] flex flex-col items-center justify-center p-6 text-center", children: [
@@ -35572,6 +37212,13 @@ function JarvisShell() {
   const abortControllerRef = reactExports.useRef(null);
   const touchStartRef = reactExports.useRef(null);
   reactExports.useEffect(() => installGlobalButtonHaptics(), []);
+  reactExports.useEffect(() => {
+    setDiagnosticViewContext({
+      viewportMode: viewport.isCommandCenterShell ? "desktop" : "mobile",
+      activePane,
+      overlay
+    });
+  }, [viewport.isCommandCenterShell, activePane, overlay]);
   reactExports.useEffect(() => {
     navigationGuidesRef.current = navigationGuides;
   }, [navigationGuides]);
@@ -36504,6 +38151,14 @@ function JarvisShell() {
           haptics.error();
           const apiErr = err instanceof ChatApiError ? err : null;
           const errMessage = (err == null ? void 0 : err.message) || "Unable to reach JARVIS right now.";
+          if (!apiErr) {
+            recordDiagnosticEvent({
+              category: "runtime_error",
+              source: "executeAssistantTurn",
+              message: errMessage,
+              stack: err instanceof Error ? err.stack : void 0
+            });
+          }
           const isRateLimited = !accumulatedText && ((apiErr == null ? void 0 : apiErr.status) === 429 || errMessage.includes("429") || errMessage.toLowerCase().includes("rate limit"));
           const retryAfterSeconds = isRateLimited ? (apiErr == null ? void 0 : apiErr.retryAfterSeconds) ?? 15 : void 0;
           setMessages(
@@ -36646,6 +38301,32 @@ function JarvisShell() {
       setActivePane("chat");
     },
     [closeOverlay]
+  );
+  const handlePostDiagnosticToChat = reactExports.useCallback(
+    (reportMarkdown, userQuery) => {
+      if (!reportMarkdown.trim()) return;
+      const now = Date.now();
+      setMessages((prev) => {
+        const additions = [];
+        if (userQuery == null ? void 0 : userQuery.trim()) {
+          additions.push({
+            id: createId(),
+            role: "user",
+            text: userQuery.trim(),
+            timestamp: now
+          });
+        }
+        additions.push({
+          id: createId(),
+          role: "ai",
+          text: reportMarkdown.trim(),
+          timestamp: now + 1
+        });
+        return [...prev, ...additions];
+      });
+      showMemoryToast("Full diagnostic report saved to Chat");
+    },
+    [showMemoryToast]
   );
   const handleOpenContactsBlank = reactExports.useCallback(() => handleOpenContacts(), [handleOpenContacts]);
   const handleOpenHistory = reactExports.useCallback(() => openOverlay("history"), [openOverlay]);
@@ -37489,6 +39170,7 @@ function JarvisShell() {
                     onScheduleTimer: handleScheduleTimer,
                     onOpenSettings: handleOpenSettings,
                     onOpenContacts: viewport.isCommandCenterShell ? void 0 : handleOpenContacts,
+                    onPostDiagnosticToChat: handlePostDiagnosticToChat,
                     onClose: closeOverlay,
                     onEndCall: handleEndLiveVoice,
                     onSwitchToCamera: handleSwitchVoiceToCamera
@@ -37666,11 +39348,17 @@ function JarvisShell() {
 function App() {
   return /* @__PURE__ */ jsxRuntimeExports.jsx(MotionConfig, { reducedMotion: "user", children: /* @__PURE__ */ jsxRuntimeExports.jsx(AppErrorBoundary, { children: /* @__PURE__ */ jsxRuntimeExports.jsx(JarvisShell, {}) }) });
 }
+installGlobalDiagnosticListeners();
 if (!isNativeApp()) {
   registerSW({
     immediate: true,
     onRegisterError(error) {
       console.warn("PWA service worker registration skipped:", error);
+      recordDiagnosticEvent({
+        category: "webview_error",
+        source: "pwa.registerSW",
+        message: error instanceof Error ? error.message : String(error)
+      });
     }
   });
 } else if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
@@ -37681,69 +39369,71 @@ clientExports.createRoot(document.getElementById("root")).render(
   /* @__PURE__ */ jsxRuntimeExports.jsx(reactExports.StrictMode, { children: /* @__PURE__ */ jsxRuntimeExports.jsx(App, {}) })
 );
 export {
-  getNativePermissionsStatus as $,
-  transliterateIndicTranscriptToRoman as A,
-  getCustomApiKey as B,
-  connectDirectLiveSession as C,
-  resolveWsUrl as D,
-  playWakeAcknowledgementTone as E,
-  subscribeNativeAudioStream as F,
-  subscribeNativeBackgroundCommands as G,
-  subscribeNativeScreenFrames as H,
-  subscribeNativeScreenShareState as I,
-  getAutoScreenVisionEnabled as J,
-  checkNativeAccessibilityEnabled as K,
+  setCustomApiKey as $,
+  selectBestSpeechTranscript as A,
+  transliterateIndicTranscriptToRoman as B,
+  recordDiagnosticEvent as C,
+  getCustomApiKey as D,
+  connectDirectLiveSession as E,
+  resolveWsUrl as F,
+  playWakeAcknowledgementTone as G,
+  subscribeNativeAudioStream as H,
+  subscribeNativeBackgroundCommands as I,
+  subscribeNativeScreenFrames as J,
+  subscribeNativeScreenShareState as K,
   LiveAudioEngine as L,
-  EASE_OUT_EXPO as M,
-  JarvisMark as N,
-  formatActionDisplayLabel as O,
-  streamChat as P,
-  getPiperEngineSnapshot as Q,
-  subscribePiperEngine as R,
+  getAutoScreenVisionEnabled as M,
+  checkNativeAccessibilityEnabled as N,
+  EASE_OUT_EXPO as O,
+  JarvisMark as P,
+  formatActionDisplayLabel as Q,
+  streamChat as R,
   SPRING_SNAPPY as S,
-  checkPiperModelCached as T,
-  downloadPiperVoiceModel as U,
-  removeCachedPiperVoiceModel as V,
-  reactDomExports as W,
-  EASE_FLUID as X,
-  MEMORY_CATEGORY_LABELS as Y,
-  setCustomApiKey as Z,
-  clearCustomApiKey as _,
+  getPiperEngineSnapshot as T,
+  subscribePiperEngine as U,
+  checkPiperModelCached as V,
+  downloadPiperVoiceModel as W,
+  removeCachedPiperVoiceModel as X,
+  reactDomExports as Y,
+  EASE_FLUID as Z,
+  MEMORY_CATEGORY_LABELS as _,
   setNativeReplyAudioDucking as a,
-  openNativeAccessibilitySettings as a0,
-  openNativeOverlaySettings as a1,
-  openNativeWriteSettingsPermission as a2,
-  requestNativeUnrestrictedBattery as a3,
-  openNativeOemAutoStartSettings as a4,
-  setAutoScreenVisionEnabled as a5,
-  isAndroidDevice as a6,
-  getBridgeUrl as a7,
-  getBridgeToken as a8,
-  testLocalBridgeHealth as a9,
-  DEFAULT_LOCAL_BRIDGE_URL as aa,
-  __vitePreload as ab,
-  setBridgeUrl as ac,
-  setBridgeToken as ad,
-  normalizeBridgeUrl as ae,
-  getHapticsIntensity as af,
-  PWAInstallButton as ag,
-  ASSISTANT_LANGUAGE_META as ah,
-  ALLOWED_ASSISTANT_LANGUAGES as ai,
-  getHapticsIntensityLabel as aj,
-  DataBackupRestoreCard as ak,
-  setHapticsIntensity as al,
-  getStoredContactAliases as am,
-  rankContactsForQuery as an,
-  MobileBottomSheet as ao,
-  getAliasesForContact as ap,
-  removeContactAlias as aq,
-  requestNativeContactsPermission as ar,
-  listNativePhonebookContacts as as,
-  learnContactAlias as at,
-  findLearnedContactAlias as au,
-  searchNativePhonebookContacts as av,
-  evaluateContactResolution as aw,
-  WebPlugin as ax,
+  clearCustomApiKey as a0,
+  getNativePermissionsStatus as a1,
+  openNativeAccessibilitySettings as a2,
+  openNativeOverlaySettings as a3,
+  openNativeWriteSettingsPermission as a4,
+  requestNativeUnrestrictedBattery as a5,
+  openNativeOemAutoStartSettings as a6,
+  setAutoScreenVisionEnabled as a7,
+  isAndroidDevice as a8,
+  getBridgeUrl as a9,
+  getBridgeToken as aa,
+  testLocalBridgeHealth as ab,
+  DEFAULT_LOCAL_BRIDGE_URL as ac,
+  __vitePreload as ad,
+  setBridgeUrl as ae,
+  setBridgeToken as af,
+  normalizeBridgeUrl as ag,
+  getHapticsIntensity as ah,
+  PWAInstallButton as ai,
+  ASSISTANT_LANGUAGE_META as aj,
+  ALLOWED_ASSISTANT_LANGUAGES as ak,
+  getHapticsIntensityLabel as al,
+  DataBackupRestoreCard as am,
+  setHapticsIntensity as an,
+  getStoredContactAliases as ao,
+  rankContactsForQuery as ap,
+  MobileBottomSheet as aq,
+  getAliasesForContact as ar,
+  removeContactAlias as as,
+  requestNativeContactsPermission as at,
+  listNativePhonebookContacts as au,
+  learnContactAlias as av,
+  findLearnedContactAlias as aw,
+  searchNativePhonebookContacts as ax,
+  evaluateContactResolution as ay,
+  WebPlugin as az,
   stopNativeScreenShare as b,
   startNativeScreenShare as c,
   isAffirmativeConfirmationUtterance as d,
@@ -37756,17 +39446,17 @@ export {
   isCoherentVoiceCommand as k,
   executeAutomationAction as l,
   isSafeNativeLaunchUri as m,
-  stopSpokenReply as n,
-  setNativeAudioFocusAndCommMode as o,
-  setNativeHandsFreeBackgroundService as p,
-  shouldAcceptBackgroundUtterance as q,
-  detectLanguageSwitchCommand as r,
+  formatVerifiedDiagnosticReportMarkdown as n,
+  stopSpokenReply as o,
+  setNativeAudioFocusAndCommMode as p,
+  setNativeHandsFreeBackgroundService as q,
+  shouldAcceptBackgroundUtterance as r,
   subscribeAssistantLanguage as s,
-  setLockedAssistantLanguage as t,
-  formatAcousticVerifyTag as u,
-  getSpeechRecognitionLocale as v,
-  createStreamingSpeechSession as w,
-  getLockedAssistantLanguage as x,
-  speakReply as y,
-  selectBestSpeechTranscript as z
+  detectLanguageSwitchCommand as t,
+  setLockedAssistantLanguage as u,
+  formatAcousticVerifyTag as v,
+  getSpeechRecognitionLocale as w,
+  createStreamingSpeechSession as x,
+  getLockedAssistantLanguage as y,
+  speakReply as z
 };

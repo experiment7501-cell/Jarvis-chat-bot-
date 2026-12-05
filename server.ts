@@ -20,6 +20,11 @@ import {
   buildJarvisTtsStylePrompt,
   normalizeAssistantLanguage,
 } from './src/lib/assistantPersonality';
+import {
+  inspectProjectTree,
+  readCodeSlice,
+  searchProjectCode,
+} from './src/lib/serverReadOnlyInspector';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -758,10 +763,70 @@ const automationToolDeclarations: FunctionDeclaration[] = [
       required: ['language'],
     },
   },
+  {
+    name: 'get_self_diagnostics',
+    description:
+      'STRICTLY READ-ONLY: Returns JARVIS’s live runtime error ring buffer (deduplicated crashes, API/tool/audio/WebView errors), active capability blockers (platform, PC Bridge health/latency, mic/camera/Android permissions, offline Piper voice pack, storage), and the embedded JARVIS architecture blueprint. ALWAYS call this FIRST whenever the user asks about JARVIS’s own health, bugs, failures, limitations, architecture, or recommended upgrades.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        include_blueprint: {
+          type: Type.BOOLEAN,
+          description: 'Whether to include the compact embedded architecture blueprint and tool manifest (default true).',
+        },
+        event_limit: {
+          type: Type.NUMBER,
+          description: 'Max recent deduplicated diagnostic error entries to return (1-100, default 30).',
+        },
+      },
+    },
+  },
+  {
+    name: 'inspect_own_codebase',
+    description:
+      'STRICTLY READ-ONLY: Audits JARVIS’s own source code on demand (ZERO write/patch/delete capability; secrets, .env, keys, node_modules, .git, build artifacts, and binaries are hard-blocked). Supports operation "tree" (directory listing), "search" (safe text/regex search, max 25 matches), or "read_slice" (exact numbered lines, max 150 lines per request). Automatically falls back to embedded blueprint + logs if live source reading is offline.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        operation: {
+          type: Type.STRING,
+          description: 'Must be one of: "tree", "search", or "read_slice".',
+        },
+        subpath: {
+          type: Type.STRING,
+          description: 'For operation="tree": optional relative directory inside project root (e.g. "src/components").',
+        },
+        query: {
+          type: Type.STRING,
+          description: 'For operation="search": text or regex query to find across project source files.',
+        },
+        max_results: {
+          type: Type.NUMBER,
+          description: 'For operation="search": max matches to return (1-25, default 25).',
+        },
+        file_path: {
+          type: Type.STRING,
+          description: 'For operation="read_slice": relative source file path inside project root (e.g. "src/App.tsx").',
+        },
+        start_line: {
+          type: Type.NUMBER,
+          description: 'For operation="read_slice": 1-based starting line number.',
+        },
+        end_line: {
+          type: Type.NUMBER,
+          description: 'For operation="read_slice": 1-based ending line number (hard-capped to start_line + 149).',
+        },
+      },
+      required: ['operation'],
+    },
+  },
 ];
 
 const languageOnlyToolDeclarations: FunctionDeclaration[] = automationToolDeclarations.filter(
-  (t) => t.name === 'set_assistant_language'
+  (t) =>
+    t.name === 'set_assistant_language' ||
+    t.name === 'get_self_diagnostics' ||
+    t.name === 'inspect_own_codebase'
 );
 
 function parseInnerApiMessage(raw: string): string {
@@ -1002,7 +1067,57 @@ async function startServer() {
       ok: true,
       apiConfigured: serverKeyConfigured || Boolean(headerKey),
       serverKeyConfigured,
+      selfInspectAvailable: !isProd && fs.existsSync(path.join(__dirname, 'src')),
     });
+  });
+
+  // Strictly READ-ONLY local dev codebase inspection fallback (zero writes, sandboxed to project root)
+  const ensureLocalDevInspectAllowed = (req: express.Request, res: express.Response): boolean => {
+    if (isProd || !fs.existsSync(path.join(__dirname, 'src'))) {
+      res.status(403).json({
+        ok: false,
+        error: 'Local dev codebase inspection is disabled in production builds. Use Local PC Bridge when available.',
+      });
+      return false;
+    }
+    const origin = req.headers.origin;
+    const hostHeader =
+      (typeof req.headers['x-forwarded-host'] === 'string' && req.headers['x-forwarded-host']) ||
+      req.headers.host;
+    if (origin && !isAllowedOrigin(origin, hostHeader)) {
+      res.status(403).json({ ok: false, error: 'Cross-origin codebase inspection is forbidden.' });
+      return false;
+    }
+    return true;
+  };
+
+  app.post('/api/self-inspect/tree', (req, res) => {
+    if (!ensureLocalDevInspectAllowed(req, res)) return;
+    const subpath = typeof req.body?.subpath === 'string' ? req.body.subpath : '';
+    const result = inspectProjectTree(__dirname, subpath);
+    res.status(result.ok ? 200 : 400).json(result);
+  });
+
+  app.post('/api/self-inspect/search', (req, res) => {
+    if (!ensureLocalDevInspectAllowed(req, res)) return;
+    const query = typeof req.body?.query === 'string' ? req.body.query : '';
+    const maxResults = Number(req.body?.max_results ?? req.body?.maxResults ?? 25);
+    const result = searchProjectCode(__dirname, query, maxResults);
+    res.status(result.ok ? 200 : 400).json(result);
+  });
+
+  app.post('/api/self-inspect/slice', (req, res) => {
+    if (!ensureLocalDevInspectAllowed(req, res)) return;
+    const filePath =
+      typeof req.body?.file_path === 'string'
+        ? req.body.file_path
+        : typeof req.body?.filePath === 'string'
+          ? req.body.filePath
+          : '';
+    const startLine = Number(req.body?.start_line ?? req.body?.startLine ?? 1);
+    const endLine = Number(req.body?.end_line ?? req.body?.endLine ?? 120);
+    const result = readCodeSlice(__dirname, filePath, startLine, endLine);
+    res.status(result.ok ? 200 : 400).json(result);
   });
 
   // Streaming Chat endpoint (SSE) with gemini-4-hydrogen primary + gemini-3.1-flash-lite failover

@@ -1,5 +1,5 @@
 import { r as reactExports, j as jsxRuntimeExports, m as motion, A as AnimatePresence } from "./vendor-motion-DP5w9-55.js";
-import { i as isNativeApp, l as executeAutomationAction, B as getCustomApiKey, x as getLockedAssistantLanguage, C as connectDirectLiveSession, h as haptics, D as resolveWsUrl, L as LiveAudioEngine, M as EASE_OUT_EXPO, S as SPRING_SNAPPY, r as detectLanguageSwitchCommand, t as setLockedAssistantLanguage } from "./index-6euHmRAY.js";
+import { i as isNativeApp, l as executeAutomationAction, D as getCustomApiKey, y as getLockedAssistantLanguage, E as connectDirectLiveSession, C as recordDiagnosticEvent, h as haptics, F as resolveWsUrl, L as LiveAudioEngine, O as EASE_OUT_EXPO, S as SPRING_SNAPPY, t as detectLanguageSwitchCommand, u as setLockedAssistantLanguage } from "./index-CZWqUD1i.js";
 import { X, a3 as EyeOff, a4 as Flashlight, a5 as FlashlightOff, n as SwitchCamera, o as RotateCcw, M as MicOff, f as Mic, a2 as PhoneOff, a6 as Aperture } from "./vendor-icons-DLIY_j40.js";
 import "./vendor-genai-CH9seXaF.js";
 import "./vendor-markdown-Ck1ooA-F.js";
@@ -469,6 +469,11 @@ const LiveVisionMode = ({
             openLiveConnection(true);
           }, delayMs);
         } else {
+          recordDiagnosticEvent({
+            category: "api_error",
+            source: "LiveVisionMode.reconnect",
+            message: fallbackReason
+          });
           setStatus("error");
           setErrorMsg(fallbackReason);
           haptics.error();
@@ -560,6 +565,11 @@ const LiveVisionMode = ({
               const reason = msg || "Live camera session failed.";
               if (isFatalLiveReason(reason)) {
                 receivedFatalError = true;
+                recordDiagnosticEvent({
+                  category: "api_error",
+                  source: "LiveVisionMode.direct",
+                  message: reason
+                });
                 setStatus("error");
                 setErrorMsg(reason);
                 haptics.error();
@@ -574,6 +584,11 @@ const LiveVisionMode = ({
               sessionReadyRef.current = false;
               if (reason && isFatalLiveReason(reason)) {
                 receivedFatalError = true;
+                recordDiagnosticEvent({
+                  category: "api_error",
+                  source: "LiveVisionMode.directClose",
+                  message: reason
+                });
                 setStatus("error");
                 setErrorMsg(reason);
                 haptics.error();
@@ -595,6 +610,11 @@ const LiveVisionMode = ({
           const reason = err instanceof Error ? err.message : "Live camera session failed.";
           if (isFatalLiveReason(reason)) {
             receivedFatalError = true;
+            recordDiagnosticEvent({
+              category: "api_error",
+              source: "LiveVisionMode.directConnect",
+              message: reason
+            });
             setStatus("error");
             setErrorMsg(reason);
             haptics.error();
@@ -653,6 +673,11 @@ const LiveVisionMode = ({
             const reason = msg.message || "Live camera session failed.";
             if (isFatalLiveReason(reason)) {
               receivedFatalError = true;
+              recordDiagnosticEvent({
+                category: "api_error",
+                source: "LiveVisionMode.ws",
+                message: reason
+              });
               setStatus("error");
               setErrorMsg(reason);
               haptics.error();
@@ -721,6 +746,12 @@ const LiveVisionMode = ({
       if (!mountedRef.current) return;
       cleanupAll();
       const message = err instanceof DOMException && err.name === "NotAllowedError" ? "Camera or microphone permission was denied. Please enable access to use Live Camera." : err instanceof Error ? err.message : "Unable to start live camera.";
+      recordDiagnosticEvent({
+        category: err instanceof DOMException && err.name === "NotAllowedError" ? "audio_mic_error" : "webview_error",
+        source: "LiveVisionMode.startSession",
+        message,
+        stack: err instanceof Error ? err.stack : void 0
+      });
       setStatus("error");
       setErrorMsg(message);
       haptics.error();
@@ -796,8 +827,13 @@ const LiveVisionMode = ({
       try {
         await startCameraFeed(previousMode, { isSwitch: false });
         showCameraNotice("Only one camera available or lens busy", 2600);
-      } catch {
+      } catch (restoreErr) {
         if (mountedRef.current) {
+          recordDiagnosticEvent({
+            category: "webview_error",
+            source: "LiveVisionMode.flipCamera",
+            message: restoreErr instanceof Error ? restoreErr.message : "Unable to switch or restore camera lens."
+          });
           setStatus("error");
           setErrorMsg("Unable to switch camera on this device. Tap Retry to restart the camera.");
         }

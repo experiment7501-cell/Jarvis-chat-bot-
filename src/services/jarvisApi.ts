@@ -11,6 +11,7 @@ import {
   getLockedAssistantLanguage,
 } from '../lib/assistantPersonality';
 import { setNativeReplyAudioDucking } from '../lib/automationBridge';
+import { recordDiagnosticEvent } from '../lib/diagnosticCollector';
 
 export class ChatApiError extends Error {
   status?: number;
@@ -64,7 +65,16 @@ export async function streamChat(options: StreamChatOptions): Promise<void> {
       await streamChatDirect(customKey, { ...options, language: effectiveLanguage });
       return;
     } catch (err) {
-      throw wrapChatError(err);
+      const wrapped = wrapChatError(err);
+      if (wrapped.name !== 'AbortError') {
+        recordDiagnosticEvent({
+          category: 'api_error',
+          source: 'streamChatDirect',
+          message: wrapped.message,
+          details: wrapped instanceof ChatApiError && wrapped.status ? { status: wrapped.status } : undefined,
+        });
+      }
+      throw wrapped;
     }
   }
 
@@ -226,6 +236,12 @@ export async function streamChat(options: StreamChatOptions): Promise<void> {
       return 'ok';
     } catch (err) {
       if (timedOut && !options.signal?.aborted) {
+        recordDiagnosticEvent({
+          category: 'timeout_error',
+          source: 'streamChat',
+          message: 'Chat stream connection timed out (35s watchdog).',
+          details: { status: 504 },
+        });
         throw new ChatApiError('Connection timed out. Please try again.', 504);
       }
       throw wrapChatError(err);
@@ -278,12 +294,25 @@ export async function streamChat(options: StreamChatOptions): Promise<void> {
         }
       }
 
-      throw wrapChatError(err);
+      const wrapped = wrapChatError(err);
+      recordDiagnosticEvent({
+        category: wrapped instanceof ChatApiError && wrapped.status === 504 ? 'timeout_error' : 'api_error',
+        source: 'streamChat',
+        message: wrapped.message,
+        details: wrapped instanceof ChatApiError && wrapped.status ? { status: wrapped.status } : undefined,
+      });
+      throw wrapped;
     }
   }
 
   if (fallbackToDirect) {
     if (!customKey) {
+      recordDiagnosticEvent({
+        category: 'api_error',
+        source: 'streamChat',
+        message: 'Backend /api/chat route not found (404) and no custom Gemini API key is configured.',
+        details: { status: 404 },
+      });
       throw new ChatApiError(
         'Backend /api/chat route not found (404). Add your Gemini API key in Settings to enable direct chat.',
         404
@@ -293,12 +322,28 @@ export async function streamChat(options: StreamChatOptions): Promise<void> {
       await streamChatDirect(customKey, { ...options, language: effectiveLanguage });
       return;
     } catch (err) {
-      throw wrapChatError(err);
+      const wrapped = wrapChatError(err);
+      if (wrapped.name !== 'AbortError') {
+        recordDiagnosticEvent({
+          category: 'api_error',
+          source: 'streamChatDirect.fallback',
+          message: wrapped.message,
+          details: wrapped instanceof ChatApiError && wrapped.status ? { status: wrapped.status } : undefined,
+        });
+      }
+      throw wrapped;
     }
   }
 
   if (lastErr) {
-    throw wrapChatError(lastErr);
+    const wrapped = wrapChatError(lastErr);
+    recordDiagnosticEvent({
+      category: 'api_error',
+      source: 'streamChat',
+      message: wrapped.message,
+      details: wrapped instanceof ChatApiError && wrapped.status ? { status: wrapped.status } : undefined,
+    });
+    throw wrapped;
   }
 }
 

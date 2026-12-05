@@ -24,6 +24,7 @@ import {
   setLockedAssistantLanguage,
 } from '../lib/assistantPersonality';
 import { EASE_OUT_EXPO, SPRING_SNAPPY } from '../lib/motion';
+import { recordDiagnosticEvent } from '../lib/diagnosticCollector';
 
 interface LiveVisionModeProps {
   memoryContext?: string;
@@ -625,6 +626,11 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({
             openLiveConnection(true);
           }, delayMs);
         } else {
+          recordDiagnosticEvent({
+            category: 'api_error',
+            source: 'LiveVisionMode.reconnect',
+            message: fallbackReason,
+          });
           setStatus('error');
           setErrorMsg(fallbackReason);
           haptics.error();
@@ -719,6 +725,11 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({
               const reason = msg || 'Live camera session failed.';
               if (isFatalLiveReason(reason)) {
                 receivedFatalError = true;
+                recordDiagnosticEvent({
+                  category: 'api_error',
+                  source: 'LiveVisionMode.direct',
+                  message: reason,
+                });
                 setStatus('error');
                 setErrorMsg(reason);
                 haptics.error();
@@ -733,6 +744,11 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({
               sessionReadyRef.current = false;
               if (reason && isFatalLiveReason(reason)) {
                 receivedFatalError = true;
+                recordDiagnosticEvent({
+                  category: 'api_error',
+                  source: 'LiveVisionMode.directClose',
+                  message: reason,
+                });
                 setStatus('error');
                 setErrorMsg(reason);
                 haptics.error();
@@ -756,6 +772,11 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({
             const reason = err instanceof Error ? err.message : 'Live camera session failed.';
             if (isFatalLiveReason(reason)) {
               receivedFatalError = true;
+              recordDiagnosticEvent({
+                category: 'api_error',
+                source: 'LiveVisionMode.directConnect',
+                message: reason,
+              });
               setStatus('error');
               setErrorMsg(reason);
               haptics.error();
@@ -821,6 +842,11 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({
             const reason = msg.message || 'Live camera session failed.';
             if (isFatalLiveReason(reason)) {
               receivedFatalError = true;
+              recordDiagnosticEvent({
+                category: 'api_error',
+                source: 'LiveVisionMode.ws',
+                message: reason,
+              });
               setStatus('error');
               setErrorMsg(reason);
               haptics.error();
@@ -904,6 +930,15 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({
           : err instanceof Error
             ? err.message
             : 'Unable to start live camera.';
+      recordDiagnosticEvent({
+        category:
+          err instanceof DOMException && err.name === 'NotAllowedError'
+            ? 'audio_mic_error'
+            : 'webview_error',
+        source: 'LiveVisionMode.startSession',
+        message,
+        stack: err instanceof Error ? err.stack : undefined,
+      });
       setStatus('error');
       setErrorMsg(message);
       haptics.error();
@@ -987,8 +1022,16 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({
       try {
         await startCameraFeed(previousMode, { isSwitch: false });
         showCameraNotice('Only one camera available or lens busy', 2600);
-      } catch {
+      } catch (restoreErr) {
         if (mountedRef.current) {
+          recordDiagnosticEvent({
+            category: 'webview_error',
+            source: 'LiveVisionMode.flipCamera',
+            message:
+              restoreErr instanceof Error
+                ? restoreErr.message
+                : 'Unable to switch or restore camera lens.',
+          });
           setStatus('error');
           setErrorMsg('Unable to switch camera on this device. Tap Retry to restart the camera.');
         }

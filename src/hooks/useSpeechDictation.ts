@@ -12,6 +12,7 @@ import {
   selectBestSpeechTranscript,
 } from '../lib/speechConfidence';
 import { transliterateIndicTranscriptToRoman } from '../lib/indicToRomanScript';
+import { recordDiagnosticEvent } from '../lib/diagnosticCollector';
 
 export interface SpeechDictationMeta {
   confidence: number;
@@ -235,12 +236,22 @@ export function useSpeechDictation({ onInterim, onFinal, onError }: UseSpeechDic
           void setNativeAudioFocusAndCommMode({ active: false });
           const errMsg = event.errorMessage || '';
           if (errMsg === 'not-allowed') {
+            recordDiagnosticEvent({
+              category: 'audio_mic_error',
+              source: 'nativeDictation',
+              message: 'Microphone permission denied on Android native dictation.',
+            });
             onErrorRef.current?.(
               'Microphone permission denied. Please allow mic access in Android settings.'
             );
           } else if (errMsg === 'no-speech') {
             commitPendingTranscript();
           } else if (errMsg && errMsg !== 'aborted') {
+            recordDiagnosticEvent({
+              category: 'speech_error',
+              source: 'nativeDictation',
+              message: `Native speech recognition error: ${errMsg}`,
+            });
             commitPendingTranscript();
             if (!hasDispatchedRef.current) {
               onErrorRef.current?.(`Voice input error: ${errMsg}`);
@@ -265,6 +276,11 @@ export function useSpeechDictation({ onInterim, onFinal, onError }: UseSpeechDic
           isListeningRef.current = false;
           setIsListening(false);
           void setNativeAudioFocusAndCommMode({ active: false });
+          recordDiagnosticEvent({
+            category: 'speech_error',
+            source: 'startNativeDictation',
+            message: res.message || 'Unable to start native speech dictation.',
+          });
           // Fallback to Web SpeechRecognition if present
           if (SpeechRec) {
             // Re-run only web branch directly is avoided to prevent loops; surface message if not supported
@@ -376,12 +392,22 @@ export function useSpeechDictation({ onInterim, onFinal, onError }: UseSpeechDic
       setIsListening(false);
       void setNativeAudioFocusAndCommMode({ active: false });
       if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+        recordDiagnosticEvent({
+          category: 'audio_mic_error',
+          source: 'SpeechRecognition',
+          message: `Microphone/speech permission denied (${event.error}).`,
+        });
         onErrorRef.current?.(
           'Microphone permission denied. Please allow mic access in your browser or Android settings.'
         );
       } else if (event.error === 'no-speech') {
         commitPendingTranscript();
       } else if (event.error && event.error !== 'aborted') {
+        recordDiagnosticEvent({
+          category: event.error === 'audio-capture' ? 'audio_mic_error' : 'speech_error',
+          source: 'SpeechRecognition',
+          message: `Web SpeechRecognition error: ${event.error}`,
+        });
         commitPendingTranscript();
         if (!hasDispatchedRef.current) {
           onErrorRef.current?.(`Voice input error: ${event.error}`);
@@ -399,7 +425,12 @@ export function useSpeechDictation({ onInterim, onFinal, onError }: UseSpeechDic
 
     try {
       recognition.start();
-    } catch {
+    } catch (err) {
+      recordDiagnosticEvent({
+        category: 'speech_error',
+        source: 'SpeechRecognition.start',
+        message: err instanceof Error ? err.message : 'Failed to start Web SpeechRecognition.',
+      });
       isListeningRef.current = false;
       setIsListening(false);
       void setNativeAudioFocusAndCommMode({ active: false });

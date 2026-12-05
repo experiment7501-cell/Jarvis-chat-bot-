@@ -26,6 +26,15 @@ import {
   buildTelegramCandidateNames,
   rankContactsForQuery,
 } from './contactMatcher';
+import {
+  recordDiagnosticEvent,
+  registerDiagnosticBridgeProvider,
+} from './diagnosticCollector';
+import {
+  registerSelfInspectorBridgeTransport,
+  runInspectOwnCodebaseTool,
+  runSelfDiagnosticsTool,
+} from './selfInspector';
 
 export {
   clearLastRetryableAction,
@@ -1290,6 +1299,8 @@ const TIER_MAP: Record<string, AutomationTier> = {
   set_assistant_language: 'web',
   save_navigation_guide: 'web',
   get_navigation_guides: 'web',
+  get_self_diagnostics: 'web',
+  inspect_own_codebase: 'web',
 };
 
 const ACTION_DISPLAY_LABELS: Record<string, string> = {
@@ -1337,6 +1348,8 @@ const ACTION_DISPLAY_LABELS: Record<string, string> = {
   set_assistant_language: 'Updating language lock',
   save_navigation_guide: 'Saving learned navigation guide',
   get_navigation_guides: 'Recalling saved navigation guides',
+  get_self_diagnostics: 'Inspecting system health & diagnostics',
+  inspect_own_codebase: 'Auditing source code (read-only)',
 };
 
 export function getAutomationTier(actionName: string): AutomationTier {
@@ -3399,6 +3412,44 @@ async function executeWhatsAppVideoCallAction(
   };
 }
 
+// Register non-circular read-only bridge transports for diagnosticCollector and selfInspector
+registerDiagnosticBridgeProvider({
+  getCachedOrQuickHealth: async () => {
+    const url = getBridgeUrl();
+    const health = await testLocalBridgeHealth(undefined, undefined, { forceFresh: false });
+    return {
+      online: health.online,
+      url,
+      latencyMs: health.latencyMs,
+      version: health.version,
+      platform: health.platform,
+      error: health.error,
+    };
+  },
+  getNativePermissions: async () => {
+    const perms = await getNativePermissionsStatus();
+    return perms ? ({ ...perms } as Record<string, unknown>) : null;
+  },
+});
+
+registerSelfInspectorBridgeTransport({
+  isBridgeInspectAvailable: async () => {
+    const health = await testLocalBridgeHealth(undefined, undefined, { forceFresh: false });
+    return Boolean(health.online && health.capabilities?.selfCodeInspection !== false);
+  },
+  executeReadOnlyAction: async (action, params) => {
+    const res = await executeBridgeCommand(action, params);
+    if (!res.ok) {
+      return { ok: false, error: res.summary };
+    }
+    const data =
+      res.response && typeof res.response === 'object' && 'data' in res.response && res.response.data
+        ? (res.response.data as Record<string, unknown>)
+        : (res.response as Record<string, unknown>);
+    return { ok: true, data };
+  },
+});
+
 /**
  * Executes any JARVIS tool call across Tier 1 (Web/PWA), Tier 2 (Android Native APK & Intent URIs),
  * and Tier 3 (Local PC Companion Bridge / MCP), wrapped inside the 3-Stage Closed-Loop Self-Verification Engine.
@@ -3408,7 +3459,45 @@ export async function executeAutomationAction(
   args: Record<string, unknown> = {},
   callbacks?: AutomationExecutionCallbacks
 ): Promise<AutomationExecutionResult> {
-  return runWithClosedLoopVerification(
+  // Strictly READ-ONLY self-diagnostic and codebase inspection tools bypass mutation retry hooks
+  if (actionName === 'get_self_diagnostics') {
+    const payload = await runSelfDiagnosticsTool(args);
+    return {
+      ok: payload.status !== 'error',
+      tier: 'web',
+      summary: 'Collected live system diagnostics and capability snapshot.',
+      response: {
+        ...payload,
+        verificationState: 'VERIFIED',
+        replyHonestyDirective:
+          'Report ONLY verified facts from this diagnostic snapshot. Never fabricate bugs, file paths, or line numbers.',
+      },
+    };
+  }
+
+  if (actionName === 'inspect_own_codebase') {
+    const payload = await runInspectOwnCodebaseTool(args);
+    const isBlocked = payload.status === 'blocked' || payload.status === 'error';
+    return {
+      ok: !isBlocked,
+      tier: 'web',
+      summary: isBlocked
+        ? String(payload.error || 'Read-only codebase inspection blocked.')
+        : payload.liveSourceReadingAvailable === false
+          ? 'Live source reading offline; returned embedded architecture blueprint and runtime logs.'
+          : 'Completed read-only source codebase inspection.',
+      response: {
+        ...payload,
+        verificationState: isBlocked ? 'FAILED' : 'VERIFIED',
+        replyHonestyDirective:
+          payload.liveSourceReadingAvailable === false
+            ? 'Live source-file reading is offline right now. Tell the user honestly and rely strictly on the embedded blueprint and runtime logs returned.'
+            : 'Cite ONLY exact file paths and line numbers returned by this strictly read-only inspection.',
+      },
+    };
+  }
+
+  const result = await runWithClosedLoopVerification(
     actionName,
     args,
     (effectiveArgs) => executeAutomationActionInternal(actionName, effectiveArgs, callbacks),
@@ -3433,6 +3522,21 @@ export async function executeAutomationAction(
       },
     }
   );
+
+  // Silently record genuine tool failures into the persistent diagnostic ring buffer
+  if (!result.ok && result.response?.status !== 'awaiting_user_confirmation' && result.response?.status !== 'voice_confirmation_required') {
+    recordDiagnosticEvent({
+      category: /timed out|timeout/i.test(result.summary) ? 'timeout_error' : 'tool_error',
+      source: actionName,
+      message: result.summary || `Tool ${actionName} failed`,
+      details: {
+        tier: result.tier,
+        status: typeof result.response?.status === 'string' ? result.response.status : 'error',
+      },
+    });
+  }
+
+  return result;
 }
 
 async function executeAutomationActionInternal(
