@@ -22,6 +22,7 @@ export const JARVIS_BACKUP_STORAGE_KEYS = [
   'jarvis_navigation_guides_v1',
   'jarvis_chat_history_v1',
   'jarvis_settings_v5',
+  'jarvis_action_verification_mode_v1',
   'jarvis_assistant_language_v1',
   'jarvis_local_contacts_v1',
   'jarvis_contacts_synced_v1',

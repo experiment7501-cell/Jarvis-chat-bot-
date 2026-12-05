@@ -1,5 +1,5 @@
 import { registerPlugin } from '@capacitor/core';
-import type { AutomationLaunchAction, AutomationTier } from '../types';
+import type { AutomationLaunchAction, AutomationTier, VerificationReport } from '../types';
 import { isNativeApp } from './apiConfig';
 import { registerNativeHapticDriver } from './haptics';
 import {
@@ -13,6 +13,24 @@ import {
   searchNavigationGuides,
   upsertNavigationGuide,
 } from './navigationGuides';
+import {
+  clearLastRetryableAction,
+  getActionVerificationMode,
+  getLastRetryableAction,
+  isVoiceOrChatRetryCommand,
+  normalizeActionVerificationMode,
+  runWithClosedLoopVerification,
+  setActionVerificationMode,
+} from './verificationEngine';
+
+export {
+  clearLastRetryableAction,
+  getActionVerificationMode,
+  getLastRetryableAction,
+  isVoiceOrChatRetryCommand,
+  normalizeActionVerificationMode,
+  setActionVerificationMode,
+};
 
 const STORAGE_BRIDGE_URL_KEY = 'jarvis_local_bridge_url_v1';
 const STORAGE_BRIDGE_TOKEN_KEY = 'jarvis_local_bridge_token_v1';
@@ -1125,6 +1143,7 @@ export interface AutomationExecutionResult {
   response: Record<string, unknown>;
   inlineImageBase64?: string;
   launchAction?: AutomationLaunchAction;
+  verification?: VerificationReport;
 }
 
 export interface AutomationExecutionCallbacks {
@@ -3250,9 +3269,41 @@ async function executeWhatsAppVideoCallAction(
 
 /**
  * Executes any JARVIS tool call across Tier 1 (Web/PWA), Tier 2 (Android Native APK & Intent URIs),
- * and Tier 3 (Local PC Companion Bridge / MCP).
+ * and Tier 3 (Local PC Companion Bridge / MCP), wrapped inside the 3-Stage Closed-Loop Self-Verification Engine.
  */
 export async function executeAutomationAction(
+  actionName: string,
+  args: Record<string, unknown> = {},
+  callbacks?: AutomationExecutionCallbacks
+): Promise<AutomationExecutionResult> {
+  return runWithClosedLoopVerification(
+    actionName,
+    args,
+    (effectiveArgs) => executeAutomationActionInternal(actionName, effectiveArgs, callbacks),
+    {
+      isNativeAndroid: isNativeApp(),
+      isAndroidDevice: isAndroidDevice(),
+      inspectAndroidScreen: (includeScreenshot) =>
+        inspectNativeScreen(Boolean(includeScreenshot)),
+      checkAndroidAccessibility: () => checkNativeAccessibilityEnabled(),
+      readAndroidTorchInfo: () => getNativeTorchInfo(),
+      readAndroidDeviceStatus: async () => {
+        try {
+          const status = await AndroidAutomation.getDeviceStatus();
+          return {
+            success: Boolean(status?.success),
+            volumePercent:
+              typeof status?.volumePercent === 'number' ? status.volumePercent : undefined,
+          };
+        } catch {
+          return { success: false };
+        }
+      },
+    }
+  );
+}
+
+async function executeAutomationActionInternal(
   actionName: string,
   args: Record<string, unknown> = {},
   callbacks?: AutomationExecutionCallbacks

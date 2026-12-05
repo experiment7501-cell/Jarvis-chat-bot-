@@ -3257,8 +3257,29 @@ private long screenshotStartedAtMs = 0L;
                                             pasteTextIntoNode(freshEntry, cleanMsg);
                                             sleepQuietly(240L);
                                         } else if (clickTelegramSendButtonVerified(freshRoot, freshPkg, freshEntry)) {
-                                            sleepQuietly(220L);
-                                            return new ActionOutcome(true, "Sent Telegram reply: \"" + cleanMsg + "\"");
+                                            sleepQuietly(240L);
+                                            boolean verifiedCleared = false;
+                                            AccessibilityNodeInfo postRoot = getRootInActiveWindow();
+                                            if (postRoot != null) {
+                                                try {
+                                                    String postPkg = postRoot.getPackageName() != null ? postRoot.getPackageName().toString() : freshPkg;
+                                                    AccessibilityNodeInfo postEntry = findTelegramComposerEntry(postRoot, postPkg);
+                                                    if (postEntry != null) {
+                                                        try {
+                                                            verifiedCleared = isEditableNodeEffectivelyEmpty(postEntry);
+                                                        } finally {
+                                                            safeRecycleIfNotRoot(postEntry, postRoot);
+                                                        }
+                                                    } else {
+                                                        verifiedCleared = true;
+                                                    }
+                                                } finally {
+                                                    safeRecycle(postRoot);
+                                                }
+                                            }
+                                            if (verifiedCleared) {
+                                                return new ActionOutcome(true, "Sent Telegram reply: \"" + cleanMsg + "\"");
+                                            }
                                         }
                                     } finally {
                                         safeRecycleIfNotRoot(freshEntry, freshRoot);
@@ -4076,7 +4097,32 @@ private long screenshotStartedAtMs = 0L;
                                         pasteTextIntoNode(freshEntry, text);
                                     } else if (!isEditableNodeEffectivelyEmpty(freshEntry)) {
                                         if (clickWhatsAppSendButtonVerified(freshRoot, freshPkg, freshEntry)) {
-                                            return new ActionOutcome(true, "Typed and sent WhatsApp message: \"" + text + "\"");
+                                            if (!offMainThread) {
+                                                return new ActionOutcome(true, "Typed and sent WhatsApp message: \"" + text + "\"");
+                                            }
+                                            sleepQuietly(220L);
+                                            boolean verifiedCleared = false;
+                                            AccessibilityNodeInfo postRoot = getRootInActiveWindow();
+                                            if (postRoot != null) {
+                                                try {
+                                                    String postPkg = postRoot.getPackageName() != null ? postRoot.getPackageName().toString() : freshPkg;
+                                                    AccessibilityNodeInfo postEntry = findWhatsAppComposerEntry(postRoot, postPkg);
+                                                    if (postEntry != null) {
+                                                        try {
+                                                            verifiedCleared = isEditableNodeEffectivelyEmpty(postEntry);
+                                                        } finally {
+                                                            safeRecycleIfNotRoot(postEntry, postRoot);
+                                                        }
+                                                    } else {
+                                                        verifiedCleared = true;
+                                                    }
+                                                } finally {
+                                                    safeRecycle(postRoot);
+                                                }
+                                            }
+                                            if (verifiedCleared) {
+                                                return new ActionOutcome(true, "Typed and sent WhatsApp message: \"" + text + "\"");
+                                            }
                                         }
                                     }
                                 } finally {
@@ -4092,8 +4138,8 @@ private long screenshotStartedAtMs = 0L;
                 sleepQuietly(260L);
             }
             return new ActionOutcome(
-                true,
-                "Typed \"" + text + "\" in WhatsApp, but Send button did not appear yet (voice-note button protected)."
+                false,
+                "Typed \"" + text + "\" in WhatsApp, but Send could not be confirmed (voice-note button protected)."
             );
         }
 
@@ -4114,7 +4160,32 @@ private long screenshotStartedAtMs = 0L;
                                         pasteTextIntoNode(freshEntry, text);
                                     } else if (!isEditableNodeEffectivelyEmpty(freshEntry)) {
                                         if (clickTelegramSendButtonVerified(freshRoot, freshPkg, freshEntry)) {
-                                            return new ActionOutcome(true, "Typed and sent Telegram message: \"" + text + "\"");
+                                            if (!offMainThread) {
+                                                return new ActionOutcome(true, "Typed and sent Telegram message: \"" + text + "\"");
+                                            }
+                                            sleepQuietly(220L);
+                                            boolean verifiedCleared = false;
+                                            AccessibilityNodeInfo postRoot = getRootInActiveWindow();
+                                            if (postRoot != null) {
+                                                try {
+                                                    String postPkg = postRoot.getPackageName() != null ? postRoot.getPackageName().toString() : freshPkg;
+                                                    AccessibilityNodeInfo postEntry = findTelegramComposerEntry(postRoot, postPkg);
+                                                    if (postEntry != null) {
+                                                        try {
+                                                            verifiedCleared = isEditableNodeEffectivelyEmpty(postEntry);
+                                                        } finally {
+                                                            safeRecycleIfNotRoot(postEntry, postRoot);
+                                                        }
+                                                    } else {
+                                                        verifiedCleared = true;
+                                                    }
+                                                } finally {
+                                                    safeRecycle(postRoot);
+                                                }
+                                            }
+                                            if (verifiedCleared) {
+                                                return new ActionOutcome(true, "Typed and sent Telegram message: \"" + text + "\"");
+                                            }
                                         }
                                     }
                                 } finally {
@@ -4130,8 +4201,8 @@ private long screenshotStartedAtMs = 0L;
                 sleepQuietly(260L);
             }
             return new ActionOutcome(
-                true,
-                "Typed \"" + text + "\" in Telegram, but Send button did not appear yet (voice/video button protected)."
+                false,
+                "Typed \"" + text + "\" in Telegram, but Send could not be confirmed (voice/video button protected)."
             );
         }
 
@@ -4237,6 +4308,9 @@ private long screenshotStartedAtMs = 0L;
             if (text.trim().isEmpty() || verifyNodeHasTypedText(node, text)) {
                 return true;
             }
+        }
+        if (offMainThread && !text.trim().isEmpty()) {
+            return verifyNodeHasTypedText(node, text);
         }
         return setOk || pasted;
     }

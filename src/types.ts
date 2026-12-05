@@ -33,6 +33,27 @@ export interface NavigationGuide {
 
 export type AutomationTier = 'web' | 'android' | 'pc_bridge';
 
+export type ActionVerificationMode = 'fast' | 'strict' | 'off';
+
+export type VerificationState =
+  | 'VERIFIED'
+  | 'CORRECTED_AND_VERIFIED'
+  | 'UNVERIFIED'
+  | 'FAILED';
+
+export interface VerificationReport {
+  mode: ActionVerificationMode;
+  state: VerificationState;
+  attempts: number;
+  autoCorrected: boolean;
+  preCheckPassed: boolean;
+  inActionPassed: boolean;
+  postActionPassed: boolean;
+  trace: string[];
+  failureReason?: string;
+  replyHonestyDirective: string;
+}
+
 export type AutomationStatus =
   | 'pending_confirm'
   | 'running'
@@ -58,6 +79,7 @@ export interface AutomationLogEntry {
   summary: string;
   timestamp: number;
   launchAction?: AutomationLaunchAction;
+  verification?: VerificationReport;
 }
 
 export interface ActiveTimerItem {
@@ -111,6 +133,7 @@ export interface AppSettings {
   introSound: boolean;
   wakeWord: boolean;
   keepAwake: boolean;
+  actionVerificationMode: ActionVerificationMode;
 }
 
 export interface ToolCallItem {

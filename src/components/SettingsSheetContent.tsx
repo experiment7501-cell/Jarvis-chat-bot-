@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Users, ChevronRight, ChevronDown, ChevronUp, Monitor, Languages, Sparkles } from 'lucide-react';
+import { Users, ChevronRight, ChevronDown, ChevronUp, Monitor, Languages, Sparkles, ShieldCheck } from 'lucide-react';
 import type {
+  ActionVerificationMode,
   AppSettings,
   AssistantLanguage,
   MemoryCategory,
@@ -303,6 +304,56 @@ const SettingsSheetContent: React.FC<SettingsSheetContentProps> = ({
             checked={settings.hardwareTools}
             onChange={(val) => onUpdateSetting('hardwareTools', val)}
           />
+          {settings.hardwareTools && (
+            <div className="px-4 py-3.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <ShieldCheck size={15} className="text-[#2C6769] dark:text-[#63BEB9] shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-[#1F1B18] dark:text-[#F4EEE6]">
+                      Action Verification Mode
+                    </p>
+                    <p className="text-xs text-[#6B6259] dark:text-[#A89C8E] mt-0.5">
+                      {settings.actionVerificationMode === 'strict'
+                        ? 'Extra pre/post state verification pass & 2 internal auto-fix retries'
+                        : settings.actionVerificationMode === 'off'
+                          ? 'Verification disabled — actions dispatch directly without readback'
+                          : 'Closed-loop target check, input readback & silent internal auto-fix'}
+                    </p>
+                  </div>
+                </div>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {(
+                  [
+                    { id: 'fast', label: 'Fast Auto-Verify' },
+                    { id: 'strict', label: 'Strict Double-Check' },
+                    { id: 'off', label: 'Off' },
+                  ] as Array<{ id: ActionVerificationMode; label: string }>
+                ).map((opt) => {
+                  const isSelected = (settings.actionVerificationMode || 'fast') === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={isSelected}
+                      onClick={() => {
+                        haptics.light();
+                        onUpdateSetting('actionVerificationMode', opt.id);
+                      }}
+                      className={`min-h-[42px] px-2 py-2 rounded-2xl text-xs font-semibold transition-colors ${
+                        isSelected
+                          ? 'clay-btn-teal text-white'
+                          : 'clay-btn-soft text-[#4E463F] dark:text-[#D4C9BC]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
           <SettingToggleRow
             title="Memory"
             description="Remember facts and preferences"

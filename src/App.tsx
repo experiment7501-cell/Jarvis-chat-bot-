@@ -55,10 +55,15 @@ import {
   executeAutomationAction,
   executeBridgeCommand,
   formatActionDisplayLabel,
+  getActionVerificationMode,
   getAutomationTier,
+  getLastRetryableAction,
   isSensitiveBridgeAction,
+  isVoiceOrChatRetryCommand,
   loadNativePersistentBackup,
+  normalizeActionVerificationMode,
   saveNativePersistentBackup,
+  setActionVerificationMode,
 } from './lib/automationBridge';
 import { isNativeApp } from './lib/apiConfig';
 import {
@@ -166,6 +171,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   introSound: true,
   wakeWord: true,
   keepAwake: true,
+  actionVerificationMode: getActionVerificationMode(),
 };
 
 const QUICK_SUGGESTIONS: SuggestionItem[] = [
@@ -277,6 +283,9 @@ function loadSavedSettings(): AppSettings {
     } catch {
       // ignore storage errors
     }
+    const validVerificationMode = setActionVerificationMode(
+      normalizeActionVerificationMode(parsed.actionVerificationMode ?? getActionVerificationMode())
+    );
     return {
       ...DEFAULT_SETTINGS,
       ...parsed,
@@ -288,12 +297,14 @@ function loadSavedSettings(): AppSettings {
       keepAwake: parsed.keepAwake !== undefined ? Boolean(parsed.keepAwake) : true,
       voiceEngine: validEngine,
       haptics: isHapticsEnabled(),
+      actionVerificationMode: validVerificationMode,
     };
   } catch {
     return {
       ...DEFAULT_SETTINGS,
       language: getLockedAssistantLanguage(),
       haptics: isHapticsEnabled(),
+      actionVerificationMode: getActionVerificationMode(),
     };
   }
 }
@@ -759,6 +770,11 @@ function JarvisShell() {
       setSettings((prev) => ({ ...prev, language: saved }));
       return;
     }
+    if (key === 'actionVerificationMode') {
+      const savedMode = setActionVerificationMode(normalizeActionVerificationMode(value));
+      setSettings((prev) => ({ ...prev, actionVerificationMode: savedMode }));
+      return;
+    }
     if (key === 'haptics') {
       setHapticsEnabled(Boolean(value));
     }
@@ -947,6 +963,15 @@ function JarvisShell() {
       );
       if (navGuidesBlock) {
         sections.push(navGuidesBlock);
+      }
+
+      // 1c. Voice/Chat Retry Context: if a previous action failed and the user says "retry" / "try again" / "dobara try karo",
+      // surface the exact last failed tool & arguments so JARVIS re-runs it immediately without guessing.
+      const lastRetryable = getLastRetryableAction();
+      if (lastRetryable && (!queryText.trim() || isVoiceOrChatRetryCommand(queryText))) {
+        sections.push(
+          `RECENT FAILED ACTION AVAILABLE FOR RETRY:\n- Tool: ${lastRetryable.actionName}\n- Parameters: ${JSON.stringify(lastRetryable.args)}\n- Previous Failure: ${lastRetryable.failureReason}\n- Directive: When the user says "retry", "try again", "dobara try karo", "phir se karo", or "abar chesta koro", immediately invoke \`${lastRetryable.actionName}\` with those exact parameters.`
+        );
       }
 
       // 2. Also recall older conversation snippets if Conversation Memory is enabled
@@ -1399,15 +1424,6 @@ function JarvisShell() {
             }
 
             setActiveToolLabel(formatActionDisplayLabel(callName));
-            updateMessageAutomationLog(aiMessageId, {
-              id: logId,
-              action: callName,
-              tier,
-              status: 'running',
-              summary: formatActionDisplayLabel(callName),
-              params: callArgs,
-              timestamp: Date.now(),
-            });
 
             const result = await executeAutomationAction(callName, callArgs, {
               onScheduleTimer: handleScheduleTimer,
@@ -1415,16 +1431,21 @@ function JarvisShell() {
               userUtterance: targetUserMessage.text,
             });
 
-            updateMessageAutomationLog(aiMessageId, {
-              id: logId,
-              action: callName,
-              tier,
-              status: result.ok ? 'success' : 'error',
-              summary: result.summary,
-              params: callArgs,
-              timestamp: Date.now(),
-              ...(result.launchAction ? { launchAction: result.launchAction } : {}),
-            });
+            // Keep verification and auto-fixes 100% internal: only surface an interactive card
+            // when a fallback action explicitly requires a manual user tap.
+            if (result.launchAction?.requiresTap) {
+              updateMessageAutomationLog(aiMessageId, {
+                id: logId,
+                action: callName,
+                tier,
+                status: result.ok ? 'success' : 'error',
+                summary: result.summary,
+                params: callArgs,
+                timestamp: Date.now(),
+                launchAction: result.launchAction,
+                ...(result.verification ? { verification: result.verification } : {}),
+              });
+            }
 
             responseParts.push({
               functionResponse: {

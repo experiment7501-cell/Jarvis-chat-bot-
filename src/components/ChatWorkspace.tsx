@@ -483,29 +483,25 @@ const ChatMessageItem: React.FC<ChatMessageItemProps> = React.memo(
                   </div>
                 )}
 
-                {msg.automationLogs && msg.automationLogs.length > 0 && (
-                  <div className="mt-3.5 pt-3 border-t border-[#1F1B18]/[0.08] dark:border-[#F4EEE6]/[0.1] space-y-2">
-                    <div className="text-[11px] font-medium text-[#6B6259] dark:text-[#A89C8E] flex items-center gap-1.5">
-                      <Zap size={12} className="text-[#C94B30] dark:text-[#F07A5B]" />
-                      <span>Automation Log</span>
-                    </div>
-                    {msg.automationLogs.map((log) => {
-                      const tierLabel =
-                        log.tier === 'pc_bridge'
-                          ? 'PC Bridge'
-                          : log.tier === 'android'
-                            ? 'Android OS'
-                            : 'Web Action';
-                      const statusLabel =
-                        log.status === 'success'
-                          ? 'Completed'
-                          : log.status === 'running'
-                            ? 'Running'
-                            : log.status === 'pending_confirm'
-                              ? 'Confirmation Required'
-                              : log.status === 'cancelled'
-                                ? 'Cancelled'
-                                : 'Action Needed';
+                {(() => {
+                  const actionableLogs = (msg.automationLogs || []).filter(
+                    (log) =>
+                      log.status === 'pending_confirm' || Boolean(log.launchAction?.requiresTap)
+                  );
+                  if (actionableLogs.length === 0) return null;
+                  return (
+                    <div className="mt-3.5 pt-3 border-t border-[#1F1B18]/[0.08] dark:border-[#F4EEE6]/[0.1] space-y-2">
+                      {actionableLogs.map((log) => {
+                        const tierLabel =
+                          log.tier === 'pc_bridge'
+                            ? 'PC Bridge'
+                            : log.tier === 'android'
+                              ? 'Android OS'
+                              : 'Web Action';
+                        const statusLabel =
+                          log.status === 'pending_confirm'
+                            ? 'Confirmation Required'
+                            : 'Action Needed';
 
                       const actionType = log.launchAction?.actionType;
                       const isInAppAction =
@@ -631,7 +627,8 @@ const ChatMessageItem: React.FC<ChatMessageItemProps> = React.memo(
                       );
                     })}
                   </div>
-                )}
+                  );
+                })()}
               </div>
 
               {!isActivePending && !msg.isRateLimited && (
