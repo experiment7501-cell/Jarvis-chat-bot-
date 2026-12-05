@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Users, ChevronRight, ChevronDown, ChevronUp, Monitor, Languages } from 'lucide-react';
+import { Users, ChevronRight, ChevronDown, ChevronUp, Monitor, Languages, Sparkles } from 'lucide-react';
 import type {
   AppSettings,
   AssistantLanguage,
@@ -526,6 +526,39 @@ const SettingsSheetContent: React.FC<SettingsSheetContentProps> = ({
           )}
         </section>
       )}
+
+      {/* About */}
+      <section className="space-y-2 pb-1">
+        <SectionLabel>About</SectionLabel>
+        <div className="rounded-3xl clay-card p-4">
+          <div className="flex items-start gap-3">
+            <div className="w-9 h-9 rounded-2xl clay-inset flex items-center justify-center text-[#2C6769] dark:text-[#63BEB9] shrink-0 mt-0.5">
+              <Sparkles size={16} />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm font-semibold text-[#1F1B18] dark:text-[#F4EEE6]">
+                  JARVIS AI Assistant
+                </p>
+                <span className="px-2.5 py-0.5 rounded-full clay-inset text-[10px] font-semibold tracking-wide text-[#2C6769] dark:text-[#63BEB9] shrink-0">
+                  Official
+                </span>
+              </div>
+              <p className="text-xs text-[#6B6259] dark:text-[#A89C8E] mt-1 leading-relaxed">
+                Created by{' '}
+                <span className="font-semibold text-[#1F1B18] dark:text-[#F4EEE6]">
+                  Rupam Khan
+                </span>
+                . Continuously updated and upgraded by{' '}
+                <span className="font-semibold text-[#1F1B18] dark:text-[#F4EEE6]">
+                  Rupam Khan
+                </span>{' '}
+                with new intelligence, voice fluency, and automation capabilities.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
     </div>
   );
 };

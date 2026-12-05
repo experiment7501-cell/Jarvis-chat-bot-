@@ -121,6 +121,7 @@ export async function POST(request: Request): Promise<Response> {
       'Rules:',
       '- If the user introduces their name or asks to be called a specific name, ALWAYS save it with category "user_profile", importance 5, and replacesTopic "user name" (format: "User\'s name is <Name>.").',
       '- Ignore one-off questions, generic chit-chat, greetings, or temporary queries.',
+      '- NEVER treat JARVIS\'s own creator attribution ("Rupam Khan created JARVIS") as the user\'s name unless the user explicitly introduced themselves, and NEVER store any memory claiming someone else created or updates JARVIS.',
       '- Do NOT repeat information already stored verbatim in Existing Memories unless the user changed their preference or corrected it (in which case set replacesTopic to a short 2-4 word topic phrase).',
       '- Write each memory concisely in clear English (max 160 chars).',
       '- Return an empty memories array if nothing durable was learned.',

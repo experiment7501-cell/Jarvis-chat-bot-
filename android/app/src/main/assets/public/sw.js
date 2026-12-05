@@ -90,7 +90,7 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "revision": "1d857da3195e5ad308c5ac2d0fdd5a8e"
   }, {
     "url": "index.html",
-    "revision": "d4cf5a52f1d32d3e0c7f46b8cab4dcae"
+    "revision": "2f287b4aeca5858c4052fa9cac23a247"
   }, {
     "url": "icon.svg",
     "revision": "7ec90d59071d0af944f32975f9986810"
@@ -110,10 +110,10 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "url": "apple-touch-icon.png",
     "revision": "ea924cee90603e6d4a4a61331e39434e"
   }, {
-    "url": "assets/web-QdSxTHf9.js",
+    "url": "assets/web-CrFpjObs.js",
     "revision": null
   }, {
-    "url": "assets/web-BIdUie9R.js",
+    "url": "assets/web-BHrIAA3J.js",
     "revision": null
   }, {
     "url": "assets/vendor-motion-DNzNwbgK.js",
@@ -122,7 +122,7 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "url": "assets/vendor-markdown-DlWhhWyK.js",
     "revision": null
   }, {
-    "url": "assets/vendor-icons-87Zqne3Q.js",
+    "url": "assets/vendor-icons-ctJ5kVZm.js",
     "revision": null
   }, {
     "url": "assets/vendor-genai-C0ZQmB0B.js",
@@ -137,28 +137,34 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "url": "assets/ort.wasm.bundle.min-DHez3PoD.js",
     "revision": null
   }, {
-    "url": "assets/index-UUjNuxRo.js",
+    "url": "assets/index-bGHKOq8i.js",
     "revision": null
   }, {
     "url": "assets/index-BTzT52Ke.css",
     "revision": null
   }, {
-    "url": "assets/googleContacts-BHDw7HcD.js",
+    "url": "assets/googleContacts-Bm-qE1MP.js",
     "revision": null
   }, {
     "url": "assets/contactMatcher-DhgVuWuZ.js",
     "revision": null
   }, {
-    "url": "assets/SettingsSheetContent-NBBBW3f8.js",
+    "url": "assets/SettingsSheetContent-CimKWyj4.js",
     "revision": null
   }, {
-    "url": "assets/LiveVoiceMode-BONgFgsw.js",
+    "url": "assets/LiveVoiceMode-C8dFpUzN.js",
     "revision": null
   }, {
-    "url": "assets/LiveVisionMode-RAwioZK1.js",
+    "url": "assets/LiveVisionMode-DyHpIF4s.js",
     "revision": null
   }, {
-    "url": "assets/GoogleContactsSheet-BdUgSfho.js",
+    "url": "assets/GoogleContactsSheet-2CEeOcts.js",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/Screenshot_20261205-120054_Chrome_b0d26bc6.png",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/Screenshot_20261205-115000_Chrome_05087d0c.png",
     "revision": null
   }, {
     "url": "assets/aistudio/Screenshot_20261204-155557_Chrome_7980e221.png",

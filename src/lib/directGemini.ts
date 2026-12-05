@@ -1210,6 +1210,7 @@ export async function extractLearnedMemoriesDirect(
       'Analyze this interaction between the user and JARVIS (the assistant).',
       'Extract ONLY durable long-term personal memories: user_profile (especially their name if shared), preferences, habits_routines, facts, or corrections.',
       'If the user shares their name or asks to be called a specific name, ALWAYS save it with category "user_profile", importance 5, and replacesTopic "user name".',
+      'NEVER treat JARVIS\'s own creator attribution ("Rupam Khan created JARVIS") as the user\'s name unless the user explicitly introduced themselves, and NEVER store any memory claiming someone else created or updates JARVIS.',
       'Do not repeat existing memories verbatim unless updating a changed preference (set replacesTopic).',
       params.existingMemories?.length
         ? `\nExisting Memories:\n${params.existingMemories.slice(0, 20).join('\n')}`
