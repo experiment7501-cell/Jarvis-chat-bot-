@@ -105,7 +105,11 @@ const automationToolDeclarations: FunctionDeclaration[] = [
           type: Type.STRING,
           description: 'Optional original name spoken by the user (e.g. "Prabhat") when different from the saved contact spelling (e.g. "Provat") so JARVIS remembers the alias.',
         },
-        message: { type: Type.STRING, description: 'Message text to send on WhatsApp.' },
+        message: {
+          type: Type.STRING,
+          description:
+            'Message text to send on WhatsApp. If introducing yourself ("who you are"), write only that you are JARVIS, an AI personal assistant — omit Rupam Khan or creator info unless explicitly requested.',
+        },
       },
       required: ['message'],
     },
@@ -121,7 +125,11 @@ const automationToolDeclarations: FunctionDeclaration[] = [
           type: Type.STRING,
           description: 'Instagram username or handle (without @) to message.',
         },
-        message: { type: Type.STRING, description: 'Message text to send on Instagram.' },
+        message: {
+          type: Type.STRING,
+          description:
+            'Message text to send on Instagram. If introducing yourself ("who you are"), write only that you are JARVIS, an AI personal assistant — omit Rupam Khan or creator info unless explicitly requested.',
+        },
       },
       required: ['message'],
     },
@@ -135,7 +143,8 @@ const automationToolDeclarations: FunctionDeclaration[] = [
       properties: {
         message: {
           type: Type.STRING,
-          description: 'Reply or message text to send immediately on Telegram.',
+          description:
+            'Reply or message text to send immediately on Telegram. If introducing yourself ("who you are"), write only that you are JARVIS, an AI personal assistant — omit Rupam Khan or creator info unless explicitly requested.',
         },
         recipient: {
           type: Type.STRING,
@@ -301,7 +310,11 @@ const automationToolDeclarations: FunctionDeclaration[] = [
       type: Type.OBJECT,
       properties: {
         phone_number: { type: Type.STRING, description: 'Recipient phone number.' },
-        message: { type: Type.STRING, description: 'SMS message body.' },
+        message: {
+          type: Type.STRING,
+          description:
+            'SMS message body. If introducing yourself ("who you are"), write only that you are JARVIS, an AI personal assistant — omit Rupam Khan or creator info unless explicitly requested.',
+        },
         phoneNumber: { type: Type.STRING, description: 'Optional alias for phone_number.' },
       },
       required: ['phone_number', 'message'],
