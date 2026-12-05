@@ -33,6 +33,7 @@ import android.telephony.TelephonyManager;
 import android.view.KeyEvent;
 
 import androidx.activity.result.ActivityResult;
+import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
 
 import com.getcapacitor.JSArray;
@@ -2493,7 +2494,7 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
         }
     }
 
-    @javax.annotation.Nullable
+    @Nullable
     private String findInstalledTelegramPackage(PackageManager pm) {
         String[] pkgs = new String[]{
             "org.telegram.messenger",
