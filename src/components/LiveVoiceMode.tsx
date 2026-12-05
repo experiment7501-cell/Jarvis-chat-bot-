@@ -70,6 +70,7 @@ import {
   selectBestSpeechTranscript,
   shouldAcceptBackgroundUtterance,
 } from '../lib/speechConfidence';
+import { transliterateIndicTranscriptToRoman } from '../lib/indicToRomanScript';
 import type { SpeechDictationMeta } from '../hooks/useSpeechDictation';
 
 type LiveSpokenMeta = SpeechDictationMeta & {
@@ -1294,17 +1295,19 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
         const res = event.results[i];
         const selection = selectBestSpeechTranscript(res);
         if (!selection.transcript) continue;
+        const normalizedChunk = transliterateIndicTranscriptToRoman(selection.transcript);
+        if (!normalizedChunk) continue;
 
         if (res.isFinal) {
           if (selection.isLikelyNoisePhantom) continue;
-          finalChunk += (finalChunk ? ' ' : '') + selection.transcript;
+          finalChunk += (finalChunk ? ' ' : '') + normalizedChunk;
           latestMeta = {
             confidence: selection.confidence,
             hasExplicitConfidence: selection.hasExplicitConfidence,
             isLowConfidence: selection.isLowConfidence,
           };
         } else {
-          interim += (interim ? ' ' : '') + selection.transcript;
+          interim += (interim ? ' ' : '') + normalizedChunk;
           if (!finalChunk) {
             latestMeta = {
               confidence: selection.confidence,

@@ -1278,33 +1278,33 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({
             </span>
           </button>
 
+          <button
+            type="button"
+            onClick={handleClose}
+            aria-label="End live camera session"
+            className="min-w-[80px] min-h-[82px] p-1 flex flex-col items-center justify-center gap-1.5 touch-manipulation select-none cursor-pointer"
+          >
+            <span className="w-16 h-16 rounded-full clay-btn-danger flex items-center justify-center pointer-events-none">
+              <PhoneOff size={24} className="pointer-events-none" />
+            </span>
+            <span className="text-[11px] text-white font-semibold pointer-events-none">End</span>
+          </button>
+
           {onCaptureToChat && (
             <button
               type="button"
               onClick={handleCaptureSnapshot}
               aria-label="Capture photo to chat"
-              className="min-w-[80px] min-h-[82px] p-1 flex flex-col items-center justify-center gap-1.5 touch-manipulation select-none cursor-pointer"
+              className="min-w-[72px] min-h-[76px] p-1 flex flex-col items-center justify-center gap-1.5 touch-manipulation select-none cursor-pointer"
             >
-              <span className="w-16 h-16 rounded-full clay-btn-primary flex items-center justify-center pointer-events-none">
-                <Aperture size={26} className="pointer-events-none" />
+              <span className="w-14 h-14 rounded-full clay-btn-primary flex items-center justify-center pointer-events-none">
+                <Aperture size={20} className="pointer-events-none" />
               </span>
-              <span className="text-[11px] text-white font-semibold pointer-events-none">
+              <span className="text-[11px] font-medium text-white/90 pointer-events-none">
                 Ask Photo
               </span>
             </button>
           )}
-
-          <button
-            type="button"
-            onClick={handleClose}
-            aria-label="End live camera session"
-            className="min-w-[72px] min-h-[76px] p-1 flex flex-col items-center justify-center gap-1.5 touch-manipulation select-none cursor-pointer"
-          >
-            <span className="w-14 h-14 rounded-full clay-btn-danger flex items-center justify-center pointer-events-none">
-              <PhoneOff size={20} className="pointer-events-none" />
-            </span>
-            <span className="text-[11px] font-medium text-white/90 pointer-events-none">End</span>
-          </button>
         </div>
       </footer>
     </motion.div>

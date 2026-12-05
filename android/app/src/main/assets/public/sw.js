@@ -90,7 +90,7 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "revision": "1d857da3195e5ad308c5ac2d0fdd5a8e"
   }, {
     "url": "index.html",
-    "revision": "66afceaa034c8f0b4d74a0b449c66e51"
+    "revision": "94685476a7a68fea6adce84f7695026e"
   }, {
     "url": "icon.svg",
     "revision": "7ec90d59071d0af944f32975f9986810"
@@ -110,10 +110,10 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "url": "apple-touch-icon.png",
     "revision": "ea924cee90603e6d4a4a61331e39434e"
   }, {
-    "url": "assets/web-CUZAhyc-.js",
+    "url": "assets/web-CiZ8AWKY.js",
     "revision": null
   }, {
-    "url": "assets/web-BQBGF5Mj.js",
+    "url": "assets/web-CKO5vD_g.js",
     "revision": null
   }, {
     "url": "assets/vendor-motion-DNzNwbgK.js",
@@ -137,28 +137,28 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "url": "assets/ort.wasm.bundle.min-DHez3PoD.js",
     "revision": null
   }, {
-    "url": "assets/index-DthRwwUr.js",
+    "url": "assets/index-CvoOv9nJ.js",
     "revision": null
   }, {
     "url": "assets/index-BmmuebIA.css",
     "revision": null
   }, {
-    "url": "assets/googleContacts-BuoYKv5K.js",
+    "url": "assets/googleContacts-BYQZLxxp.js",
     "revision": null
   }, {
     "url": "assets/contactMatcher-DhgVuWuZ.js",
     "revision": null
   }, {
-    "url": "assets/SettingsSheetContent-CvLRZ92j.js",
+    "url": "assets/SettingsSheetContent-BgaxrGaq.js",
     "revision": null
   }, {
-    "url": "assets/LiveVoiceMode-CBXeSXee.js",
+    "url": "assets/LiveVoiceMode-ChUyfdMG.js",
     "revision": null
   }, {
-    "url": "assets/LiveVisionMode-C5dE65zi.js",
+    "url": "assets/LiveVisionMode-CJ26x8u-.js",
     "revision": null
   }, {
-    "url": "assets/GoogleContactsSheet-CS7c-Itv.js",
+    "url": "assets/GoogleContactsSheet-B66vTzx8.js",
     "revision": null
   }, {
     "url": "assets/aistudio/Screenshot_20261204-155557_Chrome_7980e221.png",

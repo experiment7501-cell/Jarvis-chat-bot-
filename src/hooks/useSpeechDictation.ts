@@ -4,6 +4,7 @@ import {
   getSpeechRecognitionLocale,
   selectBestSpeechTranscript,
 } from '../lib/speechConfidence';
+import { transliterateIndicTranscriptToRoman } from '../lib/indicToRomanScript';
 
 export interface SpeechDictationMeta {
   confidence: number;
@@ -69,9 +70,11 @@ export function useSpeechDictation({ onInterim, onFinal, onError }: UseSpeechDic
     clearSilenceTimer();
     if (hasDispatchedRef.current) return;
 
-    const combined = `${accumulatedFinalRef.current} ${latestInterimRef.current}`
-      .replace(/\s+/g, ' ')
-      .trim();
+    const combined = transliterateIndicTranscriptToRoman(
+      `${accumulatedFinalRef.current} ${latestInterimRef.current}`
+        .replace(/\s+/g, ' ')
+        .trim()
+    );
 
     if (combined) {
       hasDispatchedRef.current = true;
@@ -149,19 +152,21 @@ export function useSpeechDictation({ onInterim, onFinal, onError }: UseSpeechDic
         const res = event.results[i];
         const selection = selectBestSpeechTranscript(res);
         if (!selection.transcript) continue;
+        const normalizedChunk = transliterateIndicTranscriptToRoman(selection.transcript);
+        if (!normalizedChunk) continue;
 
         if (res.isFinal) {
           if (selection.isLikelyNoisePhantom) {
             continue;
           }
-          finalChunk += (finalChunk ? ' ' : '') + selection.transcript;
+          finalChunk += (finalChunk ? ' ' : '') + normalizedChunk;
           lastMetaRef.current = {
             confidence: selection.confidence,
             hasExplicitConfidence: selection.hasExplicitConfidence,
             isLowConfidence: selection.isLowConfidence,
           };
         } else {
-          interim += (interim ? ' ' : '') + selection.transcript;
+          interim += (interim ? ' ' : '') + normalizedChunk;
           if (!finalChunk) {
             lastMetaRef.current = {
               confidence: selection.confidence,
@@ -183,9 +188,11 @@ export function useSpeechDictation({ onInterim, onFinal, onError }: UseSpeechDic
         latestInterimRef.current = interim;
       }
 
-      const livePreview = `${accumulatedFinalRef.current} ${latestInterimRef.current}`
-        .replace(/\s+/g, ' ')
-        .trim();
+      const livePreview = transliterateIndicTranscriptToRoman(
+        `${accumulatedFinalRef.current} ${latestInterimRef.current}`
+          .replace(/\s+/g, ' ')
+          .trim()
+      );
 
       if (livePreview) {
         onInterimRef.current?.(livePreview);

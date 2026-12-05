@@ -16,6 +16,7 @@ import {
   getLockedAssistantLanguage,
   subscribeAssistantLanguage,
 } from '../lib/assistantPersonality';
+import { transliterateIndicTranscriptToRoman } from '../lib/indicToRomanScript';
 import type { SpeechDictationMeta } from './useSpeechDictation';
 
 interface SpeechRecognitionAlternative {
@@ -497,7 +498,7 @@ export function useWakeWord({
       ) {
         return;
       }
-      triggerCommandDispatch(commandText, meta);
+      triggerCommandDispatch(transliterateIndicTranscriptToRoman(commandText), meta);
     });
   }, [enabled, triggerCommandDispatch]);
 
@@ -620,12 +621,13 @@ export function useWakeWord({
             continue;
           }
 
-          setHeardCommandPreview(effectiveFollowUp);
+          const romanFollowUp = transliterateIndicTranscriptToRoman(effectiveFollowUp);
+          setHeardCommandPreview(romanFollowUp);
           if (result.isFinal) {
-            triggerCommandDispatch(effectiveFollowUp, speechMeta);
+            triggerCommandDispatch(romanFollowUp, speechMeta);
             return;
           } else {
-            scheduleInterimSilenceCommit(effectiveFollowUp, speechMeta);
+            scheduleInterimSilenceCommit(romanFollowUp, speechMeta);
           }
           continue;
         }
@@ -644,13 +646,14 @@ export function useWakeWord({
           }
 
           if (trailingCommand.length >= 2) {
-            setHeardCommandPreview(trailingCommand);
+            const romanTrailing = transliterateIndicTranscriptToRoman(trailingCommand);
+            setHeardCommandPreview(romanTrailing);
             if (result.isFinal) {
-              triggerCommandDispatch(trailingCommand, speechMeta);
+              triggerCommandDispatch(romanTrailing, speechMeta);
               return;
             } else {
               awaitingFollowUpRef.current = true;
-              scheduleInterimSilenceCommit(trailingCommand, speechMeta);
+              scheduleInterimSilenceCommit(romanTrailing, speechMeta);
             }
           } else {
             // User said just "Hey Jarvis" or "Jarvis" — open follow-up window
@@ -677,14 +680,15 @@ export function useWakeWord({
           continue;
         }
 
+        const romanCommand = transliterateIndicTranscriptToRoman(transcript);
         setIsWakeActivated(true);
-        setHeardCommandPreview(transcript);
+        setHeardCommandPreview(romanCommand);
         if (result.isFinal) {
-          triggerCommandDispatch(transcript, speechMeta);
+          triggerCommandDispatch(romanCommand, speechMeta);
           return;
         } else {
           awaitingFollowUpRef.current = true;
-          scheduleInterimSilenceCommit(transcript, speechMeta);
+          scheduleInterimSilenceCommit(romanCommand, speechMeta);
         }
       }
     };
