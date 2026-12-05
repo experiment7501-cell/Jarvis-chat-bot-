@@ -2146,13 +2146,14 @@ function JarvisShell() {
     });
   }, []);
 
-  // Auto-pause background Live Voice during Launch Intro, Live Camera, Chat mic dictation, or Chat TTS
+  // Auto-pause background Live Voice during Launch Intro, Live Camera, Chat mic dictation, keyboard input, or Chat TTS
   const isBackgroundVoicePaused =
     overlay !== 'voice' &&
     (introPhase !== 'done' ||
       overlay === 'camera' ||
       dictation.isListening ||
       isHandingOffToDictation ||
+      viewport.shouldYieldMicForInput ||
       isProcessing ||
       isSpeakingTts);
 
@@ -2280,7 +2281,7 @@ function JarvisShell() {
   const effectiveSidebarCollapsed = viewport.isTablet ? !sidebarCollapsed : sidebarCollapsed;
 
   return (
-    <div className="h-[100dvh] w-full cotton-canvas text-[#1F1B18] dark:text-[#F4EEE6] flex flex-col overflow-hidden select-none sm:select-auto">
+    <div className="h-full w-full cotton-canvas text-[#1F1B18] dark:text-[#F4EEE6] flex flex-col overflow-hidden select-none sm:select-auto">
       {/* Mobile Compact Top Bar (52px) — shown only below 768px so mobile APK remains 100% identical */}
       {!viewport.isCommandCenterShell && (
         <header className="shrink-0 pt-safe bg-[#F6F2EA] dark:bg-[#191512] border-b border-[#1F1B18]/[0.07] dark:border-[#F4EEE6]/[0.09] z-30">
@@ -2854,8 +2855,8 @@ function JarvisShell() {
         )}
       </div>
 
-      {/* Smooth GPU-Driven Mobile Dock with Zero React Re-Renders During Scrub (Hidden on >= 768px) */}
-      {!viewport.isCommandCenterShell && (
+      {/* Smooth GPU-Driven Mobile Dock with Zero React Re-Renders During Scrub (Hidden on >= 768px & while typing) */}
+      {!viewport.isCommandCenterShell && !viewport.isKeyboardOpen && (
         <motion.div
           initial={false}
           animate={{

@@ -12,6 +12,8 @@ import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.database.Cursor;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
 import android.media.AudioAttributes;
@@ -21,6 +23,7 @@ import android.media.projection.MediaProjectionManager;
 import android.net.Uri;
 import android.os.BatteryManager;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.PowerManager;
 import android.os.VibrationAttributes;
 import android.os.VibrationEffect;
@@ -29,12 +32,20 @@ import android.provider.AlarmClock;
 import android.provider.ContactsContract;
 import android.provider.MediaStore;
 import android.provider.Settings;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
 import android.telephony.TelephonyManager;
 import android.view.KeyEvent;
+import android.view.View;
+import android.view.Window;
+import android.webkit.WebView;
 
 import androidx.activity.result.ActivityResult;
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -114,6 +125,9 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
     private volatile Object fallbackReplyDuckFocusRequest = null;
     private volatile boolean hasFallbackReplyDuckFocus = false;
     private final AudioManager.OnAudioFocusChangeListener fallbackDuckFocusListener = focusChange -> {};
+    private SpeechRecognizer nativeSpeechRecognizer = null;
+    private volatile boolean nativeDictationActive = false;
+    private String pendingNativeDictationLanguage = "hi-IN";
 
     private static final class LaunchableEntry {
         final String packageName;
@@ -343,6 +357,7 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
         pluginMainHandler.removeCallbacks(pluginAbandonDuckRunnable);
         releaseFallbackPluginReplyDucking();
         releasePluginAudioFocusAndCommMode();
+        pluginMainHandler.post(this::destroyNativeSpeechRecognizerInternal);
         JarvisVoiceService.setCommandListener(null);
         JarvisVoiceService.setAudioStreamListener(null);
         JarvisScreenShareService.setFrameListener(null);
@@ -4757,7 +4772,7 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
             } catch (Exception e) {
                 JSObject ret = new JSObject();
                 ret.put("success", false);
-                ret.put("status", 0);
+                    ret.put("status", 0);
                 ret.put("error", e.getMessage() != null ? e.getMessage() : "Could not reach PC Bridge.");
                 call.resolve(ret);
             } finally {
@@ -4766,6 +4781,247 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                 }
             }
         });
+    }
+
+    @PluginMethod
+    public void setThemeSurface(PluginCall call) {
+        boolean isDark = Boolean.TRUE.equals(call.getBoolean("isDark", false));
+        Activity activity = getActivity();
+        if (activity == null) {
+            resolveFailure(call, "Activity unavailable");
+            return;
+        }
+        activity.runOnUiThread(() -> {
+            try {
+                int colorInt = Color.parseColor(isDark ? "#191512" : "#F6F2EA");
+                Window window = activity.getWindow();
+                if (window != null) {
+                    window.setBackgroundDrawable(new ColorDrawable(colorInt));
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                        window.setNavigationBarColor(colorInt);
+                        window.setStatusBarColor(colorInt);
+                    }
+                    View decor = window.getDecorView();
+                    if (decor != null) {
+                        WindowInsetsControllerCompat controller =
+                            WindowCompat.getInsetsController(window, decor);
+                        if (controller != null) {
+                            controller.setAppearanceLightStatusBars(!isDark);
+                            controller.setAppearanceLightNavigationBars(!isDark);
+                        }
+                    }
+                }
+                if (getBridge() != null && getBridge().getWebView() != null) {
+                    WebView webView = getBridge().getWebView();
+                    webView.setBackgroundColor(colorInt);
+                }
+                resolveSuccess(call, isDark ? "Dark surface synced" : "Light surface synced");
+            } catch (Exception e) {
+                resolveFailure(call, "Failed to update surface: " + e.getMessage());
+            }
+        });
+    }
+
+    @PluginMethod
+    public void isNativeDictationAvailable(PluginCall call) {
+        Context ctx = getContext();
+        pluginMainHandler.post(() -> {
+            boolean available = false;
+            try {
+                available = SpeechRecognizer.isRecognitionAvailable(ctx);
+            } catch (Exception ignored) {
+            }
+            JSObject ret = new JSObject();
+            ret.put("success", true);
+            ret.put("available", available);
+            call.resolve(ret);
+        });
+    }
+
+    @PluginMethod
+    public void startNativeDictation(PluginCall call) {
+        String langTag = call.getString("languageTag", "hi-IN");
+        pendingNativeDictationLanguage = (langTag != null && !langTag.trim().isEmpty()) ? langTag.trim() : "hi-IN";
+        Context ctx = getContext();
+        if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO)
+                != PackageManager.PERMISSION_GRANTED) {
+            requestPermissionForAlias("microphone", call, "nativeDictationMicCallback");
+            return;
+        }
+        startNativeDictationOnMainThread(call, pendingNativeDictationLanguage);
+    }
+
+    @PermissionCallback
+    private void nativeDictationMicCallback(PluginCall call) {
+        Context ctx = getContext();
+        if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO)
+                != PackageManager.PERMISSION_GRANTED) {
+            JSObject ret = new JSObject();
+            ret.put("success", false);
+            ret.put("message", "Microphone permission denied.");
+            call.resolve(ret);
+            return;
+        }
+        startNativeDictationOnMainThread(call, pendingNativeDictationLanguage);
+    }
+
+    @PluginMethod
+    public void stopNativeDictation(PluginCall call) {
+        pluginMainHandler.post(() -> {
+            nativeDictationActive = false;
+            if (nativeSpeechRecognizer != null) {
+                try {
+                    nativeSpeechRecognizer.stopListening();
+                } catch (Exception ignored) {
+                }
+            }
+            resolveSuccess(call, "Native dictation stopped.");
+        });
+    }
+
+    private void startNativeDictationOnMainThread(PluginCall call, String languageTag) {
+        Context ctx = getContext();
+        pluginMainHandler.post(() -> {
+            try {
+                if (!SpeechRecognizer.isRecognitionAvailable(ctx)) {
+                    resolveFailure(call, "Native speech recognition service is not available on this device.");
+                    return;
+                }
+                destroyNativeSpeechRecognizerInternal();
+                nativeDictationActive = true;
+                SpeechRecognizer recognizer = SpeechRecognizer.createSpeechRecognizer(ctx);
+                nativeSpeechRecognizer = recognizer;
+                recognizer.setRecognitionListener(new RecognitionListener() {
+                    @Override
+                    public void onReadyForSpeech(Bundle params) {
+                        JSObject ev = new JSObject();
+                        ev.put("type", "ready");
+                        notifyListeners("nativeDictationEvent", ev);
+                    }
+
+                    @Override
+                    public void onBeginningOfSpeech() {}
+
+                    @Override
+                    public void onRmsChanged(float rmsdB) {}
+
+                    @Override
+                    public void onBufferReceived(byte[] buffer) {}
+
+                    @Override
+                    public void onEndOfSpeech() {}
+
+                    @Override
+                    public void onError(int error) {
+                        nativeDictationActive = false;
+                        destroyNativeSpeechRecognizerInternal();
+                        JSObject ev = new JSObject();
+                        ev.put("type", "error");
+                        ev.put("errorCode", error);
+                        ev.put("errorMessage", mapSpeechRecognizerError(error));
+                        notifyListeners("nativeDictationEvent", ev);
+                    }
+
+                    @Override
+                    public void onResults(Bundle results) {
+                        nativeDictationActive = false;
+                        emitDictationBundle("final", results);
+                        destroyNativeSpeechRecognizerInternal();
+                        JSObject endEv = new JSObject();
+                        endEv.put("type", "end");
+                        notifyListeners("nativeDictationEvent", endEv);
+                    }
+
+                    @Override
+                    public void onPartialResults(Bundle partialResults) {
+                        emitDictationBundle("partial", partialResults);
+                    }
+
+                    @Override
+                    public void onEvent(int eventType, Bundle params) {}
+                });
+
+                Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageTag);
+                intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, languageTag);
+                intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+                intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5);
+                intent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, ctx.getPackageName());
+
+                recognizer.startListening(intent);
+                resolveSuccess(call, "Native dictation started.");
+            } catch (Exception e) {
+                nativeDictationActive = false;
+                destroyNativeSpeechRecognizerInternal();
+                resolveFailure(call, "Failed to start native dictation: " + e.getMessage());
+            }
+        });
+    }
+
+    private void emitDictationBundle(String kind, @Nullable Bundle bundle) {
+        if (bundle == null) return;
+        ArrayList<String> matches = bundle.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+        float[] scores = bundle.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES);
+        JSArray alts = new JSArray();
+        String primary = "";
+        if (matches != null) {
+            for (int i = 0; i < matches.size(); i++) {
+                String text = matches.get(i);
+                if (text == null) continue;
+                String trimmed = text.trim();
+                if (trimmed.isEmpty()) continue;
+                if (primary.isEmpty()) primary = trimmed;
+                JSObject altObj = new JSObject();
+                altObj.put("transcript", trimmed);
+                if (scores != null && i < scores.length && scores[i] > 0f) {
+                    altObj.put("confidence", scores[i]);
+                }
+                alts.put(altObj);
+            }
+        }
+        if (primary.isEmpty()) return;
+        JSObject ev = new JSObject();
+        ev.put("type", kind);
+        ev.put("transcript", primary);
+        ev.put("alternatives", alts);
+        notifyListeners("nativeDictationEvent", ev);
+    }
+
+    private void destroyNativeSpeechRecognizerInternal() {
+        nativeDictationActive = false;
+        if (nativeSpeechRecognizer != null) {
+            try {
+                nativeSpeechRecognizer.cancel();
+            } catch (Exception ignored) {
+            }
+            try {
+                nativeSpeechRecognizer.destroy();
+            } catch (Exception ignored) {
+            }
+            nativeSpeechRecognizer = null;
+        }
+    }
+
+    private String mapSpeechRecognizerError(int error) {
+        switch (error) {
+            case SpeechRecognizer.ERROR_AUDIO:
+                return "Audio recording error.";
+            case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS:
+                return "not-allowed";
+            case SpeechRecognizer.ERROR_NETWORK:
+            case SpeechRecognizer.ERROR_NETWORK_TIMEOUT:
+                return "network";
+            case SpeechRecognizer.ERROR_NO_MATCH:
+            case SpeechRecognizer.ERROR_SPEECH_TIMEOUT:
+                return "no-speech";
+            case SpeechRecognizer.ERROR_RECOGNIZER_BUSY:
+                return "recognizer-busy";
+            case SpeechRecognizer.ERROR_CLIENT:
+                return "aborted";
+            default:
+                return "speech-error-" + error;
+        }
     }
 
     private void resolveSuccess(PluginCall call, String message) {

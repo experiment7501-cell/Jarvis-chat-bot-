@@ -794,13 +794,8 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
     }
     if (isNativeApp()) {
       void setNativeAudioFocusAndCommMode({ active: false });
-      void setNativeHandsFreeBackgroundService(
-        true,
-        'Live Voice paused',
-        false,
-        true,
-        getSpeechRecognitionLocale()
-      );
+      // Release foreground microphone lock cleanly while paused (auto-preserves FGS only if Screen Vision needs it)
+      void setNativeHandsFreeBackgroundService(false);
     }
     if (mountedRef.current) {
       setInputLevel(0);

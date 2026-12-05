@@ -3,7 +3,10 @@ import { App as CapApp } from '@capacitor/app';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { SplashScreen } from '@capacitor/splash-screen';
 import { isNativeApp } from '../lib/apiConfig';
-import { minimizeNativeAppToBackground } from '../lib/automationBridge';
+import {
+  minimizeNativeAppToBackground,
+  setNativeThemeSurface,
+} from '../lib/automationBridge';
 import { syncNativeAndroidAutoBackupOnStartup } from '../components/DataBackupRestoreCard';
 
 interface UseNativeAndroidOptions {
@@ -83,6 +86,7 @@ export function useNativeAndroid({
     if (!isNativeApp()) return;
 
     const useDarkBar = overlay === 'camera' || isDark;
+    void setNativeThemeSurface(useDarkBar);
     void StatusBar.setOverlaysWebView({ overlay: false }).catch(() => {});
     void StatusBar.setBackgroundColor({
       color: overlay === 'camera' ? '#181512' : isDark ? '#191512' : '#F6F2EA',

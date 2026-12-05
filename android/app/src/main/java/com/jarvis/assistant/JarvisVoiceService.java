@@ -100,7 +100,9 @@ public class JarvisVoiceService extends Service {
     private volatile boolean nativeListenActive = false;
     private volatile boolean captureThreadRunning = false;
     private Thread audioCaptureThread = null;
+    private volatile AudioRecord activeAudioRecord = null;
     private final Object captureLock = new Object();
+    private final Object audioRecordReleaseLock = new Object();
 
     private Object replyAudioFocusRequest = null;
     private boolean hasReplyDuckFocus = false;
@@ -314,6 +316,15 @@ public class JarvisVoiceService extends Service {
     private void stopPersistentAudioStream() {
         synchronized (captureLock) {
             captureThreadRunning = false;
+            AudioRecord active = activeAudioRecord;
+            if (active != null) {
+                try {
+                    if (active.getRecordingState() == AudioRecord.RECORDSTATE_RECORDING) {
+                        active.stop();
+                    }
+                } catch (Exception ignored) {
+                }
+            }
             if (audioCaptureThread != null) {
                 try {
                     audioCaptureThread.interrupt();
@@ -405,6 +416,7 @@ public class JarvisVoiceService extends Service {
                     Thread.sleep(500L);
                     continue;
                 }
+                activeAudioRecord = record;
 
                 int sessionId = record.getAudioSessionId();
                 try {
@@ -612,34 +624,39 @@ public class JarvisVoiceService extends Service {
         @Nullable NoiseSuppressor ns,
         @Nullable AutomaticGainControl agc
     ) {
-        if (aec != null) {
-            try {
-                aec.release();
-            } catch (Exception ignored) {
+        synchronized (audioRecordReleaseLock) {
+            if (activeAudioRecord == record) {
+                activeAudioRecord = null;
             }
-        }
-        if (ns != null) {
-            try {
-                ns.release();
-            } catch (Exception ignored) {
-            }
-        }
-        if (agc != null) {
-            try {
-                agc.release();
-            } catch (Exception ignored) {
-            }
-        }
-        if (record != null) {
-            try {
-                if (record.getRecordingState() == AudioRecord.RECORDSTATE_RECORDING) {
-                    record.stop();
+            if (aec != null) {
+                try {
+                    aec.release();
+                } catch (Exception ignored) {
                 }
-            } catch (Exception ignored) {
             }
-            try {
-                record.release();
-            } catch (Exception ignored) {
+            if (ns != null) {
+                try {
+                    ns.release();
+                } catch (Exception ignored) {
+                }
+            }
+            if (agc != null) {
+                try {
+                    agc.release();
+                } catch (Exception ignored) {
+                }
+            }
+            if (record != null) {
+                try {
+                    if (record.getRecordingState() == AudioRecord.RECORDSTATE_RECORDING) {
+                        record.stop();
+                    }
+                } catch (Exception ignored) {
+                }
+                try {
+                    record.release();
+                } catch (Exception ignored) {
+                }
             }
         }
     }

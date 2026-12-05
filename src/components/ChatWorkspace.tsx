@@ -376,7 +376,7 @@ const ChatMessageItem: React.FC<ChatMessageItemProps> = React.memo(
                   }}
                   rows={2}
                   aria-label="Edit message"
-                  className="w-full rounded-2xl clay-inset px-3.5 py-2.5 text-[15px] text-[#1F1B18] dark:text-[#F4EEE6] outline-none resize-none leading-relaxed custom-scrollbar"
+                  className="w-full rounded-2xl clay-inset px-3.5 py-2.5 text-[15px] text-[#1F1B18] dark:text-[#F4EEE6] caret-[#C94B30] dark:caret-[#F07A5B] outline-none resize-none leading-relaxed custom-scrollbar"
                 />
                 <div className="flex items-center justify-end gap-2">
                   <button
@@ -862,7 +862,7 @@ const ChatComposer: React.FC<ChatComposerProps> = React.memo(
           aria-hidden="true"
         />
 
-        <div className="flex items-end gap-1.5 sm:gap-2 rounded-3xl clay-inset p-1.5">
+        <div className="flex items-end gap-1.5 sm:gap-2 rounded-3xl clay-inset px-2 pt-1.5 pb-2">
           <button
             type="button"
             onClick={() => {
@@ -921,7 +921,10 @@ const ChatComposer: React.FC<ChatComposerProps> = React.memo(
                   ? 'Listening to your voice...'
                   : 'At Your Service Sir'
             }
-            className="flex-1 bg-transparent border-none outline-none text-[#1F1B18] dark:text-[#F4EEE6] placeholder-[#8A8075] dark:placeholder-[#8E8275] font-sans text-[16px] px-2 py-2.5 resize-none min-h-[44px] max-h-[112px] overflow-y-auto leading-snug custom-scrollbar"
+            enterKeyHint="send"
+            autoCorrect="on"
+            autoCapitalize="sentences"
+            className="flex-1 bg-transparent border-none outline-none text-[#1F1B18] dark:text-[#F4EEE6] caret-[#C94B30] dark:caret-[#F07A5B] placeholder-[#8A8075] dark:placeholder-[#8E8275] font-sans text-[16px] px-2 py-2.5 resize-none min-h-[44px] max-h-[112px] overflow-y-auto leading-snug custom-scrollbar"
             rows={1}
             disabled={isListening}
           />
@@ -1133,10 +1136,12 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = React.memo(
         <div
           ref={scrollContainerRef}
           onScroll={handleScroll}
-          className="flex-1 overflow-y-auto px-3 sm:px-6 py-5 space-y-5 custom-scrollbar"
+          className={`flex-1 min-h-0 overflow-y-auto px-3 sm:px-6 custom-scrollbar ${
+            messages.length === 0 && !isProcessing ? 'py-0' : 'py-5 space-y-5'
+          }`}
         >
           {messages.length === 0 && !isProcessing ? (
-            <div className="h-full flex flex-col items-center justify-center text-center px-6 py-10">
+            <div className="min-h-full flex flex-col items-center justify-center text-center px-6 py-4">
               <div className="w-14 h-14 rounded-2xl clay-card flex items-center justify-center mb-4 text-[#C94B30] dark:text-[#F07A5B]">
                 <MessageSquare size={22} />
               </div>

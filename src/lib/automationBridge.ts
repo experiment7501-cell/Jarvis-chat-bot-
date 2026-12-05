@@ -268,6 +268,10 @@ export interface AndroidAutomationPluginInterface {
   }): Promise<NativeAndroidResult>;
   setReplyAudioDucking(options: { speaking: boolean }): Promise<NativeAndroidResult>;
   setMicNoiseFilterLevel(options: { level: 'low' | 'balanced' | 'strict' }): Promise<NativeAndroidResult>;
+  setThemeSurface(options: { isDark: boolean }): Promise<NativeAndroidResult>;
+  isNativeDictationAvailable(): Promise<{ success: boolean; available: boolean }>;
+  startNativeDictation(options: { languageTag?: string }): Promise<NativeAndroidResult>;
+  stopNativeDictation(): Promise<NativeAndroidResult>;
   minimizeApp(): Promise<NativeAndroidResult>;
   openApp(options: { appName: string; packageName?: string }): Promise<NativeAndroidResult>;
   searchYouTube(options: { query: string; autoPlay?: boolean }): Promise<NativeAndroidResult>;
@@ -437,6 +441,16 @@ export interface AndroidAutomationPluginInterface {
       activeSpeech?: boolean;
     }) => void
   ): Promise<{ remove: () => Promise<void> }>;
+  addListener(
+    eventName: 'nativeDictationEvent',
+    listenerFunc: (event: {
+      type?: 'ready' | 'partial' | 'final' | 'error' | 'end';
+      transcript?: string;
+      alternatives?: Array<{ transcript?: string; confidence?: number }>;
+      errorCode?: number;
+      errorMessage?: string;
+    }) => void
+  ): Promise<{ remove: () => Promise<void> }>;
 }
 
 const AndroidAutomation = registerPlugin<AndroidAutomationPluginInterface>('AndroidAutomation');
@@ -589,6 +603,80 @@ export async function setNativeMicNoiseFilterLevel(
   } catch {
     // Ignore if plugin method is unavailable on older web builds
   }
+}
+
+export async function setNativeThemeSurface(isDark: boolean): Promise<void> {
+  if (!isNativeApp()) return;
+  try {
+    await AndroidAutomation.setThemeSurface({ isDark });
+  } catch {
+    // Ignore if plugin method is unavailable on older web builds
+  }
+}
+
+export async function isNativeDictationAvailable(): Promise<boolean> {
+  if (!isNativeApp()) return false;
+  try {
+    const res = await AndroidAutomation.isNativeDictationAvailable();
+    return Boolean(res?.available);
+  } catch {
+    return false;
+  }
+}
+
+export async function startNativeDictation(languageTag: string): Promise<NativeAndroidResult> {
+  if (!isNativeApp()) {
+    return { success: false, message: 'Native Android required.' };
+  }
+  try {
+    return await AndroidAutomation.startNativeDictation({ languageTag });
+  } catch (err) {
+    return {
+      success: false,
+      message: err instanceof Error ? err.message : 'Failed to start native dictation.',
+    };
+  }
+}
+
+export async function stopNativeDictation(): Promise<void> {
+  if (!isNativeApp()) return;
+  try {
+    await AndroidAutomation.stopNativeDictation();
+  } catch {
+    // ignore
+  }
+}
+
+export interface NativeDictationEvent {
+  type?: 'ready' | 'partial' | 'final' | 'error' | 'end';
+  transcript?: string;
+  alternatives?: Array<{ transcript?: string; confidence?: number }>;
+  errorCode?: number;
+  errorMessage?: string;
+}
+
+export function subscribeNativeDictationEvents(
+  onEvent: (event: NativeDictationEvent) => void
+): () => void {
+  if (!isNativeApp()) return () => {};
+  let disposed = false;
+  let removeFn: (() => Promise<void>) | null = null;
+  void AndroidAutomation.addListener('nativeDictationEvent', (event) => {
+    if (disposed || !event) return;
+    onEvent(event);
+  })
+    .then((handle) => {
+      if (disposed) {
+        void handle.remove().catch(() => {});
+      } else {
+        removeFn = handle.remove;
+      }
+    })
+    .catch(() => {});
+  return () => {
+    disposed = true;
+    if (removeFn) void removeFn().catch(() => {});
+  };
 }
 
 export async function minimizeNativeAppToBackground(): Promise<boolean> {

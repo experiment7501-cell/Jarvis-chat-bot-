@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="colorPrimary">#191512</color>
+    <color name="colorPrimaryDark">#13100E</color>
+    <color name="colorAccent">#F07A5B</color>
+    <color name="cottonBackground">#191512</color>
+</resources>

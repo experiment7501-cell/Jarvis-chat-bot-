@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { setNativeAudioFocusAndCommMode } from '../lib/automationBridge';
+import { isNativeApp } from '../lib/apiConfig';
+import {
+  isNativeDictationAvailable,
+  setNativeAudioFocusAndCommMode,
+  startNativeDictation,
+  stopNativeDictation,
+  subscribeNativeDictationEvents,
+} from '../lib/automationBridge';
 import {
   getSpeechRecognitionLocale,
   selectBestSpeechTranscript,
@@ -34,6 +41,9 @@ export function useSpeechDictation({ onInterim, onFinal, onError }: UseSpeechDic
   const [isSupported, setIsSupported] = useState(false);
 
   const recognitionRef = useRef<any>(null);
+  const nativeDictationUnsubRef = useRef<(() => void) | null>(null);
+  const usingNativeDictationRef = useRef(false);
+  const nativeAvailableRef = useRef(false);
   const isListeningRef = useRef(false);
   const latestInterimRef = useRef('');
   const accumulatedFinalRef = useRef('');
@@ -56,13 +66,29 @@ export function useSpeechDictation({ onInterim, onFinal, onError }: UseSpeechDic
   }, [onInterim, onFinal, onError]);
 
   useEffect(() => {
-    setIsSupported(Boolean(getSpeechRecognitionConstructor()));
+    const hasWebSpeech = Boolean(getSpeechRecognitionConstructor());
+    setIsSupported(hasWebSpeech);
+    if (isNativeApp()) {
+      void isNativeDictationAvailable().then((available) => {
+        nativeAvailableRef.current = available;
+        if (available) {
+          setIsSupported(true);
+        }
+      });
+    }
   }, []);
 
   const clearSilenceTimer = useCallback(() => {
     if (silenceTimerRef.current !== null) {
       window.clearTimeout(silenceTimerRef.current);
       silenceTimerRef.current = null;
+    }
+  }, []);
+
+  const clearNativeListener = useCallback(() => {
+    if (nativeDictationUnsubRef.current) {
+      nativeDictationUnsubRef.current();
+      nativeDictationUnsubRef.current = null;
     }
   }, []);
 
@@ -86,6 +112,11 @@ export function useSpeechDictation({ onInterim, onFinal, onError }: UseSpeechDic
 
   const stop = useCallback(() => {
     clearSilenceTimer();
+    if (usingNativeDictationRef.current) {
+      void stopNativeDictation();
+      clearNativeListener();
+      usingNativeDictationRef.current = false;
+    }
     const rec = recognitionRef.current;
     if (rec) {
       try {
@@ -98,18 +129,19 @@ export function useSpeechDictation({ onInterim, onFinal, onError }: UseSpeechDic
     isListeningRef.current = false;
     setIsListening(false);
     void setNativeAudioFocusAndCommMode({ active: false });
-  }, [clearSilenceTimer, commitPendingTranscript]);
+  }, [clearSilenceTimer, clearNativeListener, commitPendingTranscript]);
 
   const start = useCallback(() => {
     const SpeechRec = getSpeechRecognitionConstructor();
-    if (!SpeechRec) {
+    const useNative = isNativeApp() && (nativeAvailableRef.current || !SpeechRec);
+
+    if (!SpeechRec && !useNative) {
       onErrorRef.current?.('Speech recognition is not supported in this browser.');
       return;
     }
-    void setNativeAudioFocusAndCommMode({ active: true, commMode: false, duckOnly: true });
 
-    // Cleanly tear down any previous instance before creating a fresh session
     clearSilenceTimer();
+    clearNativeListener();
     if (recognitionRef.current) {
       try {
         recognitionRef.current.onstart = null;
@@ -132,7 +164,121 @@ export function useSpeechDictation({ onInterim, onFinal, onError }: UseSpeechDic
     };
     hasDispatchedRef.current = false;
 
-    const recognition = new SpeechRec();
+    void setNativeAudioFocusAndCommMode({ active: true, commMode: false, duckOnly: true });
+
+    if (useNative) {
+      usingNativeDictationRef.current = true;
+      isListeningRef.current = true;
+      setIsListening(true);
+
+      nativeDictationUnsubRef.current = subscribeNativeDictationEvents((event) => {
+        if (event.type === 'ready') {
+          isListeningRef.current = true;
+          setIsListening(true);
+          return;
+        }
+        if (event.type === 'partial') {
+          const selection = selectBestSpeechTranscript(
+            event.alternatives && event.alternatives.length > 0
+              ? event.alternatives
+              : event.transcript
+                ? [{ transcript: event.transcript }]
+                : []
+          );
+          const normalized = transliterateIndicTranscriptToRoman(
+            selection.transcript || event.transcript || ''
+          );
+          if (normalized) {
+            latestInterimRef.current = normalized;
+            lastMetaRef.current = {
+              confidence: selection.confidence,
+              hasExplicitConfidence: selection.hasExplicitConfidence,
+              isLowConfidence: selection.isLowConfidence,
+            };
+            onInterimRef.current?.(normalized);
+          }
+          return;
+        }
+        if (event.type === 'final') {
+          const selection = selectBestSpeechTranscript(
+            event.alternatives && event.alternatives.length > 0
+              ? event.alternatives
+              : event.transcript
+                ? [{ transcript: event.transcript }]
+                : []
+          );
+          const normalized = transliterateIndicTranscriptToRoman(
+            selection.transcript || event.transcript || ''
+          );
+          if (normalized && !selection.isLikelyNoisePhantom) {
+            accumulatedFinalRef.current = normalized;
+            latestInterimRef.current = '';
+            lastMetaRef.current = {
+              confidence: selection.confidence,
+              hasExplicitConfidence: selection.hasExplicitConfidence,
+              isLowConfidence: selection.isLowConfidence,
+            };
+          }
+          clearNativeListener();
+          usingNativeDictationRef.current = false;
+          isListeningRef.current = false;
+          setIsListening(false);
+          void setNativeAudioFocusAndCommMode({ active: false });
+          commitPendingTranscript();
+          return;
+        }
+        if (event.type === 'error') {
+          clearNativeListener();
+          usingNativeDictationRef.current = false;
+          isListeningRef.current = false;
+          setIsListening(false);
+          void setNativeAudioFocusAndCommMode({ active: false });
+          const errMsg = event.errorMessage || '';
+          if (errMsg === 'not-allowed') {
+            onErrorRef.current?.(
+              'Microphone permission denied. Please allow mic access in Android settings.'
+            );
+          } else if (errMsg === 'no-speech') {
+            commitPendingTranscript();
+          } else if (errMsg && errMsg !== 'aborted') {
+            commitPendingTranscript();
+            if (!hasDispatchedRef.current) {
+              onErrorRef.current?.(`Voice input error: ${errMsg}`);
+            }
+          }
+          return;
+        }
+        if (event.type === 'end') {
+          clearNativeListener();
+          usingNativeDictationRef.current = false;
+          isListeningRef.current = false;
+          setIsListening(false);
+          void setNativeAudioFocusAndCommMode({ active: false });
+          commitPendingTranscript();
+        }
+      });
+
+      void startNativeDictation(getSpeechRecognitionLocale()).then((res) => {
+        if (!res.success) {
+          clearNativeListener();
+          usingNativeDictationRef.current = false;
+          isListeningRef.current = false;
+          setIsListening(false);
+          void setNativeAudioFocusAndCommMode({ active: false });
+          // Fallback to Web SpeechRecognition if present
+          if (SpeechRec) {
+            // Re-run only web branch directly is avoided to prevent loops; surface message if not supported
+            onErrorRef.current?.(res.message || 'Unable to start native voice input.');
+          } else {
+            onErrorRef.current?.(res.message || 'Native speech recognition is unavailable.');
+          }
+        }
+      });
+      return;
+    }
+
+    usingNativeDictationRef.current = false;
+    const recognition = new SpeechRec!();
     recognition.continuous = false;
     recognition.interimResults = true;
     recognition.maxAlternatives = 5;
@@ -248,8 +394,6 @@ export function useSpeechDictation({ onInterim, onFinal, onError }: UseSpeechDic
       isListeningRef.current = false;
       setIsListening(false);
       void setNativeAudioFocusAndCommMode({ active: false });
-      // Critical fix for mobile Chrome / Android WebView:
-      // If recognition ended while interim speech was captured, commit it rather than dropping it!
       commitPendingTranscript();
     };
 
@@ -260,11 +404,15 @@ export function useSpeechDictation({ onInterim, onFinal, onError }: UseSpeechDic
       setIsListening(false);
       void setNativeAudioFocusAndCommMode({ active: false });
     }
-  }, [clearSilenceTimer, commitPendingTranscript]);
+  }, [clearNativeListener, clearSilenceTimer, commitPendingTranscript]);
 
   useEffect(() => {
     return () => {
       clearSilenceTimer();
+      clearNativeListener();
+      if (usingNativeDictationRef.current) {
+        void stopNativeDictation();
+      }
       void setNativeAudioFocusAndCommMode({ active: false });
       if (recognitionRef.current) {
         try {
@@ -276,7 +424,7 @@ export function useSpeechDictation({ onInterim, onFinal, onError }: UseSpeechDic
         recognitionRef.current = null;
       }
     };
-  }, [clearSilenceTimer]);
+  }, [clearNativeListener, clearSilenceTimer]);
 
   const toggle = useCallback(() => {
     if (isListeningRef.current) stop();

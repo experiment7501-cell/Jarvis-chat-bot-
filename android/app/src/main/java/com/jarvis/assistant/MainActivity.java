@@ -161,7 +161,22 @@ public class MainActivity extends BridgeActivity {
             webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
             webView.setVerticalScrollBarEnabled(false);
             webView.setHorizontalScrollBarEnabled(false);
-            webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+            webView.setScrollBarStyle(View.SCROLLBARS_INSIDE_OVERLAY);
+            webView.setVerticalFadingEdgeEnabled(false);
+            webView.setHorizontalFadingEdgeEnabled(false);
+            // Keep WebView on default window hardware acceleration (LAYER_TYPE_NONE);
+            // forcing View.LAYER_TYPE_HARDWARE creates an offscreen FBO that corrupts Chromium's
+            // text-insertion/selection handle alpha mask into an opaque square block.
+            webView.setLayerType(View.LAYER_TYPE_NONE, null);
+            int nightMask = getResources().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
+            int initialSurface = (nightMask == android.content.res.Configuration.UI_MODE_NIGHT_YES)
+                ? android.graphics.Color.parseColor("#191512")
+                : android.graphics.Color.parseColor("#F6F2EA");
+            webView.setBackgroundColor(initialSurface);
+            if (getWindow() != null) {
+                getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(initialSurface));
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
             }
@@ -172,8 +187,9 @@ public class MainActivity extends BridgeActivity {
             settings.setDomStorageEnabled(true);
             settings.setDatabaseEnabled(true);
             settings.setCacheMode(WebSettings.LOAD_DEFAULT);
-            settings.setUseWideViewPort(true);
-            settings.setLoadWithOverviewMode(true);
+            // Responsive 1:1 device-width viewport scaling; avoid overview shrink gaps on fractional DPR displays
+            settings.setUseWideViewPort(false);
+            settings.setLoadWithOverviewMode(false);
 
             final WebChromeClient existingClient = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
                 ? webView.getWebChromeClient()

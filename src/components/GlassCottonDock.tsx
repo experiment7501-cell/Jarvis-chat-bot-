@@ -16,7 +16,6 @@ const DOCK_ITEMS: Array<{
   icon: typeof Home;
   iconStyle: 'primary' | 'teal' | 'espresso';
   activeLabelColor: string;
-  idleLabelColor: string;
 }> = [
   {
     id: 'hub',
@@ -24,7 +23,6 @@ const DOCK_ITEMS: Array<{
     icon: Home,
     iconStyle: 'primary',
     activeLabelColor: 'text-[#C94B30] dark:text-[#F07A5B]',
-    idleLabelColor: 'text-[#6B6259] dark:text-[#A89C8E]',
   },
   {
     id: 'chat',
@@ -32,7 +30,6 @@ const DOCK_ITEMS: Array<{
     icon: MessageSquare,
     iconStyle: 'primary',
     activeLabelColor: 'text-[#C94B30] dark:text-[#F07A5B]',
-    idleLabelColor: 'text-[#6B6259] dark:text-[#A89C8E]',
   },
   {
     id: 'voice',
@@ -40,7 +37,6 @@ const DOCK_ITEMS: Array<{
     icon: Phone,
     iconStyle: 'teal',
     activeLabelColor: 'text-[#1F5A5C] dark:text-[#63BEB9]',
-    idleLabelColor: 'text-[#255C5E] dark:text-[#63BEB9]/85',
   },
   {
     id: 'camera',
@@ -48,7 +44,6 @@ const DOCK_ITEMS: Array<{
     icon: Camera,
     iconStyle: 'espresso',
     activeLabelColor: 'text-[#231E1A] dark:text-[#F4EEE6]',
-    idleLabelColor: 'text-[#4B423A] dark:text-[#C9BEB0]',
   },
 ];
 
@@ -217,12 +212,12 @@ export const GlassCottonDock: React.FC<GlassCottonDockProps> = React.memo(
           onPointerMove={handlePointerMove}
           onPointerUp={(e) => finishScrub(e.pointerId, true, e.clientX, e.currentTarget)}
           onPointerCancel={(e) => finishScrub(e.pointerId, false, undefined, e.currentTarget)}
-          className="relative max-w-md mx-auto h-[76px] rounded-[26px] cotton-glass-dock p-1.5 grid grid-cols-4 items-center touch-pan-y select-none overflow-hidden"
+          className="relative max-w-md mx-auto h-[80px] rounded-[26px] cotton-glass-dock p-1.5 grid grid-cols-4 items-center touch-pan-y select-none overflow-hidden"
         >
           {/* Pure GPU MotionValue Sliding Lens (0 React re-renders while scrubbing) */}
           <motion.div
             aria-hidden="true"
-            className="pointer-events-none absolute top-1.5 bottom-1.5 left-1.5 rounded-[21px] cotton-glass-lens transform-gpu"
+            className="pointer-events-none absolute top-1.5 bottom-1.5 left-1.5 rounded-[20px] cotton-glass-lens transform-gpu"
             style={{
               width: 'calc((100% - 12px) / 4)',
               x: lensX,
@@ -234,16 +229,22 @@ export const GlassCottonDock: React.FC<GlassCottonDockProps> = React.memo(
           {DOCK_ITEMS.map((item, idx) => {
             const Icon = item.icon;
             const isHighlighted = visualIndex === idx;
-            const isPrimaryActive = item.iconStyle === 'primary' && isHighlighted;
 
+            // Call keeps its signature teal finish and Camera/Vision keeps its espresso finish;
+            // Home & Chat elevate to terracotta only when selected.
             const iconClass =
               item.iconStyle === 'teal'
                 ? 'cotton-icon-3d-teal'
                 : item.iconStyle === 'espresso'
                   ? 'cotton-icon-3d-espresso'
-                  : isPrimaryActive
+                  : isHighlighted
                     ? 'cotton-icon-3d-active'
                     : 'cotton-icon-3d';
+
+            const labelClass =
+              item.iconStyle === 'teal' || isHighlighted
+                ? item.activeLabelColor
+                : 'text-[#6B6259] dark:text-[#A89C8E]';
 
             return (
               <button
@@ -266,19 +267,17 @@ export const GlassCottonDock: React.FC<GlassCottonDockProps> = React.memo(
                   onSelectTab(item.id);
                 }}
                 aria-current={activeTab === item.id ? 'page' : undefined}
-                className="relative z-10 h-full flex flex-col items-center justify-center gap-1 focus:outline-none active:scale-95 transition-transform duration-100"
+                className="relative z-10 h-full min-h-[44px] flex flex-col items-center justify-center gap-1.5 pb-0.5 focus:outline-none active:scale-95 transition-transform duration-100"
               >
                 <span
-                  className={`w-11 h-11 rounded-[16px] flex items-center justify-center transition-transform duration-150 ease-out ${iconClass} ${
-                    isHighlighted ? 'scale-[1.06] -translate-y-0.5' : 'scale-95 translate-y-0'
+                  className={`w-10 h-10 rounded-[14px] flex items-center justify-center transition-transform duration-150 ease-out ${iconClass} ${
+                    isHighlighted ? 'scale-[1.03]' : 'scale-100'
                   }`}
                 >
-                  <Icon size={19} strokeWidth={2.2} className="cotton-icon-glyph" />
+                  <Icon size={18} strokeWidth={2.15} className="cotton-icon-glyph" />
                 </span>
                 <span
-                  className={`text-[11px] font-semibold tracking-tight transition-colors duration-150 ${
-                    isHighlighted ? item.activeLabelColor : item.idleLabelColor
-                  }`}
+                  className={`text-[11px] leading-none font-semibold tracking-tight transition-colors duration-150 whitespace-nowrap ${labelClass}`}
                 >
                   {item.label}
                 </span>
