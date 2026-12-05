@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Mic, MicOff, Phone, Camera, MessageSquare, ChevronRight, Volume2, Radio, Download, ShieldCheck } from 'lucide-react';
+import type { ChatMediaAttachment } from '../types';
 import { isNativeApp } from '../lib/apiConfig';
 import { getNativePermissionsStatus, type NativePermissionsStatus } from '../lib/automationBridge';
 import { haptics } from '../lib/haptics';
@@ -12,6 +13,12 @@ import {
   type PiperEngineSnapshot,
 } from '../lib/piperTts';
 import { JarvisMark } from './JarvisMark';
+import { CommandInputBar } from './CommandInputBar';
+import {
+  IconVoiceWave,
+  IconVisionFrame,
+  IconPromptArrow,
+} from './DesktopIcons';
 import type { LiveVoiceBackgroundSnapshot } from './LiveVoiceMode';
 
 export interface SuggestionItem {
@@ -45,6 +52,15 @@ interface VoiceHubProps {
   onOpenChat: () => void;
   onOpenSettings?: () => void;
   onSelectSuggestion: (prompt: string) => void;
+  /** Desktop Command Center mode (>= 768px) */
+  isDesktopCommandCenter?: boolean;
+  commandInputRef?: React.RefObject<HTMLTextAreaElement | null>;
+  attachments?: ChatMediaAttachment[];
+  isPreparingMedia?: boolean;
+  onSendCommand?: (text: string) => void;
+  onStopGeneration?: () => void;
+  onSelectMediaFiles?: (files: FileList | File[]) => void;
+  onRemoveAttachment?: (id: string) => void;
 }
 
 export const VoiceHub: React.FC<VoiceHubProps> = React.memo(({
@@ -71,6 +87,14 @@ export const VoiceHub: React.FC<VoiceHubProps> = React.memo(({
   onOpenChat,
   onOpenSettings,
   onSelectSuggestion,
+  isDesktopCommandCenter = false,
+  commandInputRef,
+  attachments = [],
+  isPreparingMedia = false,
+  onSendCommand,
+  onStopGeneration,
+  onSelectMediaFiles,
+  onRemoveAttachment,
 }) => {
   const prefersReducedMotion = Boolean(useReducedMotion());
   const isNativeApk = isNativeApp();
@@ -654,7 +678,9 @@ export const VoiceHub: React.FC<VoiceHubProps> = React.memo(({
                   <Volume2 size={16} />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-xs text-[#6B6259] dark:text-[#A89C8E]">Latest reply · Swipe left for chat</p>
+                  <p className="text-xs text-[#6B6259] dark:text-[#A89C8E]">
+                    {isDesktopCommandCenter ? 'Latest reply · Click to open Conversation' : 'Latest reply · Swipe left for chat'}
+                  </p>
                   <p className="text-sm font-medium text-[#1F1B18] dark:text-[#F4EEE6] truncate mt-0.5">
                     {latestAiMessage}
                   </p>
@@ -670,14 +696,16 @@ export const VoiceHub: React.FC<VoiceHubProps> = React.memo(({
                 transition={{ duration: 0.14 }}
                 className="text-xs text-[#7D7369] dark:text-[#9A8E80] text-center"
               >
-                Swipe left for keyboard chat, or launch a live session below
+                {isDesktopCommandCenter
+                  ? 'Type a command below (Ctrl+K), tap the Core Orb, or launch a live stage'
+                  : 'Swipe left for keyboard chat, or launch a live session below'}
               </motion.p>
             )}
           </AnimatePresence>
         </motion.div>
       </div>
 
-      {/* Thumb-Zone Sculpted Clay Actions (Rise into place smoothly during the 'ready' beat) */}
+      {/* Thumb-Zone Sculpted Clay Actions on Mobile / Widescreen Command Center Stage on Desktop */}
       <motion.div
         initial={false}
         animate={{
@@ -685,87 +713,203 @@ export const VoiceHub: React.FC<VoiceHubProps> = React.memo(({
           y: showSecondaryDockUi ? 0 : 14,
         }}
         transition={{ duration: 0.42, ease: EASE_OUT_EXPO }}
-        className={`w-full max-w-md mx-auto space-y-3.5 pt-2 transform-gpu ${
-          showSecondaryDockUi ? '' : 'pointer-events-none'
-        }`}
+        className={`w-full mx-auto space-y-3.5 pt-2 transform-gpu ${
+          isDesktopCommandCenter ? 'max-w-3xl' : 'max-w-md'
+        } ${showSecondaryDockUi ? '' : 'pointer-events-none'}`}
       >
-        <div className="grid grid-cols-2 gap-3">
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.965 }}
-            transition={SPRING_SNAPPY}
-            onClick={() => {
-              haptics.medium();
-              onOpenLiveVoice();
-            }}
-            className="min-h-[62px] px-4 py-3 rounded-2xl clay-btn-teal flex items-center gap-3 text-left"
-          >
-            <div className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
-              <Phone size={17} strokeWidth={2} />
-            </div>
-            <div className="min-w-0">
-              <p className="text-sm font-semibold truncate text-white">Voice Call</p>
-              <p className="text-[11px] text-white/80 truncate">Live audio</p>
-            </div>
-          </motion.button>
+        {isDesktopCommandCenter ? (
+          <>
+            {/* Widescreen Quick Launch Row: Voice Call & Live Camera */}
+            <div className="grid grid-cols-2 gap-3">
+              <motion.button
+                type="button"
+                whileHover={{ y: -1.5 }}
+                whileTap={{ scale: 0.985 }}
+                transition={SPRING_SNAPPY}
+                onClick={() => {
+                  haptics.medium();
+                  onOpenLiveVoice();
+                }}
+                className="group min-h-[60px] px-4 py-3 rounded-xl border border-[#1F1B18]/[0.08] dark:border-white/[0.08] bg-[#F4EFE6]/70 dark:bg-white/[0.03] hover:bg-[#1F1B18]/[0.04] dark:hover:bg-white/[0.06] hover:border-[#C94B30]/35 dark:hover:border-[#E85D2A]/40 flex items-center justify-between gap-3 text-left transition-colors"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <IconVoiceWave
+                    size={18}
+                    className="text-[#5A5148] dark:text-[#B8ADA0] group-hover:text-[#C94B30] dark:group-hover:text-[#FF7E52] shrink-0 transition-colors"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-[13px] font-semibold truncate text-[#1F1B18] dark:text-[#F4EEE6]">
+                      Voice Call
+                    </p>
+                    <p className="text-[11px] text-[#6B6259] dark:text-[#9A8E80] truncate">
+                      Live audio &amp; screen vision
+                    </p>
+                  </div>
+                </div>
+                <IconPromptArrow
+                  size={15}
+                  className="text-[#8A8075] dark:text-[#8E8275] group-hover:text-[#1F1B18] dark:group-hover:text-[#F4EEE6] shrink-0 transition-transform duration-150 group-hover:translate-x-0.5"
+                />
+              </motion.button>
 
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.965 }}
-            transition={SPRING_SNAPPY}
-            onClick={() => {
-              haptics.medium();
-              onOpenLiveVision();
-            }}
-            className="min-h-[62px] px-4 py-3 rounded-2xl clay-btn-soft flex items-center gap-3 text-left"
-          >
-            <div className="w-9 h-9 rounded-xl clay-inset flex items-center justify-center shrink-0 text-[#C94B30] dark:text-[#F07A5B]">
-              <Camera size={17} strokeWidth={2} />
+              <motion.button
+                type="button"
+                whileHover={{ y: -1.5 }}
+                whileTap={{ scale: 0.985 }}
+                transition={SPRING_SNAPPY}
+                onClick={() => {
+                  haptics.medium();
+                  onOpenLiveVision();
+                }}
+                className="group min-h-[60px] px-4 py-3 rounded-xl border border-[#1F1B18]/[0.08] dark:border-white/[0.08] bg-[#F4EFE6]/70 dark:bg-white/[0.03] hover:bg-[#1F1B18]/[0.04] dark:hover:bg-white/[0.06] hover:border-[#C94B30]/35 dark:hover:border-[#E85D2A]/40 flex items-center justify-between gap-3 text-left transition-colors"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <IconVisionFrame
+                    size={18}
+                    className="text-[#5A5148] dark:text-[#B8ADA0] group-hover:text-[#C94B30] dark:group-hover:text-[#FF7E52] shrink-0 transition-colors"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-[13px] font-semibold truncate text-[#1F1B18] dark:text-[#F4EEE6]">
+                      Live Camera
+                    </p>
+                    <p className="text-[11px] text-[#6B6259] dark:text-[#9A8E80] truncate">
+                      16:9 visual analysis
+                    </p>
+                  </div>
+                </div>
+                <IconPromptArrow
+                  size={15}
+                  className="text-[#8A8075] dark:text-[#8E8275] group-hover:text-[#1F1B18] dark:group-hover:text-[#F4EEE6] shrink-0 transition-transform duration-150 group-hover:translate-x-0.5"
+                />
+              </motion.button>
             </div>
-            <div className="min-w-0">
-              <p className="text-sm font-semibold truncate text-[#1F1B18] dark:text-[#F4EEE6]">Live Camera</p>
-              <p className="text-[11px] text-[#6B6259] dark:text-[#A89C8E] truncate">Visual assist</p>
-            </div>
-          </motion.button>
-        </div>
 
-        {/* Sculpted Starter Prompts List */}
-        <div className="rounded-3xl clay-card divide-y divide-[#1F1B18]/[0.06] dark:divide-[#F4EEE6]/[0.08] overflow-hidden">
-          {suggestions.map((item, idx) => (
-            <motion.button
-              key={idx}
+            {/* Widescreen Smart Suggestions Grid (Clean architectural prompt cards, zero Sparkles icons) */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+              {suggestions.map((item, idx) => (
+                <motion.button
+                  key={idx}
+                  type="button"
+                  whileHover={{ y: -1 }}
+                  whileTap={{ scale: 0.99 }}
+                  transition={SPRING_SNAPPY}
+                  onClick={() => {
+                    haptics.light();
+                    onSelectSuggestion(item.prompt);
+                  }}
+                  className="group rounded-xl border border-[#1F1B18]/[0.07] dark:border-white/[0.07] bg-[#F4EFE6]/50 dark:bg-white/[0.02] hover:bg-[#1F1B18]/[0.04] dark:hover:bg-white/[0.05] px-3.5 py-2.5 text-left flex items-center justify-between gap-2.5 transition-colors"
+                >
+                  <span className="text-xs font-medium text-[#2A2420] dark:text-[#EAE2D7] line-clamp-1">
+                    {item.label}
+                  </span>
+                  <IconPromptArrow
+                    size={13}
+                    className="text-[#8A8075] dark:text-[#8E8275] group-hover:text-[#C94B30] dark:group-hover:text-[#FF7E52] shrink-0 transition-transform duration-150 group-hover:translate-x-0.5"
+                  />
+                </motion.button>
+              ))}
+            </div>
+
+            {/* Persistent Desktop Command Bar (Docked Bottom) */}
+            {onSendCommand && (
+              <div className="pt-1">
+                <CommandInputBar
+                  inputRef={commandInputRef}
+                  isListening={isListening}
+                  isProcessing={isProcessing}
+                  isPreparingMedia={isPreparingMedia}
+                  liveTranscript={liveTranscript}
+                  attachments={attachments}
+                  onSend={onSendCommand}
+                  onToggleListening={onToggleListening}
+                  onStopGeneration={onStopGeneration}
+                  onSelectMediaFiles={onSelectMediaFiles}
+                  onRemoveAttachment={onRemoveAttachment}
+                />
+              </div>
+            )}
+          </>
+        ) : (
+          <>
+            <div className="grid grid-cols-2 gap-3">
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.965 }}
+                transition={SPRING_SNAPPY}
+                onClick={() => {
+                  haptics.medium();
+                  onOpenLiveVoice();
+                }}
+                className="min-h-[62px] px-4 py-3 rounded-2xl clay-btn-teal flex items-center gap-3 text-left"
+              >
+                <div className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+                  <Phone size={17} strokeWidth={2} />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold truncate text-white">Voice Call</p>
+                  <p className="text-[11px] text-white/80 truncate">Live audio</p>
+                </div>
+              </motion.button>
+
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.965 }}
+                transition={SPRING_SNAPPY}
+                onClick={() => {
+                  haptics.medium();
+                  onOpenLiveVision();
+                }}
+                className="min-h-[62px] px-4 py-3 rounded-2xl clay-btn-soft flex items-center gap-3 text-left"
+              >
+                <div className="w-9 h-9 rounded-xl clay-inset flex items-center justify-center shrink-0 text-[#C94B30] dark:text-[#F07A5B]">
+                  <Camera size={17} strokeWidth={2} />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold truncate text-[#1F1B18] dark:text-[#F4EEE6]">Live Camera</p>
+                  <p className="text-[11px] text-[#6B6259] dark:text-[#A89C8E] truncate">Visual assist</p>
+                </div>
+              </motion.button>
+            </div>
+
+            {/* Sculpted Starter Prompts List */}
+            <div className="rounded-3xl clay-card divide-y divide-[#1F1B18]/[0.06] dark:divide-[#F4EEE6]/[0.08] overflow-hidden">
+              {suggestions.map((item, idx) => (
+                <motion.button
+                  key={idx}
+                  type="button"
+                  whileTap={{ scale: 0.99 }}
+                  transition={SPRING_SNAPPY}
+                  onClick={() => {
+                    haptics.light();
+                    onSelectSuggestion(item.prompt);
+                  }}
+                  className="group w-full min-h-[48px] px-4 py-3 hover:bg-[#1F1B18]/[0.03] active:bg-[#1F1B18]/[0.06] dark:hover:bg-[#F4EEE6]/[0.05] dark:active:bg-[#F4EEE6]/[0.08] flex items-center justify-between gap-3 text-left transition-colors"
+                >
+                  <span className="text-sm font-medium text-[#2A2420] dark:text-[#EAE2D7] truncate">{item.label}</span>
+                  <ChevronRight
+                    size={15}
+                    className="text-[#8A8075] dark:text-[#8E8275] shrink-0 transition-transform duration-200 group-hover:translate-x-0.5"
+                  />
+                </motion.button>
+              ))}
+            </div>
+
+            <button
               type="button"
-              whileTap={{ scale: 0.99 }}
-              transition={SPRING_SNAPPY}
               onClick={() => {
                 haptics.light();
-                onSelectSuggestion(item.prompt);
+                onOpenChat();
               }}
-              className="group w-full min-h-[48px] px-4 py-3 hover:bg-[#1F1B18]/[0.03] active:bg-[#1F1B18]/[0.06] dark:hover:bg-[#F4EEE6]/[0.05] dark:active:bg-[#F4EEE6]/[0.08] flex items-center justify-between gap-3 text-left transition-colors"
+              className="lg:hidden w-full min-h-[44px] rounded-xl px-3 flex items-center justify-between text-xs font-medium text-[#6B6259] hover:text-[#1F1B18] dark:text-[#A89C8E] dark:hover:text-[#F4EEE6] transition-colors"
             >
-              <span className="text-sm font-medium text-[#2A2420] dark:text-[#EAE2D7] truncate">{item.label}</span>
-              <ChevronRight
-                size={15}
-                className="text-[#8A8075] dark:text-[#8E8275] shrink-0 transition-transform duration-200 group-hover:translate-x-0.5"
-              />
-            </motion.button>
-          ))}
-        </div>
-
-        <button
-          type="button"
-          onClick={() => {
-            haptics.light();
-            onOpenChat();
-          }}
-          className="lg:hidden w-full min-h-[44px] rounded-xl px-3 flex items-center justify-between text-xs font-medium text-[#6B6259] hover:text-[#1F1B18] dark:text-[#A89C8E] dark:hover:text-[#F4EEE6] transition-colors"
-        >
-          <span className="flex items-center gap-2">
-            <MessageSquare size={15} />
-            Open full conversation
-          </span>
-          <ChevronRight size={15} />
-        </button>
+              <span className="flex items-center gap-2">
+                <MessageSquare size={15} />
+                Open full conversation
+              </span>
+              <ChevronRight size={15} />
+            </button>
+          </>
+        )}
       </motion.div>
     </div>
   );

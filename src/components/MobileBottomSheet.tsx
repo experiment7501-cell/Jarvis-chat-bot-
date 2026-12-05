@@ -220,7 +220,7 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = React.memo(
                         transition: { duration: 0.2, ease: SHEET_EASE },
                       }
               }
-              className={`relative w-full sm:max-w-lg flex flex-col overflow-hidden transform-gpu ${maxHeightClass} ${
+              className={`relative w-full sm:max-w-xl lg:max-w-2xl flex flex-col overflow-hidden transform-gpu ${maxHeightClass} ${
                 isWater
                   ? 'water-glass-sheet rounded-[28px]'
                   : 'bg-[#F6F2EA] dark:bg-[#191512] clay-card rounded-t-3xl sm:rounded-3xl'

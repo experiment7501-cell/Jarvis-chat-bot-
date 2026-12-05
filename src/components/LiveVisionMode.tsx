@@ -27,6 +27,7 @@ import { EASE_OUT_EXPO, SPRING_SNAPPY } from '../lib/motion';
 
 interface LiveVisionModeProps {
   memoryContext?: string;
+  presentationMode?: 'fullscreen' | 'inline';
   onClose: () => void;
   onCaptureToChat?: (base64Jpeg: string) => void;
 }
@@ -193,6 +194,7 @@ function isFatalLiveReason(reason: string): boolean {
 
 export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({
   memoryContext,
+  presentationMode = 'fullscreen',
   onClose,
   onCaptureToChat,
 }) => {
@@ -1035,6 +1037,8 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({
     e.stopPropagation();
   };
 
+  const isInlineStage = presentationMode === 'inline';
+
   return (
     <motion.div
       initial={{ opacity: 0, scale: 0.985 }}
@@ -1044,10 +1048,20 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({
       onTouchStart={stopTouchBubble}
       onTouchMove={stopTouchBubble}
       onTouchEnd={stopTouchBubble}
-      className="fixed inset-0 z-[100] isolate bg-[#181512] text-white flex flex-col justify-between overflow-hidden select-none"
+      className={
+        isInlineStage
+          ? 'relative h-full w-full isolate bg-[#14110F] text-white flex flex-col justify-between overflow-hidden select-none p-4 lg:p-6'
+          : 'fixed inset-0 z-[100] isolate bg-[#181512] text-white flex flex-col justify-between overflow-hidden select-none'
+      }
     >
       {/* Edge-to-Edge Live Camera Preview isolated on z-0 so WebView video surface never steals touches */}
-      <div className="absolute inset-0 z-0 pointer-events-none overflow-hidden">
+      <div
+        className={
+          isInlineStage
+            ? 'absolute inset-3 lg:inset-5 rounded-2xl border border-white/12 shadow-2xl z-0 pointer-events-none overflow-hidden bg-[#181512]'
+            : 'absolute inset-0 z-0 pointer-events-none overflow-hidden'
+        }
+      >
         <video
           ref={videoRef}
           poster={TRANSPARENT_VIDEO_POSTER}

@@ -95,7 +95,7 @@ interface LiveVoiceModeProps {
   memoryContext?: string;
   voiceEngine?: VoiceEngineType;
   autoStartedFromUrl?: boolean;
-  presentationMode?: 'fullscreen' | 'background';
+  presentationMode?: 'fullscreen' | 'inline' | 'background';
   paused?: boolean;
   backgroundKeepAlive?: boolean;
   muteToggleSignal?: number;
@@ -1546,7 +1546,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
             setTransportMode('live_api');
             setStatus('connected');
             setErrorMsg(null);
-            if (presentationModeRef.current === 'fullscreen') {
+            if (presentationModeRef.current !== 'background') {
               haptics.success();
             }
           },
@@ -1687,7 +1687,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
           setTransportMode('live_api');
           setStatus('connected');
           setErrorMsg(null);
-          if (presentationModeRef.current === 'fullscreen') {
+          if (presentationModeRef.current !== 'background') {
             haptics.success();
           }
           const queuedCmd = pendingLiveTextCommandRef.current;
@@ -1917,7 +1917,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
   ]);
 
   const handleOneTapAutoplayUnlock = useCallback(async () => {
-    if (presentationModeRef.current === 'fullscreen') {
+    if (presentationModeRef.current !== 'background') {
       haptics.medium();
       playWakeAcknowledgementTone();
     }
@@ -2209,7 +2209,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
   ]);
 
   useEffect(() => {
-    if (status !== 'connected' || presentationMode !== 'fullscreen') return;
+    if (status !== 'connected' || presentationMode === 'background') return;
     const interval = window.setInterval(() => {
       setElapsedSeconds((s) => s + 1);
     }, 1000);
@@ -2359,13 +2359,19 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
     return null;
   }
 
+  const isInlineStage = presentationMode === 'inline';
+
   return (
     <motion.div
       initial={{ opacity: 0, scale: 0.975 }}
       animate={{ opacity: 1, scale: 1 }}
       exit={{ opacity: 0, scale: 0.98 }}
       transition={{ duration: 0.28, ease: EASE_OUT_EXPO }}
-      className="fixed inset-0 z-[100] cotton-canvas text-[#1F1B18] dark:text-[#F4EEE6] flex flex-col justify-between pt-safe pb-safe"
+      className={
+        isInlineStage
+          ? 'relative h-full w-full cotton-canvas text-[#1F1B18] dark:text-[#F4EEE6] flex flex-col justify-between overflow-hidden'
+          : 'fixed inset-0 z-[100] cotton-canvas text-[#1F1B18] dark:text-[#F4EEE6] flex flex-col justify-between pt-safe pb-safe'
+      }
     >
       {/* Top Call Header */}
       <header className="px-5 pt-4 pb-3 flex items-center justify-between">
@@ -2423,7 +2429,13 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
       </header>
 
       {/* Center Sculpted Clay Voice Orb */}
-      <main className="flex-1 flex flex-col items-center justify-center px-6">
+      <main
+        className={
+          isInlineStage
+            ? 'flex-1 flex flex-col lg:grid lg:grid-cols-[1.35fr_1fr] items-center justify-center gap-8 px-6 max-w-5xl mx-auto w-full overflow-y-auto'
+            : 'flex-1 flex flex-col items-center justify-center px-6'
+        }
+      >
         <AnimatePresence mode="wait">
           {status === 'error' ? (
             <motion.div
@@ -2603,7 +2615,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
                   ) : null)}
               </AnimatePresence>
 
-              {/* Live Captions Card */}
+              {/* Live Captions Card (Mobile / Fullscreen or Tablet) */}
               <AnimatePresence>
                 {showCaptions && (userCaption || aiCaption) && (
                   <motion.div
@@ -2611,7 +2623,9 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: 6, scale: 0.98 }}
                     transition={{ duration: 0.24, ease: EASE_OUT_EXPO }}
-                    className="mt-6 w-full max-w-md rounded-3xl clay-card px-4 py-3.5 space-y-2 text-left"
+                    className={`mt-6 w-full max-w-md rounded-3xl clay-card px-4 py-3.5 space-y-2 text-left ${
+                      isInlineStage ? 'lg:hidden' : ''
+                    }`}
                   >
                     {userCaption && (
                       <p className="text-xs text-[#6B6259] dark:text-[#A89C8E] leading-relaxed">
@@ -2628,6 +2642,72 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
             </motion.div>
           )}
         </AnimatePresence>
+
+        {/* Widescreen Inline Live Transcript & Audio Diagnostics Column (Desktop >= 1024px) */}
+        {isInlineStage && status !== 'error' && (
+          <div className="hidden lg:flex flex-col w-full max-w-md rounded-2xl clay-card p-5 space-y-4 self-center border border-[#1F1B18]/8 dark:border-white/10">
+            <div className="flex items-center justify-between border-b border-[#1F1B18]/8 dark:border-white/8 pb-3">
+              <div className="flex items-center gap-2">
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    status === 'connected'
+                      ? isAiSpeaking
+                        ? 'bg-[#317474] animate-pulse'
+                        : isMuted
+                          ? 'bg-amber-400'
+                          : 'bg-emerald-400 animate-pulse'
+                      : 'bg-amber-400 animate-pulse'
+                  }`}
+                />
+                <span className="text-xs font-mono uppercase tracking-wider font-semibold text-[#6B6259] dark:text-[#A89C8E]">
+                  Live Call Transcript
+                </span>
+              </div>
+              <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-[#1F1B18]/6 dark:bg-white/6 text-[#6B6259] dark:text-[#A89C8E]">
+                {transportMode === 'live_api' ? 'Gemini Live PCM' : 'Continuous Loop'}
+              </span>
+            </div>
+
+            <div className="min-h-[150px] max-h-[240px] overflow-y-auto space-y-3 pr-1">
+              {userCaption ? (
+                <div className="rounded-xl clay-surface-soft px-3.5 py-2.5">
+                  <p className="text-[10px] font-mono uppercase tracking-wider text-[#8A7E72] dark:text-[#9E9285] mb-1">
+                    User Input
+                  </p>
+                  <p className="text-xs text-[#1F1B18] dark:text-[#F4EEE6] leading-relaxed">{userCaption}</p>
+                </div>
+              ) : null}
+
+              {aiCaption ? (
+                <div className="rounded-xl bg-[#C94B30]/8 dark:bg-[#E85D2A]/12 border border-[#C94B30]/20 dark:border-[#E85D2A]/25 px-3.5 py-2.5">
+                  <p className="text-[10px] font-mono uppercase tracking-wider text-[#C94B30] dark:text-[#FF7E52] mb-1">
+                    JARVIS Response
+                  </p>
+                  <p className="text-sm font-medium text-[#1F1B18] dark:text-[#F4EEE6] leading-relaxed">
+                    {aiCaption}
+                  </p>
+                </div>
+              ) : null}
+
+              {!userCaption && !aiCaption && (
+                <div className="h-[140px] flex flex-col items-center justify-center text-center px-4">
+                  <p className="text-xs font-medium text-[#6B6259] dark:text-[#A89C8E]">
+                    {isMuted
+                      ? 'Microphone is muted. Unmute below to speak with JARVIS.'
+                      : 'Speak naturally — real-time voice transcription and tool actions will appear here.'}
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <div className="pt-2 border-t border-[#1F1B18]/8 dark:border-white/8 flex items-center justify-between text-[11px] text-[#6B6259] dark:text-[#A89C8E]">
+              <span>Click orb to interrupt speech</span>
+              <span className="font-mono">
+                {isScreenSharing ? 'Screen Vision Active' : 'Audio-Only Stream'}
+              </span>
+            </div>
+          </div>
+        )}
       </main>
 
       {/* Bottom Sculpted Clay Call Controls */}
@@ -2723,7 +2803,9 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
               }
             }}
             aria-label="Tap anywhere to connect Jarvis"
-            className="fixed inset-0 z-[120] bg-[#F6F2EA]/96 dark:bg-[#191512]/96 flex flex-col items-center justify-center px-6 text-center cursor-pointer"
+            className={`${
+              isInlineStage ? 'absolute' : 'fixed'
+            } inset-0 z-[120] bg-[#F6F2EA]/96 dark:bg-[#191512]/96 flex flex-col items-center justify-center px-6 text-center cursor-pointer`}
           >
             <motion.div
               initial={{ scale: 0.92, opacity: 0 }}

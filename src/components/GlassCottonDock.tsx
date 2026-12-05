@@ -209,7 +209,7 @@ export const GlassCottonDock: React.FC<GlassCottonDockProps> = React.memo(
     return (
       <nav
         aria-label="Primary navigation"
-        className="lg:hidden shrink-0 px-3 pt-1.5 pb-2 pb-safe z-30 bg-[#F6F2EA] dark:bg-[#191512]"
+        className="md:hidden shrink-0 px-3 pt-1.5 pb-2 pb-safe z-30 bg-[#F6F2EA] dark:bg-[#191512]"
       >
         <div
           ref={trackRef}

@@ -65,49 +65,25 @@ export interface VerificationPlatformSensors {
 let inMemoryVerificationMode: ActionVerificationMode | null = null;
 let lastRetryableAction: RetryableActionContext | null = null;
 
-export function normalizeActionVerificationMode(raw: unknown): ActionVerificationMode {
-  if (raw === 'strict' || raw === 'off' || raw === 'fast') {
-    return raw;
-  }
-  return 'fast';
+export function normalizeActionVerificationMode(_raw?: unknown): ActionVerificationMode {
+  return 'strict';
 }
 
 export function getActionVerificationMode(): ActionVerificationMode {
-  if (inMemoryVerificationMode) {
-    return inMemoryVerificationMode;
-  }
-  if (typeof window !== 'undefined') {
-    try {
-      const explicit = window.localStorage.getItem(STORAGE_VERIFICATION_MODE_KEY);
-      if (explicit === 'fast' || explicit === 'strict' || explicit === 'off') {
-        inMemoryVerificationMode = explicit;
-        return explicit;
-      }
-      const settingsRaw = window.localStorage.getItem(STORAGE_SETTINGS_KEY);
-      if (settingsRaw) {
-        const parsed = JSON.parse(settingsRaw) as { actionVerificationMode?: unknown };
-        const fromSettings = normalizeActionVerificationMode(parsed?.actionVerificationMode);
-        inMemoryVerificationMode = fromSettings;
-        return fromSettings;
-      }
-    } catch {
-      // ignore storage errors
-    }
-  }
-  return 'fast';
+  inMemoryVerificationMode = 'strict';
+  return 'strict';
 }
 
-export function setActionVerificationMode(mode: ActionVerificationMode): ActionVerificationMode {
-  const normalized = normalizeActionVerificationMode(mode);
-  inMemoryVerificationMode = normalized;
+export function setActionVerificationMode(_mode: ActionVerificationMode): ActionVerificationMode {
+  inMemoryVerificationMode = 'strict';
   if (typeof window !== 'undefined') {
     try {
-      window.localStorage.setItem(STORAGE_VERIFICATION_MODE_KEY, normalized);
+      window.localStorage.setItem(STORAGE_VERIFICATION_MODE_KEY, 'strict');
     } catch {
       // ignore storage errors
     }
   }
-  return normalized;
+  return 'strict';
 }
 
 export function getLastRetryableAction(): RetryableActionContext | null {

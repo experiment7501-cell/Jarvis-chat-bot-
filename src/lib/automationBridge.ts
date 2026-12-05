@@ -1807,6 +1807,45 @@ export async function executeBridgeCommand(
   };
 }
 
+export interface BridgeHardwareStats {
+  cpuPercent: number | null;
+  gpuPercent: number | null;
+  ramPercent: number | null;
+  ramUsedGb: number | null;
+  ramTotalGb: number | null;
+  diskPercent?: number | null;
+  batteryPercent?: number | null;
+  powerPlugged?: boolean;
+  activeWindow?: string;
+  updatedAt: number;
+}
+
+export async function fetchBridgeHardwareStats(): Promise<BridgeHardwareStats | null> {
+  try {
+    const res = await executeBridgeCommand('get_system_stats', {});
+    if (!res.ok) return null;
+    const rawData = (res.response?.data as Record<string, unknown> | undefined) || {};
+    const toNum = (v: unknown): number | null => {
+      const n = typeof v === 'number' ? v : typeof v === 'string' ? Number(v) : NaN;
+      return Number.isFinite(n) ? Math.max(0, Math.round(n * 10) / 10) : null;
+    };
+    return {
+      cpuPercent: toNum(rawData.cpuPercent),
+      gpuPercent: toNum(rawData.gpuPercent),
+      ramPercent: toNum(rawData.ramPercent),
+      ramUsedGb: toNum(rawData.ramUsedGb),
+      ramTotalGb: toNum(rawData.ramTotalGb),
+      diskPercent: toNum(rawData.diskPercent),
+      batteryPercent: toNum(rawData.batteryPercent),
+      powerPlugged: typeof rawData.powerPlugged === 'boolean' ? rawData.powerPlugged : undefined,
+      activeWindow: typeof rawData.activeWindow === 'string' ? rawData.activeWindow : undefined,
+      updatedAt: Date.now(),
+    };
+  } catch {
+    return null;
+  }
+}
+
 // ============================================================================
 // Native Android App Launch Registry
 // - Native APK launches any installed package directly via Android PackageManager.

@@ -64,6 +64,12 @@ import {
   normalizeActionVerificationMode,
   saveNativePersistentBackup,
   setActionVerificationMode,
+  testLocalBridgeHealth,
+  fetchBridgeHardwareStats,
+  getBridgeUrl,
+  getBridgeToken,
+  type BridgeHealthResult,
+  type BridgeHardwareStats,
 } from './lib/automationBridge';
 import { isNativeApp } from './lib/apiConfig';
 import {
@@ -117,6 +123,7 @@ import {
   useNativeAndroid,
 } from './hooks/useNativeAndroid';
 import { useTheme } from './hooks/useTheme';
+import { useViewport } from './hooks/useViewport';
 import {
   formatAcousticVerifyTag,
   isAffirmativeConfirmationUtterance,
@@ -131,6 +138,15 @@ import { MobileBottomSheet, type OriginRect } from './components/MobileBottomShe
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { GlassCottonDock, type DockTabId } from './components/GlassCottonDock';
+import { DesktopSidebar, type DesktopStageId } from './components/DesktopSidebar';
+import { DesktopTelemetryPanel } from './components/DesktopTelemetryPanel';
+import {
+  IconCpuChip,
+  IconGpuCore,
+  IconRamModule,
+  IconPanelDrawer,
+  IconSidebarDock,
+} from './components/DesktopIcons';
 import type { LiveVoiceBackgroundSnapshot } from './components/LiveVoiceMode';
 import {
   ASSISTANT_LANGUAGE_META,
@@ -363,6 +379,7 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundaryS
 function JarvisShell() {
   const isOnline = useOnlineStatus();
   const { isDark, toggleTheme } = useTheme();
+  const viewport = useViewport();
 
   const [messages, setMessages] = useState<Message[]>(loadSavedMessages);
   const [settings, setSettings] = useState<AppSettings>(loadSavedSettings);
@@ -372,6 +389,12 @@ function JarvisShell() {
   const [activeTimers, setActiveTimers] = useState<ActiveTimerItem[]>([]);
   const [activePane, setActivePane] = useState<ActivePane>('hub');
   const [overlay, setOverlay] = useState<ActiveOverlay>('none');
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [telemetryOpen, setTelemetryOpen] = useState(false);
+  const [chatHistoryPinned, setChatHistoryPinned] = useState(false);
+  const [bridgeHealth, setBridgeHealth] = useState<BridgeHealthResult | null>(null);
+  const [hardwareStats, setHardwareStats] = useState<BridgeHardwareStats | null>(null);
+  const [isCheckingBridge, setIsCheckingBridge] = useState(false);
   const [contactsInitialQuery, setContactsInitialQuery] = useState('');
   const [voiceAutoStartedFromUrl, setVoiceAutoStartedFromUrl] = useState(false);
   const [backgroundVoiceState, setBackgroundVoiceState] =
@@ -402,6 +425,7 @@ function JarvisShell() {
   const navigationGuidesRef = useRef(navigationGuides);
   const nativeGuidesBackupTimerRef = useRef<number | null>(null);
   const settingsBtnRef = useRef<HTMLButtonElement | null>(null);
+  const commandInputRef = useRef<HTMLTextAreaElement | null>(null);
   const memoryToastTimerRef = useRef<number | null>(null);
   const dictationHandoffTimerRef = useRef<number | null>(null);
   const persistTimerRef = useRef<number | null>(null);
@@ -1668,12 +1692,34 @@ function JarvisShell() {
     setSpeakingMessageId(null);
   }, []);
 
-  const handleOpenLiveVoice = useCallback(() => openOverlay('voice'), [openOverlay]);
-  const handleOpenLiveVision = useCallback(() => openOverlay('camera'), [openOverlay]);
+  const handleOpenLiveVoice = useCallback(() => {
+    openOverlay('voice');
+  }, [openOverlay]);
+  const handleOpenLiveVision = useCallback(() => {
+    openOverlay('camera');
+  }, [openOverlay]);
   const handleOpenSettings = useCallback(() => openOverlay('settings'), [openOverlay]);
-  const handleOpenChatPane = useCallback(() => setActivePane('chat'), []);
+  const handleOpenChatPane = useCallback(() => {
+    closeOverlay();
+    setActivePane('chat');
+  }, [closeOverlay]);
   const handleDismissAttachmentNotice = useCallback(() => setAttachmentNotice(null), []);
-  const handleSelectSuggestion = useCallback((prompt: string) => void sendMessage(prompt), [sendMessage]);
+  const handleSelectSuggestion = useCallback(
+    (prompt: string) => {
+      if (viewport.isCommandCenterShell) {
+        setActivePane('chat');
+      }
+      void sendMessage(prompt);
+    },
+    [sendMessage, viewport.isCommandCenterShell]
+  );
+  const handleSendFromCommandCenter = useCallback(
+    (draftText: string) => {
+      setActivePane('chat');
+      void sendMessage(draftText);
+    },
+    [sendMessage]
+  );
   const handleSelectDockTab = useCallback(
     (tab: DockTabId) => {
       if (tab === 'hub' || tab === 'chat') {
@@ -1681,6 +1727,17 @@ function JarvisShell() {
         setActivePane(tab);
       } else {
         openOverlay(tab);
+      }
+    },
+    [closeOverlay, openOverlay]
+  );
+  const handleSelectDesktopStage = useCallback(
+    (stage: DesktopStageId) => {
+      if (stage === 'hub' || stage === 'chat') {
+        closeOverlay();
+        setActivePane(stage);
+      } else if (stage === 'voice' || stage === 'camera') {
+        openOverlay(stage);
       }
     },
     [closeOverlay, openOverlay]
@@ -1700,6 +1757,62 @@ function JarvisShell() {
     [closeOverlay]
   );
   const handleOpenContactsBlank = useCallback(() => handleOpenContacts(), [handleOpenContacts]);
+  const handleOpenHistory = useCallback(() => openOverlay('history'), [openOverlay]);
+  const handleCycleLanguage = useCallback(
+    (nextLang?: AssistantLanguage) => {
+      const order: AssistantLanguage[] = ['hinglish', 'english', 'benglish'];
+      const current = normalizeAssistantLanguage(settingsRef.current.language);
+      const next = nextLang ?? order[(order.indexOf(current) + 1) % order.length];
+      updateSetting('language', next);
+      showMemoryToast(`Persona switched to ${ASSISTANT_LANGUAGE_META[next].shortLabel}`);
+    },
+    [updateSetting, showMemoryToast]
+  );
+
+  const refreshBridgeHealth = useCallback(async () => {
+    setIsCheckingBridge(true);
+    try {
+      const url = getBridgeUrl();
+      const token = getBridgeToken();
+      const res = await testLocalBridgeHealth(url, token);
+      setBridgeHealth(res);
+      if (res.online) {
+        const stats = await fetchBridgeHardwareStats();
+        if (stats) setHardwareStats(stats);
+      } else {
+        setHardwareStats(null);
+      }
+    } catch {
+      setBridgeHealth(null);
+      setHardwareStats(null);
+    } finally {
+      setIsCheckingBridge(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!viewport.isCommandCenterShell) return;
+    void refreshBridgeHealth();
+  }, [viewport.isCommandCenterShell, refreshBridgeHealth]);
+
+  // Poll live CPU, GPU, and RAM telemetry while Desktop Command Center is active and PC Bridge is connected
+  useEffect(() => {
+    if (!viewport.isCommandCenterShell || !bridgeHealth?.online) return;
+    let cancelled = false;
+    const pollStats = async () => {
+      const stats = await fetchBridgeHardwareStats();
+      if (!cancelled && stats) {
+        setHardwareStats(stats);
+      }
+    };
+    const intervalId = window.setInterval(() => {
+      void pollStats();
+    }, 4500);
+    return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
+    };
+  }, [viewport.isCommandCenterShell, bridgeHealth?.online]);
 
   const handleEditUserMessage = useCallback(
     async (userMessageId: string, newText: string) => {
@@ -2054,105 +2167,215 @@ function JarvisShell() {
     [savedUserName, speakAndTrack]
   );
 
+  const activeDesktopStage: DesktopStageId =
+    overlay === 'voice'
+      ? 'voice'
+      : overlay === 'camera'
+        ? 'camera'
+        : activePane;
+
+  // Desktop Keyboard Shortcuts (Ctrl/Cmd + K, /, Ctrl/Cmd + B, Ctrl/Cmd + ., Escape)
+  useEffect(() => {
+    if (!viewport.isCommandCenterShell) return;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isEditable =
+        Boolean(target) &&
+        (target?.tagName === 'INPUT' ||
+          target?.tagName === 'TEXTAREA' ||
+          target?.tagName === 'SELECT' ||
+          target?.isContentEditable);
+
+      const mod = e.metaKey || e.ctrlKey;
+
+      if (mod && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        if (activeDesktopStage === 'hub' && commandInputRef.current) {
+          commandInputRef.current.focus();
+        } else {
+          if (overlay === 'voice' || overlay === 'camera') {
+            closeOverlay();
+          }
+          setActivePane('chat');
+          window.setTimeout(() => {
+            const chatTextarea = document.querySelector<HTMLTextAreaElement>('textarea');
+            chatTextarea?.focus();
+          }, 40);
+        }
+        return;
+      }
+
+      if (mod && e.key.toLowerCase() === 'b') {
+        e.preventDefault();
+        setSidebarCollapsed((v) => !v);
+        return;
+      }
+
+      if (mod && e.key === '.') {
+        e.preventDefault();
+        setTelemetryOpen((v) => !v);
+        return;
+      }
+
+      if (
+        !mod &&
+        !e.altKey &&
+        !e.shiftKey &&
+        e.key === '/' &&
+        !isEditable &&
+        overlay !== 'settings' &&
+        overlay !== 'contacts' &&
+        overlay !== 'history'
+      ) {
+        e.preventDefault();
+        if (activeDesktopStage === 'hub' && commandInputRef.current) {
+          commandInputRef.current.focus();
+        } else {
+          const chatTextarea = document.querySelector<HTMLTextAreaElement>('textarea');
+          chatTextarea?.focus();
+        }
+        return;
+      }
+
+      if (e.key === 'Escape') {
+        if (overlay === 'settings' || overlay === 'contacts' || overlay === 'history') {
+          e.preventDefault();
+          closeOverlay();
+        } else if (dictationRef.current.isListening) {
+          e.preventDefault();
+          handleToggleDictation();
+        } else if (isSpeakingTts) {
+          e.preventDefault();
+          handleStopSpeaking();
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    viewport.isCommandCenterShell,
+    activeDesktopStage,
+    overlay,
+    closeOverlay,
+    handleToggleDictation,
+    isSpeakingTts,
+    handleStopSpeaking,
+  ]);
+
+  const desktopStageTitle =
+    activeDesktopStage === 'hub'
+      ? 'Command Center'
+      : activeDesktopStage === 'chat'
+        ? 'Conversation'
+        : activeDesktopStage === 'voice'
+          ? 'Voice Call'
+          : 'Live Camera';
+
+  const effectiveSidebarCollapsed = viewport.isTablet ? !sidebarCollapsed : sidebarCollapsed;
+
   return (
     <div className="h-[100dvh] w-full cotton-canvas text-[#1F1B18] dark:text-[#F4EEE6] flex flex-col overflow-hidden select-none sm:select-auto">
-      {/* Compact Top Bar (52px) — solid opaque background avoids mobile compositor backdrop-filter repaints */}
-      <header className="shrink-0 pt-safe bg-[#F6F2EA] dark:bg-[#191512] border-b border-[#1F1B18]/[0.07] dark:border-[#F4EEE6]/[0.09] z-30">
-        <div className="h-[52px] max-w-7xl mx-auto px-3 sm:px-6 flex items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              haptics.light();
-              closeOverlay();
-              setActivePane('hub');
-            }}
-            className="flex items-center gap-2.5 min-h-[44px] pr-2 text-left"
-          >
-            <div className="w-8 h-8 rounded-xl clay-btn-primary flex items-center justify-center shrink-0">
-              <JarvisMark size={16} />
-            </div>
-            <span className="font-display text-sm font-bold tracking-[0.12em] text-[#1F1B18] dark:text-[#F4EEE6]">
-              JARVIS
-            </span>
-          </button>
+      {/* Mobile Compact Top Bar (52px) — shown only below 768px so mobile APK remains 100% identical */}
+      {!viewport.isCommandCenterShell && (
+        <header className="shrink-0 pt-safe bg-[#F6F2EA] dark:bg-[#191512] border-b border-[#1F1B18]/[0.07] dark:border-[#F4EEE6]/[0.09] z-30">
+          <div className="h-[52px] max-w-7xl mx-auto px-3 sm:px-6 flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                haptics.light();
+                closeOverlay();
+                setActivePane('hub');
+              }}
+              className="flex items-center gap-2.5 min-h-[44px] pr-2 text-left"
+            >
+              <div className="w-8 h-8 rounded-xl clay-btn-primary flex items-center justify-center shrink-0">
+                <JarvisMark size={16} />
+              </div>
+              <span className="font-display text-sm font-bold tracking-[0.12em] text-[#1F1B18] dark:text-[#F4EEE6]">
+                JARVIS
+              </span>
+            </button>
 
-          <div className="flex items-center gap-1.5">
-            <PWAInstallButton variant="compact" />
-            <button
-              type="button"
-              onClick={() => {
-                haptics.light();
-                toggleTheme();
-              }}
-              aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-              aria-pressed={isDark}
-              title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-              className="min-h-[40px] min-w-[40px] rounded-xl clay-btn-soft flex items-center justify-center text-[#5A5148] hover:text-[#1F1B18] dark:text-[#F0B46B] dark:hover:text-[#FFD49E]"
-            >
-              <motion.span
-                key={isDark ? 'sun' : 'moon'}
-                initial={{ rotate: -24, scale: 0.8, opacity: 0 }}
-                animate={{ rotate: 0, scale: 1, opacity: 1 }}
-                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-                className="flex items-center justify-center transform-gpu"
-              >
-                {isDark ? <Sun size={17} /> : <Moon size={17} />}
-              </motion.span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                haptics.light();
-                handleOpenContacts();
-              }}
-              aria-label="Google Contacts"
-              className="min-h-[40px] min-w-[40px] rounded-xl clay-btn-soft flex items-center justify-center text-[#5A5148] hover:text-[#1F1B18] dark:text-[#C9BEB0] dark:hover:text-[#F4EEE6]"
-            >
-              <Users size={17} />
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                haptics.light();
-                openOverlay('history');
-              }}
-              aria-label="Conversation history"
-              className="min-h-[40px] min-w-[40px] rounded-xl clay-btn-soft flex items-center justify-center text-[#5A5148] hover:text-[#1F1B18] dark:text-[#C9BEB0] dark:hover:text-[#F4EEE6]"
-            >
-              <History size={17} />
-            </button>
-            <button
-              ref={settingsBtnRef}
-              type="button"
-              onClick={() => {
-                haptics.light();
-                if (overlay === 'settings') {
-                  closeOverlay();
-                } else {
-                  openOverlay('settings');
-                }
-              }}
-              aria-label="Settings"
-              aria-expanded={overlay === 'settings'}
-              className="relative min-h-[40px] min-w-[40px] rounded-xl clay-btn-soft flex items-center justify-center text-[#5A5148] hover:text-[#1F1B18] dark:text-[#C9BEB0] dark:hover:text-[#F4EEE6] overflow-visible"
-            >
-              {settingsRippleKey > 0 && (
-                <span key={settingsRippleKey} className="water-ripple-ring" aria-hidden="true" />
-              )}
-              <motion.span
-                animate={{
-                  rotate: overlay === 'settings' ? 68 : 0,
-                  scale: overlay === 'settings' ? 1.05 : 1,
+            <div className="flex items-center gap-1.5">
+              <PWAInstallButton variant="compact" />
+              <button
+                type="button"
+                onClick={() => {
+                  haptics.light();
+                  toggleTheme();
                 }}
-                transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-                className="flex items-center justify-center transform-gpu"
+                aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+                aria-pressed={isDark}
+                title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+                className="min-h-[40px] min-w-[40px] rounded-xl clay-btn-soft flex items-center justify-center text-[#5A5148] hover:text-[#1F1B18] dark:text-[#F0B46B] dark:hover:text-[#FFD49E]"
               >
-                <Settings size={17} />
-              </motion.span>
-            </button>
+                <motion.span
+                  key={isDark ? 'sun' : 'moon'}
+                  initial={{ rotate: -24, scale: 0.8, opacity: 0 }}
+                  animate={{ rotate: 0, scale: 1, opacity: 1 }}
+                  transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                  className="flex items-center justify-center transform-gpu"
+                >
+                  {isDark ? <Sun size={17} /> : <Moon size={17} />}
+                </motion.span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  haptics.light();
+                  handleOpenContacts();
+                }}
+                aria-label="Google Contacts"
+                className="min-h-[40px] min-w-[40px] rounded-xl clay-btn-soft flex items-center justify-center text-[#5A5148] hover:text-[#1F1B18] dark:text-[#C9BEB0] dark:hover:text-[#F4EEE6]"
+              >
+                <Users size={17} />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  haptics.light();
+                  openOverlay('history');
+                }}
+                aria-label="Conversation history"
+                className="min-h-[40px] min-w-[40px] rounded-xl clay-btn-soft flex items-center justify-center text-[#5A5148] hover:text-[#1F1B18] dark:text-[#C9BEB0] dark:hover:text-[#F4EEE6]"
+              >
+                <History size={17} />
+              </button>
+              <button
+                ref={settingsBtnRef}
+                type="button"
+                onClick={() => {
+                  haptics.light();
+                  if (overlay === 'settings') {
+                    closeOverlay();
+                  } else {
+                    openOverlay('settings');
+                  }
+                }}
+                aria-label="Settings"
+                aria-expanded={overlay === 'settings'}
+                className="relative min-h-[40px] min-w-[40px] rounded-xl clay-btn-soft flex items-center justify-center text-[#5A5148] hover:text-[#1F1B18] dark:text-[#C9BEB0] dark:hover:text-[#F4EEE6] overflow-visible"
+              >
+                {settingsRippleKey > 0 && (
+                  <span key={settingsRippleKey} className="water-ripple-ring" aria-hidden="true" />
+                )}
+                <motion.span
+                  animate={{
+                    rotate: overlay === 'settings' ? 68 : 0,
+                    scale: overlay === 'settings' ? 1.05 : 1,
+                  }}
+                  transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                  className="flex items-center justify-center transform-gpu"
+                >
+                  <Settings size={17} />
+                </motion.span>
+              </button>
+            </div>
           </div>
-        </div>
-      </header>
+        </header>
+      )}
 
       <OfflineIndicator />
 
@@ -2174,151 +2397,485 @@ function JarvisShell() {
         )}
       </AnimatePresence>
 
-      {/* Isolated Countdown Timer Bar (1s ticks never re-render App / ChatWorkspace) */}
-      <ActiveTimersBar
-        timers={activeTimers}
-        onMarkCompleted={handleMarkTimersCompleted}
-        onDismiss={handleDismissTimer}
-      />
+      {/* Isolated Countdown Timer Bar on Mobile */}
+      {!viewport.isCommandCenterShell && (
+        <ActiveTimersBar
+          timers={activeTimers}
+          onMarkCompleted={handleMarkTimersCompleted}
+          onDismiss={handleDismissTimer}
+        />
+      )}
 
-      {/* Main Responsive Stage: Swipeable 2-pane on Mobile, 2-column split on Desktop */}
-      <main
-        className="flex-1 min-h-0 w-full max-w-7xl mx-auto relative overflow-hidden lg:grid lg:grid-cols-[400px_1fr] xl:grid-cols-[440px_1fr]"
-        onTouchStart={handleTouchStart}
-        onTouchMove={handleTouchMove}
-        onTouchEnd={handleTouchEnd}
-        onTouchCancel={() => {
-          touchStartRef.current = null;
-        }}
-      >
-        <section
-          aria-label="Voice Hub"
-          className={`h-full w-full lg:border-r lg:border-[#1F1B18]/[0.07] dark:lg:border-[#F4EEE6]/[0.09] ${
-            activePane === 'hub' ? 'block' : 'hidden lg:block'
-          }`}
-        >
-          <VoiceHub
-            userName={savedUserName}
-            introPhase={introPhase}
-            isListening={dictation.isListening}
-            isProcessing={isProcessing}
-            isSpeakingTts={isSpeakingTts}
-            liveTranscript={liveTranscript}
-            latestAiMessage={latestAiMessage}
-            hasConversation={messages.length > 0}
-            isOnline={isOnline}
-            suggestions={QUICK_SUGGESTIONS}
+      {/* Dual-Target Main Layout Shell */}
+      <div className="flex-1 min-h-0 w-full flex overflow-hidden relative">
+        {/* ZONE A: Left Collapsible Navigation Sidebar (Desktop & Tablet >= 768px) */}
+        {viewport.isCommandCenterShell && (
+          <DesktopSidebar
+            activeStage={activeDesktopStage}
+            collapsed={effectiveSidebarCollapsed}
+            onToggleCollapse={() => setSidebarCollapsed((v) => !v)}
+            onSelectStage={handleSelectDesktopStage}
             wakeWordEnabled={settings.wakeWord}
             backgroundVoice={backgroundVoiceState}
             onToggleWakeWord={handleToggleWakeWord}
             onToggleBackgroundMute={handleToggleBackgroundMute}
-            onInterruptBackgroundVoice={handleInterruptBackgroundVoice}
-            onUnlockBackgroundAudio={handleUnlockBackgroundAudio}
-            onToggleListening={handleToggleDictation}
-            onStopSpeaking={handleStopSpeaking}
-            onOpenLiveVoice={handleOpenLiveVoice}
-            onOpenLiveVision={handleOpenLiveVision}
-            onOpenChat={handleOpenChatPane}
+            language={settings.language}
+            onCycleLanguage={handleCycleLanguage}
+            isDark={isDark}
+            onToggleTheme={toggleTheme}
+            onOpenHistory={handleOpenHistory}
+            onOpenContacts={handleOpenContactsBlank}
             onOpenSettings={handleOpenSettings}
-            onSelectSuggestion={handleSelectSuggestion}
-          />
-        </section>
-
-        <section
-          aria-label="Chat Workspace"
-          className={`h-full w-full min-h-0 ${
-            activePane === 'chat' ? 'block' : 'hidden lg:block'
-          }`}
-        >
-          <ChatWorkspace
-            messages={messages}
-            attachments={attachments}
-            attachmentNotice={attachmentNotice}
-            isPreparingMedia={isPreparingMedia}
-            isListening={dictation.isListening}
-            liveTranscript={liveTranscript}
-            isProcessing={isProcessing}
-            isSpeakingTts={isSpeakingTts}
-            speakingMessageId={speakingMessageId}
-            activeToolLabel={activeToolLabel}
-            isOnline={isOnline}
-            onSend={handleSendFromChat}
-            onStopGeneration={handleStopGeneration}
-            onToggleListening={handleToggleDictation}
-            onToggleSpeakMessage={handleToggleSpeakMessage}
-            onClearChat={handleClearChat}
-            onSelectMediaFiles={handleSelectMediaFiles}
-            onRemoveAttachment={handleRemoveAttachment}
-            onDismissAttachmentNotice={handleDismissAttachmentNotice}
-            onOpenSettings={handleOpenSettings}
-            onOpenContacts={handleOpenContacts}
-            onEditUserMessage={handleEditUserMessage}
-            onRetryAiMessage={handleRetryAiMessage}
-            onConfirmAutomation={handleConfirmAutomation}
-            onCancelAutomation={handleCancelAutomation}
-          />
-        </section>
-      </main>
-
-      {/* Smooth GPU-Driven Dock with Zero React Re-Renders During Scrub */}
-      <motion.div
-        initial={false}
-        animate={{
-          opacity: introPhase === 'ready' || introPhase === 'done' ? 1 : 0,
-          y: introPhase === 'ready' || introPhase === 'done' ? 0 : 12,
-        }}
-        transition={{ duration: 0.38, ease: [0.16, 1, 0.3, 1] }}
-        className={
-          introPhase === 'ready' || introPhase === 'done' ? '' : 'pointer-events-none'
-        }
-      >
-        <GlassCottonDock
-          activeTab={
-            overlay === 'voice'
-              ? 'voice'
-              : overlay === 'camera'
-                ? 'camera'
-                : activePane
-          }
-          onSelectTab={handleSelectDockTab}
-        />
-      </motion.div>
-
-      {/* Unified Live Voice (Persistent Background + Fullscreen) & Live Camera */}
-      <Suspense fallback={null}>
-        {(settings.wakeWord || overlay === 'voice') && (
-          <LazyLiveVoiceMode
-            key="unified-live-voice-session"
-            presentationMode={overlay === 'voice' ? 'fullscreen' : 'background'}
-            paused={isBackgroundVoicePaused}
-            backgroundKeepAlive={settings.wakeWord}
-            memoryContext={liveMemoryContext}
-            voiceEngine={settings.voiceEngine}
-            autoStartedFromUrl={voiceAutoStartedFromUrl}
-            muteToggleSignal={bgVoiceMuteSignal}
-            interruptSignal={bgVoiceInterruptSignal}
-            unlockAudioSignal={bgVoiceUnlockSignal}
-            onStatusSnapshot={handleBackgroundVoiceSnapshot}
-            onScheduleTimer={handleScheduleTimer}
-            onOpenSettings={handleOpenSettings}
-            onOpenContacts={handleOpenContacts}
-            onClose={closeOverlay}
-            onEndCall={handleEndLiveVoice}
-            onSwitchToCamera={handleSwitchVoiceToCamera}
+            messageCount={messages.filter((m) => m.role !== 'system').length}
           />
         )}
 
-        <AnimatePresence>
-          {overlay === 'camera' && (
-            <LazyLiveVisionMode
-              key="live-camera-overlay"
-              memoryContext={liveMemoryContext}
-              onClose={closeOverlay}
-              onCaptureToChat={handleCaptureToChat}
+        {/* ZONE B: Center Fluid Workspace (Desktop 5-stage workspace OR Mobile swipeable 2-pane) */}
+        <div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden relative">
+          {/* Desktop Contextual Top Header Bar + Persistent Live System Telemetry Strip */}
+          {viewport.isCommandCenterShell && (
+            <header className="h-[48px] shrink-0 px-4 lg:px-5 border-b border-[#1F1B18]/[0.07] dark:border-white/[0.08] bg-[#F4EFE6]/85 dark:bg-[#14110F]/85 backdrop-blur-md flex items-center justify-between gap-3 z-20">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="font-display text-[13px] font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate">
+                  {desktopStageTitle}
+                </span>
+                {activeDesktopStage === 'chat' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      haptics.light();
+                      setChatHistoryPinned((v) => !v);
+                    }}
+                    title="Toggle inline conversation history panel"
+                    className={`h-7 px-2.5 rounded-lg text-[11px] font-medium inline-flex items-center gap-1.5 border transition-colors ${
+                      chatHistoryPinned
+                        ? 'bg-[#C94B30]/12 dark:bg-[#E85D2A]/16 border-[#C94B30]/30 dark:border-[#E85D2A]/35 text-[#C94B30] dark:text-[#FF7E52]'
+                        : 'border-[#1F1B18]/10 dark:border-white/10 text-[#6B6259] dark:text-[#A89C8E] hover:text-[#1F1B18] dark:hover:text-[#F4EEE6]'
+                    }`}
+                  >
+                    <IconSidebarDock size={13} />
+                    <span>Turns</span>
+                  </button>
+                )}
+              </div>
+
+              {/* Persistent Live System Telemetry Strip (CPU, GPU, RAM, Bridge Status) visible across ALL Desktop Tabs */}
+              <div className="flex items-center gap-2 shrink-0">
+                <div
+                  aria-label="Live Hardware Telemetry"
+                  className="hidden sm:flex items-center divide-x divide-[#1F1B18]/[0.08] dark:divide-white/[0.08] rounded-lg border border-[#1F1B18]/[0.08] dark:border-white/[0.08] bg-[#1F1B18]/[0.025] dark:bg-white/[0.025] h-7 text-[11px] font-mono tabular-nums"
+                >
+                  {/* CPU Load */}
+                  <div
+                    title={
+                      hardwareStats?.cpuPercent != null
+                        ? `PC CPU Load: ${hardwareStats.cpuPercent}%`
+                        : 'Connect Local PC Bridge for live CPU telemetry'
+                    }
+                    className="px-2.5 flex items-center gap-1.5 text-[#5A5148] dark:text-[#C9BEB0]"
+                  >
+                    <IconCpuChip size={13} className="text-[#7A7066] dark:text-[#8E8275]" />
+                    <span className="text-[10px] text-[#7A7066] dark:text-[#8E8275]">CPU</span>
+                    <span className="font-semibold text-[#1F1B18] dark:text-[#F4EEE6]">
+                      {bridgeHealth?.online && hardwareStats?.cpuPercent != null
+                        ? `${Math.round(hardwareStats.cpuPercent)}%`
+                        : '—'}
+                    </span>
+                    <span className="hidden xl:inline-flex w-6 h-1 rounded-full bg-[#1F1B18]/10 dark:bg-white/10 overflow-hidden">
+                      <span
+                        className="h-full rounded-full bg-[#C94B30] dark:bg-[#E85D2A] transition-all duration-300"
+                        style={{
+                          width: `${
+                            bridgeHealth?.online && hardwareStats?.cpuPercent != null
+                              ? Math.min(100, Math.max(4, Math.round(hardwareStats.cpuPercent)))
+                              : 0
+                          }%`,
+                        }}
+                      />
+                    </span>
+                  </div>
+
+                  {/* GPU Load */}
+                  <div
+                    title={
+                      hardwareStats?.gpuPercent != null
+                        ? `PC GPU Load: ${hardwareStats.gpuPercent}%`
+                        : 'GPU Load (requires NVIDIA SMI / Local PC Bridge)'
+                    }
+                    className="px-2.5 flex items-center gap-1.5 text-[#5A5148] dark:text-[#C9BEB0]"
+                  >
+                    <IconGpuCore size={13} className="text-[#7A7066] dark:text-[#8E8275]" />
+                    <span className="text-[10px] text-[#7A7066] dark:text-[#8E8275]">GPU</span>
+                    <span className="font-semibold text-[#1F1B18] dark:text-[#F4EEE6]">
+                      {bridgeHealth?.online && hardwareStats?.gpuPercent != null
+                        ? `${Math.round(hardwareStats.gpuPercent)}%`
+                        : '—'}
+                    </span>
+                    <span className="hidden xl:inline-flex w-6 h-1 rounded-full bg-[#1F1B18]/10 dark:bg-white/10 overflow-hidden">
+                      <span
+                        className="h-full rounded-full bg-[#2C6769] dark:bg-[#63BEB9] transition-all duration-300"
+                        style={{
+                          width: `${
+                            bridgeHealth?.online && hardwareStats?.gpuPercent != null
+                              ? Math.min(100, Math.max(4, Math.round(hardwareStats.gpuPercent)))
+                              : 0
+                          }%`,
+                        }}
+                      />
+                    </span>
+                  </div>
+
+                  {/* RAM Usage */}
+                  <div
+                    title={
+                      hardwareStats?.ramUsedGb != null && hardwareStats?.ramTotalGb != null
+                        ? `PC RAM: ${hardwareStats.ramUsedGb.toFixed(1)} GB / ${hardwareStats.ramTotalGb.toFixed(1)} GB (${Math.round(hardwareStats.ramPercent ?? 0)}%)`
+                        : 'Connect Local PC Bridge for live RAM telemetry'
+                    }
+                    className="px-2.5 flex items-center gap-1.5 text-[#5A5148] dark:text-[#C9BEB0]"
+                  >
+                    <IconRamModule size={13} className="text-[#7A7066] dark:text-[#8E8275]" />
+                    <span className="text-[10px] text-[#7A7066] dark:text-[#8E8275]">RAM</span>
+                    <span className="font-semibold text-[#1F1B18] dark:text-[#F4EEE6]">
+                      {bridgeHealth?.online &&
+                      hardwareStats?.ramUsedGb != null &&
+                      hardwareStats?.ramTotalGb != null
+                        ? `${hardwareStats.ramUsedGb.toFixed(1)}/${Math.round(hardwareStats.ramTotalGb)}GB`
+                        : bridgeHealth?.online && hardwareStats?.ramPercent != null
+                          ? `${Math.round(hardwareStats.ramPercent)}%`
+                          : '—'}
+                    </span>
+                    <span className="hidden xl:inline-flex w-6 h-1 rounded-full bg-[#1F1B18]/10 dark:bg-white/10 overflow-hidden">
+                      <span
+                        className="h-full rounded-full bg-[#10B981] transition-all duration-300"
+                        style={{
+                          width: `${
+                            bridgeHealth?.online && hardwareStats?.ramPercent != null
+                              ? Math.min(100, Math.max(4, Math.round(hardwareStats.ramPercent)))
+                              : 0
+                          }%`,
+                        }}
+                      />
+                    </span>
+                  </div>
+
+                  {/* Live PC Bridge Status Segment */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      haptics.light();
+                      handleOpenSettings();
+                    }}
+                    title={
+                      bridgeHealth?.online
+                        ? `PC Bridge Online${bridgeHealth.latencyMs ? ` (${bridgeHealth.latencyMs}ms)` : ''} — configured in Settings`
+                        : 'PC Bridge Standby — open Settings to configure'
+                    }
+                    className="px-2.5 h-full flex items-center gap-1.5 hover:bg-[#1F1B18]/[0.05] dark:hover:bg-white/[0.06] transition-colors"
+                  >
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                        bridgeHealth?.online ? 'bg-[#10B981]' : 'bg-[#8A8075]'
+                      }`}
+                    />
+                    <span className="font-sans text-[11px] font-medium text-[#1F1B18] dark:text-[#F4EEE6]">
+                      {bridgeHealth?.online ? 'Bridge Online' : 'Bridge Standby'}
+                    </span>
+                    {bridgeHealth?.online && typeof bridgeHealth.latencyMs === 'number' && (
+                      <span className="text-[10px] text-[#7A7066] dark:text-[#8E8275] hidden lg:inline">
+                        {bridgeHealth.latencyMs}ms
+                      </span>
+                    )}
+                  </button>
+                </div>
+
+                <PWAInstallButton variant="compact" />
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    haptics.light();
+                    setTelemetryOpen((v) => !v);
+                  }}
+                  title="Toggle System Drawer (Ctrl+.)"
+                  aria-expanded={telemetryOpen}
+                  className={`h-7 px-2.5 rounded-lg border text-[11px] font-medium inline-flex items-center gap-1.5 transition-colors ${
+                    telemetryOpen
+                      ? 'bg-[#1F1B18]/[0.07] dark:bg-white/[0.08] border-[#1F1B18]/20 dark:border-white/20 text-[#1F1B18] dark:text-[#F4EEE6]'
+                      : 'bg-[#1F1B18]/[0.025] dark:bg-white/[0.025] border-[#1F1B18]/[0.08] dark:border-white/[0.08] text-[#6B6259] dark:text-[#A89C8E] hover:text-[#1F1B18] dark:hover:text-[#F4EEE6]'
+                  }`}
+                >
+                  <IconPanelDrawer size={13} />
+                  <span className="hidden md:inline">Drawer</span>
+                  <kbd className="hidden lg:inline-flex items-center px-1 py-0.2 rounded text-[9px] font-mono bg-[#1F1B18]/[0.06] dark:bg-white/[0.08]">
+                    Ctrl .
+                  </kbd>
+                </button>
+              </div>
+            </header>
+          )}
+
+          {viewport.isCommandCenterShell && activeTimers.length > 0 && (
+            <ActiveTimersBar
+              timers={activeTimers}
+              onMarkCompleted={handleMarkTimersCompleted}
+              onDismiss={handleDismissTimer}
             />
           )}
-        </AnimatePresence>
-      </Suspense>
+
+          {/* Main Active Center Stage */}
+          <main
+            className="flex-1 min-h-0 w-full relative overflow-hidden flex flex-col"
+            onTouchStart={!viewport.isCommandCenterShell ? handleTouchStart : undefined}
+            onTouchMove={!viewport.isCommandCenterShell ? handleTouchMove : undefined}
+            onTouchEnd={!viewport.isCommandCenterShell ? handleTouchEnd : undefined}
+            onTouchCancel={
+              !viewport.isCommandCenterShell
+                ? () => {
+                    touchStartRef.current = null;
+                  }
+                : undefined
+            }
+          >
+            {/* Stage 1: Command Center (VoiceHub) */}
+            <section
+              aria-label="Voice Hub"
+              className={`h-full w-full ${
+                viewport.isCommandCenterShell
+                  ? activeDesktopStage === 'hub'
+                    ? 'block'
+                    : 'hidden'
+                  : activePane === 'hub'
+                    ? 'block'
+                    : 'hidden'
+              }`}
+            >
+              <VoiceHub
+                userName={savedUserName}
+                introPhase={introPhase}
+                isListening={dictation.isListening}
+                isProcessing={isProcessing}
+                isSpeakingTts={isSpeakingTts}
+                liveTranscript={liveTranscript}
+                latestAiMessage={latestAiMessage}
+                hasConversation={messages.length > 0}
+                isOnline={isOnline}
+                suggestions={QUICK_SUGGESTIONS}
+                wakeWordEnabled={settings.wakeWord}
+                backgroundVoice={backgroundVoiceState}
+                isDesktopCommandCenter={viewport.isCommandCenterShell}
+                attachments={attachments}
+                isPreparingMedia={isPreparingMedia}
+                commandInputRef={commandInputRef}
+                onSendCommand={handleSendFromCommandCenter}
+                onStopGeneration={handleStopGeneration}
+                onSelectMediaFiles={handleSelectMediaFiles}
+                onRemoveAttachment={handleRemoveAttachment}
+                onToggleWakeWord={handleToggleWakeWord}
+                onToggleBackgroundMute={handleToggleBackgroundMute}
+                onInterruptBackgroundVoice={handleInterruptBackgroundVoice}
+                onUnlockBackgroundAudio={handleUnlockBackgroundAudio}
+                onToggleListening={handleToggleDictation}
+                onStopSpeaking={handleStopSpeaking}
+                onOpenLiveVoice={handleOpenLiveVoice}
+                onOpenLiveVision={handleOpenLiveVision}
+                onOpenChat={handleOpenChatPane}
+                onOpenSettings={handleOpenSettings}
+                onSelectSuggestion={handleSelectSuggestion}
+              />
+            </section>
+
+            {/* Stage 2: Conversation Workspace (with optional collapsible inline History Drawer on Desktop) */}
+            <section
+              aria-label="Chat Workspace"
+              className={`h-full w-full min-h-0 ${
+                viewport.isCommandCenterShell
+                  ? activeDesktopStage === 'chat'
+                    ? 'flex'
+                    : 'hidden'
+                  : activePane === 'chat'
+                    ? 'block'
+                    : 'hidden'
+              }`}
+            >
+              {viewport.isCommandCenterShell && chatHistoryPinned && (
+                <aside className="w-64 shrink-0 h-full border-r border-[#1F1B18]/[0.07] dark:border-white/[0.08] bg-[#F4EFE6]/60 dark:bg-[#161311]/70 flex flex-col overflow-hidden">
+                  <div className="px-3.5 py-2.5 border-b border-[#1F1B18]/[0.07] dark:border-white/[0.08] flex items-center justify-between">
+                    <span className="text-[11px] font-mono uppercase tracking-wider font-semibold text-[#6B6259] dark:text-[#A89C8E]">
+                      Recent Turns ({messages.filter((m) => m.role !== 'system').length})
+                    </span>
+                    {messages.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          haptics.medium();
+                          handleClearChat();
+                        }}
+                        className="text-[11px] font-medium text-[#C94B30] dark:text-[#FF7E52] hover:underline"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex-1 overflow-y-auto p-2.5 space-y-1.5">
+                    {messages.filter((m) => m.role !== 'system').length === 0 ? (
+                      <p className="text-xs text-[#6B6259] dark:text-[#A89C8E] px-2 py-6 text-center">
+                        No messages in this session yet.
+                      </p>
+                    ) : (
+                      messages
+                        .filter((m) => m.role !== 'system')
+                        .slice()
+                        .reverse()
+                        .map((m) => (
+                          <div
+                            key={m.id}
+                            className="rounded-xl px-3 py-2 bg-[#1F1B18]/[0.03] dark:bg-white/[0.03] border border-[#1F1B18]/[0.06] dark:border-white/[0.06]"
+                          >
+                            <div className="flex items-center justify-between text-[10px] text-[#7D7369] dark:text-[#9A8E80] mb-0.5">
+                              <span className="font-semibold text-[#1F1B18] dark:text-[#F4EEE6]">
+                                {m.role === 'user' ? 'You' : 'JARVIS'}
+                              </span>
+                              <span className="font-mono">
+                                {new Date(m.timestamp).toLocaleTimeString([], {
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })}
+                              </span>
+                            </div>
+                            <p className="text-xs text-[#5E544B] dark:text-[#D4C9BC] line-clamp-2">
+                              {m.text}
+                            </p>
+                          </div>
+                        ))
+                    )}
+                  </div>
+                </aside>
+              )}
+
+              <div className="flex-1 min-w-0 h-full">
+                <ChatWorkspace
+                  messages={messages}
+                  attachments={attachments}
+                  attachmentNotice={attachmentNotice}
+                  isPreparingMedia={isPreparingMedia}
+                  isListening={dictation.isListening}
+                  liveTranscript={liveTranscript}
+                  isProcessing={isProcessing}
+                  isSpeakingTts={isSpeakingTts}
+                  speakingMessageId={speakingMessageId}
+                  activeToolLabel={activeToolLabel}
+                  isOnline={isOnline}
+                  onSend={handleSendFromChat}
+                  onStopGeneration={handleStopGeneration}
+                  onToggleListening={handleToggleDictation}
+                  onToggleSpeakMessage={handleToggleSpeakMessage}
+                  onClearChat={handleClearChat}
+                  onSelectMediaFiles={handleSelectMediaFiles}
+                  onRemoveAttachment={handleRemoveAttachment}
+                  onDismissAttachmentNotice={handleDismissAttachmentNotice}
+                  onOpenSettings={handleOpenSettings}
+                  onOpenContacts={handleOpenContacts}
+                  onEditUserMessage={handleEditUserMessage}
+                  onRetryAiMessage={handleRetryAiMessage}
+                  onConfirmAutomation={handleConfirmAutomation}
+                  onCancelAutomation={handleCancelAutomation}
+                />
+              </div>
+            </section>
+
+            {/* Unified Live Voice (Persistent Background + Inline Desktop Stage OR Mobile Fullscreen) & Live Camera */}
+            <Suspense fallback={null}>
+              {(settings.wakeWord || overlay === 'voice') && (
+                <LazyLiveVoiceMode
+                  key="unified-live-voice-session"
+                  presentationMode={
+                    overlay === 'voice'
+                      ? viewport.isCommandCenterShell
+                        ? 'inline'
+                        : 'fullscreen'
+                      : 'background'
+                  }
+                  paused={isBackgroundVoicePaused}
+                  backgroundKeepAlive={settings.wakeWord}
+                  memoryContext={liveMemoryContext}
+                  voiceEngine={settings.voiceEngine}
+                  autoStartedFromUrl={voiceAutoStartedFromUrl}
+                  muteToggleSignal={bgVoiceMuteSignal}
+                  interruptSignal={bgVoiceInterruptSignal}
+                  unlockAudioSignal={bgVoiceUnlockSignal}
+                  onStatusSnapshot={handleBackgroundVoiceSnapshot}
+                  onScheduleTimer={handleScheduleTimer}
+                  onOpenSettings={handleOpenSettings}
+                  onOpenContacts={handleOpenContacts}
+                  onClose={closeOverlay}
+                  onEndCall={handleEndLiveVoice}
+                  onSwitchToCamera={handleSwitchVoiceToCamera}
+                />
+              )}
+
+              <AnimatePresence>
+                {overlay === 'camera' && (
+                  <LazyLiveVisionMode
+                    key="live-camera-overlay"
+                    presentationMode={viewport.isCommandCenterShell ? 'inline' : 'fullscreen'}
+                    memoryContext={liveMemoryContext}
+                    onClose={closeOverlay}
+                    onCaptureToChat={handleCaptureToChat}
+                  />
+                )}
+              </AnimatePresence>
+            </Suspense>
+          </main>
+        </div>
+
+        {/* ZONE C: Right Collapsible System Drawer (Collapsed by default, toggleable via Ctrl+.) */}
+        {viewport.isCommandCenterShell && (
+          <DesktopTelemetryPanel
+            isOpen={telemetryOpen}
+            isDrawerMode={!viewport.isWideDesktop}
+            onClosePanel={() => setTelemetryOpen(false)}
+            bridgeHealth={bridgeHealth}
+            bridgeUrl={getBridgeUrl()}
+            isCheckingBridge={isCheckingBridge}
+            onRefreshBridge={() => void refreshBridgeHealth()}
+            onOpenPcAutomationStage={handleOpenSettings}
+            wakeWordEnabled={settings.wakeWord}
+            backgroundVoice={backgroundVoiceState}
+            onToggleWakeWord={handleToggleWakeWord}
+            onToggleBackgroundMute={handleToggleBackgroundMute}
+            onUnlockBackgroundAudio={handleUnlockBackgroundAudio}
+            activeTimers={activeTimers}
+            onDismissTimer={handleDismissTimer}
+          />
+        )}
+      </div>
+
+      {/* Smooth GPU-Driven Mobile Dock with Zero React Re-Renders During Scrub (Hidden on >= 768px) */}
+      {!viewport.isCommandCenterShell && (
+        <motion.div
+          initial={false}
+          animate={{
+            opacity: introPhase === 'ready' || introPhase === 'done' ? 1 : 0,
+            y: introPhase === 'ready' || introPhase === 'done' ? 0 : 12,
+          }}
+          transition={{ duration: 0.38, ease: [0.16, 1, 0.3, 1] }}
+          className={
+            introPhase === 'ready' || introPhase === 'done' ? '' : 'pointer-events-none'
+          }
+        >
+          <GlassCottonDock
+            activeTab={
+              overlay === 'voice'
+                ? 'voice'
+                : overlay === 'camera'
+                  ? 'camera'
+                  : activePane
+            }
+            onSelectTab={handleSelectDockTab}
+          />
+        </motion.div>
+      )}
 
       {/* Fast GPU-Composited Settings Sheet with Lazy-Loaded Cards */}
       <MobileBottomSheet

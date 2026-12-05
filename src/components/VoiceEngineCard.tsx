@@ -5,7 +5,6 @@ import {
   Cloud,
   Cpu,
   Download,
-  Mic,
   RefreshCw,
   Trash2,
   Volume2,
@@ -21,14 +20,6 @@ import {
   subscribePiperEngine,
   type PiperEngineSnapshot,
 } from '../lib/piperTts';
-import {
-  getMicNoiseFilterLevel,
-  MIC_NOISE_FILTER_PRESETS,
-  setMicNoiseFilterLevel,
-  subscribeMicNoiseFilterLevel,
-  type MicNoiseFilterLevel,
-} from '../lib/liveAudioEngine';
-import { setNativeMicNoiseFilterLevel } from '../lib/automationBridge';
 
 interface VoiceEngineCardProps {
   selectedEngine: VoiceEngineType;
@@ -67,8 +58,6 @@ function formatMegabytes(bytes: number): string {
   return `${mb.toFixed(1)} MB`;
 }
 
-const NOISE_FILTER_ORDER: MicNoiseFilterLevel[] = ['low', 'balanced', 'strict'];
-
 export const VoiceEngineCard: React.FC<VoiceEngineCardProps> = ({
   selectedEngine,
   onChangeEngine,
@@ -76,9 +65,6 @@ export const VoiceEngineCard: React.FC<VoiceEngineCardProps> = ({
 }) => {
   const [piperState, setPiperState] = useState<PiperEngineSnapshot>(() =>
     getPiperEngineSnapshot()
-  );
-  const [micNoiseFilter, setMicNoiseFilter] = useState<MicNoiseFilterLevel>(() =>
-    getMicNoiseFilterLevel()
   );
 
   useEffect(() => {
@@ -90,17 +76,6 @@ export const VoiceEngineCard: React.FC<VoiceEngineCardProps> = ({
     });
     return unsub;
   }, [selectedEngine]);
-
-  useEffect(() => {
-    return subscribeMicNoiseFilterLevel(setMicNoiseFilter);
-  }, []);
-
-  const handleSelectNoiseFilter = (level: MicNoiseFilterLevel) => {
-    haptics.light();
-    const saved = setMicNoiseFilterLevel(level);
-    setMicNoiseFilter(saved);
-    void setNativeMicNoiseFilterLevel(saved);
-  };
 
   const isDownloading = piperState.status === 'downloading';
   const isCached = piperState.status === 'cached';
@@ -298,54 +273,6 @@ export const VoiceEngineCard: React.FC<VoiceEngineCardProps> = ({
           )}
         </div>
       )}
-
-      {/* Mic Noise Filter (Live Voice, Live Camera & All-Time Voice) */}
-      <div className="pt-1 border-t border-[#1F1B18]/8 dark:border-[#F4EEE6]/10 space-y-2">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <Mic size={13} className="text-[#2C6769] dark:text-[#63BEB9] shrink-0" />
-            <span className="text-xs font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate">
-              Mic Noise Filter
-            </span>
-          </div>
-          <span className="text-[11px] text-[#6B6259] dark:text-[#A89C8E] truncate">
-            {MIC_NOISE_FILTER_PRESETS[micNoiseFilter].label}
-          </span>
-        </div>
-
-        <div
-          className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl clay-inset"
-          role="radiogroup"
-          aria-label="Mic Noise Filter"
-        >
-          {NOISE_FILTER_ORDER.map((level) => {
-            const preset = MIC_NOISE_FILTER_PRESETS[level];
-            const isSelected = micNoiseFilter === level;
-            return (
-              <motion.button
-                key={level}
-                type="button"
-                role="radio"
-                aria-checked={isSelected}
-                whileTap={{ scale: 0.96 }}
-                transition={SPRING_SNAPPY}
-                onClick={() => handleSelectNoiseFilter(level)}
-                className={`min-h-[38px] px-2 py-1.5 rounded-xl text-[11px] font-semibold transition-colors ${
-                  isSelected
-                    ? 'clay-btn-teal text-white shadow-sm'
-                    : 'text-[#5A5148] dark:text-[#C9BEB0] hover:text-[#1F1B18] dark:hover:text-[#F4EEE6]'
-                }`}
-              >
-                {preset.shortLabel}
-              </motion.button>
-            );
-          })}
-        </div>
-
-        <p className="text-[11px] text-[#6B6259] dark:text-[#A89C8E] leading-snug">
-          {MIC_NOISE_FILTER_PRESETS[micNoiseFilter].description}
-        </p>
-      </div>
     </div>
   );
 };

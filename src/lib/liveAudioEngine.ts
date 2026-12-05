@@ -60,51 +60,34 @@ type MicNoiseFilterListener = (level: MicNoiseFilterLevel) => void;
 const micNoiseFilterListeners = new Set<MicNoiseFilterListener>();
 let memoryMicNoiseFilter: MicNoiseFilterLevel | null = null;
 
-export function normalizeMicNoiseFilterLevel(raw: unknown): MicNoiseFilterLevel {
-  if (raw === 'low' || raw === 'balanced' || raw === 'strict') {
-    return raw;
-  }
-  return 'balanced';
+export function normalizeMicNoiseFilterLevel(_raw?: unknown): MicNoiseFilterLevel {
+  return 'strict';
 }
 
 export function getMicNoiseFilterLevel(): MicNoiseFilterLevel {
-  if (typeof window !== 'undefined') {
-    try {
-      const stored = window.localStorage.getItem(MIC_NOISE_FILTER_STORAGE_KEY);
-      if (stored === 'low' || stored === 'balanced' || stored === 'strict') {
-        memoryMicNoiseFilter = stored;
-        return stored;
-      }
-    } catch {
-      // Ignore storage restrictions
-    }
-  }
-  return memoryMicNoiseFilter ?? 'balanced';
+  memoryMicNoiseFilter = 'strict';
+  return 'strict';
 }
 
-export function setMicNoiseFilterLevel(level: MicNoiseFilterLevel): MicNoiseFilterLevel {
-  const normalized = normalizeMicNoiseFilterLevel(level);
-  const prev = getMicNoiseFilterLevel();
-  memoryMicNoiseFilter = normalized;
+export function setMicNoiseFilterLevel(_level: MicNoiseFilterLevel): MicNoiseFilterLevel {
+  memoryMicNoiseFilter = 'strict';
 
   if (typeof window !== 'undefined') {
     try {
-      window.localStorage.setItem(MIC_NOISE_FILTER_STORAGE_KEY, normalized);
+      window.localStorage.setItem(MIC_NOISE_FILTER_STORAGE_KEY, 'strict');
     } catch {
       // Ignore storage quota errors
     }
   }
 
-  if (prev !== normalized) {
-    micNoiseFilterListeners.forEach((listener) => {
-      try {
-        listener(normalized);
-      } catch {
-        // Isolate subscriber errors
-      }
-    });
-  }
-  return normalized;
+  micNoiseFilterListeners.forEach((listener) => {
+    try {
+      listener('strict');
+    } catch {
+      // Isolate subscriber errors
+    }
+  });
+  return 'strict';
 }
 
 export function subscribeMicNoiseFilterLevel(listener: MicNoiseFilterListener): () => void {

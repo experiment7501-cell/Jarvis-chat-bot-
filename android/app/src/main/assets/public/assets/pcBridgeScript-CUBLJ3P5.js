@@ -1776,9 +1776,9 @@ def dispatch_bridge_action(action: str, params: dict) -> tuple[str, dict, str | 
             "screenResolution": f"{sw}x{sh}",
         }
         if psutil is not None:
-            info["cpuPercent"] = psutil.cpu_percent(interval=None)
+            info["cpuPercent"] = round(float(psutil.cpu_percent(interval=None)), 1)
             mem = psutil.virtual_memory()
-            info["ramPercent"] = mem.percent
+            info["ramPercent"] = round(float(mem.percent), 1)
             info["ramUsedGb"] = round(mem.used / (1024 ** 3), 2)
             info["ramTotalGb"] = round(mem.total / (1024 ** 3), 2)
             disk = psutil.disk_usage(str(Path.home().anchor or "/"))
@@ -1794,6 +1794,22 @@ def dispatch_bridge_action(action: str, params: dict) -> tuple[str, dict, str | 
                 info["batteryPercent"] = round(bat.percent)
                 info["powerPlugged"] = bool(bat.power_plugged)
 
+        # Fast GPU Utilization probe (nvidia-smi when present)
+        try:
+            nvsmi = shutil.which("nvidia-smi")
+            if nvsmi:
+                gpu_res = subprocess.run(
+                    [nvsmi, "--query-gpu=utilization.gpu", "--format=csv,noheader,nounits"],
+                    capture_output=True,
+                    text=True,
+                    timeout=1.2,
+                )
+                first_line = (gpu_res.stdout or "").strip().splitlines()[0].strip() if (gpu_res.stdout or "").strip() else ""
+                if first_line.replace(".", "", 1).isdigit():
+                    info["gpuPercent"] = round(float(first_line), 1)
+        except Exception:
+            pass
+
         wins = list_visible_windows()
         active_win = next((w["title"] for w in wins if w.get("active")), "")
         if active_win:
@@ -1801,7 +1817,8 @@ def dispatch_bridge_action(action: str, params: dict) -> tuple[str, dict, str | 
 
         summary = (
             f"OS: {info.get('os')} | CPU: {info.get('cpuPercent', 'N/A')}% | "
-            f"RAM: {info.get('ramPercent', 'N/A')}%"
+            + (f"GPU: {info['gpuPercent']}% | " if "gpuPercent" in info else "")
+            + f"RAM: {info.get('ramPercent', 'N/A')}%"
             + (f" | Disk: {info['diskPercent']}%" if "diskPercent" in info else "")
             + (f" | Battery: {info['batteryPercent']}%" if "batteryPercent" in info else "")
         )

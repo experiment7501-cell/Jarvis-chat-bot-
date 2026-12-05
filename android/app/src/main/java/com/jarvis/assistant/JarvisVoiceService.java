@@ -91,7 +91,7 @@ public class JarvisVoiceService extends Service {
     private static volatile boolean assistantSpeaking = false;
     private static volatile long lastExternalMediaActiveAtMs = 0L;
     private static volatile long suppressSelfEchoUntilMs = 0L;
-    private static volatile String micNoiseFilterLevel = "balanced";
+    private static volatile String micNoiseFilterLevel = "strict";
 
     private PowerManager.WakeLock wakeLock;
     private WifiManager.WifiLock wifiLock;
@@ -153,16 +153,7 @@ public class JarvisVoiceService extends Service {
     }
 
     public static void setMicNoiseFilterLevel(@Nullable String level) {
-        if (level == null) {
-            micNoiseFilterLevel = "balanced";
-            return;
-        }
-        String normalized = level.trim().toLowerCase();
-        if ("low".equals(normalized) || "strict".equals(normalized) || "balanced".equals(normalized)) {
-            micNoiseFilterLevel = normalized;
-        } else {
-            micNoiseFilterLevel = "balanced";
-        }
+        micNoiseFilterLevel = "strict";
     }
 
     public static void setReplySpeakingState(@Nullable Context ctx, boolean speaking) {
