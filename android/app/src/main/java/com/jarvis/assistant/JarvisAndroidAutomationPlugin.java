@@ -1721,6 +1721,13 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
         resolveSuccess(call, speaking ? "Reply audio ducking engaged" : "Reply audio ducking scheduled for release");
     }
 
+    @PluginMethod
+    public void setMicNoiseFilterLevel(PluginCall call) {
+        String level = call.getString("level", "balanced");
+        JarvisVoiceService.setMicNoiseFilterLevel(level);
+        resolveSuccess(call, "Mic noise filter set to " + level);
+    }
+
     private void handleFallbackPluginReplyDucking(boolean speaking) {
         if (speaking) {
             pluginMainHandler.removeCallbacks(pluginAbandonDuckRunnable);

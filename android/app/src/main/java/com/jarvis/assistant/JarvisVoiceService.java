@@ -54,9 +54,11 @@ public class JarvisVoiceService extends Service {
     private static final int SAMPLE_RATE_HZ = 16000;
     // 160ms chunk at 16kHz mono (2560 samples = 5120 bytes): optimal latency vs. bridge throughput
     private static final int CHUNK_SAMPLES = 2560;
-    private static final float BARGE_IN_RMS_THRESHOLD = 0.085f;
-    // Keep streaming for 1.44s (9 chunks * 160ms) after speech ends so trailing syllables & turn-end VAD are crisp
-    private static final int SPEECH_HANGOVER_CHUNKS = 9;
+    private static final float SPEAKER_ECHO_GATE_MULTIPLIER = 2.2f;
+    // Keep speech gate open for ~480ms (3 chunks * 160ms) after voice drops so word endings are never clipped
+    private static final int SPEECH_HANGOVER_CHUNKS = 3;
+    // Emit ~1.28s (8 chunks * 160ms) of pure digital-zero PCM after hang-time so Gemini server VAD ends turn cleanly
+    private static final int ZERO_SILENCE_TAIL_CHUNKS = 8;
 
     public interface CommandListener {
         void onBackgroundCommand(
@@ -89,6 +91,7 @@ public class JarvisVoiceService extends Service {
     private static volatile boolean assistantSpeaking = false;
     private static volatile long lastExternalMediaActiveAtMs = 0L;
     private static volatile long suppressSelfEchoUntilMs = 0L;
+    private static volatile String micNoiseFilterLevel = "balanced";
 
     private PowerManager.WakeLock wakeLock;
     private WifiManager.WifiLock wifiLock;
@@ -147,6 +150,19 @@ public class JarvisVoiceService extends Service {
 
     public static void setAudioStreamListener(@Nullable AudioStreamListener listener) {
         audioStreamListener = listener;
+    }
+
+    public static void setMicNoiseFilterLevel(@Nullable String level) {
+        if (level == null) {
+            micNoiseFilterLevel = "balanced";
+            return;
+        }
+        String normalized = level.trim().toLowerCase();
+        if ("low".equals(normalized) || "strict".equals(normalized) || "balanced".equals(normalized)) {
+            micNoiseFilterLevel = normalized;
+        } else {
+            micNoiseFilterLevel = "balanced";
+        }
     }
 
     public static void setReplySpeakingState(@Nullable Context ctx, boolean speaking) {
@@ -373,17 +389,18 @@ public class JarvisVoiceService extends Service {
 
         short[] pcmShorts = new short[CHUNK_SAMPLES];
         byte[] pcmBytes = new byte[CHUNK_SAMPLES * 2];
+        final String zeroSilenceChunkBase64 = Base64.encodeToString(new byte[CHUNK_SAMPLES * 2], Base64.NO_WRAP);
         int consecutiveBargeInFrames = 0;
         long lastMediaCheckMs = 0L;
         boolean cachedMediaActive = false;
 
-        // Native thread adaptive noise floor, AGC, and pre-roll state
-        float noiseFloorRms = 0.0025f;
+        // Native thread adaptive noise floor, AGC, hang-time, zero-tail, and pre-roll state
+        float noiseFloorRms = 0.003f;
         float currentAgcGain = 1.0f;
         int speechHangoverChunks = 0;
+        int zeroTailChunksRemaining = 0;
         String preRollChunkBase64 = null;
         float preRollRms = 0f;
-        int silentHeartbeatCounter = 0;
 
         while (captureThreadRunning && isRunning && nativeListenActive) {
             AudioRecord record = null;
@@ -461,92 +478,124 @@ public class JarvisVoiceService extends Service {
                     }
                     float rawRms = (float) Math.sqrt(sumSq / totalSamplesRead);
 
-                    // Update stationary noise floor estimate on native thread
-                    if (rawRms < noiseFloorRms) {
-                        noiseFloorRms = Math.max(0.0003f, noiseFloorRms * 0.85f + rawRms * 0.15f);
-                    } else if (rawRms < noiseFloorRms * 1.65f) {
-                        noiseFloorRms = Math.min(0.18f, noiseFloorRms * 0.985f + rawRms * 0.015f);
+                    boolean inSelfEchoWindow = assistantSpeaking || now < suppressSelfEchoUntilMs;
+
+                    // Update stationary noise floor estimate on native thread (freeze upward drift during echo playback)
+                    if (!inSelfEchoWindow) {
+                        if (rawRms < noiseFloorRms) {
+                            noiseFloorRms = Math.max(0.00035f, noiseFloorRms * 0.85f + rawRms * 0.15f);
+                        } else if (rawRms < noiseFloorRms * 1.60f) {
+                            noiseFloorRms = Math.min(0.18f, noiseFloorRms * 0.985f + rawRms * 0.015f);
+                        }
                     }
 
-                    float triggerRatio = cachedMediaActive ? 2.15f : 1.50f;
-                    float minSpeechRms = cachedMediaActive ? 0.0024f : 0.00055f;
-                    boolean voiceDetectedNow = (rawRms >= noiseFloorRms * triggerRatio) && (rawRms >= minSpeechRms);
+                    // Select configurable 3-level Mic Noise Filter preset
+                    String filterMode = micNoiseFilterLevel;
+                    float baseTriggerRatio;
+                    float baseMinSpeechRms;
+                    if ("low".equals(filterMode)) {
+                        baseTriggerRatio = cachedMediaActive ? 2.25f : 1.75f;
+                        baseMinSpeechRms = cachedMediaActive ? 0.011f : 0.0045f;
+                    } else if ("strict".equals(filterMode)) {
+                        baseTriggerRatio = cachedMediaActive ? 3.15f : 2.75f;
+                        baseMinSpeechRms = cachedMediaActive ? 0.025f : 0.0155f;
+                    } else {
+                        baseTriggerRatio = cachedMediaActive ? 2.65f : 2.15f;
+                        baseMinSpeechRms = cachedMediaActive ? 0.016f : 0.0085f;
+                    }
 
-                    boolean inSelfEchoWindow = assistantSpeaking || now < suppressSelfEchoUntilMs;
+                    // Dynamic 2.2x speaker-echo protection while JARVIS is speaking out loud
+                    float effectiveMinSpeechRms = inSelfEchoWindow
+                        ? baseMinSpeechRms * SPEAKER_ECHO_GATE_MULTIPLIER
+                        : baseMinSpeechRms;
+                    float effectiveTriggerRatio = inSelfEchoWindow
+                        ? Math.max(baseTriggerRatio * 1.15f, 2.35f)
+                        : baseTriggerRatio;
+
+                    boolean voiceDetectedNow = (rawRms >= noiseFloorRms * effectiveTriggerRatio)
+                        && (rawRms >= effectiveMinSpeechRms);
+
                     if (inSelfEchoWindow) {
-                        if (rawRms >= BARGE_IN_RMS_THRESHOLD) {
+                        if (voiceDetectedNow) {
                             consecutiveBargeInFrames++;
                         } else {
                             consecutiveBargeInFrames = 0;
                         }
+                        // Require clear intentional speech to barge in while JARVIS speaks
                         if (consecutiveBargeInFrames < 2) {
                             voiceDetectedNow = false;
                             speechHangoverChunks = 0;
                             preRollChunkBase64 = null;
-                            continue;
                         }
                     } else {
                         consecutiveBargeInFrames = 0;
                     }
 
-                    // Apply native far-field AGC & soft limiter directly on short[] buffer
-                    if (voiceDetectedNow) {
-                        float maxGain = cachedMediaActive ? 2.4f : 8.5f;
-                        float desiredGain = Math.max(1.0f, Math.min(maxGain, 0.165f / Math.max(0.0005f, rawRms)));
-                        currentAgcGain += (desiredGain - currentAgcGain) * 0.25f;
-                    } else {
-                        currentAgcGain += (1.0f - currentAgcGain) * 0.12f;
-                    }
-
-                    float effectiveGain = voiceDetectedNow || speechHangoverChunks > 0
-                        ? currentAgcGain
-                        : (cachedMediaActive ? 0.08f : 0.22f);
-
-                    double postSumSq = 0.0;
-                    int byteIdx = 0;
-                    for (int i = 0; i < totalSamplesRead; i++) {
-                        float scaled = (pcmShorts[i] / 32768.0f) * effectiveGain;
-                        float abs = Math.abs(scaled);
-                        if (abs > 0.78f) {
-                            float excess = abs - 0.78f;
-                            float limited = 0.78f + (0.14f * excess) / (0.14f + excess);
-                            scaled = scaled < 0f ? -limited : limited;
-                        }
-                        postSumSq += scaled * scaled;
-                        short outShort = (short) Math.max(-32768, Math.min(32767, Math.round(scaled * 32767.0f)));
-                        pcmBytes[byteIdx++] = (byte) (outShort & 0xFF);
-                        pcmBytes[byteIdx++] = (byte) ((outShort >> 8) & 0xFF);
-                    }
-                    float postRms = (float) Math.sqrt(postSumSq / totalSamplesRead);
-                    String b64 = Base64.encodeToString(pcmBytes, 0, byteIdx, Base64.NO_WRAP);
-
                     AudioStreamListener listener = audioStreamListener;
                     if (listener == null) continue;
 
-                    if (voiceDetectedNow) {
-                        // Flush 160ms pre-roll chunk on speech onset so initial consonants are never clipped
-                        if (speechHangoverChunks == 0 && preRollChunkBase64 != null) {
-                            listener.onPcmAudioChunk(preRollChunkBase64, preRollRms, cachedMediaActive, assistantSpeaking, true);
-                            preRollChunkBase64 = null;
+                    if (voiceDetectedNow || speechHangoverChunks > 0) {
+                        // Apply native far-field AGC & soft limiter directly on short[] buffer
+                        if (voiceDetectedNow) {
+                            float maxGain = cachedMediaActive ? 2.4f : 7.5f;
+                            float desiredGain = Math.max(1.0f, Math.min(maxGain, 0.165f / Math.max(0.001f, rawRms)));
+                            currentAgcGain += (desiredGain - currentAgcGain) * 0.25f;
+                        } else {
+                            currentAgcGain += (1.0f - currentAgcGain) * 0.18f;
                         }
-                        speechHangoverChunks = SPEECH_HANGOVER_CHUNKS;
-                        silentHeartbeatCounter = 0;
-                        listener.onPcmAudioChunk(b64, postRms, cachedMediaActive, assistantSpeaking, true);
-                    } else if (speechHangoverChunks > 0) {
-                        speechHangoverChunks--;
-                        silentHeartbeatCounter = 0;
-                        // Stream trailing silence hangover so Gemini Live VAD cleanly detects end-of-turn
-                        listener.onPcmAudioChunk(b64, postRms, cachedMediaActive, assistantSpeaking, speechHangoverChunks > 3);
+
+                        double postSumSq = 0.0;
+                        int byteIdx = 0;
+                        for (int i = 0; i < totalSamplesRead; i++) {
+                            float scaled = (pcmShorts[i] / 32768.0f) * currentAgcGain;
+                            float abs = Math.abs(scaled);
+                            if (abs > 0.78f) {
+                                float excess = abs - 0.78f;
+                                float limited = 0.78f + (0.14f * excess) / (0.14f + excess);
+                                scaled = scaled < 0f ? -limited : limited;
+                            }
+                            postSumSq += scaled * scaled;
+                            short outShort = (short) Math.max(-32768, Math.min(32767, Math.round(scaled * 32767.0f)));
+                            pcmBytes[byteIdx++] = (byte) (outShort & 0xFF);
+                            pcmBytes[byteIdx++] = (byte) ((outShort >> 8) & 0xFF);
+                        }
+                        float postRms = (float) Math.sqrt(postSumSq / totalSamplesRead);
+                        String b64 = Base64.encodeToString(pcmBytes, 0, byteIdx, Base64.NO_WRAP);
+
+                        if (voiceDetectedNow) {
+                            // Flush 160ms pre-roll chunk on speech onset so initial consonants are never clipped
+                            if (speechHangoverChunks == 0 && !inSelfEchoWindow && preRollChunkBase64 != null) {
+                                listener.onPcmAudioChunk(preRollChunkBase64, preRollRms, cachedMediaActive, assistantSpeaking, true);
+                                preRollChunkBase64 = null;
+                            }
+                            speechHangoverChunks = SPEECH_HANGOVER_CHUNKS;
+                            zeroTailChunksRemaining = ZERO_SILENCE_TAIL_CHUNKS;
+                            listener.onPcmAudioChunk(b64, postRms, cachedMediaActive, assistantSpeaking, true);
+                        } else {
+                            speechHangoverChunks--;
+                            listener.onPcmAudioChunk(b64, postRms, cachedMediaActive, assistantSpeaking, true);
+                        }
+                    } else if (zeroTailChunksRemaining > 0) {
+                        // Clean digital silence clamping (~1.28s of pure 0x00 Int16 frames) for crisp Gemini VAD turn-end
+                        zeroTailChunksRemaining--;
+                        currentAgcGain += (1.0f - currentAgcGain) * 0.15f;
+                        preRollChunkBase64 = null;
+                        listener.onPcmAudioChunk(zeroSilenceChunkBase64, 0f, cachedMediaActive, assistantSpeaking, false);
                     } else {
-                        // During quiet room silence, keep rolling 160ms pre-roll in Java memory
-                        // and send only a single low-rate keepalive chunk every ~3.2s (20 chunks)
-                        // so the WebView UI thread is 100% free for 60/120fps scrolling and taps!
-                        preRollChunkBase64 = b64;
-                        preRollRms = postRms;
-                        silentHeartbeatCounter++;
-                        if (silentHeartbeatCounter >= 20) {
-                            silentHeartbeatCounter = 0;
-                            listener.onPcmAudioChunk(b64, 0f, cachedMediaActive, assistantSpeaking, false);
+                        // Extended idle silence: keep rolling 160ms pre-roll in Java memory (only when not echoing)
+                        // and pause all outgoing packets so room static/fan hum never reaches Gemini Live
+                        currentAgcGain += (1.0f - currentAgcGain) * 0.12f;
+                        if (!inSelfEchoWindow) {
+                            int byteIdx = 0;
+                            for (int i = 0; i < totalSamplesRead; i++) {
+                                short s = pcmShorts[i];
+                                pcmBytes[byteIdx++] = (byte) (s & 0xFF);
+                                pcmBytes[byteIdx++] = (byte) ((s >> 8) & 0xFF);
+                            }
+                            preRollChunkBase64 = Base64.encodeToString(pcmBytes, 0, byteIdx, Base64.NO_WRAP);
+                            preRollRms = rawRms;
+                        } else {
+                            preRollChunkBase64 = null;
                         }
                     }
                 }

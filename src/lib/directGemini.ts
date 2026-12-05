@@ -1,6 +1,7 @@
 import {
   GoogleGenAI,
   Modality,
+  StartSensitivity,
   ThinkingLevel,
   Type,
   type FunctionDeclaration,
@@ -1286,14 +1287,24 @@ export async function connectDirectLiveSession(params: {
   let closed = false;
   let session: Awaited<ReturnType<GoogleGenAI['live']['connect']>> | null = null;
 
+  const JARVIS_LOCKED_LIVE_VOICE = 'Puck';
+
   try {
     session = await ai.live.connect({
       model: 'gemini-3.8-live',
       config: {
-        temperature: 0.55,
+        temperature: 0.58,
         responseModalities: [Modality.AUDIO],
         speechConfig: {
-          voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Puck' } },
+          voiceConfig: { prebuiltVoiceConfig: { voiceName: JARVIS_LOCKED_LIVE_VOICE } },
+        },
+        realtimeInputConfig: {
+          automaticActivityDetection: {
+            disabled: false,
+            startOfSpeechSensitivity: StartSensitivity.START_SENSITIVITY_LOW,
+            prefixPaddingMs: 120,
+            silenceDurationMs: 650,
+          },
         },
         inputAudioTranscription: {},
         outputAudioTranscription: {},

@@ -491,10 +491,15 @@ export function buildButlerLiveSystemInstruction(options: {
           '- Confirm every tool action out loud concisely in your ACTIVE LOCKED LANGUAGE.',
         ].join('\n');
 
+  const voiceStabilityGuardrail =
+    'VOICE & AUDIO STABILITY RULES: Always maintain one single, consistent, calm JARVIS voice tone throughout the session. Never mimic, imitate, or switch into the user\'s voice or any background speaker\'s voice. If the incoming audio contains only static, fan noise, breathing, muffled background chatter, or unintelligible sounds, remain completely silent and wait for clear speech.';
+
   return [
     buildCorePersonalityAndLanguageBlock(lockedLang),
     '',
     modeDirective,
+    '',
+    voiceStabilityGuardrail,
     memoryContext
       ? `\nPersistent Memory Bank (remember these about the user):\n${memoryContext}`
       : '',

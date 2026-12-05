@@ -245,6 +245,7 @@ export interface AndroidAutomationPluginInterface {
     duckOnly?: boolean;
   }): Promise<NativeAndroidResult>;
   setReplyAudioDucking(options: { speaking: boolean }): Promise<NativeAndroidResult>;
+  setMicNoiseFilterLevel(options: { level: 'low' | 'balanced' | 'strict' }): Promise<NativeAndroidResult>;
   minimizeApp(): Promise<NativeAndroidResult>;
   openApp(options: { appName: string; packageName?: string }): Promise<NativeAndroidResult>;
   searchYouTube(options: { query: string; autoPlay?: boolean }): Promise<NativeAndroidResult>;
@@ -545,6 +546,17 @@ export async function setNativeReplyAudioDucking(speaking: boolean): Promise<voi
   if (!isNativeApp()) return;
   try {
     await AndroidAutomation.setReplyAudioDucking({ speaking });
+  } catch {
+    // Ignore if plugin method is unavailable on older web builds
+  }
+}
+
+export async function setNativeMicNoiseFilterLevel(
+  level: 'low' | 'balanced' | 'strict'
+): Promise<void> {
+  if (!isNativeApp()) return;
+  try {
+    await AndroidAutomation.setMicNoiseFilterLevel({ level });
   } catch {
     // Ignore if plugin method is unavailable on older web builds
   }

@@ -364,10 +364,12 @@ import {
   prewarmOfflinePiperSentence,
   splitSpeechIntoProgressiveChunks,
   synthesizeWithOfflinePiper,
+  synthesizeWithOfflinePiperPcm,
 } from '../lib/piperTts';
 
 let sharedTtsAudioContext: AudioContext | null = null;
-let activeBufferSourceNode: AudioBufferSourceNode | null = null;
+const activeScheduledSources = new Set<AudioBufferSourceNode>();
+const activeTimelineCancelers = new Set<() => void>();
 let activeAudioElement: HTMLAudioElement | null = null;
 let activeAudioObjectUrl: string | null = null;
 let activeTtsAbort: AbortController | null = null;
@@ -495,16 +497,24 @@ export function stopSpokenReply(): void {
     activeTtsAbort.abort();
     activeTtsAbort = null;
   }
-  if (activeBufferSourceNode) {
+  for (const cancelTimeline of Array.from(activeTimelineCancelers)) {
     try {
-      activeBufferSourceNode.onended = null;
-      activeBufferSourceNode.stop();
-      activeBufferSourceNode.disconnect();
+      cancelTimeline();
     } catch {
       // ignore
     }
-    activeBufferSourceNode = null;
   }
+  activeTimelineCancelers.clear();
+  for (const source of Array.from(activeScheduledSources)) {
+    try {
+      source.onended = null;
+      source.stop();
+      source.disconnect();
+    } catch {
+      // ignore
+    }
+  }
+  activeScheduledSources.clear();
   if (activeAudioElement) {
     activeAudioElement.onended = null;
     activeAudioElement.onerror = null;
@@ -552,6 +562,160 @@ async function decodeWavBlobToAudioBuffer(
   }
 }
 
+function computeInterChunkGapSec(text: string): number {
+  const trimmed = text.trim();
+  if (!trimmed) return 0.015;
+  if (/[.!?।॥]$/.test(trimmed)) return 0.045;
+  if (/[,;:—]$/.test(trimmed)) return 0.012;
+  return 0.018;
+}
+
+class GaplessAudioTimeline {
+  private scheduledEndTime = 0;
+  private pendingGapSec = 0;
+  private pendingNodes = 0;
+  private drainWaiters: Array<() => void> = [];
+  private timelineWatchdog: ReturnType<typeof setTimeout> | null = null;
+  private readonly sessionSources = new Set<AudioBufferSourceNode>();
+  private cancelled = false;
+
+  constructor(private readonly signal?: AbortSignal) {
+    activeTimelineCancelers.add(this.cancel);
+  }
+
+  private clearWatchdog(): void {
+    if (this.timelineWatchdog !== null) {
+      clearTimeout(this.timelineWatchdog);
+      this.timelineWatchdog = null;
+    }
+  }
+
+  private resolveWaitersIfIdle(): void {
+    if (this.pendingNodes > 0 && !this.cancelled) return;
+    this.clearWatchdog();
+    const waiters = this.drainWaiters.splice(0);
+    for (const w of waiters) {
+      w();
+    }
+  }
+
+  public bufferedAheadSeconds(): number {
+    const ctx = getOrCreateTtsAudioContext();
+    if (!ctx || this.scheduledEndTime <= ctx.currentTime) return 0;
+    return this.scheduledEndTime - ctx.currentTime;
+  }
+
+  public readonly cancel = (): void => {
+    this.cancelled = true;
+    this.clearWatchdog();
+    for (const src of Array.from(this.sessionSources)) {
+      activeScheduledSources.delete(src);
+      try {
+        src.onended = null;
+        src.stop();
+        src.disconnect();
+      } catch {
+        // ignore
+      }
+    }
+    this.sessionSources.clear();
+    this.pendingNodes = 0;
+    this.scheduledEndTime = 0;
+    this.pendingGapSec = 0;
+    activeTimelineCancelers.delete(this.cancel);
+    this.resolveWaitersIfIdle();
+  };
+
+  public async schedulePreparedChunk(
+    prepared: PreparedAudioChunk,
+    chunkText: string
+  ): Promise<boolean> {
+    if (this.cancelled || this.signal?.aborted) return false;
+    if (!prepared.audioBuffer && (!prepared.wavBlob || prepared.wavBlob.size <= 44)) {
+      return false;
+    }
+
+    const ctx = getOrCreateTtsAudioContext();
+    if (!ctx) return false;
+
+    try {
+      if (ctx.state === 'suspended') {
+        await Promise.race([
+          ctx.resume().catch(() => {}),
+          new Promise<void>((resolve) => setTimeout(resolve, 400)),
+        ]);
+      }
+      if (this.cancelled || this.signal?.aborted || ctx.state !== 'running') {
+        return false;
+      }
+
+      let audioBuffer = prepared.audioBuffer;
+      if (!audioBuffer && prepared.wavBlob) {
+        const rawBuffer = await prepared.wavBlob.arrayBuffer();
+        if (this.cancelled || this.signal?.aborted) return false;
+        audioBuffer = await ctx.decodeAudioData(rawBuffer.slice(0));
+      }
+      if (this.cancelled || this.signal?.aborted || !audioBuffer) {
+        return false;
+      }
+
+      const source = ctx.createBufferSource();
+      source.buffer = audioBuffer;
+      source.connect(ctx.destination);
+
+      const now = ctx.currentTime;
+      const startTime = Math.max(
+        now + 0.008,
+        this.scheduledEndTime > 0 ? this.scheduledEndTime + this.pendingGapSec : 0
+      );
+      const endTime = startTime + audioBuffer.duration;
+      this.scheduledEndTime = endTime;
+      this.pendingGapSec = computeInterChunkGapSec(chunkText);
+
+      this.pendingNodes += 1;
+      this.sessionSources.add(source);
+      activeScheduledSources.add(source);
+
+      source.onended = () => {
+        source.onended = null;
+        this.sessionSources.delete(source);
+        activeScheduledSources.delete(source);
+        this.pendingNodes = Math.max(0, this.pendingNodes - 1);
+        this.resolveWaitersIfIdle();
+      };
+
+      const totalRemainingMs = Math.max(5000, Math.ceil((endTime - now) * 1000) + 3500);
+      this.clearWatchdog();
+      this.timelineWatchdog = setTimeout(() => {
+        if (this.pendingNodes > 0) {
+          this.cancel();
+        }
+      }, totalRemainingMs);
+
+      engageReplyDucking(Math.max(15_000, totalRemainingMs + 6_000));
+      source.start(startTime);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  public async waitUntilDrained(): Promise<void> {
+    if (this.pendingNodes <= 0 || this.cancelled || this.signal?.aborted) {
+      return;
+    }
+    await new Promise<void>((resolve) => {
+      this.drainWaiters.push(resolve);
+    });
+  }
+
+  public dispose(): void {
+    this.clearWatchdog();
+    activeTimelineCancelers.delete(this.cancel);
+    this.resolveWaitersIfIdle();
+  }
+}
+
 /**
  * Plays a pre-decoded `AudioBuffer` (or falls back to decoding / `HTMLAudioElement`)
  * using the persistent unlocked Web Audio API `AudioContext` for zero-gap playback.
@@ -561,7 +725,7 @@ async function playPreparedAudioChunk(
   signal?: AbortSignal
 ): Promise<boolean> {
   if (signal?.aborted) return false;
-  if (!prepared.wavBlob || prepared.wavBlob.size <= 44) return false;
+  if (!prepared.audioBuffer && (!prepared.wavBlob || prepared.wavBlob.size <= 44)) return false;
 
   const ctx = getOrCreateTtsAudioContext();
   if (ctx) {
@@ -575,7 +739,7 @@ async function playPreparedAudioChunk(
       if (signal?.aborted) return false;
       if (ctx.state === 'running') {
         let audioBuffer = prepared.audioBuffer;
-        if (!audioBuffer) {
+        if (!audioBuffer && prepared.wavBlob) {
           const rawBuffer = await prepared.wavBlob.arrayBuffer();
           if (signal?.aborted) return false;
           audioBuffer = await ctx.decodeAudioData(rawBuffer.slice(0));
@@ -587,16 +751,14 @@ async function playPreparedAudioChunk(
           const source = ctx.createBufferSource();
           source.buffer = audioBuffer;
           source.connect(ctx.destination);
-          activeBufferSourceNode = source;
+          activeScheduledSources.add(source);
 
           const done = (ok = true) => {
             if (settled) return;
             settled = true;
             clearPlaybackWatchdog();
-            if (activeBufferSourceNode === source) {
-              source.onended = null;
-              activeBufferSourceNode = null;
-            }
+            source.onended = null;
+            activeScheduledSources.delete(source);
             if (activePlaybackResolver === resolveVoid) {
               activePlaybackResolver = null;
             }
@@ -632,7 +794,7 @@ async function playPreparedAudioChunk(
     }
   }
 
-  if (signal?.aborted) return false;
+  if (signal?.aborted || !prepared.wavBlob) return false;
   const objectUrl = URL.createObjectURL(prepared.wavBlob);
   return playAudioSourceUrl(objectUrl, true);
 }
@@ -1015,15 +1177,14 @@ export function prewarmSpeechChunk(
   const cleaned = cleanTextForSpeech(rawChunkText);
   if (!cleaned || cleaned.length < 2) return;
 
-  const isBengaliLocked = getLockedAssistantLanguage() === 'benglish';
-  if (voiceEngine === 'piper' && !isBengaliLocked) {
+  if (voiceEngine === 'piper') {
     const piperSnapshot = getPiperEngineSnapshot();
     if (piperSnapshot.status === 'cached') {
       void prewarmOfflinePiperSentence(cleaned).catch(() => {});
     } else {
       void fetchGeminiTtsWavBlob(cleaned).catch(() => {});
     }
-  } else if (voiceEngine === 'gemini' || (voiceEngine === 'piper' && isBengaliLocked)) {
+  } else if (voiceEngine === 'gemini') {
     void fetchGeminiTtsWavBlob(cleaned).catch(() => {});
   }
 }
@@ -1032,7 +1193,8 @@ async function prepareSingleChunkForEngine(
   chunkText: string,
   voiceEngine: VoiceEngineType,
   signal: AbortSignal,
-  awaitModelDownload?: boolean
+  awaitModelDownload?: boolean,
+  immediate?: boolean
 ): Promise<{
   mode: 'audio' | 'browser' | 'skip';
   prepared?: PreparedAudioChunk;
@@ -1045,21 +1207,39 @@ async function prepareSingleChunkForEngine(
     return { mode: 'browser', text: cleaned };
   }
 
-  // Offline Piper uses hi_IN-pratham-medium (Hindi-only phonetics). For Bengali (benglish),
-  // prioritize Gemini Cloud TTS (Puck) first so JARVIS keeps its exact original Gemini voice
-  // instead of switching into Hindi-accented Piper or Android call-centre browser TTS.
-  const isBengaliLocked = getLockedAssistantLanguage() === 'benglish';
-
-  if (voiceEngine === 'piper' && !isBengaliLocked) {
-    const piperBlob = await synthesizeWithOfflinePiper(cleaned, {
-      awaitDownload: awaitModelDownload,
-    });
-    if (signal.aborted) return { mode: 'skip', text: cleaned };
-    if (piperBlob && piperBlob.size > 44) {
-      const prepared = await decodeWavBlobToAudioBuffer(piperBlob, signal);
-      return { mode: 'audio', prepared, text: cleaned };
+  // Offline Piper (`hi_IN-pratham-medium`) now converts Hinglish, Benglish, English, and
+  // Bengali script internally to crisp Devanagari in <0.5ms and plays Float32 PCM directly
+  // into Web Audio AudioBuffer (0ms WAV decode overhead) for instant, fluent offline speech!
+  if (voiceEngine === 'piper') {
+    const ctx = getOrCreateTtsAudioContext();
+    if (ctx) {
+      const pcmResult = await synthesizeWithOfflinePiperPcm(cleaned, {
+        awaitDownload: awaitModelDownload,
+        immediate,
+      });
+      if (signal.aborted) return { mode: 'skip', text: cleaned };
+      if (pcmResult && pcmResult.pcm.length > 0) {
+        const audioBuffer = ctx.createBuffer(1, pcmResult.pcm.length, pcmResult.sampleRate);
+        audioBuffer.getChannelData(0).set(pcmResult.pcm);
+        return {
+          mode: 'audio',
+          prepared: { wavBlob: null, audioBuffer },
+          text: cleaned,
+        };
+      }
+    } else {
+      const piperBlob = await synthesizeWithOfflinePiper(cleaned, {
+        awaitDownload: awaitModelDownload,
+        immediate,
+      });
+      if (signal.aborted) return { mode: 'skip', text: cleaned };
+      if (piperBlob && piperBlob.size > 44) {
+        const prepared = await decodeWavBlobToAudioBuffer(piperBlob, signal);
+        return { mode: 'audio', prepared, text: cleaned };
+      }
     }
-    // If Piper model is already cached and this tiny fragment had no phonemes, skip it without switching voices
+
+    // If Piper model is already cached and this tiny fragment had no phonemes, skip cleanly
     if (getPiperEngineSnapshot().status === 'cached') {
       return { mode: 'skip', text: cleaned };
     }
@@ -1093,6 +1273,7 @@ async function speakChunksWithLookaheadPipeline(
   }
 
   const LOOKAHEAD = 3;
+  const timeline = new GaplessAudioTimeline(signal);
   const preparedPromises = new Map<
     number,
     Promise<{
@@ -1110,7 +1291,8 @@ async function speakChunksWithLookaheadPipeline(
         chunks[index],
         voiceEngine,
         signal,
-        index === 0 ? awaitModelDownload : false
+        index === 0 ? awaitModelDownload : false,
+        index === 0
       )
     );
   };
@@ -1119,32 +1301,53 @@ async function speakChunksWithLookaheadPipeline(
     ensureScheduled(k);
   }
 
-  for (let i = 0; i < chunks.length; i += 1) {
-    if (signal.aborted) return;
+  try {
+    for (let i = 0; i < chunks.length; i += 1) {
+      if (signal.aborted) return;
 
-    // Schedule lookahead chunks (i + 1 .. i + LOOKAHEAD) BEFORE awaiting current chunk playback
-    for (let ahead = 1; ahead <= LOOKAHEAD; ahead += 1) {
-      ensureScheduled(i + ahead);
+      // Schedule lookahead chunks (i + 1 .. i + LOOKAHEAD) BEFORE awaiting current chunk
+      for (let ahead = 1; ahead <= LOOKAHEAD; ahead += 1) {
+        ensureScheduled(i + ahead);
+      }
+
+      const currentTask = preparedPromises.get(i);
+      preparedPromises.delete(i);
+      if (!currentTask) continue;
+
+      const item = await currentTask;
+      if (signal.aborted) return;
+
+      if (item.mode === 'skip') {
+        continue;
+      }
+
+      if (item.mode === 'audio' && item.prepared) {
+        const scheduledOnTimeline = await timeline.schedulePreparedChunk(
+          item.prepared,
+          item.text
+        );
+        if (signal.aborted) return;
+        if (scheduledOnTimeline) {
+          // Keep memory bounded while maintaining generous pre-scheduled audio ahead
+          if (timeline.bufferedAheadSeconds() > 10) {
+            await timeline.waitUntilDrained();
+          }
+          continue;
+        }
+        await timeline.waitUntilDrained();
+        const played = await playPreparedAudioChunk(item.prepared, signal);
+        if (played || signal.aborted) continue;
+      } else {
+        await timeline.waitUntilDrained();
+      }
+
+      // Seamless per-chunk fallback to Browser speechSynthesis so long replies never cut off
+      await speakSingleSentenceWithBrowser(item.text, signal);
     }
 
-    const currentTask = preparedPromises.get(i);
-    preparedPromises.delete(i);
-    if (!currentTask) continue;
-
-    const item = await currentTask;
-    if (signal.aborted) return;
-
-    if (item.mode === 'skip') {
-      continue;
-    }
-
-    if (item.mode === 'audio' && item.prepared) {
-      const played = await playPreparedAudioChunk(item.prepared, signal);
-      if (played || signal.aborted) continue;
-    }
-
-    // Seamless per-chunk fallback to Browser speechSynthesis so long replies never cut off
-    await speakSingleSentenceWithBrowser(item.text, signal);
+    await timeline.waitUntilDrained();
+  } finally {
+    timeline.dispose();
   }
 }
 
@@ -1199,7 +1402,7 @@ export function createStreamingSpeechSession(
       if (!preparedPromises.has(idx)) {
         preparedPromises.set(
           idx,
-          prepareSingleChunkForEngine(queuedChunks[idx], voiceEngine, signal, false)
+          prepareSingleChunkForEngine(queuedChunks[idx], voiceEngine, signal, false, idx === 0)
         );
       }
     }
@@ -1225,6 +1428,8 @@ export function createStreamingSpeechSession(
     }
   };
 
+  const timeline = new GaplessAudioTimeline(signal);
+
   const consumerPromise = (async () => {
     try {
       while (!signal.aborted) {
@@ -1239,7 +1444,8 @@ export function createStreamingSpeechSession(
               queuedChunks[currentIdx],
               voiceEngine,
               signal,
-              false
+              false,
+              currentIdx === 0
             );
           }
           preparedPromises.delete(currentIdx);
@@ -1260,9 +1466,24 @@ export function createStreamingSpeechSession(
           }
 
           if (item.mode === 'audio' && item.prepared) {
+            const scheduledOnTimeline = await timeline.schedulePreparedChunk(
+              item.prepared,
+              item.text
+            );
+            if (signal.aborted) break;
+            if (scheduledOnTimeline) {
+              if (timeline.bufferedAheadSeconds() > 10) {
+                await timeline.waitUntilDrained();
+              }
+              continue;
+            }
+            await timeline.waitUntilDrained();
             const played = await playPreparedAudioChunk(item.prepared, signal);
             if (played || signal.aborted) continue;
+          } else {
+            await timeline.waitUntilDrained();
           }
+
           await speakSingleSentenceWithBrowser(item.text, signal);
           continue;
         }
@@ -1275,7 +1496,12 @@ export function createStreamingSpeechSession(
           wakeConsumer = resolve;
         });
       }
+
+      if (!signal.aborted) {
+        await timeline.waitUntilDrained();
+      }
     } finally {
+      timeline.dispose();
       if (activeStreamingSessionAbort === cancelSession) {
         activeStreamingSessionAbort = null;
       }
@@ -1288,6 +1514,7 @@ export function createStreamingSpeechSession(
 
   const cancelSession = () => {
     isFinalized = true;
+    timeline.cancel();
     if (!controller.signal.aborted) {
       controller.abort();
     }
@@ -1324,7 +1551,24 @@ export function createStreamingSpeechSession(
     pushStreamingText: (accumulatedText: string) => {
       if (signal.aborted || isFinalized) return;
       const completed = extractCompletedStreamingSpeechChunks(accumulatedText);
-      if (completed.length > queuedChunks.length) {
+      if (completed.length === 0) return;
+
+      if (queuedChunks.length === 0) {
+        enqueueChunks(completed);
+        return;
+      }
+
+      const completedJoined = cleanTextForSpeech(completed.join(' '));
+      const queuedJoined = cleanTextForSpeech(queuedChunks.join(' '));
+      if (
+        completedJoined.length > queuedJoined.length + 1 &&
+        completedJoined.toLowerCase().startsWith(queuedJoined.toLowerCase())
+      ) {
+        const remainingDelta = completedJoined.slice(queuedJoined.length).trim();
+        if (remainingDelta) {
+          appendTailChunks(splitSpeechIntoProgressiveChunks(remainingDelta));
+        }
+      } else if (completed.length > queuedChunks.length) {
         enqueueChunks(completed);
       }
     },

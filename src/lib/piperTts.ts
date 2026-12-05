@@ -118,13 +118,72 @@ export function cleanTextForSpeech(rawText: string): string {
     .trim();
 }
 
+const ABBREV_END_RE = /\b(?:dr|mr|mrs|ms|prof|sr|jr|st|vs|etc|e\.g|i\.e|rs|no|fig|vol|approx|inc|ltd|dept|min|max|sec|hr|hrs|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\.$/i;
+
+/**
+ * Splits text into sentences without falsely breaking on decimals ("4.2", "98.6%"),
+ * version strings ("v4.2"), URLs/IPs ("127.0.0.1"), or titles ("Dr. Sharma", "Mr. Khan").
+ */
+function splitSafeSentences(text: string): { sentences: string[]; hasTrailingIncomplete: boolean } {
+  const sentences: string[] = [];
+  let start = 0;
+  const len = text.length;
+
+  for (let i = 0; i < len; i += 1) {
+    const ch = text[i];
+    if (ch !== '.' && ch !== '!' && ch !== '?') continue;
+
+    // Protect decimals & version numbers: digit '.' digit ("4.2", "192.168.1.5")
+    if (ch === '.') {
+      const prev = i > 0 ? text[i - 1] : '';
+      const next = i + 1 < len ? text[i + 1] : '';
+      if (prev >= '0' && prev <= '9' && next >= '0' && next <= '9') {
+        continue;
+      }
+      // Collapse ellipsis ("...") until the final dot
+      if (next === '.') {
+        continue;
+      }
+      // Protect common abbreviations ("Dr.", "Mr.", "Rs.", "vs.")
+      const candidateSoFar = text.slice(start, i + 1);
+      if (ABBREV_END_RE.test(candidateSoFar)) {
+        continue;
+      }
+    }
+
+    // Consume any adjacent ! or ? (e.g. "?!" or "!!")
+    let end = i + 1;
+    while (end < len && (text[end] === '!' || text[end] === '?' || text[end] === '.')) {
+      end += 1;
+    }
+
+    // Only treat as a sentence boundary if followed by whitespace or end-of-string
+    if (end < len && !/\s/.test(text[end])) {
+      continue;
+    }
+
+    const piece = text.slice(start, end).trim();
+    if (piece) {
+      sentences.push(piece);
+    }
+    i = end - 1;
+    start = end;
+  }
+
+  const tail = text.slice(start).trim();
+  if (tail) {
+    sentences.push(tail);
+    return { sentences, hasTrailingIncomplete: true };
+  }
+  return { sentences, hasTrailingIncomplete: false };
+}
+
 /**
  * Deterministically splits a single sentence into speakable clauses without ever
  * retroactively mutating earlier chunks as new text streams in.
- * - First chunk of the response (`isFirstChunk === true`): splits at an early clause break
- *   (22–75 chars) if the opening sentence is long, so voice playback starts in ~200ms.
- * - Subsequent sentences: kept as natural whole sentences up to 145 chars, or split at
- *   clause/word boundaries if longer.
+ * - First chunk of the response (`isFirstSentence === true`): splits at an early clause break
+ *   (14–80 chars) or conjunction boundary so voice playback starts almost immediately.
+ * - Subsequent sentences: kept as natural whole sentences up to 220 chars.
  */
 function splitSingleSentenceDeterministically(
   sentence: string,
@@ -133,16 +192,31 @@ function splitSingleSentenceDeterministically(
   const trimmed = sentence.trim();
   if (!trimmed) return [];
 
-  const maxFirstLen = 88;
-  const maxNormalLen = 230;
+  const maxFirstLen = 96;
+  const maxNormalLen = 220;
 
   if (isFirstSentence) {
-    const earlyClause = trimmed.match(/^(.{22,85}?[,;:—])\s+(.{12,})$/);
-    if (earlyClause) {
+    // Only split at a genuine substantive clause boundary (>= 26 chars) so short greetings
+    // like "Ji Sir," or "Haan dada," stay naturally attached to the opening phrase.
+    const earlyClause = trimmed.match(/^(.{26,105}?[,;:—])\s+(.{6,})$/);
+    if (earlyClause && !/\d,$/.test(earlyClause[1])) {
       return [
         earlyClause[1].trim(),
         ...splitSingleSentenceDeterministically(earlyClause[2], false),
       ];
+    }
+    // Keep opening conjunction split aligned with extractCompletedStreamingSpeechChunks (>= 68 chars)
+    // and never break on Hindi postpositions/particles ("to", "par", "ki").
+    if (trimmed.length >= 68) {
+      const conjMatch = trimmed.match(
+        /^(.{36,92}?)\s+((?:aur|lekin|magar|kyunki|isliye|kintu|tahole|and|but|because|however|therefore)\s+\S.{4,})$/i
+      );
+      if (conjMatch) {
+        return [
+          conjMatch[1].trim(),
+          ...splitSingleSentenceDeterministically(conjMatch[2], false),
+        ];
+      }
     }
     if (trimmed.length <= maxFirstLen) {
       return [trimmed];
@@ -151,9 +225,9 @@ function splitSingleSentenceDeterministically(
     return [trimmed];
   }
 
-  // For very long sentences (> 230 chars), split at a natural clause break between 75 and 215 chars
-  const midClause = trimmed.match(/^(.{75,215}?[,;:—])\s+(.+)$/);
-  if (midClause) {
+  // For very long sentences (> 220 chars), split at a natural clause break between 70 and 210 chars
+  const midClause = trimmed.match(/^(.{70,210}?[,;:—])\s+(.+)$/);
+  if (midClause && !/\d,$/.test(midClause[1])) {
     return [
       midClause[1].trim(),
       ...splitSingleSentenceDeterministically(midClause[2], false),
@@ -161,7 +235,7 @@ function splitSingleSentenceDeterministically(
   }
 
   // Fallback: split at word boundary near target limit
-  const targetLimit = isFirstSentence ? maxFirstLen : 200;
+  const targetLimit = isFirstSentence ? maxFirstLen : 195;
   const words = trimmed.split(/\s+/).filter(Boolean);
   const out: string[] = [];
   let current = '';
@@ -190,11 +264,7 @@ export function splitSpeechIntoProgressiveChunks(rawText: string): string[] {
   if (!cleaned) return [];
 
   const normalized = cleaned.replace(/[\u0964\u0965]/g, '. ');
-  const rawSentences =
-    normalized
-      .match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g)
-      ?.map((s) => s.trim())
-      .filter(Boolean) ?? [normalized];
+  const { sentences: rawSentences } = splitSafeSentences(normalized);
 
   const chunks: string[] = [];
   for (let idx = 0; idx < rawSentences.length; idx += 1) {
@@ -212,8 +282,8 @@ export function splitSpeechIntoProgressiveChunks(rawText: string): string[] {
 
 /**
  * Extracts completed, immutable speech chunks from a live streaming chat snapshot
- * so voice synthesis and audio playback can start immediately on the first finished
- * sentence/clause while the rest of the LLM response is still streaming!
+ * so voice synthesis and audio playback start immediately on the very first finished
+ * phrase/clause/sentence while the rest of the LLM response is still streaming!
  */
 export function extractCompletedStreamingSpeechChunks(
   rawAccumulatedText: string
@@ -222,22 +292,44 @@ export function extractCompletedStreamingSpeechChunks(
 
   // Strip any unclosed code block at the tail so we never read raw markdown fences
   const withoutOpenCodeFence = rawAccumulatedText.replace(/```[\s\S]*$/g, '');
-  const normalized = withoutOpenCodeFence.replace(/[\u0964\u0965]/g, '. ');
+  const cleanedPartial = cleanTextForSpeech(withoutOpenCodeFence);
+  if (!cleanedPartial) return [];
 
-  // Match only sentences that have already been terminated by ., !, ?, or newline
-  const completedMatches = normalized.match(/[^.!?\n]+(?:[.!?]+(?=\s|$)|\n+)/g);
-  if (!completedMatches || completedMatches.length === 0) {
-    // Also check if the very first sentence has an early comma clause (22–85 chars) followed by >=14 chars
-    const cleanedPartial = cleanTextForSpeech(withoutOpenCodeFence);
-    const earlyComma = cleanedPartial.match(/^(.{22,85}?[,;:—])\s+(.{14,})$/);
-    if (earlyComma) {
+  const normalized = cleanedPartial.replace(/[\u0964\u0965]/g, '. ');
+  const { sentences, hasTrailingIncomplete } = splitSafeSentences(normalized);
+
+  const completedSentences = hasTrailingIncomplete ? sentences.slice(0, -1) : sentences;
+
+  if (completedSentences.length === 0) {
+    // Wait for a complete opening clause (>= 26 chars) before emitting Chunk #0 so short
+    // greetings like "Ji Sir," stay connected with natural intonation.
+    const earlyComma = normalized.match(/^(.{26,105}?[,;:—])\s+(.{6,})$/);
+    if (earlyComma && !/\d,$/.test(earlyComma[1])) {
       return [earlyComma[1].trim()];
+    }
+    // Or on a true multi-clause conjunction when an unpunctuated opening exceeds 68 chars
+    if (normalized.length >= 68) {
+      const earlyConj = normalized.match(
+        /^(.{36,92}?)\s+((?:aur|lekin|magar|kyunki|isliye|kintu|tahole|and|but|because|however|therefore)\s+\S.{4,})$/i
+      );
+      if (earlyConj) {
+        return [earlyConj[1].trim()];
+      }
     }
     return [];
   }
 
-  const completedJoined = completedMatches.join(' ');
-  return splitSpeechIntoProgressiveChunks(completedJoined);
+  const chunks: string[] = [];
+  for (let idx = 0; idx < completedSentences.length; idx += 1) {
+    const subChunks = splitSingleSentenceDeterministically(
+      completedSentences[idx],
+      chunks.length === 0
+    );
+    for (const sc of subChunks) {
+      if (sc) chunks.push(sc);
+    }
+  }
+  return chunks;
 }
 
 // ============================================================================
@@ -545,8 +637,9 @@ export async function downloadPiperVoiceModel(): Promise<boolean> {
 export async function removeCachedPiperVoiceModel(): Promise<void> {
   cachedDirectEngine = null;
   activeEnginePromise = null;
+  persistentPhonemizerPromise = null;
   hasCompletedJitWarmup = false;
-  piperSentenceBlobCache.clear();
+  piperSentencePcmCache.clear();
   await Promise.all([
     deleteFromOpfs(PIPER_MODEL_FILENAME),
     deleteFromOpfs(PIPER_CONFIG_FILENAME),
@@ -589,12 +682,23 @@ let cachedPhonemizeAssetsPromise: Promise<{
   dataBuffer: ArrayBuffer;
 }> | null = null;
 
+export interface PiperPcmResult {
+  pcm: Float32Array;
+  sampleRate: number;
+}
+
+interface WarmPhonemizerSlot {
+  module: any;
+  setPrintHandler: (handler: ((line: string) => void) | null) => void;
+}
+
 let cachedDirectEngine: DirectPiperEngine | null = null;
 let activeEnginePromise: Promise<DirectPiperEngine> | null = null;
 let hasCompletedJitWarmup = false;
+let persistentPhonemizerPromise: Promise<WarmPhonemizerSlot> | null = null;
 
-// In-memory LRU cache of synthesized sentence WAV Blobs for 0ms instant replay / pre-warming
-const piperSentenceBlobCache = new Map<string, Blob>();
+// In-memory LRU cache of pre-trimmed Float32Array PCM for 0.0ms direct AudioBuffer playback
+const piperSentencePcmCache = new Map<string, PiperPcmResult>();
 const PIPER_SENTENCE_CACHE_MAX = 80;
 
 async function preloadPhonemizerAssets(): Promise<{
@@ -648,18 +752,18 @@ async function preloadPhonemizerAssets(): Promise<{
 }
 
 /**
- * Trims excess leading and trailing VITS dead silence so consecutive sentence chunks
- * flow together smoothly like a single continuous utterance, and encodes 16-bit mono WAV
- * with a clean 10ms cosine fade-in / fade-out envelope.
+ * Trims excess leading and trailing VITS dead silence, normalizes vocal loudness,
+ * and applies a smooth 10ms cosine fade-in / fade-out directly on Float32 PCM
+ * so Web Audio can play it with ZERO WAV encode/decode overhead.
  */
-function encodeSmoothPcmToWav(
-  pcm: Float32Array,
-  sampleRate: number
-): ArrayBuffer {
+function trimAndNormalizePcm(pcm: Float32Array, sampleRate: number): Float32Array {
   const totalSamples = pcm.length;
-  const silenceThreshold = 0.0085;
-  const leadingPadSamples = Math.floor(sampleRate * 0.016); // 16ms natural onset pad
-  const trailingPadSamples = Math.floor(sampleRate * 0.042); // 42ms natural breath between clauses
+  if (totalSamples === 0) return new Float32Array(0);
+
+  // Use a gentle threshold and 22ms onset pad so soft initial consonants (स, फ़, श, ह) never clip
+  const silenceThreshold = 0.0030;
+  const leadingPadSamples = Math.floor(sampleRate * 0.022);
+  const trailingPadSamples = Math.floor(sampleRate * 0.042);
 
   let startIdx = 0;
   while (startIdx < totalSamples - 1 && Math.abs(pcm[startIdx]) < silenceThreshold) {
@@ -674,15 +778,51 @@ function encodeSmoothPcmToWav(
   endIdx = Math.min(totalSamples - 1, endIdx + trailingPadSamples);
 
   const numSamples = Math.max(1, endIdx - startIdx + 1);
-  const fadeSamples = Math.min(Math.floor(sampleRate * 0.01), Math.floor(numSamples / 4));
+  const fadeInSamples = Math.min(Math.floor(sampleRate * 0.006), Math.floor(numSamples / 6));
+  const fadeOutSamples = Math.min(Math.floor(sampleRate * 0.010), Math.floor(numSamples / 5));
 
+  // Steady RMS loudness normalization prevents sudden volume pumping across consecutive sentences
   let peak = 0;
+  let activeSqSum = 0;
+  let activeCount = 0;
+  let totalSqSum = 0;
   for (let i = startIdx; i <= endIdx; i += 1) {
-    const abs = Math.abs(pcm[i]);
+    const sample = pcm[i];
+    const abs = Math.abs(sample);
     if (abs > peak) peak = abs;
+    const sq = sample * sample;
+    totalSqSum += sq;
+    if (abs >= silenceThreshold) {
+      activeSqSum += sq;
+      activeCount += 1;
+    }
   }
-  const gain = peak > 0.96 ? 0.94 / peak : peak > 0.04 && peak < 0.55 ? 0.78 / peak : 0.94;
 
+  const rms = activeCount > 0 ? Math.sqrt(activeSqSum / activeCount) : Math.sqrt(totalSqSum / numSamples);
+  const targetRms = 0.185;
+  let gain = rms > 0.01 ? targetRms / rms : 1.0;
+  gain = Math.max(0.82, Math.min(1.38, gain));
+  if (peak > 0 && peak * gain > 0.93) {
+    gain = 0.93 / peak;
+  }
+
+  const out = new Float32Array(numSamples);
+  for (let i = 0; i < numSamples; i += 1) {
+    let envelope = 1;
+    if (fadeInSamples > 0 && i < fadeInSamples) {
+      envelope = 0.5 * (1 - Math.cos((Math.PI * i) / fadeInSamples));
+    } else if (fadeOutSamples > 0 && i >= numSamples - fadeOutSamples) {
+      const rem = numSamples - 1 - i;
+      envelope = 0.5 * (1 - Math.cos((Math.PI * rem) / fadeOutSamples));
+    }
+    const sample = pcm[startIdx + i] * gain * envelope;
+    out[i] = Math.max(-1, Math.min(1, sample));
+  }
+  return out;
+}
+
+function encodeFloat32PcmToWavBlob(pcm: Float32Array, sampleRate: number): Blob {
+  const numSamples = pcm.length;
   const headerLength = 44;
   const buffer = new ArrayBuffer(headerLength + numSamples * 2);
   const view = new DataView(buffer);
@@ -693,7 +833,7 @@ function encodeSmoothPcmToWav(
   view.setUint32(12, 0x666d7420, false); // "fmt "
   view.setUint32(16, 16, true);
   view.setUint16(20, 1, true); // PCM
-  view.setUint16(22, 1, true); // 1 channel (mono)
+  view.setUint16(22, 1, true); // mono
   view.setUint32(24, sampleRate, true);
   view.setUint32(28, sampleRate * 2, true);
   view.setUint16(32, 2, true);
@@ -703,23 +843,54 @@ function encodeSmoothPcmToWav(
 
   let offset = headerLength;
   for (let i = 0; i < numSamples; i += 1) {
-    let envelope = 1;
-    if (fadeSamples > 0) {
-      if (i < fadeSamples) {
-        envelope = 0.5 * (1 - Math.cos((Math.PI * i) / fadeSamples));
-      } else if (i >= numSamples - fadeSamples) {
-        const rem = numSamples - 1 - i;
-        envelope = 0.5 * (1 - Math.cos((Math.PI * rem) / fadeSamples));
-      }
-    }
-
-    const sample = pcm[startIdx + i] * gain * envelope;
-    const clamped = Math.max(-1, Math.min(1, sample));
+    const clamped = Math.max(-1, Math.min(1, pcm[i]));
     view.setInt16(offset, (clamped * 32767) | 0, true);
     offset += 2;
   }
 
-  return buffer;
+  return new Blob([buffer], { type: 'audio/wav' });
+}
+
+function createWarmPhonemizerSlot(engine: DirectPiperEngine): Promise<WarmPhonemizerSlot> {
+  let activePrintHandler: ((line: string) => void) | null = null;
+  return engine
+    .createPiperPhonemize({
+      noExitRuntime: true,
+      wasmBinary: engine.phonemizeWasmBinary,
+      getPreloadedPackage: () => engine.phonemizeDataBuffer,
+      print: (data: string) => {
+        if (activePrintHandler) {
+          activePrintHandler(data);
+        }
+      },
+      printErr: () => {
+        // Ignore benign Emscripten / eSpeak stderr diagnostic lines
+      },
+      locateFile: (url: string) => {
+        if (url.endsWith('.wasm')) return LOCAL_PIPER_PHONEMIZE_WASM;
+        if (url.endsWith('.data')) return LOCAL_PIPER_PHONEMIZE_DATA;
+        return url;
+      },
+    })
+    .then((module: any) => ({
+      module,
+      setPrintHandler: (handler: ((line: string) => void) | null) => {
+        activePrintHandler = handler;
+      },
+    }));
+}
+
+function getPersistentPhonemizer(engine: DirectPiperEngine): Promise<WarmPhonemizerSlot> {
+  if (!persistentPhonemizerPromise) {
+    const created = createWarmPhonemizerSlot(engine).catch((err) => {
+      if (persistentPhonemizerPromise === created) {
+        persistentPhonemizerPromise = null;
+      }
+      throw err;
+    });
+    persistentPhonemizerPromise = created;
+  }
+  return persistentPhonemizerPromise;
 }
 
 async function ensureDirectPiperEngine(): Promise<DirectPiperEngine> {
@@ -779,6 +950,9 @@ async function ensureDirectPiperEngine(): Promise<DirectPiperEngine> {
       };
 
       cachedDirectEngine = engine;
+      // Pre-instantiate the single persistent noExitRuntime eSpeak WASM slot in RAM
+      void getPersistentPhonemizer(engine).catch(() => {});
+
       emitSnapshot({
         status: 'cached',
         progressPercent: 100,
@@ -798,16 +972,18 @@ async function ensureDirectPiperEngine(): Promise<DirectPiperEngine> {
 }
 
 /**
- * Warms up the ONNX Runtime Web session AND runs a tiny 1-syllable JIT warmup
- * in the background so the very first user query speaks with zero cold-start latency.
+ * Warms up the ONNX Runtime Web session, JIT-warms VITS inference, AND ensures
+ * the persistent eSpeak phonemizer slot is initialized in RAM so the very first
+ * chat reply starts speaking with minimal startup latency.
  */
 export async function warmupOfflinePiperEngine(): Promise<boolean> {
   try {
     const engine = await ensureDirectPiperEngine();
     if (!hasCompletedJitWarmup) {
+      await runSingleSentencePiperInference(engine, 'जी सर', { immediate: false });
       hasCompletedJitWarmup = true;
-      await runSingleSentencePiperInference(engine, 'जी सर');
     }
+    void getPersistentPhonemizer(engine).catch(() => {});
     return true;
   } catch {
     return false;
@@ -816,18 +992,19 @@ export async function warmupOfflinePiperEngine(): Promise<boolean> {
 
 // Serialize WASM inference calls so concurrent pre-warm + playback requests never collide
 let inferenceQueue: Promise<unknown> = Promise.resolve();
-const inFlightSentencePromises = new Map<string, Promise<Blob | null>>();
+const inFlightSentencePromises = new Map<string, Promise<PiperPcmResult | null>>();
 
 async function runSingleSentencePiperInference(
   engine: DirectPiperEngine,
-  cleanedSentence: string
-): Promise<Blob | null> {
+  cleanedSentence: string,
+  options?: { immediate?: boolean }
+): Promise<PiperPcmResult | null> {
   const cacheKey = cleanedSentence.trim();
   if (!cacheKey) return null;
 
-  const cachedBlob = piperSentenceBlobCache.get(cacheKey);
-  if (cachedBlob) {
-    return cachedBlob;
+  const cachedPcm = piperSentencePcmCache.get(cacheKey);
+  if (cachedPcm) {
+    return cachedPcm;
   }
 
   const existingInFlight = inFlightSentencePromises.get(cacheKey);
@@ -835,104 +1012,80 @@ async function runSingleSentencePiperInference(
     return existingInFlight;
   }
 
-  // Convert Romanized Hinglish, English words, numbers, and acronyms to 100% Devanagari script
+  // Sub-millisecond internal Hinglish / Benglish / English -> Devanagari conversion
+  // (Visible chat UI remains 100% untouched in original Hinglish / Benglish / English)
   const devanagariText = prepareHinglishTextForPiper(cacheKey);
+  if (!devanagariText) return null;
 
-  const task = inferenceQueue.then(async (): Promise<Blob | null> => {
-    const doubleCheck = piperSentenceBlobCache.get(cacheKey);
+  const isImmediate = Boolean(options?.immediate);
+
+  const task = inferenceQueue.then(async (): Promise<PiperPcmResult | null> => {
+    const doubleCheck = piperSentencePcmCache.get(cacheKey);
     if (doubleCheck) return doubleCheck;
 
-    // Yield a micro-frame so active chat scrolling and UI animations paint without main-thread WASM jitter
-    await new Promise<void>((r) => setTimeout(r, 2));
+    // Skip artificial timer yield on immediate Chunk #0 for ultra-fast voice start;
+    // keep a tiny micro-yield on background lookahead chunks so 120fps scrolling stays silky.
+    if (!isImmediate) {
+      await new Promise<void>((r) => setTimeout(r, 0));
+    }
 
-    const phonemizeOut = await new Promise<{
-      phonemes?: string[];
-      phoneme_ids?: number[];
-    }>((resolve, reject) => {
-      let settled = false;
-      const collectedPhonemes: string[] = [];
-      const collectedIds: number[] = [];
+    const slot = await getPersistentPhonemizer(engine);
+    const collectedPhonemes: string[] = [];
+    const collectedIds: number[] = [];
 
-      engine
-        .createPiperPhonemize({
-          wasmBinary: engine.phonemizeWasmBinary,
-          getPreloadedPackage: () => engine.phonemizeDataBuffer,
-          print: (data: string) => {
-            try {
-              const parsed = JSON.parse(data);
-              if (Array.isArray(parsed.phonemes)) {
-                if (collectedPhonemes.length > 0) {
-                  collectedPhonemes.push(' ');
-                }
-                collectedPhonemes.push(...parsed.phonemes);
-              }
-              if (Array.isArray(parsed.phoneme_ids)) {
-                collectedIds.push(...parsed.phoneme_ids);
-              }
-            } catch {
-              // ignore non-JSON stdout
-            }
-          },
-          printErr: () => {
-            // Do not reject on benign Emscripten / eSpeak stderr diagnostic warnings
-          },
-          locateFile: (url: string) => {
-            if (url.endsWith('.wasm')) return LOCAL_PIPER_PHONEMIZE_WASM;
-            if (url.endsWith('.data')) return LOCAL_PIPER_PHONEMIZE_DATA;
-            return url;
-          },
-        })
-        .then((module: any) => {
-          try {
-            module.callMain([
-              '-l',
-              engine.modelConfig.espeak?.voice || 'hi',
-              '--input',
-              JSON.stringify([{ text: devanagariText }]),
-              '--espeak_data',
-              '/espeak-ng-data',
-            ]);
-          } catch {
-            // Emscripten exit(0) can throw ExitStatus; collectedPhonemes is already populated
+    slot.setPrintHandler((data: string) => {
+      try {
+        const parsed = JSON.parse(data);
+        if (Array.isArray(parsed.phonemes)) {
+          if (collectedPhonemes.length > 0) {
+            collectedPhonemes.push(' ');
           }
-          if (!settled) {
-            settled = true;
-            resolve({
-              phonemes: collectedPhonemes,
-              phoneme_ids: collectedIds,
-            });
-          }
-        })
-        .catch((err: unknown) => {
-          if (!settled) {
-            settled = true;
-            reject(err);
-          }
-        });
+          collectedPhonemes.push(...parsed.phonemes);
+        }
+        if (Array.isArray(parsed.phoneme_ids)) {
+          collectedIds.push(...parsed.phoneme_ids);
+        }
+      } catch {
+        // ignore non-JSON stdout
+      }
     });
 
+    try {
+      slot.module.callMain([
+        '-l',
+        engine.modelConfig.espeak?.voice || 'hi',
+        '--input',
+        JSON.stringify([{ text: devanagariText }]),
+        '--espeak_data',
+        '/espeak-ng-data',
+      ]);
+    } catch (err) {
+      // With noExitRuntime: true, normal execution returns cleanly; if an unexpected
+      // runtime error occurs (beyond benign ExitStatus), reset the persistent slot so next call recovers.
+      if (collectedPhonemes.length === 0 && collectedIds.length === 0) {
+        persistentPhonemizerPromise = null;
+        throw err;
+      }
+    } finally {
+      slot.setPrintHandler(null);
+    }
+
     const phonemeIds =
-      phonemizeOut.phonemes && phonemizeOut.phonemes.length > 0
-        ? sanitizePhonemesForHindiVits(
-            phonemizeOut.phonemes,
-            engine.modelConfig.phoneme_id_map
-          )
-        : phonemizeOut.phoneme_ids || [];
+      collectedPhonemes.length > 0
+        ? sanitizePhonemesForHindiVits(collectedPhonemes, engine.modelConfig.phoneme_id_map)
+        : collectedIds;
 
     if (phonemeIds.length <= 2) {
       return null;
     }
 
-    // Yield another micro-frame between eSpeak phonemization and ONNX VITS inference
-    await new Promise<void>((r) => setTimeout(r, 2));
-
-    // Natural Hindi Pratham VITS prosody parameters:
-    // noise_scale: 0.58 (warm vocal resonance)
-    // length_scale: 0.91 (crisp, fluent conversational Hinglish tempo)
-    // noise_w: 0.65 (natural syllable duration flow)
-    const noiseScale = 0.58;
-    const lengthScale = 0.91;
-    const noiseW = 0.65;
+    // Natural steady Hindi Pratham VITS prosody parameters:
+    // noise_scale: 0.60 (warm, clear articulation close to model default 0.667)
+    // length_scale: 0.97 (steady, unhurried pace for crisp Hinglish/Benglish/English pronunciation)
+    // noise_w: 0.74 (natural syllable timing and pitch smoothness)
+    const noiseScale = 0.60;
+    const lengthScale = 0.97;
+    const noiseW = 0.74;
 
     const feeds: Record<string, any> = {
       input: new engine.ort.Tensor(
@@ -960,21 +1113,23 @@ async function runSingleSentencePiperInference(
     }
 
     const results = await engine.ortSession.run(feeds);
-    const pcmData: Float32Array | undefined = results?.output?.data;
-    if (!pcmData || pcmData.length === 0) {
+    const rawPcmData: Float32Array | undefined = results?.output?.data;
+    if (!rawPcmData || rawPcmData.length === 0) {
       return null;
     }
 
     const sampleRate = engine.modelConfig.audio?.sample_rate || 22050;
-    const wavArrayBuffer = encodeSmoothPcmToWav(pcmData, sampleRate);
-    const wavBlob = new Blob([wavArrayBuffer], { type: 'audio/wav' });
+    const trimmedPcm = trimAndNormalizePcm(rawPcmData, sampleRate);
+    if (trimmedPcm.length === 0) return null;
 
-    if (piperSentenceBlobCache.size >= PIPER_SENTENCE_CACHE_MAX) {
-      const oldestKey = piperSentenceBlobCache.keys().next().value;
-      if (oldestKey) piperSentenceBlobCache.delete(oldestKey);
+    const pcmResult: PiperPcmResult = { pcm: trimmedPcm, sampleRate };
+
+    if (piperSentencePcmCache.size >= PIPER_SENTENCE_CACHE_MAX) {
+      const oldestKey = piperSentencePcmCache.keys().next().value;
+      if (oldestKey) piperSentencePcmCache.delete(oldestKey);
     }
-    piperSentenceBlobCache.set(cacheKey, wavBlob);
-    return wavBlob;
+    piperSentencePcmCache.set(cacheKey, pcmResult);
+    return pcmResult;
   });
 
   const trackedPromise = task.finally(() => {
@@ -986,44 +1141,42 @@ async function runSingleSentencePiperInference(
 }
 
 /**
- * Pre-warms (synthesizes into RAM cache) a sentence in the background while chat is still streaming
- * so that when audio playback starts, the WAV Blob is already ready in 0ms.
+ * Pre-warms (synthesizes into RAM PCM cache) a sentence in the background while chat is streaming
+ * so that when audio playback starts, the Float32 PCM is ready in 0.0ms.
  */
-export async function prewarmOfflinePiperSentence(rawSentence: string): Promise<Blob | null> {
+export async function prewarmOfflinePiperSentence(rawSentence: string): Promise<PiperPcmResult | null> {
   const cleaned = cleanTextForSpeech(rawSentence);
   if (!cleaned) return null;
-  if (piperSentenceBlobCache.has(cleaned)) {
-    return piperSentenceBlobCache.get(cleaned)!;
-  }
+  const cached = piperSentencePcmCache.get(cleaned);
+  if (cached) return cached;
   if (!cachedDirectEngine && currentSnapshot.status !== 'cached') {
     return null;
   }
   try {
     const engine = await ensureDirectPiperEngine();
-    return await runSingleSentencePiperInference(engine, cleaned);
+    return await runSingleSentencePiperInference(engine, cleaned, { immediate: false });
   } catch {
     return null;
   }
 }
 
 /**
- * Synthesizes cleaned speech text into a WAV Audio Blob using the local
- * `hi_IN-pratham-medium` Piper ONNX model.
+ * Zero-copy fast path: synthesizes cleaned speech text directly into trimmed Float32Array PCM
+ * via local `hi_IN-pratham-medium` so Web Audio builds an AudioBuffer in < 0.05ms with no WAV decode!
  */
-export async function synthesizeWithOfflinePiper(
+export async function synthesizeWithOfflinePiperPcm(
   rawText: string,
-  options?: { awaitDownload?: boolean }
-): Promise<Blob | null> {
+  options?: { awaitDownload?: boolean; immediate?: boolean }
+): Promise<PiperPcmResult | null> {
   const cleaned = cleanTextForSpeech(rawText);
   if (!cleaned) return null;
 
-  const cachedFast = piperSentenceBlobCache.get(cleaned);
+  const cachedFast = piperSentencePcmCache.get(cleaned);
   if (cachedFast) return cachedFast;
 
   const inFlight = inFlightSentencePromises.get(cleaned);
   if (inFlight) return inFlight;
 
-  // Fast path: if the ONNX engine is already loaded in RAM, skip OPFS/IndexedDB file checks!
   if (!cachedDirectEngine && currentSnapshot.status !== 'cached') {
     const [configBlob, modelBlob] = await Promise.all([
       readCachedFile(PIPER_CONFIG_FILENAME, 100),
@@ -1044,12 +1197,26 @@ export async function synthesizeWithOfflinePiper(
   emitSnapshot({ isSynthesizing: true });
   try {
     const engine = await ensureDirectPiperEngine();
-    const wavBlob = await runSingleSentencePiperInference(engine, cleaned.slice(0, 600));
-    return wavBlob && wavBlob.size > 44 ? wavBlob : null;
+    const pcmResult = await runSingleSentencePiperInference(engine, cleaned.slice(0, 600), {
+      immediate: options?.immediate,
+    });
+    return pcmResult && pcmResult.pcm.length > 0 ? pcmResult : null;
   } catch (err) {
     console.warn('[PiperTTS] Sentence synthesis error:', err);
     return null;
   } finally {
     emitSnapshot({ isSynthesizing: false });
   }
+}
+
+/**
+ * Backward-compatible WAV Blob synthesis helper backed by the same zero-copy PCM cache.
+ */
+export async function synthesizeWithOfflinePiper(
+  rawText: string,
+  options?: { awaitDownload?: boolean; immediate?: boolean }
+): Promise<Blob | null> {
+  const pcmResult = await synthesizeWithOfflinePiperPcm(rawText, options);
+  if (!pcmResult || pcmResult.pcm.length === 0) return null;
+  return encodeFloat32PcmToWavBlob(pcmResult.pcm, pcmResult.sampleRate);
 }

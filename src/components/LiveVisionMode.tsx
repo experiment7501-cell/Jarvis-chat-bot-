@@ -10,6 +10,7 @@ import {
   RotateCcw,
   Flashlight,
   FlashlightOff,
+  EyeOff,
 } from 'lucide-react';
 import type { ToolCallItem } from '../types';
 import { LiveAudioEngine } from '../lib/liveAudioEngine';
@@ -37,6 +38,34 @@ const TRANSPARENT_VIDEO_POSTER =
   'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
 type CameraFacing = 'environment' | 'user';
+
+const DARK_SAMPLE_W = 32;
+const DARK_SAMPLE_H = 18;
+const DARK_FRAME_MEAN_LUMA_THRESHOLD = 11; // 0-255 scale (~4.3% brightness)
+const DARK_FRAME_LUMA_STDDEV_THRESHOLD = 7;
+
+/**
+ * Lightweight luminance & contrast check on downscaled RGBA pixel data to detect
+ * completely occluded or pitch-black frames (e.g. phone face-down on a table).
+ */
+export function isOccludedDarkFrameRgba(rgba: Uint8ClampedArray): boolean {
+  const pixelCount = Math.floor(rgba.length / 4);
+  if (pixelCount === 0) return true;
+
+  let sum = 0;
+  let sumSq = 0;
+  for (let i = 0; i < pixelCount * 4; i += 4) {
+    // Rec. 709 perceived luminance
+    const luma = 0.2126 * rgba[i] + 0.7152 * rgba[i + 1] + 0.0722 * rgba[i + 2];
+    sum += luma;
+    sumSq += luma * luma;
+  }
+  const mean = sum / pixelCount;
+  if (mean >= DARK_FRAME_MEAN_LUMA_THRESHOLD) return false;
+  const variance = Math.max(0, sumSq / pixelCount - mean * mean);
+  const stdDev = Math.sqrt(variance);
+  return stdDev < DARK_FRAME_LUMA_STDDEV_THRESHOLD;
+}
 
 function sleepMs(ms: number): Promise<void> {
   return new Promise((resolve) => window.setTimeout(resolve, ms));
@@ -178,10 +207,14 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({
   const [torchEnabled, setTorchEnabled] = useState(false);
   const [torchSupported, setTorchSupported] = useState(true);
   const [torchBusy, setTorchBusy] = useState(false);
+  const [isDarkFramePaused, setIsDarkFramePaused] = useState(false);
   const [caption, setCaption] = useState('');
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const lumaCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const darkFrameStreakRef = useRef(0);
+  const isDarkFramePausedRef = useRef(false);
   const cameraStreamRef = useRef<MediaStream | null>(null);
   const activeDeviceIdRef = useRef<string | null>(null);
   const cameraSwitchGenRef = useRef(0);
@@ -494,7 +527,14 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({
         }
       }
 
-      // Stream JPEG frames at 1 FPS once Gemini Live handshake is ready
+      // Reset dark-frame detector when a fresh camera stream starts
+      darkFrameStreakRef.current = 0;
+      if (isDarkFramePausedRef.current) {
+        isDarkFramePausedRef.current = false;
+        setIsDarkFramePaused(false);
+      }
+
+      // Stream JPEG frames at 1 FPS once Gemini Live handshake is ready (with dark-frame guard)
       frameIntervalRef.current = window.setInterval(() => {
         if (!sessionReadyRef.current) return;
         const direct = directSessionRef.current;
@@ -504,6 +544,42 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({
         const canvas = canvasRef.current;
         if (!hasOpenTransport) return;
         if (!video || !canvas || video.videoWidth === 0 || video.videoHeight === 0) return;
+
+        // Lightweight average-luminance check on a downscaled 32x18 canvas before encoding/sending
+        let isDarkNow = false;
+        try {
+          if (!lumaCanvasRef.current) {
+            lumaCanvasRef.current = document.createElement('canvas');
+            lumaCanvasRef.current.width = DARK_SAMPLE_W;
+            lumaCanvasRef.current.height = DARK_SAMPLE_H;
+          }
+          const lumaCtx = lumaCanvasRef.current.getContext('2d', { willReadFrequently: true });
+          if (lumaCtx) {
+            lumaCtx.drawImage(video, 0, 0, DARK_SAMPLE_W, DARK_SAMPLE_H);
+            const pixels = lumaCtx.getImageData(0, 0, DARK_SAMPLE_W, DARK_SAMPLE_H).data;
+            isDarkNow = isOccludedDarkFrameRgba(pixels);
+          }
+        } catch {
+          isDarkNow = false;
+        }
+
+        if (isDarkNow) {
+          darkFrameStreakRef.current += 1;
+          if (darkFrameStreakRef.current >= 2) {
+            if (!isDarkFramePausedRef.current) {
+              isDarkFramePausedRef.current = true;
+              setIsDarkFramePaused(true);
+            }
+            // Pause frame sending while lens is occluded/pitch-black to prevent black-frame hallucinations
+            return;
+          }
+        } else {
+          darkFrameStreakRef.current = 0;
+          if (isDarkFramePausedRef.current) {
+            isDarkFramePausedRef.current = false;
+            setIsDarkFramePaused(false);
+          }
+        }
 
         const targetW = Math.min(768, video.videoWidth);
         const targetH = Math.round((video.videoHeight / video.videoWidth) * targetW);
@@ -1030,17 +1106,34 @@ export const LiveVisionMode: React.FC<LiveVisionModeProps> = ({
           <X size={20} className="pointer-events-none" />
         </button>
 
-        <span className="text-xs font-semibold tracking-wide text-[#FFFDF9] drop-shadow-sm text-center truncate px-2 pointer-events-none">
-          {isFlippingCamera
-            ? 'Switching camera...'
-            : status === 'connected'
-              ? 'Live Camera · Listening'
-              : status === 'reconnecting'
-                ? 'Reconnecting...'
-                : status === 'connecting'
-                  ? 'Connecting camera...'
-                  : 'Camera paused'}
-        </span>
+        <div className="flex flex-col items-center gap-1.5 min-w-0 px-2 pointer-events-none">
+          <span className="text-xs font-semibold tracking-wide text-[#FFFDF9] drop-shadow-sm text-center truncate">
+            {isFlippingCamera
+              ? 'Switching camera...'
+              : status === 'connected'
+                ? 'Live Camera · Listening'
+                : status === 'reconnecting'
+                  ? 'Reconnecting...'
+                  : status === 'connecting'
+                    ? 'Connecting camera...'
+                    : 'Camera paused'}
+          </span>
+          <AnimatePresence>
+            {isDarkFramePaused && status === 'connected' && !isFlippingCamera && (
+              <motion.span
+                key="dark-frame-badge"
+                initial={{ opacity: 0, y: -4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.18, ease: EASE_OUT_EXPO }}
+                className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-black/60 backdrop-blur-md border border-amber-300/30 text-[11px] font-medium text-amber-100/95 shadow-sm whitespace-nowrap"
+              >
+                <EyeOff size={11} className="text-amber-300 shrink-0" />
+                <span>Camera covered · Video paused</span>
+              </motion.span>
+            )}
+          </AnimatePresence>
+        </div>
 
         <div className="flex items-center gap-2.5">
           <button

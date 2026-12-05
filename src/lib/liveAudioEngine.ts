@@ -1,7 +1,120 @@
-// Production-grade 6-stage adaptive vocal DSP + 16kHz resampled PCM input + 24kHz gapless PCM output engine
+// Production-grade adaptive vocal DSP + AudioWorklet (with ScriptProcessor fallback)
+// + 16kHz anti-aliased PCM input + 24kHz gapless PCM output engine with RMS noise gate,
+// 520ms hang-time, 1.2s pure digital-zero VAD tail, idle packet pause, and 2.2x speaker-echo guard.
 
-const TARGET_INPUT_RATE = 16000;
-const OUTPUT_SAMPLE_RATE = 24000;
+export const TARGET_INPUT_RATE = 16000;
+export const OUTPUT_SAMPLE_RATE = 24000;
+export const HANGOVER_MS = 520;
+export const ZERO_CLAMP_TAIL_MS = 1200;
+export const SPEAKER_ECHO_GATE_MULTIPLIER = 2.2;
+export const SPEAKER_ECHO_TAIL_MS = 320;
+
+export type MicNoiseFilterLevel = 'low' | 'balanced' | 'strict';
+
+export interface MicNoiseFilterPreset {
+  id: MicNoiseFilterLevel;
+  label: string;
+  shortLabel: string;
+  description: string;
+  minSpeechRms: number;
+  speechSnrRatio: number;
+  loudAmbientMinRms: number;
+  loudAmbientSnrRatio: number;
+}
+
+export const MIC_NOISE_FILTER_PRESETS: Record<MicNoiseFilterLevel, MicNoiseFilterPreset> = {
+  low: {
+    id: 'low',
+    label: 'Low',
+    shortLabel: 'Low',
+    description: 'Quiet room · picks up soft speech',
+    minSpeechRms: 0.0045,
+    speechSnrRatio: 1.75,
+    loudAmbientMinRms: 0.011,
+    loudAmbientSnrRatio: 2.25,
+  },
+  balanced: {
+    id: 'balanced',
+    label: 'Balanced (Default)',
+    shortLabel: 'Balanced',
+    description: 'Blocks fan hum, breathing & room static',
+    minSpeechRms: 0.0085,
+    speechSnrRatio: 2.15,
+    loudAmbientMinRms: 0.016,
+    loudAmbientSnrRatio: 2.65,
+  },
+  strict: {
+    id: 'strict',
+    label: 'Strict (Noisy Room)',
+    shortLabel: 'Strict',
+    description: 'Heavy fan, TV, or street noise',
+    minSpeechRms: 0.0155,
+    speechSnrRatio: 2.75,
+    loudAmbientMinRms: 0.025,
+    loudAmbientSnrRatio: 3.15,
+  },
+};
+
+const MIC_NOISE_FILTER_STORAGE_KEY = 'jarvis_mic_noise_filter_v1';
+type MicNoiseFilterListener = (level: MicNoiseFilterLevel) => void;
+const micNoiseFilterListeners = new Set<MicNoiseFilterListener>();
+let memoryMicNoiseFilter: MicNoiseFilterLevel | null = null;
+
+export function normalizeMicNoiseFilterLevel(raw: unknown): MicNoiseFilterLevel {
+  if (raw === 'low' || raw === 'balanced' || raw === 'strict') {
+    return raw;
+  }
+  return 'balanced';
+}
+
+export function getMicNoiseFilterLevel(): MicNoiseFilterLevel {
+  if (typeof window !== 'undefined') {
+    try {
+      const stored = window.localStorage.getItem(MIC_NOISE_FILTER_STORAGE_KEY);
+      if (stored === 'low' || stored === 'balanced' || stored === 'strict') {
+        memoryMicNoiseFilter = stored;
+        return stored;
+      }
+    } catch {
+      // Ignore storage restrictions
+    }
+  }
+  return memoryMicNoiseFilter ?? 'balanced';
+}
+
+export function setMicNoiseFilterLevel(level: MicNoiseFilterLevel): MicNoiseFilterLevel {
+  const normalized = normalizeMicNoiseFilterLevel(level);
+  const prev = getMicNoiseFilterLevel();
+  memoryMicNoiseFilter = normalized;
+
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(MIC_NOISE_FILTER_STORAGE_KEY, normalized);
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+
+  if (prev !== normalized) {
+    micNoiseFilterListeners.forEach((listener) => {
+      try {
+        listener(normalized);
+      } catch {
+        // Isolate subscriber errors
+      }
+    });
+  }
+  return normalized;
+}
+
+export function subscribeMicNoiseFilterLevel(listener: MicNoiseFilterListener): () => void {
+  micNoiseFilterListeners.add(listener);
+  return () => {
+    micNoiseFilterListeners.delete(listener);
+  };
+}
+
+export type NoiseGatePhase = 'idle' | 'speech' | 'hangover' | 'zero_tail';
 
 export interface AcousticTelemetry {
   snrDb: number;
@@ -9,6 +122,8 @@ export interface AcousticTelemetry {
   voiceRms: number;
   isHighNoise: boolean;
   activeSpeech: boolean;
+  gatePhase?: NoiseGatePhase;
+  echoProtected?: boolean;
 }
 
 const DEFAULT_TELEMETRY: AcousticTelemetry = {
@@ -17,6 +132,8 @@ const DEFAULT_TELEMETRY: AcousticTelemetry = {
   voiceRms: 0,
   isHighNoise: false,
   activeSpeech: false,
+  gatePhase: 'idle',
+  echoProtected: false,
 };
 
 /**
@@ -24,7 +141,7 @@ const DEFAULT_TELEMETRY: AcousticTelemetry = {
  * to exact 16kHz. Applies a zero-phase symmetric triangular FIR pre-average over the decimation
  * ratio before linear interpolation so >8kHz noise cannot fold into the 1-4kHz speech band.
  */
-function downsampleFloat32AntiAliased(
+export function downsampleFloat32AntiAliased(
   input: Float32Array,
   sourceRate: number,
   targetRate: number
@@ -33,7 +150,6 @@ function downsampleFloat32AntiAliased(
     return input;
   }
   if (sourceRate < targetRate) {
-    // Upsample fallback if hardware ever reports < 16kHz
     const ratio = sourceRate / targetRate;
     const newLength = Math.max(1, Math.floor(input.length / ratio));
     const result = new Float32Array(newLength);
@@ -67,12 +183,13 @@ function downsampleFloat32AntiAliased(
       weightedSum += input[j] * weight;
       weightTotal += weight;
     }
-    result[i] = weightTotal > 0 ? weightedSum / weightTotal : input[Math.min(len - 1, Math.floor(center))] ?? 0;
+    result[i] =
+      weightTotal > 0 ? weightedSum / weightTotal : input[Math.min(len - 1, Math.floor(center))] ?? 0;
   }
   return result;
 }
 
-function encodePcm16ToBase64(float32: Float32Array): string {
+export function encodePcm16ToBase64(float32: Float32Array): string {
   const int16 = new Int16Array(float32.length);
   for (let i = 0; i < float32.length; i++) {
     const clamped = Math.max(-1, Math.min(1, float32[i]));
@@ -87,9 +204,32 @@ function encodePcm16ToBase64(float32: Float32Array): string {
   return btoa(binary);
 }
 
+const zeroChunkBase64Cache = new Map<number, string>();
+
+/**
+ * Generates a pure digital-zero Int16Array PCM chunk encoded as base64.
+ * Cached by sample count for O(1) zero-allocation digital silence clamping.
+ */
+export function createZeroPcm16Base64(sampleCount: number): string {
+  const count = Math.max(1, Math.floor(sampleCount));
+  const cached = zeroChunkBase64Cache.get(count);
+  if (cached) return cached;
+
+  const bytes = new Uint8Array(count * 2); // guaranteed all 0x00
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  const encoded = btoa(binary);
+  if (zeroChunkBase64Cache.size < 16) {
+    zeroChunkBase64Cache.set(count, encoded);
+  }
+  return encoded;
+}
+
 function decodeBase64Pcm16ToFloat32(base64: string): Float32Array {
   const binary = atob(base64);
-  // Ensure even byte length so Int16Array never throws a RangeError on malformed chunks
   const alignedLen = binary.length & ~1;
   if (alignedLen === 0) return new Float32Array(0);
 
@@ -122,14 +262,14 @@ function createSafeAudioContext(preferredSampleRate: number): AudioContext {
 }
 
 async function acquireEnhancedMicStream(): Promise<MediaStream> {
-  // Progressive Chromium/Android WebView/W3C voice isolation constraints with clean fallback
+  // Enforce clean 16kHz mono speech capture with EC + NS + AGC and safe progressive fallback
   const enhancedConstraints = {
     audio: {
-      echoCancellation: { ideal: true },
-      noiseSuppression: { ideal: true },
-      autoGainControl: { ideal: true },
-      channelCount: { ideal: 1 },
-      sampleRate: { ideal: 48000 },
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true,
+      channelCount: 1,
+      sampleRate: { ideal: TARGET_INPUT_RATE },
       voiceIsolation: true,
       googEchoCancellation: true,
       googEchoCancellation2: true,
@@ -144,59 +284,138 @@ async function acquireEnhancedMicStream(): Promise<MediaStream> {
     video: false,
   };
 
+  const isHardUserOrHardwareError = (err: unknown): boolean =>
+    err instanceof DOMException &&
+    (err.name === 'NotAllowedError' ||
+      err.name === 'PermissionDeniedError' ||
+      err.name === 'NotFoundError' ||
+      err.name === 'DevicesNotFoundError');
+
   try {
     return await navigator.mediaDevices.getUserMedia(enhancedConstraints);
   } catch (err) {
-    // Propagate explicit permission denials or missing hardware directly
-    if (
-      err instanceof DOMException &&
-      (err.name === 'NotAllowedError' ||
-        err.name === 'PermissionDeniedError' ||
-        err.name === 'NotFoundError' ||
-        err.name === 'DevicesNotFoundError')
-    ) {
-      throw err;
-    }
+    if (isHardUserOrHardwareError(err)) throw err;
 
-    return await navigator.mediaDevices.getUserMedia({
-      audio: {
-        echoCancellation: true,
-        noiseSuppression: true,
-        autoGainControl: true,
-        channelCount: 1,
-      },
-      video: false,
-    });
+    try {
+      return await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+          channelCount: 1,
+          sampleRate: TARGET_INPUT_RATE,
+        },
+        video: false,
+      });
+    } catch (err2) {
+      if (isHardUserOrHardwareError(err2)) throw err2;
+
+      return await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+          channelCount: 1,
+        },
+        video: false,
+      });
+    }
   }
 }
 
+// Inline AudioWorklet processor source (loaded via Blob URL so it works reliably in both
+// Desktop Chrome/Edge and Capacitor Android WebView without static asset path fragility).
+const CAPTURE_WORKLET_PROCESSOR_NAME = 'jarvis-pcm-capture-processor';
+const CAPTURE_WORKLET_SOURCE = `
+class JarvisPcmCaptureProcessor extends AudioWorkletProcessor {
+  constructor(options) {
+    super();
+    const targetChunkSamples =
+      (options && options.processorOptions && options.processorOptions.chunkSamples) || 1024;
+    this._chunkSamples = Math.max(256, Math.min(8192, targetChunkSamples));
+    this._buffer = new Float32Array(this._chunkSamples);
+    this._offset = 0;
+  }
+
+  process(inputs) {
+    const input = inputs && inputs[0];
+    if (!input || !input[0]) return true;
+    const channel = input[0];
+    let readPos = 0;
+    while (readPos < channel.length) {
+      const copyLen = Math.min(channel.length - readPos, this._chunkSamples - this._offset);
+      this._buffer.set(channel.subarray(readPos, readPos + copyLen), this._offset);
+      this._offset += copyLen;
+      readPos += copyLen;
+      if (this._offset >= this._chunkSamples) {
+        const out = this._buffer;
+        this._buffer = new Float32Array(this._chunkSamples);
+        this._offset = 0;
+        this.port.postMessage(out, [out.buffer]);
+      }
+    }
+    return true;
+  }
+}
+registerProcessor('${CAPTURE_WORKLET_PROCESSOR_NAME}', JarvisPcmCaptureProcessor);
+`;
+
+export interface ProcessedFrameResult {
+  output: Float32Array;
+  postRms: number;
+  rawRms: number;
+  gatePhase: NoiseGatePhase;
+  /** False during extended idle silence so noisy/redundant packets are paused cleanly. */
+  shouldTransmit: boolean;
+  /** True during the ~1.2s post-hangover digital silence clamping window for clean Gemini VAD end-of-turn. */
+  isZeroSilence: boolean;
+}
+
 /**
- * Stateful 10ms sub-frame adaptive noise gate / soft spectral expander + far-field AGC + soft limiter.
+ * Stateful 10ms sub-frame adaptive RMS noise gate + 520ms hang-time + 1.2s pure digital-zero
+ * silence clamping + idle packet pause + 2.2x dynamic speaker-echo protection + soft limiter.
  */
 export class AdaptiveVocalDspProcessor {
-  private noiseFloorRms = 0.0025;
-  private musicFloorRms = 0.0025;
+  private noiseFloorRms = 0.003;
+  private musicFloorRms = 0.003;
   private blockMinRms = Number.POSITIVE_INFINITY;
   private blockSubFrameCount = 0;
-  private currentGate = 0.25;
   private currentAgcGain = 1.0;
-  private prevSampleGain = 0.25;
-  private hangoverSubFrames = 0;
+  private prevSampleGain = 0;
   private warmupSubFrames = 0;
   private highNoiseHoldUntilMs = 0;
+
+  // 4-state noise gate tracking
+  private gatePhase: NoiseGatePhase = 'idle';
+  private hangoverRemainingMs = 0;
+  private zeroTailRemainingMs = 0;
+  private filterLevel: MicNoiseFilterLevel;
   private lastTelemetry: AcousticTelemetry = { ...DEFAULT_TELEMETRY };
 
+  constructor(initialFilterLevel?: MicNoiseFilterLevel) {
+    this.filterLevel = initialFilterLevel ?? getMicNoiseFilterLevel();
+  }
+
+  setFilterLevel(level: MicNoiseFilterLevel): void {
+    this.filterLevel = normalizeMicNoiseFilterLevel(level);
+  }
+
+  getFilterLevel(): MicNoiseFilterLevel {
+    return this.filterLevel;
+  }
+
   reset(): void {
-    this.noiseFloorRms = 0.0025;
-    this.musicFloorRms = 0.0025;
+    this.noiseFloorRms = 0.003;
+    this.musicFloorRms = 0.003;
     this.blockMinRms = Number.POSITIVE_INFINITY;
     this.blockSubFrameCount = 0;
-    this.currentGate = 0.25;
     this.currentAgcGain = 1.0;
-    this.prevSampleGain = 0.25;
-    this.hangoverSubFrames = 0;
+    this.prevSampleGain = 0;
     this.warmupSubFrames = 0;
     this.highNoiseHoldUntilMs = 0;
+    this.gatePhase = 'idle';
+    this.hangoverRemainingMs = 0;
+    this.zeroTailRemainingMs = 0;
     this.lastTelemetry = { ...DEFAULT_TELEMETRY };
   }
 
@@ -204,166 +423,225 @@ export class AdaptiveVocalDspProcessor {
     return { ...this.lastTelemetry };
   }
 
-  processFrame(input: Float32Array, sampleRate: number): { output: Float32Array; postRms: number } {
+  processFrame(
+    input: Float32Array,
+    sampleRate: number,
+    options?: { echoProtected?: boolean }
+  ): ProcessedFrameResult {
     const len = input.length;
     const output = new Float32Array(len);
-    if (len === 0) {
-      return { output, postRms: 0 };
+    if (len === 0 || sampleRate <= 0) {
+      return {
+        output,
+        postRms: 0,
+        rawRms: 0,
+        gatePhase: this.gatePhase,
+        shouldTransmit: false,
+        isZeroSilence: true,
+      };
     }
 
-    // Process in ~10ms sub-frames so rapid consonant onsets open the gate cleanly without clicks
+    const echoProtected = Boolean(options?.echoProtected);
+    const preset = MIC_NOISE_FILTER_PRESETS[this.filterLevel];
     const subFrameSize = Math.max(128, Math.min(len, Math.round(sampleRate * 0.01)));
+    let rawSumSq = 0;
     let postSumSq = 0;
     let activeSpeechInFrame = false;
+    let frameHasOpenGate = false;
     let frameVoiceRmsPeak = 0;
     let frameMaxSnrRatio = 1.0;
     const nowMs = Date.now();
-    const minFloor = 0.00025;
+    const minFloor = 0.00035;
 
     for (let offset = 0; offset < len; offset += subFrameSize) {
       const end = Math.min(len, offset + subFrameSize);
       const count = end - offset;
+      const subFrameMs = (count / sampleRate) * 1000;
 
       let sumSq = 0;
       for (let i = offset; i < end; i++) {
         const s = input[i];
         sumSq += s * s;
       }
+      rawSumSq += sumSq;
       const subRms = Math.sqrt(sumSq / count);
 
-      // Rolling minimum-statistics stationary noise floor estimator
-      if (this.warmupSubFrames < 14) {
-        this.warmupSubFrames += 1;
-        if (this.warmupSubFrames === 1) {
-          this.noiseFloorRms = Math.max(minFloor, Math.min(0.16, subRms));
-          this.musicFloorRms = this.noiseFloorRms;
+      // Rolling minimum-statistics stationary noise floor estimator (freeze upward drift during echo playback)
+      if (!echoProtected) {
+        if (this.warmupSubFrames < 14) {
+          this.warmupSubFrames += 1;
+          if (this.warmupSubFrames === 1) {
+            this.noiseFloorRms = Math.max(minFloor, Math.min(0.14, subRms));
+            this.musicFloorRms = this.noiseFloorRms;
+          } else if (subRms < this.noiseFloorRms) {
+            this.noiseFloorRms = this.noiseFloorRms * 0.55 + Math.max(minFloor, subRms) * 0.45;
+          } else if (subRms < this.noiseFloorRms * 1.55) {
+            this.noiseFloorRms = this.noiseFloorRms * 0.9 + subRms * 0.1;
+          }
         } else if (subRms < this.noiseFloorRms) {
-          this.noiseFloorRms = this.noiseFloorRms * 0.55 + Math.max(minFloor, subRms) * 0.45;
-        } else if (subRms < this.noiseFloorRms * 1.6) {
-          this.noiseFloorRms = this.noiseFloorRms * 0.90 + subRms * 0.10;
+          this.noiseFloorRms = Math.max(minFloor, this.noiseFloorRms * 0.88 + subRms * 0.12);
+        } else if (subRms < this.noiseFloorRms * 1.65) {
+          this.noiseFloorRms = Math.min(0.22, this.noiseFloorRms * 0.994 + subRms * 0.006);
         }
-      } else if (subRms < this.noiseFloorRms) {
-        this.noiseFloorRms = Math.max(minFloor, this.noiseFloorRms * 0.88 + subRms * 0.12);
-      } else if (subRms < this.noiseFloorRms * 1.75) {
-        this.noiseFloorRms = Math.min(0.25, this.noiseFloorRms * 0.994 + subRms * 0.006);
       }
 
-      // 500ms valley-floor music/ambient detector:
-      // Human speech has inter-syllable/consonant dips where subRms drops low inside 500ms,
-      // whereas loud YouTube songs & steady noise keep the 500ms minimum elevated.
+      // 500ms valley-floor ambient/fan/music detector
       if (subRms < this.blockMinRms) {
         this.blockMinRms = subRms;
       }
       this.blockSubFrameCount += 1;
       if (this.blockSubFrameCount >= 50) {
         const blockFloor = Number.isFinite(this.blockMinRms) ? this.blockMinRms : this.noiseFloorRms;
-        if (blockFloor >= 0.009) {
-          // Sustained music/ambient floor detected: lock upward promptly
-          this.musicFloorRms = Math.min(0.28, Math.max(this.musicFloorRms * 0.55 + blockFloor * 0.45, blockFloor * 0.92));
-        } else {
-          // Quiet valleys occurred during this 500ms window: decay music floor smoothly (~2-3s)
-          this.musicFloorRms = Math.max(minFloor, this.musicFloorRms * 0.78 + blockFloor * 0.22);
+        if (!echoProtected) {
+          if (blockFloor >= 0.01) {
+            this.musicFloorRms = Math.min(
+              0.26,
+              Math.max(this.musicFloorRms * 0.55 + blockFloor * 0.45, blockFloor * 0.92)
+            );
+          } else {
+            this.musicFloorRms = Math.max(minFloor, this.musicFloorRms * 0.78 + blockFloor * 0.22);
+          }
         }
         this.blockMinRms = Number.POSITIVE_INFINITY;
         this.blockSubFrameCount = 0;
       }
 
-      const effectiveFloor = Math.max(this.noiseFloorRms, this.musicFloorRms * 0.80);
+      const effectiveFloor = Math.max(this.noiseFloorRms, this.musicFloorRms * 0.82);
       const snrRatio = subRms / Math.max(minFloor, effectiveFloor);
       if (snrRatio > frameMaxSnrRatio) frameMaxSnrRatio = snrRatio;
 
-      // Dual-regime voice onset detection:
-      // - Quiet/normal room: very sensitive to quiet far-field speech (1.55x SNR, down to 0.00045 RMS)
-      // - Loud music/ambient: strict threshold (2.35x SNR, >= 0.0028 RMS) so song beats/lyrics stay gated
       const isLoudAmbient = effectiveFloor >= 0.016;
-      const speechTriggerRatio = isLoudAmbient ? 2.35 : effectiveFloor >= 0.009 ? 1.85 : 1.55;
-      const minSpeechRms = isLoudAmbient ? 0.0028 : 0.00045;
-      const isSpeechActive = snrRatio >= speechTriggerRatio && subRms >= minSpeechRms;
+      const baseMinSpeechRms = isLoudAmbient ? preset.loudAmbientMinRms : preset.minSpeechRms;
+      const baseTriggerRatio = isLoudAmbient ? preset.loudAmbientSnrRatio : preset.speechSnrRatio;
 
-      if (isSpeechActive) {
-        this.hangoverSubFrames = isLoudAmbient ? 18 : 28; // ~280ms hangover preserves soft far-field tails
+      // Dynamic 2.2x speaker-bleed / echo protection while JARVIS is speaking out loud
+      const echoMultiplier = echoProtected ? SPEAKER_ECHO_GATE_MULTIPLIER : 1.0;
+      const effectiveMinSpeechRms = baseMinSpeechRms * echoMultiplier;
+      const effectiveTriggerRatio = echoProtected
+        ? Math.max(baseTriggerRatio * 1.15, 2.35)
+        : baseTriggerRatio;
+
+      // Slightly easier sustain threshold once speech is already open so soft syllables stay intact
+      const isCurrentlyOpen = this.gatePhase === 'speech' || this.gatePhase === 'hangover';
+      const openRmsThreshold = isCurrentlyOpen
+        ? effectiveMinSpeechRms * 0.82
+        : effectiveMinSpeechRms;
+      const openSnrThreshold = isCurrentlyOpen
+        ? Math.max(1.45, effectiveTriggerRatio * 0.82)
+        : effectiveTriggerRatio;
+
+      const isSpeechDetected = subRms >= openRmsThreshold && snrRatio >= openSnrThreshold;
+
+      if (isSpeechDetected) {
+        this.gatePhase = 'speech';
+        this.hangoverRemainingMs = HANGOVER_MS;
+        this.zeroTailRemainingMs = ZERO_CLAMP_TAIL_MS;
         activeSpeechInFrame = true;
+        frameHasOpenGate = true;
         if (subRms > frameVoiceRmsPeak) frameVoiceRmsPeak = subRms;
-      } else if (this.hangoverSubFrames > 0) {
-        this.hangoverSubFrames -= 1;
-        activeSpeechInFrame = true;
+      } else if (this.gatePhase === 'speech' || this.gatePhase === 'hangover') {
+        this.hangoverRemainingMs = Math.max(0, this.hangoverRemainingMs - subFrameMs);
+        if (this.hangoverRemainingMs > 0) {
+          this.gatePhase = 'hangover';
+          frameHasOpenGate = true;
+        } else {
+          // Hang-time expired: switch cleanly into 1.2s pure digital-zero clamping
+          this.gatePhase = 'zero_tail';
+          this.zeroTailRemainingMs = ZERO_CLAMP_TAIL_MS;
+          this.prevSampleGain = 0;
+        }
+      } else if (this.gatePhase === 'zero_tail') {
+        this.zeroTailRemainingMs = Math.max(0, this.zeroTailRemainingMs - subFrameMs);
+        if (this.zeroTailRemainingMs <= 0) {
+          this.gatePhase = 'idle';
+        }
       }
 
-      // Soft downward expander (stronger suppression against music beds, gentle in quiet rooms)
-      let targetGate: number;
-      if (isSpeechActive || this.hangoverSubFrames > 0) {
-        targetGate = 1.0;
-      } else {
-        const floorGain = isLoudAmbient ? 0.03 : 0.11;
-        const normalizedExcess = Math.max(0, Math.min(1, (snrRatio - 1.02) / (speechTriggerRatio - 1.02)));
-        targetGate = floorGain + (1 - floorGain) * normalizedExcess * normalizedExcess;
-      }
-
-      const gateAlpha = targetGate > this.currentGate ? 0.74 : 0.18;
-      this.currentGate += (targetGate - this.currentGate) * gateAlpha;
-
-      // Far-field Adaptive AGC:
-      // Boosts distant/soft voices cleanly up to 11.5x (+21.2dB) in quiet rooms,
-      // while strictly capping gain in loud music (<= 2.6x) so background lyrics are never amplified!
-      if (isSpeechActive && subRms >= minSpeechRms) {
-        const targetVocalRms = 0.175;
-        const maxSafeGain = isLoudAmbient
-          ? Math.min(2.6, Math.max(1.0, 0.14 / effectiveFloor))
-          : effectiveFloor >= 0.008
-            ? Math.min(6.5, Math.max(1.8, 0.22 / effectiveFloor))
-            : 11.5;
-        const desiredGain = Math.max(1.0, Math.min(maxSafeGain, targetVocalRms / subRms));
-        const agcAlpha = desiredGain < this.currentAgcGain ? 0.35 : 0.18;
-        this.currentAgcGain += (desiredGain - this.currentAgcGain) * agcAlpha;
-      } else if (this.hangoverSubFrames > 0 && this.hangoverSubFrames < 12) {
-        const cappedTarget = Math.min(this.currentAgcGain, isLoudAmbient ? 1.5 : 3.2);
-        this.currentAgcGain += (cappedTarget - this.currentAgcGain) * 0.08;
-      } else if (this.hangoverSubFrames === 0) {
-        this.currentAgcGain += (1.0 - this.currentAgcGain) * 0.03;
-      }
-
-      const targetSampleGain = this.currentGate * this.currentAgcGain;
-      const gainStep = (targetSampleGain - this.prevSampleGain) / count;
-      let sampleGain = this.prevSampleGain;
-
-      for (let i = offset; i < end; i++) {
-        sampleGain += gainStep;
-        let sample = input[i] * sampleGain;
-
-        // Soft-knee brickwall limiter above 0.78 -> asymptotic ceiling at 0.92
-        const abs = Math.abs(sample);
-        if (abs > 0.78) {
-          const excess = abs - 0.78;
-          const limited = 0.78 + (0.14 * excess) / (0.14 + excess);
-          sample = sample < 0 ? -limited : limited;
+      if (this.gatePhase === 'speech' || this.gatePhase === 'hangover') {
+        // Adaptive vocal AGC (bounded safely so room noise during hangover is never boosted)
+        if (isSpeechDetected) {
+          const targetVocalRms = 0.17;
+          const maxSafeGain = isLoudAmbient
+            ? Math.min(2.4, Math.max(1.0, 0.14 / effectiveFloor))
+            : effectiveFloor >= 0.008
+              ? Math.min(5.0, Math.max(1.5, 0.2 / effectiveFloor))
+              : 7.5;
+          const desiredGain = Math.max(1.0, Math.min(maxSafeGain, targetVocalRms / Math.max(0.001, subRms)));
+          const agcAlpha = desiredGain < this.currentAgcGain ? 0.35 : 0.18;
+          this.currentAgcGain += (desiredGain - this.currentAgcGain) * agcAlpha;
+        } else {
+          // Gently relax gain during hangover fade-out to avoid trailing floor swell
+          const hangoverFactor = Math.max(0.25, this.hangoverRemainingMs / HANGOVER_MS);
+          const cappedTarget = Math.min(this.currentAgcGain, 1.0 + 1.5 * hangoverFactor);
+          this.currentAgcGain += (cappedTarget - this.currentAgcGain) * 0.15;
         }
 
-        output[i] = sample;
-        postSumSq += sample * sample;
-      }
+        const hangoverEnvelope =
+          this.gatePhase === 'hangover' && this.hangoverRemainingMs < 60
+            ? Math.max(0, this.hangoverRemainingMs / 60)
+            : 1.0;
 
-      this.prevSampleGain = targetSampleGain;
+        const targetSampleGain = this.currentAgcGain * hangoverEnvelope;
+        const gainStep = (targetSampleGain - this.prevSampleGain) / count;
+        let sampleGain = this.prevSampleGain;
+
+        for (let i = offset; i < end; i++) {
+          sampleGain += gainStep;
+          let sample = input[i] * sampleGain;
+          const abs = Math.abs(sample);
+          if (abs > 0.78) {
+            const excess = abs - 0.78;
+            const limited = 0.78 + (0.14 * excess) / (0.14 + excess);
+            sample = sample < 0 ? -limited : limited;
+          }
+          output[i] = sample;
+          postSumSq += sample * sample;
+        }
+        this.prevSampleGain = targetSampleGain;
+      } else {
+        // Pure digital silence clamping: zero out every sample so static never leaks into Gemini Live
+        this.currentAgcGain += (1.0 - this.currentAgcGain) * 0.08;
+        this.prevSampleGain = 0;
+        for (let i = offset; i < end; i++) {
+          output[i] = 0;
+        }
+      }
     }
 
-    const effectiveFloor = Math.max(this.noiseFloorRms, this.musicFloorRms * 0.80);
+    const rawRms = Math.sqrt(rawSumSq / len);
     const postRms = Math.sqrt(postSumSq / len);
+    const effectiveFloor = Math.max(this.noiseFloorRms, this.musicFloorRms * 0.82);
     const snrDb = 20 * Math.log10(Math.max(1, frameMaxSnrRatio));
     const heavyAmbient = effectiveFloor >= 0.018;
-    const poorSpeechSnr = activeSpeechInFrame && snrDb < 9.5 && effectiveFloor >= 0.010;
+    const poorSpeechSnr = activeSpeechInFrame && snrDb < 9.5 && effectiveFloor >= 0.01;
 
     if (heavyAmbient || poorSpeechSnr) {
       this.highNoiseHoldUntilMs = nowMs + 3500;
     }
+
+    const isZeroSilence = !frameHasOpenGate;
+    // Transmit during active speech, hang-time, and the ~1.2s pure digital-zero VAD tail;
+    // pause redundant packets during extended idle silence.
+    const shouldTransmit = frameHasOpenGate || this.gatePhase === 'zero_tail';
 
     this.lastTelemetry = {
       snrDb: Number(snrDb.toFixed(1)),
       noiseFloorRms: Number(effectiveFloor.toFixed(4)),
       voiceRms: Number(frameVoiceRmsPeak.toFixed(4)),
       isHighNoise: heavyAmbient || poorSpeechSnr || nowMs < this.highNoiseHoldUntilMs,
-      activeSpeech: activeSpeechInFrame,
+      activeSpeech: activeSpeechInFrame || frameHasOpenGate,
+      gatePhase: this.gatePhase,
+      echoProtected,
     };
 
-    return { output, postRms };
+    return {
+      output,
+      postRms,
+      rawRms,
+      gatePhase: this.gatePhase,
+      shouldTransmit,
+      isZeroSilence,
+    };
   }
 }
 
@@ -376,19 +654,32 @@ export class LiveAudioEngine {
   private mudCutNode: BiquadFilterNode | null = null;
   private presenceBoostNode: BiquadFilterNode | null = null;
   private lowpassNode: BiquadFilterNode | null = null;
+  private workletNode: AudioWorkletNode | null = null;
   private processorNode: ScriptProcessorNode | null = null;
   private silentGainNode: GainNode | null = null;
   private keepAliveTimer: number | null = null;
   private activeSources = new Set<AudioBufferSourceNode>();
   private nextStartTime = 0;
+  private lastOutputEndedAtMs = 0;
   private muted = false;
   private micSuspended = false;
   private micGeneration = 0;
   private disposed = false;
   private dspProcessor = new AdaptiveVocalDspProcessor();
+  private unsubscribeFilterLevel: (() => void) | null = null;
+  private preRollRawFrame: Float32Array | null = null;
+  private preRollSampleRate = TARGET_INPUT_RATE;
+  private wasGateOpenLastFrame = false;
   private savedOnAudioChunk: ((base64Pcm16k: string) => void) | null = null;
   private savedOnInputLevel: ((level: number) => void) | undefined;
   private savedOnAcousticState: ((telemetry: AcousticTelemetry) => void) | undefined;
+
+  constructor() {
+    this.dspProcessor.setFilterLevel(getMicNoiseFilterLevel());
+    this.unsubscribeFilterLevel = subscribeMicNoiseFilterLevel((level) => {
+      this.dspProcessor.setFilterLevel(level);
+    });
+  }
 
   private attachAutoResume(ctx: AudioContext): void {
     ctx.onstatechange = () => {
@@ -413,9 +704,14 @@ export class LiveAudioEngine {
   }
 
   /**
-   * Eagerly creates/resumes the 24kHz output AudioContext so early Gemini audio
-   * chunks are never dropped before startMic() finishes.
+   * Returns true while JARVIS is actively playing output audio OR within the brief
+   * room-reverb decay tail right after audio stops, engaging the 2.2x echo-protection gate.
    */
+  isEchoProtectionActive(): boolean {
+    if (this.activeSources.size > 0) return true;
+    return this.lastOutputEndedAtMs > 0 && Date.now() - this.lastOutputEndedAtMs < SPEAKER_ECHO_TAIL_MS;
+  }
+
   ensureOutputContext(): AudioContext | null {
     if (this.disposed) return null;
     if (!this.outputCtx) {
@@ -431,7 +727,8 @@ export class LiveAudioEngine {
   isAudioSuspended(): boolean {
     if (this.disposed) return false;
     const outSuspended = this.outputCtx ? this.outputCtx.state === 'suspended' : false;
-    const inSuspended = !this.micSuspended && this.inputCtx ? this.inputCtx.state === 'suspended' : false;
+    const inSuspended =
+      !this.micSuspended && this.inputCtx ? this.inputCtx.state === 'suspended' : false;
     return outSuspended || inSuspended;
   }
 
@@ -457,6 +754,7 @@ export class LiveAudioEngine {
 
   private teardownMicPipelineOnly(): void {
     const nodes: Array<{ disconnect: () => void } | null> = [
+      this.workletNode,
       this.processorNode,
       this.lowpassNode,
       this.presenceBoostNode,
@@ -465,6 +763,9 @@ export class LiveAudioEngine {
       this.sourceNode,
       this.silentGainNode,
     ];
+    if (this.workletNode) {
+      this.workletNode.port.onmessage = null;
+    }
     if (this.processorNode) {
       this.processorNode.onaudioprocess = null;
     }
@@ -476,6 +777,7 @@ export class LiveAudioEngine {
       }
     }
 
+    this.workletNode = null;
     this.processorNode = null;
     this.lowpassNode = null;
     this.presenceBoostNode = null;
@@ -483,6 +785,8 @@ export class LiveAudioEngine {
     this.highpassNode = null;
     this.sourceNode = null;
     this.silentGainNode = null;
+    this.preRollRawFrame = null;
+    this.wasGateOpenLastFrame = false;
 
     this.micStream?.getTracks().forEach((t) => {
       try {
@@ -515,11 +819,6 @@ export class LiveAudioEngine {
     return Boolean(this.savedOnAudioChunk);
   }
 
-  /**
-   * Configures LiveAudioEngine to receive persistent 16kHz PCM16 audio chunks
-   * directly from the native Android Foreground Service (JarvisVoiceService AudioRecord)
-   * without opening a duplicate WebView getUserMedia stream.
-   */
   startExternalNativeMic(
     onAudioChunk: (base64Pcm16k: string) => void,
     onInputLevel?: (level: number) => void,
@@ -537,12 +836,6 @@ export class LiveAudioEngine {
     this.startBackgroundWatchdog();
   }
 
-  /**
-   * Processes a 16kHz mono PCM16 chunk captured by the persistent native Android
-   * Foreground Service (AudioRecord). When precomputedRms is provided by the native
-   * urgent-audio DSP thread, forwards the pre-cleaned chunk in O(1) time without
-   * blocking the WebView UI thread with base64 decode/Float32 DSP/re-encode loops.
-   */
   ingestExternalPcm16Chunk(
     base64Pcm16k: string,
     precomputedRms?: number,
@@ -554,13 +847,24 @@ export class LiveAudioEngine {
       return;
     }
 
+    const echoProtected = this.isEchoProtectionActive();
+
     if (typeof precomputedRms === 'number') {
       const postRms = Math.max(0, precomputedRms);
-      const isSpeech = activeSpeech ?? postRms >= 0.015;
+      const preset = MIC_NOISE_FILTER_PRESETS[this.dspProcessor.getFilterLevel()];
+      const effectiveMin = echoProtected
+        ? preset.minSpeechRms * SPEAKER_ECHO_GATE_MULTIPLIER
+        : preset.minSpeechRms;
+
+      // Reject speaker-bleed leak from native chunks when JARVIS is speaking out loud
+      if (echoProtected && postRms > 0 && postRms < effectiveMin) {
+        this.savedOnInputLevel?.(0);
+        return;
+      }
+
+      const isSpeech = activeSpeech ?? postRms >= effectiveMin;
       if (this.savedOnInputLevel) {
-        const displayLevel = isSpeech
-          ? Math.min(1, postRms * 3.8)
-          : Math.min(0.12, postRms * 1.4);
+        const displayLevel = isSpeech ? Math.min(1, postRms * 3.8) : 0;
         this.savedOnInputLevel(displayLevel);
       }
       this.savedOnAudioChunk(base64Pcm16k);
@@ -570,21 +874,24 @@ export class LiveAudioEngine {
     const rawFloat32 = decodeBase64Pcm16ToFloat32(base64Pcm16k);
     if (rawFloat32.length === 0) return;
 
-    const { output: cleanedAudio, postRms } = this.dspProcessor.processFrame(
-      rawFloat32,
-      TARGET_INPUT_RATE
-    );
+    const processed = this.dspProcessor.processFrame(rawFloat32, TARGET_INPUT_RATE, {
+      echoProtected,
+    });
     const telemetry = this.dspProcessor.getTelemetry();
 
     if (this.savedOnInputLevel) {
-      const displayLevel = telemetry.activeSpeech
-        ? Math.min(1, postRms * 3.8)
-        : Math.min(0.12, postRms * 1.4);
+      const displayLevel = telemetry.activeSpeech ? Math.min(1, processed.postRms * 3.8) : 0;
       this.savedOnInputLevel(displayLevel);
     }
 
     this.savedOnAcousticState?.(telemetry);
-    this.savedOnAudioChunk(encodePcm16ToBase64(cleanedAudio));
+
+    if (!processed.shouldTransmit) return;
+    if (processed.isZeroSilence) {
+      this.savedOnAudioChunk(createZeroPcm16Base64(processed.output.length));
+      return;
+    }
+    this.savedOnAudioChunk(encodePcm16ToBase64(processed.output));
   }
 
   async resumeMicCapture(): Promise<void> {
@@ -595,6 +902,90 @@ export class LiveAudioEngine {
       this.savedOnInputLevel,
       this.savedOnAcousticState
     );
+  }
+
+  private handleCapturedRawFrame(
+    rawInput: Float32Array,
+    actualRate: number,
+    myGen: number,
+    onAudioChunk: (base64Pcm16k: string) => void,
+    onInputLevel?: (level: number) => void,
+    onAcousticState?: (telemetry: AcousticTelemetry) => void
+  ): void {
+    if (this.disposed || this.micSuspended || myGen !== this.micGeneration) return;
+
+    if (this.muted) {
+      this.preRollRawFrame = null;
+      this.wasGateOpenLastFrame = false;
+      onInputLevel?.(0);
+      return;
+    }
+
+    const echoProtected = this.isEchoProtectionActive();
+    const processed = this.dspProcessor.processFrame(rawInput, actualRate, { echoProtected });
+    const telemetry = this.dspProcessor.getTelemetry();
+
+    if (onInputLevel) {
+      const displayLevel = telemetry.activeSpeech ? Math.min(1, processed.postRms * 3.8) : 0;
+      onInputLevel(displayLevel);
+    }
+
+    onAcousticState?.(telemetry);
+
+    const isGateOpenNow = processed.gatePhase === 'speech' || processed.gatePhase === 'hangover';
+
+    // When transitioning from idle/zero_tail -> speech, flush the buffered ~64ms pre-roll frame
+    // so initial plosives ("K", "P", "T", "H") are never clipped!
+    if (
+      isGateOpenNow &&
+      !this.wasGateOpenLastFrame &&
+      !echoProtected &&
+      this.preRollRawFrame &&
+      this.preRollRawFrame.length > 0
+    ) {
+      const preRoll16k =
+        this.preRollSampleRate === TARGET_INPUT_RATE
+          ? this.preRollRawFrame
+          : downsampleFloat32AntiAliased(
+              this.preRollRawFrame,
+              this.preRollSampleRate,
+              TARGET_INPUT_RATE
+            );
+      onAudioChunk(encodePcm16ToBase64(preRoll16k));
+      this.preRollRawFrame = null;
+    }
+
+    this.wasGateOpenLastFrame = isGateOpenNow;
+
+    if (!isGateOpenNow && !echoProtected) {
+      // Keep a clean copy of the latest short frame as pre-roll for the next speech onset
+      this.preRollRawFrame = new Float32Array(rawInput);
+      this.preRollSampleRate = actualRate;
+    } else if (echoProtected) {
+      this.preRollRawFrame = null;
+    }
+
+    if (!processed.shouldTransmit) {
+      return;
+    }
+
+    const expected16kSamples =
+      actualRate === TARGET_INPUT_RATE
+        ? processed.output.length
+        : Math.max(1, Math.floor(processed.output.length / (actualRate / TARGET_INPUT_RATE)));
+
+    if (processed.isZeroSilence) {
+      // Send pure digital zeros (Int16Array filled with 0) for ~1.2s so Gemini server VAD ends turn cleanly
+      onAudioChunk(createZeroPcm16Base64(expected16kSamples));
+      return;
+    }
+
+    const pcm16k =
+      actualRate === TARGET_INPUT_RATE
+        ? processed.output
+        : downsampleFloat32AntiAliased(processed.output, actualRate, TARGET_INPUT_RATE);
+
+    onAudioChunk(encodePcm16ToBase64(pcm16k));
   }
 
   async startMic(
@@ -612,7 +1003,6 @@ export class LiveAudioEngine {
 
     this.teardownMicPipelineOnly();
     this.dspProcessor.reset();
-    // Ensure output playback context is warm immediately
     this.ensureOutputContext();
 
     const stream = await acquireEnhancedMicStream();
@@ -627,25 +1017,30 @@ export class LiveAudioEngine {
     this.attachAutoResume(this.inputCtx);
     this.startBackgroundWatchdog();
     if (this.inputCtx.state === 'suspended') {
-      // Do not hang indefinitely if browser blocks AudioContext.resume() before first user gesture (?live=true)
       await Promise.race([
         this.inputCtx.resume().catch(() => {}),
         new Promise((resolve) => window.setTimeout(resolve, 260)),
       ]);
     }
 
-    if (this.disposed || this.micSuspended || myGen !== this.micGeneration || !this.inputCtx || !this.micStream) {
+    if (
+      this.disposed ||
+      this.micSuspended ||
+      myGen !== this.micGeneration ||
+      !this.inputCtx ||
+      !this.micStream
+    ) {
       this.teardownMicPipelineOnly();
       return;
     }
 
     const actualRate = this.inputCtx.sampleRate || TARGET_INPUT_RATE;
-    // Adaptive low-latency buffer: ~128ms at 16kHz or ~85ms at 48kHz
-    const bufferSize = actualRate > 24000 ? 4096 : 2048;
+    const workletChunkSamples = actualRate > 24000 ? 3072 : 1024; // ~64ms low-latency frames
+    const scriptBufferSize = actualRate > 24000 ? 4096 : 2048;
 
     this.sourceNode = this.inputCtx.createMediaStreamSource(this.micStream);
 
-    // Stage 1: 95Hz sub-vocal highpass cuts AC hum, wind, and speaker sub-bass thump while preserving vocals
+    // Stage 1: 95Hz sub-vocal highpass cuts AC hum, ceiling fan rumble, and speaker sub-bass thump
     this.highpassNode = this.inputCtx.createBiquadFilter();
     this.highpassNode.type = 'highpass';
     this.highpassNode.frequency.value = 95;
@@ -658,12 +1053,12 @@ export class LiveAudioEngine {
     this.mudCutNode.Q.value = 1.0;
     this.mudCutNode.gain.value = -4.5;
 
-    // Stage 3: 2.6kHz consonant/formant presence shelf lifts quiet & far-field speech clarity
+    // Stage 3: 2.6kHz consonant/formant presence shelf lifts speech intelligibility
     this.presenceBoostNode = this.inputCtx.createBiquadFilter();
     this.presenceBoostNode.type = 'peaking';
     this.presenceBoostNode.frequency.value = 2600;
     this.presenceBoostNode.Q.value = 0.85;
-    this.presenceBoostNode.gain.value = 5.5;
+    this.presenceBoostNode.gain.value = 5.0;
 
     // Stage 4: 7.4kHz lowpass strips ultrasonic hiss and protects 16kHz Nyquist against aliasing
     this.lowpassNode = this.inputCtx.createBiquadFilter();
@@ -671,49 +1066,92 @@ export class LiveAudioEngine {
     this.lowpassNode.frequency.value = Math.min(7400, actualRate * 0.45);
     this.lowpassNode.Q.value = 0.707;
 
-    this.processorNode = this.inputCtx.createScriptProcessor(bufferSize, 1, 1);
-
-    // Silent gain node keeps ScriptProcessor ticking without echoing raw mic to speaker
     this.silentGainNode = this.inputCtx.createGain();
     this.silentGainNode.gain.value = 0;
-
-    this.processorNode.onaudioprocess = (event) => {
-      if (this.disposed || this.micSuspended || myGen !== this.micGeneration) return;
-      const rawInput = event.inputBuffer.getChannelData(0);
-
-      if (this.muted) {
-        onInputLevel?.(0);
-        return;
-      }
-
-      // Stage 5: Adaptive Noise-Floor Gate / Expander + Far-Field AGC + Soft Limiter
-      const { output: cleanedAudio, postRms } = this.dspProcessor.processFrame(rawInput, actualRate);
-      const telemetry = this.dspProcessor.getTelemetry();
-
-      if (onInputLevel) {
-        // Drive visual meters from clean, post-gate vocal signal rather than steady fan/room rumble
-        const displayLevel = telemetry.activeSpeech ? Math.min(1, postRms * 3.8) : Math.min(0.12, postRms * 1.4);
-        onInputLevel(displayLevel);
-      }
-
-      onAcousticState?.(telemetry);
-
-      // Stage 6: Anti-aliased decimation downsampler to exact 16kHz PCM16
-      const pcm16k =
-        actualRate === TARGET_INPUT_RATE
-          ? cleanedAudio
-          : downsampleFloat32AntiAliased(cleanedAudio, actualRate, TARGET_INPUT_RATE);
-
-      onAudioChunk(encodePcm16ToBase64(pcm16k));
-    };
 
     this.sourceNode.connect(this.highpassNode);
     this.highpassNode.connect(this.mudCutNode);
     this.mudCutNode.connect(this.presenceBoostNode);
     this.presenceBoostNode.connect(this.lowpassNode);
-    this.lowpassNode.connect(this.processorNode);
-    this.processorNode.connect(this.silentGainNode);
-    this.silentGainNode.connect(this.inputCtx.destination);
+
+    // Prefer modern AudioWorklet capture; fall back seamlessly to ScriptProcessorNode if unavailable
+    let workletAttached = false;
+    if (
+      typeof AudioWorkletNode !== 'undefined' &&
+      this.inputCtx.audioWorklet &&
+      typeof Blob !== 'undefined' &&
+      typeof URL !== 'undefined'
+    ) {
+      let workletUrl: string | null = null;
+      try {
+        const blob = new Blob([CAPTURE_WORKLET_SOURCE], { type: 'application/javascript' });
+        workletUrl = URL.createObjectURL(blob);
+        await this.inputCtx.audioWorklet.addModule(workletUrl);
+
+        if (
+          this.disposed ||
+          this.micSuspended ||
+          myGen !== this.micGeneration ||
+          !this.inputCtx ||
+          !this.lowpassNode ||
+          !this.silentGainNode
+        ) {
+          return;
+        }
+
+        const node = new AudioWorkletNode(this.inputCtx, CAPTURE_WORKLET_PROCESSOR_NAME, {
+          numberOfInputs: 1,
+          numberOfOutputs: 1,
+          channelCount: 1,
+          processorOptions: { chunkSamples: workletChunkSamples },
+        });
+        node.port.onmessage = (event: MessageEvent<Float32Array>) => {
+          const chunk = event.data;
+          if (!(chunk instanceof Float32Array)) return;
+          this.handleCapturedRawFrame(
+            chunk,
+            actualRate,
+            myGen,
+            onAudioChunk,
+            onInputLevel,
+            onAcousticState
+          );
+        };
+        this.workletNode = node;
+        this.lowpassNode.connect(node);
+        node.connect(this.silentGainNode);
+        this.silentGainNode.connect(this.inputCtx.destination);
+        workletAttached = true;
+      } catch {
+        workletAttached = false;
+      } finally {
+        if (workletUrl) {
+          try {
+            URL.revokeObjectURL(workletUrl);
+          } catch {
+            // ignore
+          }
+        }
+      }
+    }
+
+    if (!workletAttached && this.inputCtx && this.lowpassNode && this.silentGainNode) {
+      this.processorNode = this.inputCtx.createScriptProcessor(scriptBufferSize, 1, 1);
+      this.processorNode.onaudioprocess = (event) => {
+        const rawInput = event.inputBuffer.getChannelData(0);
+        this.handleCapturedRawFrame(
+          rawInput,
+          actualRate,
+          myGen,
+          onAudioChunk,
+          onInputLevel,
+          onAcousticState
+        );
+      };
+      this.lowpassNode.connect(this.processorNode);
+      this.processorNode.connect(this.silentGainNode);
+      this.silentGainNode.connect(this.inputCtx.destination);
+    }
   }
 
   setMuted(muted: boolean): void {
@@ -738,7 +1176,6 @@ export class LiveAudioEngine {
       onOutputLevel(Math.min(1, rms * 3.8));
     }
 
-    // Explicitly specify 24000 Hz on the buffer so Web Audio resamples cleanly if hardware runs at 48kHz
     const audioBuffer = ctx.createBuffer(1, samples.length, OUTPUT_SAMPLE_RATE);
     audioBuffer.getChannelData(0).set(samples);
 
@@ -753,8 +1190,11 @@ export class LiveAudioEngine {
     this.activeSources.add(source);
     source.onended = () => {
       this.activeSources.delete(source);
-      if (this.activeSources.size === 0 && !this.disposed) {
-        onOutputLevel?.(0);
+      if (this.activeSources.size === 0) {
+        this.lastOutputEndedAtMs = Date.now();
+        if (!this.disposed) {
+          onOutputLevel?.(0);
+        }
       }
     };
 
@@ -770,6 +1210,8 @@ export class LiveAudioEngine {
       }
     }
     this.activeSources.clear();
+    // Clear reverb tail immediately on deliberate barge-in so user's follow-up words pass freely
+    this.lastOutputEndedAtMs = 0;
     if (this.outputCtx) {
       this.nextStartTime = this.outputCtx.currentTime;
     } else {
@@ -787,6 +1229,10 @@ export class LiveAudioEngine {
     this.savedOnAudioChunk = null;
     this.savedOnInputLevel = undefined;
     this.savedOnAcousticState = undefined;
+    if (this.unsubscribeFilterLevel) {
+      this.unsubscribeFilterLevel();
+      this.unsubscribeFilterLevel = null;
+    }
     if (this.keepAliveTimer !== null && typeof window !== 'undefined') {
       window.clearInterval(this.keepAliveTimer);
       this.keepAliveTimer = null;

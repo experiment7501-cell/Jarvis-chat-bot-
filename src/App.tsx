@@ -88,7 +88,10 @@ import type { NavigationGuide } from './types';
 import {
   checkPiperModelCached,
   downloadPiperVoiceModel,
+  warmupOfflinePiperEngine,
 } from './lib/piperTts';
+import { getMicNoiseFilterLevel } from './lib/liveAudioEngine';
+import { setNativeMicNoiseFilterLevel } from './lib/automationBridge';
 import { playWakeAcknowledgementTone } from './lib/soundEffects';
 import {
   ChatApiError,
@@ -580,26 +583,32 @@ function JarvisShell() {
     memoriesRef.current = memories;
   }, [memories]);
 
-  // Defer Offline Piper voice cache check until after first paint & initial idle so boot stays instant
+  // Sync saved Mic Noise Filter to native Android foreground voice service on boot,
+  // and warm up Offline Piper + standby phonemizer shortly after first paint so first chat reply speaks instantly!
   useEffect(() => {
+    void setNativeMicNoiseFilterLevel(getMicNoiseFilterLevel());
+
     let cancelled = false;
     const timer = window.setTimeout(() => {
       if (cancelled) return;
       const runCheck = () => {
         if (cancelled) return;
         void checkPiperModelCached().then((isCached) => {
-          if (!cancelled && !isCached && settingsRef.current.voiceEngine === 'piper') {
+          if (cancelled) return;
+          if (!isCached && settingsRef.current.voiceEngine === 'piper') {
             void downloadPiperVoiceModel();
+          } else if (isCached && settingsRef.current.voiceEngine === 'piper') {
+            void warmupOfflinePiperEngine();
           }
         });
       };
       if ('requestIdleCallback' in window) {
         (window as unknown as { requestIdleCallback: (cb: () => void, opts?: { timeout: number }) => void })
-          .requestIdleCallback(runCheck, { timeout: 5000 });
+          .requestIdleCallback(runCheck, { timeout: 1500 });
       } else {
         runCheck();
       }
-    }, 3500);
+    }, 650);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
@@ -1200,6 +1209,10 @@ function JarvisShell() {
         let pendingTurns = turns;
         let roundTrips = 0;
         const shouldAutoSpeak = Boolean(forceSpeakReply || settingsRef.current.spokenReplies);
+        if (shouldAutoSpeak && settingsRef.current.voiceEngine === 'piper') {
+          // Pre-warm ONNX session & standby phonemizer in parallel while Gemini generates first token
+          void warmupOfflinePiperEngine();
+        }
 
         const flushAccumulatedText = () => {
           if (deltaRafId !== null) {
