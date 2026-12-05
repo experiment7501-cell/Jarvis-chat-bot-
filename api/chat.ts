@@ -124,6 +124,35 @@ const automationToolDeclarations: FunctionDeclaration[] = [
     },
   },
   {
+    name: 'send_telegram',
+    description:
+      'Replies to or sends a Telegram message immediately with ZERO confirmation on BOTH Android Telegram and PC Telegram (Desktop/Web). Supports: (1) replying inside the currently open Telegram chat (`mode: "open_chat"` or omit recipient), (2) replying hands-free to incoming Android Telegram notifications (`mode: "notification"` or omit recipient outside Telegram), and (3) messaging/replying to a specific contact name, `@username`, or phone number (`recipient`). Set `target: "pc"` when replying on PC/computer/laptop Telegram.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        message: {
+          type: Type.STRING,
+          description: 'Reply or message text to send immediately on Telegram.',
+        },
+        recipient: {
+          type: Type.STRING,
+          description:
+            'Optional Telegram contact display name, @username, or phone number. Omit when replying to the currently open Telegram chat or latest incoming Telegram notification.',
+        },
+        mode: {
+          type: Type.STRING,
+          description:
+            'Optional mode: "auto" (default), "open_chat" (reply inside open chat), "notification" (hands-free notification reply), or "contact".',
+        },
+        target: {
+          type: Type.STRING,
+          description: 'Optional platform target: "auto" (default), "android", or "pc".',
+        },
+      },
+      required: ['message'],
+    },
+  },
+  {
     name: 'view_whatsapp_status',
     description:
       'Autonomously opens WhatsApp Status in ONE command via Native Android Accessibility Automation (navigates to Updates/Status tab, skips My status and Channels, and opens either the requested contact’s status or the first friend’s status).',

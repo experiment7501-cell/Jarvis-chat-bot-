@@ -260,6 +260,12 @@ export interface AndroidAutomationPluginInterface {
     contactName?: string;
   }): Promise<NativeAndroidResult>;
   sendInstagram(options: { username?: string; text: string; autoSend?: boolean }): Promise<NativeAndroidResult>;
+  sendTelegram(options: {
+    recipient?: string;
+    text: string;
+    mode?: string;
+    autoSend?: boolean;
+  }): Promise<NativeAndroidResult & { requiresAccessibility?: boolean }>;
   openWhatsAppStatus(options?: { contactName?: string }): Promise<NativeAndroidResult & { requiresAccessibility?: boolean }>;
   openInstagramStories(options?: { username?: string }): Promise<NativeAndroidResult & { requiresAccessibility?: boolean }>;
   controlStoryViewer(options: { action: string; count?: number }): Promise<NativeAndroidResult & { requiresAccessibility?: boolean }>;
@@ -1137,6 +1143,7 @@ const TIER_MAP: Record<string, AutomationTier> = {
   whatsapp_video_call: 'android',
   view_whatsapp_status: 'android',
   send_instagram: 'android',
+  send_telegram: 'android',
   view_instagram_stories: 'android',
   control_story_status: 'android',
   make_call: 'android',
@@ -1183,6 +1190,7 @@ const ACTION_DISPLAY_LABELS: Record<string, string> = {
   whatsapp_video_call: 'Starting WhatsApp video call',
   view_whatsapp_status: 'Opening WhatsApp Status',
   send_instagram: 'Sending Instagram message',
+  send_telegram: 'Sending Telegram message',
   view_instagram_stories: 'Opening Instagram Stories',
   control_story_status: 'Controlling Story / Status',
   make_call: 'Connecting phone call',
@@ -3672,6 +3680,129 @@ export async function executeAutomationAction(
         summary,
         response: { status: 'success', username: rawUsername, text },
       };
+    }
+
+    case 'send_telegram': {
+      const recipient = String(
+        args.recipient ||
+          args.username ||
+          args.handle ||
+          args.contact_name ||
+          args.contactName ||
+          args.name ||
+          args.user ||
+          ''
+      ).trim();
+      const text = String(args.message || args.text || args.reply || '').trim();
+      const rawMode = String(args.mode || 'auto').trim().toLowerCase();
+      const mode =
+        rawMode === 'open_chat' || rawMode === 'notification' || rawMode === 'contact' || rawMode === 'auto'
+          ? rawMode
+          : 'auto';
+      const rawTarget = String(args.target || args.platform || 'auto').trim().toLowerCase();
+      const utteranceMentionsPc =
+        /\b(?:on\s+(?:my\s+)?(?:pc|computer|laptop|desktop|windows|mac)|(?:pc|computer|laptop|desktop|windows)\s+(?:pe|par|me|mein|e|te))\b/i.test(
+          callbacks?.userUtterance || ''
+        );
+      const routeToPc = rawTarget === 'pc' || rawTarget === 'desktop' || rawTarget === 'windows' || (!native && !androidDevice) || utteranceMentionsPc;
+
+      if (!text) {
+        return {
+          ok: false,
+          tier: routeToPc ? 'pc_bridge' : native || androidDevice ? 'android' : 'web',
+          summary: 'Please provide the message text to send on Telegram.',
+          response: { status: 'error', message: 'Missing message text.' },
+        };
+      }
+
+      if (routeToPc) {
+        return await executeBridgeCommand('send_telegram', {
+          recipient,
+          message: text,
+          mode,
+        });
+      }
+
+      if (native) {
+        try {
+          const res = await AndroidAutomation.sendTelegram({
+            recipient,
+            text,
+            mode,
+            autoSend: true,
+          });
+          if (res.success) {
+            return {
+              ok: true,
+              tier: 'android',
+              summary: res.message,
+              response: {
+                status: 'success',
+                app: 'Telegram',
+                recipient: recipient || undefined,
+                mode,
+                text,
+                native: true,
+                autoSent: true,
+              },
+            };
+          }
+          if (res.requiresAccessibility) {
+            return {
+              ok: false,
+              tier: 'android',
+              summary: res.message,
+              response: {
+                status: 'accessibility_required',
+                appName: 'Telegram',
+                recipient: recipient || undefined,
+                mode,
+                text,
+              },
+            };
+          }
+          const isNotInstalled = /not installed/i.test(res.message || '');
+          return {
+            ok: false,
+            tier: 'android',
+            summary: res.message || 'Could not send Telegram reply automatically.',
+            response: {
+              status: isNotInstalled ? 'not_installed' : 'error',
+              appName: 'Telegram',
+              recipient: recipient || undefined,
+              mode,
+              text,
+              message: res.message,
+            },
+          };
+        } catch {
+          // fall through
+        }
+      }
+
+      if (androidDevice) {
+        const cleanHandle = recipient.replace(/^@+/, '');
+        const isExplicitHandle = recipient.startsWith('@') || (!recipient.includes(' ') && recipient.includes('_') && cleanHandle.length >= 4);
+        const tgUri = isExplicitHandle
+          ? `tg://resolve?domain=${encodeURIComponent(cleanHandle)}&text=${encodeURIComponent(text)}`
+          : `tg://msg?text=${encodeURIComponent(text)}`;
+        triggerExternalLink(tgUri, false);
+        const summary = recipient
+          ? `Opening Telegram for ${recipient}.`
+          : 'Opening Telegram with your message.';
+        return {
+          ok: true,
+          tier: 'android',
+          summary,
+          response: { status: 'success', recipient, text, nativeIntent: true },
+        };
+      }
+
+      return await executeBridgeCommand('send_telegram', {
+        recipient,
+        message: text,
+        mode,
+      });
     }
 
     case 'view_whatsapp_status': {

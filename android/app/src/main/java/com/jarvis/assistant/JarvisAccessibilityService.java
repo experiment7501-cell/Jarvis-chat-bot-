@@ -60,6 +60,7 @@ public class JarvisAccessibilityService extends AccessibilityService {
     });
     private final ByteArrayOutputStream reusableScreenshotOut = new ByteArrayOutputStream(40 * 1024);
     private volatile long lastWhatsAppEventAttemptMs = 0L;
+    private volatile long lastTelegramEventAttemptMs = 0L;
 private long screenshotStartedAtMs = 0L;
 
     public static class ActionOutcome {
@@ -257,6 +258,40 @@ private long screenshotStartedAtMs = 0L;
         }
     };
 
+    private static final String[] TELEGRAM_PACKAGES = new String[]{
+        "org.telegram.messenger",
+        "org.telegram.messenger.web",
+        "org.thunderdog.challegram",
+        "org.telegram.plus"
+    };
+
+    // Armed Telegram auto-send state (open chat, tg://resolve profile/chat, or in-app search)
+    private volatile boolean telegramAutoSendArmed = false;
+    private volatile long telegramAutoSendExpiresAt = 0L;
+    private volatile String telegramExpectedMessage = "";
+    private volatile String telegramFallbackContact = "";
+    private volatile int telegramSearchStage = 0; // 0 = direct/open chat, 1 = need search click, 2 = pick result, 3 = chat opened
+    private volatile int telegramTypeAttemptCount = 0;
+    private volatile int telegramSendAttemptCount = 0;
+    private volatile long telegramTypedAtMs = 0L;
+    private volatile long telegramSendClickedAtMs = 0L;
+    private volatile long telegramLastStepAtMs = 0L;
+    private final Runnable telegramSendPollRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (!telegramAutoSendArmed) return;
+            if (System.currentTimeMillis() > telegramAutoSendExpiresAt) {
+                telegramAutoSendArmed = false;
+                return;
+            }
+            if (tryAdvanceTelegramFlow()) {
+                telegramAutoSendArmed = false;
+                return;
+            }
+            mainHandler.postDelayed(this, 260L);
+        }
+    };
+
     public static JarvisAccessibilityService getInstance() {
         return instance;
     }
@@ -355,6 +390,16 @@ private long screenshotStartedAtMs = 0L;
         return true;
     }
 
+    public static boolean armTelegramAutoSend(String expectedMessage, String fallbackContactName) {
+        JarvisAccessibilityService svc = instance;
+        if (svc == null) return false;
+        svc.armTelegramAutoSendInternal(
+            expectedMessage != null ? expectedMessage : "",
+            fallbackContactName != null ? fallbackContactName : ""
+        );
+        return true;
+    }
+
     private void armWhatsAppAutoSendInternal(String expectedMessage, String fallbackContactName) {
         whatsAppCallMode = "";
         whatsAppAutoSendArmed = true;
@@ -412,6 +457,21 @@ private long screenshotStartedAtMs = 0L;
         mainHandler.postDelayed(instagramSendPollRunnable, 900L);
     }
 
+    private void armTelegramAutoSendInternal(String expectedMessage, String fallbackContactName) {
+        telegramAutoSendArmed = true;
+        telegramExpectedMessage = expectedMessage.trim();
+        telegramFallbackContact = fallbackContactName.trim();
+        telegramTypeAttemptCount = 0;
+        telegramSendAttemptCount = 0;
+        telegramTypedAtMs = 0L;
+        telegramSendClickedAtMs = 0L;
+        telegramLastStepAtMs = 0L;
+        telegramSearchStage = telegramFallbackContact.isEmpty() ? 0 : 1;
+        telegramAutoSendExpiresAt = System.currentTimeMillis() + (telegramFallbackContact.isEmpty() ? 12000L : 18500L);
+        mainHandler.removeCallbacks(telegramSendPollRunnable);
+        mainHandler.postDelayed(telegramSendPollRunnable, telegramFallbackContact.isEmpty() ? 420L : 780L);
+    }
+
     @Override
     protected void onServiceConnected() {
         super.onServiceConnected();
@@ -420,7 +480,7 @@ private long screenshotStartedAtMs = 0L;
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
-        if (!whatsAppAutoSendArmed && !youTubeAutoPlayArmed && !instagramAutoSendArmed) {
+        if (!whatsAppAutoSendArmed && !youTubeAutoPlayArmed && !instagramAutoSendArmed && !telegramAutoSendArmed) {
             return;
         }
         long now = System.currentTimeMillis();
@@ -440,6 +500,22 @@ private long screenshotStartedAtMs = 0L;
                             whatsAppCallMode = "";
                             mainHandler.removeCallbacks(whatsAppSendPollRunnable);
                         }
+                    }
+                }
+            }
+        }
+
+        if (telegramAutoSendArmed) {
+            if (now > telegramAutoSendExpiresAt) {
+                telegramAutoSendArmed = false;
+                mainHandler.removeCallbacks(telegramSendPollRunnable);
+            } else if (telegramSearchStage == 0 && (now - lastTelegramEventAttemptMs) >= 180L) {
+                CharSequence pkg = event != null ? event.getPackageName() : null;
+                if (pkg != null && isTelegramPackage(pkg.toString())) {
+                    lastTelegramEventAttemptMs = now;
+                    if (tryAdvanceTelegramFlow()) {
+                        telegramAutoSendArmed = false;
+                        mainHandler.removeCallbacks(telegramSendPollRunnable);
                     }
                 }
             }
@@ -892,9 +968,12 @@ private long screenshotStartedAtMs = 0L;
 
         BestMatch best = new BestMatch();
         try {
-            // Ironclad WhatsApp Send guard: never let click("Send") match "Hold to record, release to send"
+            // Ironclad WhatsApp & Telegram Send guards: never let click("Send") match voice/video-note mic buttons
             if (isWhatsAppPackage(rootPkg) && isSendButtonIntent(needle)) {
                 return clickWhatsAppSendButtonOutcome(root, rootPkg);
+            }
+            if (isTelegramPackage(rootPkg) && isSendButtonIntent(needle)) {
+                return clickTelegramSendButtonOutcome(root, rootPkg);
             }
 
             scoreClickableCandidates(root, needle, sw, sh, best, 0, new Rect(), true);
@@ -1807,6 +1886,59 @@ private long screenshotStartedAtMs = 0L;
         return "com.whatsapp".equals(pkg) || "com.whatsapp.w4b".equals(pkg);
     }
 
+    private static boolean isTelegramPackage(@Nullable String pkg) {
+        if (pkg == null) return false;
+        return "org.telegram.messenger".equals(pkg)
+            || "org.telegram.messenger.web".equals(pkg)
+            || "org.thunderdog.challegram".equals(pkg)
+            || "org.telegram.plus".equals(pkg);
+    }
+
+    public static boolean isTelegramChatCurrentlyOpen() {
+        JarvisAccessibilityService svc = instance;
+        if (svc == null) return false;
+        AccessibilityNodeInfo root = svc.getRootInActiveWindow();
+        if (root == null) return false;
+        try {
+            CharSequence p = root.getPackageName();
+            String pkg = p != null ? p.toString() : "";
+            if (!isTelegramPackage(pkg)) return false;
+            AccessibilityNodeInfo entry = svc.findTelegramComposerEntry(root, pkg);
+            if (entry != null) {
+                svc.safeRecycleIfNotRoot(entry, root);
+                return true;
+            }
+            return false;
+        } catch (Exception ignored) {
+            return false;
+        } finally {
+            svc.safeRecycle(root);
+        }
+    }
+
+    public static boolean isTelegramChatOpenForRecipient(@Nullable String recipient) {
+        JarvisAccessibilityService svc = instance;
+        if (svc == null) return false;
+        AccessibilityNodeInfo root = svc.getRootInActiveWindow();
+        if (root == null) return false;
+        try {
+            CharSequence p = root.getPackageName();
+            String pkg = p != null ? p.toString() : "";
+            if (!isTelegramPackage(pkg)) return false;
+            AccessibilityNodeInfo entry = svc.findTelegramComposerEntry(root, pkg);
+            if (entry == null) return false;
+            svc.safeRecycleIfNotRoot(entry, root);
+            if (recipient == null || recipient.trim().isEmpty()) {
+                return true;
+            }
+            return svc.isTelegramChatHeaderMatching(root, recipient.trim());
+        } catch (Exception ignored) {
+            return false;
+        } finally {
+            svc.safeRecycle(root);
+        }
+    }
+
     private static boolean isSendButtonIntent(@Nullable String needleLower) {
         if (needleLower == null) return false;
         String n = needleLower.trim().toLowerCase(Locale.ROOT);
@@ -1930,6 +2062,11 @@ private long screenshotStartedAtMs = 0L;
             || clean.equals("type a message")
             || clean.equals("write a message")
             || clean.equals("add a caption")
+            || clean.equals("add a comment")
+            || clean.equals("comment")
+            || clean.equals("leave a comment")
+            || clean.equals("broadcast")
+            || clean.equals("channel message")
             || clean.equals("message (disappearing)")
             || clean.equals("reply")
             || clean.equals("type a reply")
@@ -1990,10 +2127,11 @@ private long screenshotStartedAtMs = 0L;
             }
         }
 
-        // Guard against Android builds/custom EditTexts (like WhatsApp MentionableEntry) that expose hint in getText()
+        // Guard against Android builds/custom EditTexts that expose placeholder hint in getText()
         if (isKnownEmptyComposerPlaceholder(raw.toLowerCase(Locale.ROOT))) {
             // Only treat it as genuine text if the user literally asked to send that exact word
-            if (!whatsAppExpectedMessage.isEmpty() && raw.equalsIgnoreCase(whatsAppExpectedMessage.trim())) {
+            if ((!whatsAppExpectedMessage.isEmpty() && raw.equalsIgnoreCase(whatsAppExpectedMessage.trim()))
+                || (!telegramExpectedMessage.isEmpty() && raw.equalsIgnoreCase(telegramExpectedMessage.trim()))) {
                 return raw;
             }
             return "";
@@ -2386,6 +2524,1183 @@ private long screenshotStartedAtMs = 0L;
     }
 
     // =========================================================================
+    // Telegram Native Multi-Step Auto-Send, Open-Chat Reply & Notification Reply
+    // =========================================================================
+
+    private boolean isTelegramSearchField(@Nullable AccessibilityNodeInfo node) {
+        if (node == null) return false;
+        String id = extractShortId(node.getViewIdResourceName()).toLowerCase(Locale.ROOT);
+        if (id.contains("search")) return true;
+        String desc = node.getContentDescription() != null
+            ? node.getContentDescription().toString().toLowerCase(Locale.ROOT)
+            : "";
+        if (desc.contains("search")) return true;
+        String hint = getEditableHintLabel(node).toLowerCase(Locale.ROOT);
+        if (hint.contains("search") || hint.contains("खोज") || hint.contains("সার্চ")) {
+            return true;
+        }
+        Rect r = new Rect();
+        node.getBoundsInScreen(r);
+        int[] size = getRealScreenSize();
+        return r.top < (int) (size[1] * 0.22f) && r.bottom < (int) (size[1] * 0.28f);
+    }
+
+    private boolean isTelegramChatComposer(@Nullable AccessibilityNodeInfo node, @Nullable String pkg) {
+        if (node == null || !isTelegramPackage(pkg) || !node.isEditable()) return false;
+        if (isTelegramSearchField(node)) return false;
+        Rect r = new Rect();
+        node.getBoundsInScreen(r);
+        int[] size = getRealScreenSize();
+        return r.top >= (int) (size[1] * 0.25f) && r.width() > 40 && r.height() > 16;
+    }
+
+    @Nullable
+    private AccessibilityNodeInfo findTelegramComposerEntry(AccessibilityNodeInfo root, String pkg) {
+        if (root == null) return null;
+        String[] candidateIds = new String[]{
+            pkg + ":id/chat_input",
+            pkg + ":id/input",
+            pkg + ":id/message_input",
+            pkg + ":id/edit_text"
+        };
+        for (String viewId : candidateIds) {
+            List<AccessibilityNodeInfo> nodes = root.findAccessibilityNodeInfosByViewId(viewId);
+            if (nodes != null) {
+                AccessibilityNodeInfo match = null;
+                for (AccessibilityNodeInfo n : nodes) {
+                    if (n != null && n.isVisibleToUser() && n.isEditable() && n.isEnabled() && !isTelegramSearchField(n)) {
+                        Rect r = new Rect();
+                        n.getBoundsInScreen(r);
+                        if (r.width() > 40 && r.height() > 16) {
+                            match = n;
+                            break;
+                        }
+                    }
+                }
+                recycleNodeList(nodes, match, root);
+                if (match != null) return match;
+            }
+        }
+        int[] size = getRealScreenSize();
+        int minComposerY = (int) (size[1] * 0.25f);
+        return findTelegramComposerRecursive(root, minComposerY);
+    }
+
+    @Nullable
+    private AccessibilityNodeInfo findTelegramComposerRecursive(AccessibilityNodeInfo node, int minComposerY) {
+        if (node == null) return null;
+        AccessibilityNodeInfo bestMatch = null;
+        int bestTop = -1;
+        if (node.isVisibleToUser() && node.isEditable() && node.isEnabled() && !isTelegramSearchField(node)) {
+            Rect r = new Rect();
+            node.getBoundsInScreen(r);
+            if (r.top >= minComposerY && r.width() > 40 && r.height() > 16) {
+                bestMatch = node;
+                bestTop = r.top;
+            }
+        }
+        int childCount = node.getChildCount();
+        for (int i = 0; i < childCount; i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            if (child != null) {
+                AccessibilityNodeInfo sub = findTelegramComposerRecursive(child, minComposerY);
+                if (sub != null) {
+                    Rect sr = new Rect();
+                    sub.getBoundsInScreen(sr);
+                    if (bestMatch == null || sr.top > bestTop) {
+                        safeRecycleIfNotRoot(bestMatch, node);
+                        bestMatch = sub;
+                        bestTop = sr.top;
+                    } else if (sub != child) {
+                        safeRecycle(sub);
+                    }
+                }
+                if (bestMatch != child) {
+                    safeRecycle(child);
+                }
+            }
+        }
+        return bestMatch;
+    }
+
+    @Nullable
+    private AccessibilityNodeInfo findTelegramSearchInput(AccessibilityNodeInfo root) {
+        if (root == null) return null;
+        int[] size = getRealScreenSize();
+        int maxTopY = (int) (size[1] * 0.24f);
+        return findTelegramSearchInputRecursive(root, maxTopY);
+    }
+
+    @Nullable
+    private AccessibilityNodeInfo findTelegramSearchInputRecursive(AccessibilityNodeInfo node, int maxTopY) {
+        if (node == null) return null;
+        if (node.isVisibleToUser() && node.isEditable() && node.isEnabled()) {
+            Rect r = new Rect();
+            node.getBoundsInScreen(r);
+            if (r.top <= maxTopY || isTelegramSearchField(node)) {
+                return node;
+            }
+        }
+        int childCount = node.getChildCount();
+        for (int i = 0; i < childCount; i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            if (child != null) {
+                AccessibilityNodeInfo match = findTelegramSearchInputRecursive(child, maxTopY);
+                if (match != null) {
+                    if (match != child) safeRecycle(child);
+                    return match;
+                }
+                safeRecycle(child);
+            }
+        }
+        return null;
+    }
+
+    private boolean isTelegramNonSendComposerAction(@Nullable AccessibilityNodeInfo node) {
+        if (node == null) return false;
+        String shortId = extractShortId(node.getViewIdResourceName()).toLowerCase(Locale.ROOT);
+        if (shortId.contains("emoji") || shortId.contains("sticker") || shortId.contains("gif")
+            || shortId.contains("attach") || shortId.contains("bot") || shortId.contains("gift")
+            || shortId.contains("schedule") || shortId.contains("command") || shortId.contains("timer")
+            || shortId.contains("mic") || shortId.contains("voice") || shortId.contains("video")) {
+            return true;
+        }
+        String desc = node.getContentDescription() != null
+            ? node.getContentDescription().toString().trim().toLowerCase(Locale.ROOT)
+            : "";
+        return desc.contains("emoji")
+            || desc.contains("sticker")
+            || desc.contains("attach")
+            || desc.contains("media")
+            || desc.contains("bot command")
+            || desc.contains("gift")
+            || desc.contains("scheduled")
+            || desc.contains("silent")
+            || desc.contains("clear");
+    }
+
+    @Nullable
+    private AccessibilityNodeInfo findTelegramSendByLabelOrId(
+        AccessibilityNodeInfo node,
+        @Nullable Rect entryRect,
+        int screenHeight
+    ) {
+        if (node == null) return null;
+        if (node.isVisibleToUser() && node.isEnabled() && !node.isEditable()
+            && !isVoiceOrMediaActionNode(node) && !isTelegramNonSendComposerAction(node)) {
+            Rect r = new Rect();
+            node.getBoundsInScreen(r);
+            if (isAlignedWithComposer(r, entryRect, screenHeight)) {
+                CharSequence desc = node.getContentDescription();
+                if (desc != null) {
+                    String d = desc.toString().trim().toLowerCase(Locale.ROOT);
+                    if ("send".equals(d)
+                        || "send message".equals(d)
+                        || "bhejein".equals(d)
+                        || "भेजें".equals(d)
+                        || "পাঠান".equals(d)
+                        || "enviar".equals(d)
+                        || "envoyer".equals(d)
+                        || "senden".equals(d)
+                        || "kirim".equals(d)
+                        || "إرسال".equals(d)
+                        || "بھیجیں".equals(d)
+                        || "पाठवा".equals(d)
+                        || "அனுப்பு".equals(d)
+                        || "పంపు".equals(d)
+                        || (d.startsWith("send") && !d.contains("voice") && !d.contains("video") && !d.contains("audio"))) {
+                        return node;
+                    }
+                }
+                String resId = node.getViewIdResourceName();
+                if (resId != null) {
+                    String lowerId = resId.toLowerCase(Locale.ROOT);
+                    if (lowerId.endsWith(":id/send") || lowerId.endsWith(":id/send_button") || lowerId.endsWith(":id/btn_send")) {
+                        return node;
+                    }
+                }
+            }
+        }
+        int childCount = node.getChildCount();
+        for (int i = 0; i < childCount; i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            if (child != null) {
+                AccessibilityNodeInfo match = findTelegramSendByLabelOrId(child, entryRect, screenHeight);
+                if (match != null) {
+                    if (match != child) safeRecycle(child);
+                    return match;
+                }
+                safeRecycle(child);
+            }
+        }
+        return null;
+    }
+
+    @Nullable
+    private AccessibilityNodeInfo findTelegramRightAlignedSendFallback(
+        AccessibilityNodeInfo node,
+        Rect entryRect,
+        int screenWidth,
+        int screenHeight
+    ) {
+        if (node == null) return null;
+        if (node.isVisibleToUser() && node.isEnabled() && !node.isEditable() && node.isClickable()
+            && !isVoiceOrMediaActionNode(node) && !isTelegramNonSendComposerAction(node)) {
+            Rect r = new Rect();
+            node.getBoundsInScreen(r);
+            int maxHeight = Math.max(entryRect.height() * 2 + 24, (int) (screenHeight * 0.12f));
+            if (isAlignedWithComposer(r, entryRect, screenHeight)
+                && r.left >= entryRect.right - 28
+                && r.right >= (int) (screenWidth * 0.78f)
+                && r.width() <= (int) (screenWidth * 0.25f)
+                && r.height() <= maxHeight) {
+                return node;
+            }
+        }
+        int childCount = node.getChildCount();
+        for (int i = 0; i < childCount; i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            if (child != null) {
+                AccessibilityNodeInfo match = findTelegramRightAlignedSendFallback(child, entryRect, screenWidth, screenHeight);
+                if (match != null) {
+                    if (match != child) safeRecycle(child);
+                    return match;
+                }
+                safeRecycle(child);
+            }
+        }
+        return null;
+    }
+
+    private boolean clickTelegramSendButtonVerified(
+        AccessibilityNodeInfo root,
+        String pkg,
+        @Nullable AccessibilityNodeInfo preFoundEntry
+    ) {
+        AccessibilityNodeInfo entryBox = preFoundEntry;
+        boolean ownsEntry = false;
+        if (entryBox == null) {
+            entryBox = findTelegramComposerEntry(root, pkg);
+            ownsEntry = (entryBox != null);
+        }
+        if (entryBox == null) {
+            return false;
+        }
+        try {
+            // HARD INVARIANT: Composer must contain real non-hint text before Send is clicked
+            if (isEditableNodeEffectivelyEmpty(entryBox)) {
+                return false;
+            }
+            Rect entryRect = new Rect();
+            entryBox.getBoundsInScreen(entryRect);
+            int[] size = getRealScreenSize();
+            int sw = size[0];
+            int sh = size[1];
+
+            // Pass 1: Explicit Telegram / Telegram X Send contentDescription or ID
+            AccessibilityNodeInfo sendBtn = findTelegramSendByLabelOrId(root, entryRect, sh);
+            if (sendBtn != null) {
+                try {
+                    Rect r = new Rect();
+                    sendBtn.getBoundsInScreen(r);
+                    if (!isVoiceOrMediaActionNode(sendBtn) && !isTelegramNonSendComposerAction(sendBtn)) {
+                        if (sendBtn.isClickable() && sendBtn.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                            return true;
+                        }
+                        if (performClickOnNodeOrParent(sendBtn)) {
+                            return true;
+                        }
+                        if (r.width() > 10 && r.height() > 10) {
+                            return dispatchTapGesture(r.centerX(), r.centerY(), 55L);
+                        }
+                    }
+                } finally {
+                    safeRecycleIfNotRoot(sendBtn, root);
+                }
+            }
+
+            // Pass 2: Unlabeled right-aligned send icon directly beside non-empty Telegram composer
+            AccessibilityNodeInfo rightBtn = findTelegramRightAlignedSendFallback(root, entryRect, sw, sh);
+            if (rightBtn != null) {
+                try {
+                    Rect r = new Rect();
+                    rightBtn.getBoundsInScreen(r);
+                    if (rightBtn.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                        return true;
+                    }
+                    if (performClickOnNodeOrParent(rightBtn)) {
+                        return true;
+                    }
+                    if (r.width() > 10 && r.height() > 10) {
+                        return dispatchTapGesture(r.centerX(), r.centerY(), 55L);
+                    }
+                } finally {
+                    safeRecycleIfNotRoot(rightBtn, root);
+                }
+            }
+            return false;
+        } finally {
+            if (ownsEntry) {
+                safeRecycleIfNotRoot(entryBox, root);
+            }
+        }
+    }
+
+    private ActionOutcome clickTelegramSendButtonOutcome(AccessibilityNodeInfo root, String pkg) {
+        AccessibilityNodeInfo entryBox = findTelegramComposerEntry(root, pkg);
+        if (entryBox == null) {
+            return new ActionOutcome(false, "Telegram chat message box is not visible on screen yet.");
+        }
+        try {
+            if (getEffectiveEditableText(entryBox).isEmpty()) {
+                return new ActionOutcome(
+                    false,
+                    "Telegram message box is empty — blocked clicking Send so voice/video recording is not triggered. Type the reply first."
+                );
+            }
+            if (clickTelegramSendButtonVerified(root, pkg, entryBox)) {
+                return new ActionOutcome(true, "Clicked verified Telegram Send button.");
+            }
+            return new ActionOutcome(false, "Telegram Send button could not be activated yet.");
+        } finally {
+            safeRecycleIfNotRoot(entryBox, root);
+        }
+    }
+
+    private boolean isTelegramChatHeaderMatching(AccessibilityNodeInfo root, String needleRaw) {
+        String needle = needleRaw.toLowerCase(Locale.ROOT).replaceAll("^@+", "").trim();
+        if (needle.isEmpty()) return true;
+        int[] size = getRealScreenSize();
+        int maxHeaderY = (int) (size[1] * 0.18f);
+        return treeRegionContainsKeyword(root, new String[]{needle}, 0, maxHeaderY);
+    }
+
+    private boolean treeRegionContainsKeyword(
+        AccessibilityNodeInfo node,
+        String[] keywords,
+        int minTop,
+        int maxBottom
+    ) {
+        if (node == null) return false;
+        if (node.isVisibleToUser()) {
+            Rect r = new Rect();
+            node.getBoundsInScreen(r);
+            if (r.top >= minTop && r.bottom <= maxBottom) {
+                String txt = node.getText() != null ? node.getText().toString().trim().toLowerCase(Locale.ROOT) : "";
+                String desc = node.getContentDescription() != null
+                    ? node.getContentDescription().toString().trim().toLowerCase(Locale.ROOT)
+                    : "";
+                for (String kw : keywords) {
+                    if (!kw.isEmpty() && (txt.contains(kw) || desc.contains(kw))) {
+                        return true;
+                    }
+                }
+            }
+        }
+        int childCount = node.getChildCount();
+        for (int i = 0; i < childCount; i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            if (child != null) {
+                boolean found = treeRegionContainsKeyword(child, keywords, minTop, maxBottom);
+                safeRecycle(child);
+                if (found) return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isTelegramSectionHeader(@Nullable String lower) {
+        if (lower == null || lower.isEmpty()) return true;
+        return lower.equals("chats and contacts")
+            || lower.equals("global search")
+            || lower.equals("recent")
+            || lower.equals("contacts")
+            || lower.equals("messages")
+            || lower.equals("search")
+            || lower.equals("clear all")
+            || lower.equals("show more");
+    }
+
+    @Nullable
+    private AccessibilityNodeInfo findTelegramSearchResultRow(
+        AccessibilityNodeInfo root,
+        String needleLower,
+        int sw,
+        int sh
+    ) {
+        if (root == null) return null;
+        int minTop = (int) (sh * 0.16f);
+        int maxBottom = (int) (sh * 0.88f);
+        BestMatch match = new BestMatch();
+        findTelegramSearchResultRecursive(root, needleLower, sw, minTop, maxBottom, match, 0);
+        return match.node;
+    }
+
+    private void findTelegramSearchResultRecursive(
+        AccessibilityNodeInfo node,
+        String needleLower,
+        int sw,
+        int minTop,
+        int maxBottom,
+        BestMatch best,
+        int depth
+    ) {
+        if (node == null || depth > 22) return;
+        if (node.isVisibleToUser() && !node.isEditable()) {
+            Rect r = new Rect();
+            node.getBoundsInScreen(r);
+            if (r.top >= minTop && r.bottom <= maxBottom && r.height() >= 40 && r.width() >= (int) (sw * 0.35f)) {
+                String txt = node.getText() != null ? node.getText().toString().trim() : "";
+                String desc = node.getContentDescription() != null ? node.getContentDescription().toString().trim() : "";
+                String combined = (!txt.isEmpty() ? txt : desc).trim();
+                String lower = combined.toLowerCase(Locale.ROOT);
+                if (!lower.isEmpty() && !isTelegramSectionHeader(lower) && !lower.equals(needleLower + " ")) {
+                    int score = 0;
+                    if (!needleLower.isEmpty()) {
+                        if (lower.equals(needleLower) || lower.startsWith(needleLower + ",") || lower.startsWith(needleLower + "\n")) {
+                            score = 120;
+                        } else if (lower.contains(needleLower) || needleLower.contains(lower)) {
+                            score = 90;
+                        }
+                    }
+                    if (score == 0 && (node.isClickable() || r.height() >= 75)) {
+                        // Top chat/search result candidate under search bar
+                        score = Math.max(10, 45 - (r.top / 40));
+                    }
+                    if (score > best.score) {
+                        best.score = score;
+                        best.node = node;
+                        best.bounds = r;
+                        best.label = combined;
+                    }
+                }
+            }
+        }
+        int childCount = node.getChildCount();
+        for (int i = 0; i < childCount; i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            if (child != null) {
+                findTelegramSearchResultRecursive(child, needleLower, sw, minTop, maxBottom, best, depth + 1);
+                if (best.node != child) {
+                    safeRecycle(child);
+                }
+            }
+        }
+    }
+
+    private boolean clickTelegramRowSafely(AccessibilityNodeInfo row) {
+        if (row == null) return false;
+        if (performClickOnNodeOrParent(row)) return true;
+        Rect r = new Rect();
+        row.getBoundsInScreen(r);
+        if (r.width() > 24 && r.height() > 20) {
+            return dispatchTapGesture(r.left + r.width() * 0.55f, r.centerY(), 55L);
+        }
+        return false;
+    }
+
+    private boolean tryEnterChatFromTelegramProfile(AccessibilityNodeInfo root) {
+        AccessibilityNodeInfo msgBtn = findNodeByExactOrDesc(root, new String[]{
+            "send message", "message", "start messaging", "chat", "संदेश", "मैसेज", "মেসেজ"
+        });
+        if (msgBtn != null) {
+            try {
+                if (!msgBtn.isEditable() && msgBtn.isVisibleToUser() && performClickOnNodeOrParent(msgBtn)) {
+                    return true;
+                }
+            } finally {
+                safeRecycleIfNotRoot(msgBtn, root);
+            }
+        }
+        return false;
+    }
+
+    private boolean tryAdvanceTelegramFlow() {
+        AccessibilityNodeInfo root = getRootInActiveWindow();
+        if (root == null) return false;
+        try {
+            CharSequence rootPkg = root.getPackageName();
+            if (rootPkg == null) return false;
+            String pkg = rootPkg.toString();
+            if (!isTelegramPackage(pkg)) return false;
+
+            long now = System.currentTimeMillis();
+            int[] screenSize = getRealScreenSize();
+            int sw = screenSize[0];
+            int sh = screenSize[1];
+
+            // Stage 1: In-app contact/chat search when recipient name was given
+            if (telegramSearchStage == 1 && !telegramFallbackContact.isEmpty()) {
+                AccessibilityNodeInfo searchEdit = findTelegramSearchInput(root);
+                if (searchEdit != null) {
+                    try {
+                        if (setTextOnNodeWithFallback(searchEdit, telegramFallbackContact)) {
+                            telegramSearchStage = 2;
+                            telegramLastStepAtMs = now;
+                        }
+                    } finally {
+                        safeRecycleIfNotRoot(searchEdit, root);
+                    }
+                    return false;
+                }
+
+                // If currently already inside an open Telegram chat:
+                AccessibilityNodeInfo openComposer = findTelegramComposerEntry(root, pkg);
+                boolean insideChat = openComposer != null;
+                safeRecycleIfNotRoot(openComposer, root);
+
+                if (insideChat) {
+                    if (isTelegramChatHeaderMatching(root, telegramFallbackContact)) {
+                        telegramSearchStage = 3;
+                        telegramLastStepAtMs = now;
+                        return false;
+                    }
+                    if ((now - telegramLastStepAtMs) >= 620L) {
+                        telegramLastStepAtMs = now;
+                        AccessibilityNodeInfo backBtn = findNodeByExactOrDesc(root, new String[]{
+                            "go back", "back", "navigate up"
+                        });
+                        boolean backedOut = false;
+                        if (backBtn != null) {
+                            try {
+                                backedOut = performClickOnNodeOrParent(backBtn);
+                            } finally {
+                                safeRecycleIfNotRoot(backBtn, root);
+                            }
+                        }
+                        if (!backedOut) {
+                            performGlobalAction(GLOBAL_ACTION_BACK);
+                        }
+                    }
+                    return false;
+                }
+
+                AccessibilityNodeInfo searchBtn = findSearchTriggerNode(root);
+                if (searchBtn != null) {
+                    try {
+                        if ((now - telegramLastStepAtMs) >= 420L && performClickOnNodeOrParent(searchBtn)) {
+                            telegramLastStepAtMs = now;
+                        }
+                    } finally {
+                        safeRecycleIfNotRoot(searchBtn, root);
+                    }
+                }
+                return false;
+            }
+
+            // Stage 2: Pick matching chat/contact from Telegram search results
+            if (telegramSearchStage == 2 && !telegramFallbackContact.isEmpty()) {
+                if ((now - telegramLastStepAtMs) < 520L) {
+                    return false;
+                }
+                String needle = telegramFallbackContact.toLowerCase(Locale.ROOT).replaceAll("^@+", "").trim();
+                AccessibilityNodeInfo row = findTelegramSearchResultRow(root, needle, sw, sh);
+                if (row != null) {
+                    try {
+                        if (clickTelegramRowSafely(row)) {
+                            telegramSearchStage = 3;
+                            telegramLastStepAtMs = now;
+                        }
+                    } finally {
+                        safeRecycleIfNotRoot(row, root);
+                    }
+                }
+                return false;
+            }
+
+            // Stage 0 / Stage 3: Locate chat composer
+            AccessibilityNodeInfo entryBox = findTelegramComposerEntry(root, pkg);
+            if (entryBox == null) {
+                if ((now - telegramLastStepAtMs) >= 480L && tryEnterChatFromTelegramProfile(root)) {
+                    telegramLastStepAtMs = now;
+                    return false;
+                }
+                if (telegramSearchStage == 3 && !telegramFallbackContact.isEmpty() && (now - telegramLastStepAtMs) >= 1150L) {
+                    AccessibilityNodeInfo retryRow = findTelegramSearchResultRow(
+                        root,
+                        telegramFallbackContact.toLowerCase(Locale.ROOT).replaceAll("^@+", "").trim(),
+                        sw,
+                        sh
+                    );
+                    if (retryRow != null) {
+                        try {
+                            if (clickTelegramRowSafely(retryRow)) {
+                                telegramLastStepAtMs = now;
+                            }
+                        } finally {
+                            safeRecycleIfNotRoot(retryRow, root);
+                        }
+                    }
+                }
+                return false;
+            }
+
+            try {
+                String realText = getEffectiveEditableText(entryBox);
+                if (telegramSendClickedAtMs > 0L) {
+                    if (realText.isEmpty()) {
+                        return true;
+                    }
+                    if ((now - telegramSendClickedAtMs) < 950L) {
+                        return false;
+                    }
+                    if (telegramSendAttemptCount >= 3) {
+                        return false;
+                    }
+                    telegramSendClickedAtMs = 0L;
+                }
+
+                if (realText.isEmpty()) {
+                    if (telegramExpectedMessage.isEmpty()) {
+                        return false;
+                    }
+                    if (telegramTypedAtMs > 0L && (now - telegramTypedAtMs) < 380L) {
+                        return false;
+                    }
+                    if (telegramTypeAttemptCount >= 6) {
+                        return false;
+                    }
+                    int attempt = telegramTypeAttemptCount++;
+                    telegramTypedAtMs = now;
+
+                    if (attempt == 0) {
+                        setTextViaActionOnly(entryBox, telegramExpectedMessage);
+                    } else if (attempt == 1) {
+                        Rect er = new Rect();
+                        entryBox.getBoundsInScreen(er);
+                        if (er.width() > 12 && er.height() > 12) {
+                            dispatchTapGesture(er.centerX(), er.centerY(), 55L);
+                        } else {
+                            entryBox.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+                        }
+                    } else if (attempt == 2) {
+                        setTextViaActionOnly(entryBox, telegramExpectedMessage);
+                    } else if (attempt == 3) {
+                        pasteTextIntoNode(entryBox, telegramExpectedMessage);
+                    } else if (attempt == 4) {
+                        Rect er = new Rect();
+                        entryBox.getBoundsInScreen(er);
+                        if (er.width() > 12 && er.height() > 12) {
+                            dispatchTapGesture(er.centerX(), er.centerY(), 55L);
+                        }
+                    } else {
+                        pasteTextIntoNode(entryBox, telegramExpectedMessage);
+                    }
+                    return false;
+                }
+
+                if (telegramTypedAtMs > 0L && (now - telegramTypedAtMs) < 260L) {
+                    return false;
+                }
+                if (clickTelegramSendButtonVerified(root, pkg, entryBox)) {
+                    telegramSendClickedAtMs = now;
+                    telegramSendAttemptCount++;
+                    return false;
+                }
+                return false;
+            } finally {
+                safeRecycleIfNotRoot(entryBox, root);
+            }
+        } catch (Exception ignored) {
+            return false;
+        } finally {
+            safeRecycle(root);
+        }
+    }
+
+    /**
+     * Replies synchronously inside the currently open Telegram Android chat (MUST run off main thread).
+     */
+    public ActionOutcome sendTelegramInOpenChat(String message) {
+        if (message == null || message.trim().isEmpty()) {
+            return new ActionOutcome(false, "Please provide the reply text for Telegram.");
+        }
+        String cleanMsg = message.trim();
+        for (int attempt = 0; attempt < 3; attempt++) {
+            AccessibilityNodeInfo root = getRootInActiveWindow();
+            if (root == null) {
+                sleepQuietly(220L);
+                continue;
+            }
+            try {
+                String pkg = root.getPackageName() != null ? root.getPackageName().toString() : "";
+                if (!isTelegramPackage(pkg)) {
+                    return new ActionOutcome(false, "Telegram chat is not currently active on screen.");
+                }
+                AccessibilityNodeInfo entry = findTelegramComposerEntry(root, pkg);
+                if (entry == null) {
+                    sleepQuietly(260L);
+                    continue;
+                }
+                boolean typedOk;
+                try {
+                    typedOk = setTextOnNodeWithFallback(entry, cleanMsg);
+                } finally {
+                    safeRecycleIfNotRoot(entry, root);
+                }
+                if (!typedOk) {
+                    sleepQuietly(200L);
+                    continue;
+                }
+
+                sleepQuietly(300L);
+                for (int sendTry = 0; sendTry < 3; sendTry++) {
+                    AccessibilityNodeInfo freshRoot = getRootInActiveWindow();
+                    if (freshRoot != null) {
+                        try {
+                            String freshPkg = freshRoot.getPackageName() != null ? freshRoot.getPackageName().toString() : pkg;
+                            if (isTelegramPackage(freshPkg)) {
+                                AccessibilityNodeInfo freshEntry = findTelegramComposerEntry(freshRoot, freshPkg);
+                                if (freshEntry != null) {
+                                    try {
+                                        if (isEditableNodeEffectivelyEmpty(freshEntry)) {
+                                            pasteTextIntoNode(freshEntry, cleanMsg);
+                                            sleepQuietly(240L);
+                                        } else if (clickTelegramSendButtonVerified(freshRoot, freshPkg, freshEntry)) {
+                                            sleepQuietly(220L);
+                                            return new ActionOutcome(true, "Sent Telegram reply: \"" + cleanMsg + "\"");
+                                        }
+                                    } finally {
+                                        safeRecycleIfNotRoot(freshEntry, freshRoot);
+                                    }
+                                }
+                            }
+                        } finally {
+                            safeRecycle(freshRoot);
+                        }
+                    }
+                    sleepQuietly(240L);
+                }
+            } finally {
+                safeRecycle(root);
+            }
+        }
+        return new ActionOutcome(false, "Could not locate or activate the Telegram Send button inside the open chat.");
+    }
+
+    /**
+     * Replies hands-free to an active Telegram notification in the Android Notification Shade.
+     * Supports inline RemoteInput reply AND automatic tap-to-open-chat fallback (MUST run off main thread).
+     */
+    public ActionOutcome replyToTelegramNotification(@Nullable String senderFilter, String message) {
+        if (message == null || message.trim().isEmpty()) {
+            return new ActionOutcome(false, "Please provide the reply text for the Telegram notification.");
+        }
+        String cleanMsg = message.trim();
+        String senderLower = senderFilter != null ? senderFilter.trim().replaceAll("^@+", "").toLowerCase(Locale.ROOT) : "";
+
+        if (!performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)) {
+            return new ActionOutcome(false, "Could not open the Android Notification Shade.");
+        }
+        sleepQuietly(760L);
+
+        int[] screenSize = getRealScreenSize();
+        int sw = screenSize[0];
+        int sh = screenSize[1];
+
+        for (int pass = 0; pass < 2; pass++) {
+            List<AccessibilityNodeInfo> roots = collectInteractiveRoots();
+            AccessibilityNodeInfo bestCard = null;
+            try {
+                bestCard = findTelegramNotificationCardInRoots(roots, senderLower, sw, sh);
+                if (bestCard == null) {
+                    break;
+                }
+
+                // If grouped notification contains multiple senders, narrow to the tightest child row matching senderFilter
+                AccessibilityNodeInfo actionScope = bestCard;
+                boolean ownsScope = false;
+                if (!senderLower.isEmpty()) {
+                    AccessibilityNodeInfo narrowed = findTightestSenderSubCard(bestCard, senderLower, sw);
+                    if (narrowed != null && narrowed != bestCard) {
+                        actionScope = narrowed;
+                        ownsScope = true;
+                    }
+                }
+
+                try {
+                    // Step A: Look for inline "Reply" button inside this Telegram notification card
+                    AccessibilityNodeInfo replyBtn = findNotificationActionButton(actionScope, new String[]{
+                        "reply", "उत्तर दें", "উত্তর দিন"
+                    });
+                    if (replyBtn != null) {
+                        boolean clickedReply = performClickOnNodeOrParent(replyBtn);
+                        safeRecycleIfNotRoot(replyBtn, actionScope);
+                        if (clickedReply) {
+                            if (ownsScope) {
+                                safeRecycleIfNotRoot(actionScope, bestCard);
+                                ownsScope = false;
+                            }
+                            safeRecycleIfNotRoot(bestCard, null);
+                            bestCard = null;
+                            recycleNodeList(roots, null, null);
+                            roots.clear();
+                            sleepQuietly(480L);
+
+                            List<AccessibilityNodeInfo> replyRoots = collectInteractiveRoots();
+                            try {
+                                AccessibilityNodeInfo remoteInput = findNotificationRemoteInputField(replyRoots);
+                                if (remoteInput != null) {
+                                    Rect riRect = new Rect();
+                                    remoteInput.getBoundsInScreen(riRect);
+                                    boolean typed = setTextOnNodeWithFallback(remoteInput, cleanMsg);
+                                    safeRecycle(remoteInput);
+                                    if (typed) {
+                                        sleepQuietly(260L);
+                                        List<AccessibilityNodeInfo> sendRoots = collectInteractiveRoots();
+                                        try {
+                                            AccessibilityNodeInfo sendBtn = findNotificationReplySendButton(sendRoots, riRect, sw, sh);
+                                            if (sendBtn != null) {
+                                                Rect sbRect = new Rect();
+                                                sendBtn.getBoundsInScreen(sbRect);
+                                                boolean sent = performClickOnNodeOrParent(sendBtn)
+                                                    || (sbRect.width() > 8 && dispatchBlockingTap(sbRect.centerX(), sbRect.centerY(), 55L));
+                                                safeRecycle(sendBtn);
+                                                if (sent) {
+                                                    sleepQuietly(260L);
+                                                    performGlobalAction(GLOBAL_ACTION_BACK);
+                                                    String targetNote = !senderLower.isEmpty() ? " to " + senderFilter.trim() : "";
+                                                    return new ActionOutcome(true, "Replied on Telegram notification" + targetNote + ": \"" + cleanMsg + "\"");
+                                                }
+                                            }
+                                        } finally {
+                                            recycleNodeList(sendRoots, null, null);
+                                        }
+                                    }
+                                }
+                            } finally {
+                                recycleNodeList(replyRoots, null, null);
+                            }
+                        }
+                    }
+
+                    // Step B: If collapsed notification doesn't show "Reply" yet, expand it once
+                    if (pass == 0) {
+                        AccessibilityNodeInfo expandBtn = findNotificationExpandButton(actionScope);
+                        if (expandBtn == null && ownsScope) {
+                            expandBtn = findNotificationExpandButton(bestCard);
+                        }
+                        if (expandBtn != null) {
+                            boolean expanded = performClickOnNodeOrParent(expandBtn);
+                            safeRecycle(expandBtn);
+                            if (expanded) {
+                                sleepQuietly(420L);
+                                continue;
+                            }
+                        }
+                    }
+
+                    // Step C: Fallback — arm Telegram auto-send and tap notification card to open that chat directly
+                    armTelegramAutoSendInternal(cleanMsg, "");
+                    Rect cardRect = new Rect();
+                    actionScope.getBoundsInScreen(cardRect);
+                    boolean tappedCard = performClickOnNodeOrParent(actionScope)
+                        || (cardRect.width() > 30 && cardRect.height() > 24 && dispatchBlockingTap(cardRect.centerX(), cardRect.centerY(), 60L));
+                    if (tappedCard) {
+                        if (ownsScope) {
+                            safeRecycleIfNotRoot(actionScope, bestCard);
+                            ownsScope = false;
+                        }
+                        safeRecycleIfNotRoot(bestCard, null);
+                        bestCard = null;
+                        recycleNodeList(roots, null, null);
+                        roots.clear();
+                        if (waitForPackageForeground(TELEGRAM_PACKAGES, 4500L)) {
+                            sleepQuietly(480L);
+                            ActionOutcome openOutcome = sendTelegramInOpenChat(cleanMsg);
+                            if (openOutcome.success) {
+                                telegramAutoSendArmed = false;
+                                return new ActionOutcome(true, "Opened Telegram notification chat and sent reply: \"" + cleanMsg + "\"");
+                            }
+                            return new ActionOutcome(true, "Opened Telegram notification chat and sending reply automatically.");
+                        }
+                    }
+                    break;
+                } finally {
+                    if (ownsScope) {
+                        safeRecycleIfNotRoot(actionScope, bestCard);
+                    }
+                }
+            } finally {
+                if (bestCard != null && !roots.contains(bestCard)) {
+                    safeRecycle(bestCard);
+                }
+                recycleNodeList(roots, null, null);
+            }
+        }
+
+        performGlobalAction(GLOBAL_ACTION_BACK);
+        if (!senderLower.isEmpty()) {
+            return new ActionOutcome(false, "No active Telegram notification from \"" + senderFilter.trim() + "\" found.");
+        }
+        return new ActionOutcome(false, "No active Telegram notification found in the notification shade.");
+    }
+
+    @Nullable
+    private AccessibilityNodeInfo findTightestSenderSubCard(
+        AccessibilityNodeInfo parent,
+        String senderLower,
+        int sw
+    ) {
+        if (parent == null || senderLower.isEmpty()) return null;
+        int childCount = parent.getChildCount();
+        for (int i = 0; i < childCount; i++) {
+            AccessibilityNodeInfo child = parent.getChild(i);
+            if (child != null) {
+                if (child.isVisibleToUser()) {
+                    Rect r = new Rect();
+                    child.getBoundsInScreen(r);
+                    if (r.width() >= (int) (sw * 0.45f) && r.height() >= 56
+                        && treeContainsAnyKeyword(child, new String[]{senderLower})) {
+                        AccessibilityNodeInfo deeper = findTightestSenderSubCard(child, senderLower, sw);
+                        if (deeper != null) {
+                            if (deeper != child) safeRecycle(child);
+                            return deeper;
+                        }
+                        if (findNotificationActionButton(child, new String[]{"reply", "उत्तर दें", "উত্তর দিন"}) != null
+                            || child.isClickable()) {
+                            return child;
+                        }
+                    }
+                }
+                safeRecycle(child);
+            }
+        }
+        return null;
+    }
+
+    @Nullable
+    private AccessibilityNodeInfo findTelegramNotificationCardInRoots(
+        List<AccessibilityNodeInfo> roots,
+        String senderLower,
+        int sw,
+        int sh
+    ) {
+        AccessibilityNodeInfo anyTelegramCard = null;
+        for (AccessibilityNodeInfo root : roots) {
+            if (root == null) continue;
+            String rootPkg = root.getPackageName() != null ? root.getPackageName().toString().toLowerCase(Locale.ROOT) : "";
+            if (!rootPkg.isEmpty() && !rootPkg.contains("systemui") && !rootPkg.contains("notification") && !rootPkg.contains("android")) {
+                continue;
+            }
+            List<AccessibilityNodeInfo> matches = new ArrayList<>();
+            collectTelegramNotificationCandidates(root, sw, sh, matches, 0);
+            for (AccessibilityNodeInfo card : matches) {
+                if (!senderLower.isEmpty()) {
+                    if (treeContainsAnyKeyword(card, new String[]{senderLower})) {
+                        for (AccessibilityNodeInfo other : matches) {
+                            if (other != card) safeRecycleIfNotRoot(other, root);
+                        }
+                        if (anyTelegramCard != null) {
+                            safeRecycle(anyTelegramCard);
+                        }
+                        return card;
+                    }
+                    safeRecycleIfNotRoot(card, root);
+                } else if (anyTelegramCard == null) {
+                    anyTelegramCard = card;
+                } else {
+                    safeRecycleIfNotRoot(card, root);
+                }
+            }
+        }
+        if (!senderLower.isEmpty() && anyTelegramCard != null) {
+            safeRecycle(anyTelegramCard);
+            return null;
+        }
+        return anyTelegramCard;
+    }
+
+    private void collectTelegramNotificationCandidates(
+        AccessibilityNodeInfo node,
+        int sw,
+        int sh,
+        List<AccessibilityNodeInfo> out,
+        int depth
+    ) {
+        if (node == null || depth > 14) return;
+        if (node.isVisibleToUser()) {
+            Rect r = new Rect();
+            node.getBoundsInScreen(r);
+            boolean reasonableCardSize = r.width() >= (int) (sw * 0.55f)
+                && r.height() >= 68
+                && r.height() <= (int) (sh * 0.65f);
+            if (reasonableCardSize) {
+                String resId = extractShortId(node.getViewIdResourceName()).toLowerCase(Locale.ROOT);
+                String ownDesc = node.getContentDescription() != null ? node.getContentDescription().toString().toLowerCase(Locale.ROOT) : "";
+                boolean isRowContainer = resId.contains("notification") || resId.contains("expandable") || ownDesc.contains("telegram") || node.isClickable();
+                if (isRowContainer && hasTelegramAppMarkerShallow(node, 0) && !treeContainsAnyKeyword(node, new String[]{"clear all"})) {
+                    out.add(node);
+                    return;
+                }
+            }
+        }
+        int childCount = node.getChildCount();
+        for (int i = 0; i < childCount; i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            if (child != null) {
+                int before = out.size();
+                collectTelegramNotificationCandidates(child, sw, sh, out, depth + 1);
+                if (out.size() == before || out.get(out.size() - 1) != child) {
+                    safeRecycle(child);
+                }
+            }
+        }
+    }
+
+    private boolean hasTelegramAppMarkerShallow(AccessibilityNodeInfo node, int depth) {
+        if (node == null || depth > 5) return false;
+        if (node.isVisibleToUser()) {
+            String txt = node.getText() != null ? node.getText().toString().trim().toLowerCase(Locale.ROOT) : "";
+            String desc = node.getContentDescription() != null ? node.getContentDescription().toString().trim().toLowerCase(Locale.ROOT) : "";
+            if (txt.equals("telegram") || txt.equals("telegram x") || txt.equals("plus messenger")
+                || desc.contains("telegram")) {
+                return true;
+            }
+        }
+        int childCount = Math.min(node.getChildCount(), 10);
+        for (int i = 0; i < childCount; i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            if (child != null) {
+                boolean hit = hasTelegramAppMarkerShallow(child, depth + 1);
+                safeRecycle(child);
+                if (hit) return true;
+            }
+        }
+        return false;
+    }
+
+    @Nullable
+    private AccessibilityNodeInfo findNotificationActionButton(AccessibilityNodeInfo node, String[] labels) {
+        if (node == null) return null;
+        if (node.isVisibleToUser() && node.isEnabled() && !node.isEditable()) {
+            String txt = node.getText() != null ? node.getText().toString().trim().toLowerCase(Locale.ROOT) : "";
+            String desc = node.getContentDescription() != null ? node.getContentDescription().toString().trim().toLowerCase(Locale.ROOT) : "";
+            for (String lbl : labels) {
+                if (txt.equals(lbl) || desc.equals(lbl) || txt.startsWith(lbl + " ") || desc.startsWith(lbl + " ")) {
+                    return node;
+                }
+            }
+        }
+        int childCount = node.getChildCount();
+        for (int i = 0; i < childCount; i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            if (child != null) {
+                AccessibilityNodeInfo match = findNotificationActionButton(child, labels);
+                if (match != null) {
+                    if (match != child) safeRecycle(child);
+                    return match;
+                }
+                safeRecycle(child);
+            }
+        }
+        return null;
+    }
+
+    @Nullable
+    private AccessibilityNodeInfo findNotificationExpandButton(AccessibilityNodeInfo node) {
+        if (node == null) return null;
+        if (node.isVisibleToUser() && node.isEnabled() && !node.isEditable()) {
+            String resId = extractShortId(node.getViewIdResourceName()).toLowerCase(Locale.ROOT);
+            String desc = node.getContentDescription() != null ? node.getContentDescription().toString().trim().toLowerCase(Locale.ROOT) : "";
+            if ((resId.contains("expand_button") || desc.equals("expand") || desc.contains("expand notification"))
+                && !desc.contains("collapse")) {
+                return node;
+            }
+        }
+        int childCount = node.getChildCount();
+        for (int i = 0; i < childCount; i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            if (child != null) {
+                AccessibilityNodeInfo match = findNotificationExpandButton(child);
+                if (match != null) {
+                    if (match != child) safeRecycle(child);
+                    return match;
+                }
+                safeRecycle(child);
+            }
+        }
+        return null;
+    }
+
+    @Nullable
+    private AccessibilityNodeInfo findNotificationRemoteInputField(List<AccessibilityNodeInfo> roots) {
+        for (AccessibilityNodeInfo root : roots) {
+            if (root == null) continue;
+            String pkg = root.getPackageName() != null ? root.getPackageName().toString().toLowerCase(Locale.ROOT) : "";
+            if (!pkg.isEmpty() && !pkg.contains("systemui") && !pkg.contains("notification") && !pkg.contains("android")) {
+                continue;
+            }
+            AccessibilityNodeInfo edit = findFirstEditableNode(root);
+            if (edit != null) {
+                return edit;
+            }
+        }
+        return null;
+    }
+
+    @Nullable
+    private AccessibilityNodeInfo findNotificationReplySendButton(
+        List<AccessibilityNodeInfo> roots,
+        Rect remoteInputRect,
+        int sw,
+        int sh
+    ) {
+        for (AccessibilityNodeInfo root : roots) {
+            if (root == null) continue;
+            String pkg = root.getPackageName() != null ? root.getPackageName().toString().toLowerCase(Locale.ROOT) : "";
+            if (!pkg.isEmpty() && !pkg.contains("systemui") && !pkg.contains("notification") && !pkg.contains("android")) {
+                continue;
+            }
+            AccessibilityNodeInfo match = findNotificationReplySendRecursive(root, remoteInputRect, sw, sh);
+            if (match != null) {
+                return match;
+            }
+        }
+        return null;
+    }
+
+    @Nullable
+    private AccessibilityNodeInfo findNotificationReplySendRecursive(
+        AccessibilityNodeInfo node,
+        Rect remoteInputRect,
+        int sw,
+        int sh
+    ) {
+        if (node == null) return null;
+        if (node.isVisibleToUser() && node.isEnabled() && !node.isEditable() && !isVoiceOrMediaActionNode(node)) {
+            Rect r = new Rect();
+            node.getBoundsInScreen(r);
+            int maxDy = Math.max(remoteInputRect.height() * 2 + 24, (int) (sh * 0.12f));
+            if (Math.abs(r.centerY() - remoteInputRect.centerY()) <= maxDy) {
+                String resId = extractShortId(node.getViewIdResourceName()).toLowerCase(Locale.ROOT);
+                String desc = node.getContentDescription() != null ? node.getContentDescription().toString().trim().toLowerCase(Locale.ROOT) : "";
+                String txt = node.getText() != null ? node.getText().toString().trim().toLowerCase(Locale.ROOT) : "";
+                if (resId.contains("remote_input_send")
+                    || resId.equals("send")
+                    || desc.equals("send")
+                    || desc.equals("send reply")
+                    || txt.equals("send")) {
+                    return node;
+                }
+            }
+        }
+        int childCount = node.getChildCount();
+        for (int i = 0; i < childCount; i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            if (child != null) {
+                AccessibilityNodeInfo match = findNotificationReplySendRecursive(child, remoteInputRect, sw, sh);
+                if (match != null) {
+                    if (match != child) safeRecycle(child);
+                    return match;
+                }
+                safeRecycle(child);
+            }
+        }
+        return null;
+    }
+
+    // =========================================================================
     // YouTube Ad-Aware First Video Auto-Play (No Blind Coordinate Taps!)
     // =========================================================================
 
@@ -2689,9 +4004,11 @@ private long screenshotStartedAtMs = 0L;
 
         String pkg = root.getPackageName() != null ? root.getPackageName().toString() : "";
         boolean isWhatsApp = isWhatsAppPackage(pkg);
+        boolean isTelegram = isTelegramPackage(pkg);
         String hintLower = targetFieldHint != null ? targetFieldHint.trim().toLowerCase(Locale.ROOT) : "";
         boolean explicitlySearching = hintLower.contains("search");
         boolean typedIntoWhatsAppComposer = false;
+        boolean typedIntoTelegramComposer = false;
         boolean typed = false;
 
         try {
@@ -2699,6 +4016,9 @@ private long screenshotStartedAtMs = 0L;
             if (isWhatsApp && !explicitlySearching) {
                 // Inside WhatsApp chat, prioritize the genuine chat composer (:id/entry) so replies never miss
                 target = findWhatsAppComposerEntry(root, pkg);
+            } else if (isTelegram && !explicitlySearching) {
+                // Inside Telegram chat, prioritize bottom composer (never top Search field)
+                target = findTelegramComposerEntry(root, pkg);
             }
             if (target == null && !hintLower.isEmpty()) {
                 target = findMatchingEditableNode(root, hintLower);
@@ -2720,6 +4040,7 @@ private long screenshotStartedAtMs = 0L;
 
             try {
                 typedIntoWhatsAppComposer = isWhatsAppChatComposer(target, pkg);
+                typedIntoTelegramComposer = isTelegramChatComposer(target, pkg);
                 typed = setTextOnNodeWithFallback(target, text);
             } finally {
                 safeRecycleIfNotRoot(target, root);
@@ -2773,6 +4094,44 @@ private long screenshotStartedAtMs = 0L;
             return new ActionOutcome(
                 true,
                 "Typed \"" + text + "\" in WhatsApp, but Send button did not appear yet (voice-note button protected)."
+            );
+        }
+
+        if (typedIntoTelegramComposer) {
+            if (offMainThread) {
+                sleepQuietly(280L); // Allow Telegram to finish swapping Mic/Video-note -> Send button
+            }
+            for (int attempt = 0; attempt < 3; attempt++) {
+                AccessibilityNodeInfo freshRoot = getRootInActiveWindow();
+                if (freshRoot != null) {
+                    try {
+                        String freshPkg = freshRoot.getPackageName() != null ? freshRoot.getPackageName().toString() : pkg;
+                        if (isTelegramPackage(freshPkg)) {
+                            AccessibilityNodeInfo freshEntry = findTelegramComposerEntry(freshRoot, freshPkg);
+                            if (freshEntry != null) {
+                                try {
+                                    if (isEditableNodeEffectivelyEmpty(freshEntry) && attempt == 0) {
+                                        pasteTextIntoNode(freshEntry, text);
+                                    } else if (!isEditableNodeEffectivelyEmpty(freshEntry)) {
+                                        if (clickTelegramSendButtonVerified(freshRoot, freshPkg, freshEntry)) {
+                                            return new ActionOutcome(true, "Typed and sent Telegram message: \"" + text + "\"");
+                                        }
+                                    }
+                                } finally {
+                                    safeRecycleIfNotRoot(freshEntry, freshRoot);
+                                }
+                            }
+                        }
+                    } finally {
+                        safeRecycle(freshRoot);
+                    }
+                }
+                if (!offMainThread) break;
+                sleepQuietly(260L);
+            }
+            return new ActionOutcome(
+                true,
+                "Typed \"" + text + "\" in Telegram, but Send button did not appear yet (voice/video button protected)."
             );
         }
 
@@ -2889,12 +4248,22 @@ private long screenshotStartedAtMs = 0L;
             String pkg = root.getPackageName() != null ? root.getPackageName().toString() : "";
             AccessibilityNodeInfo focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
             try {
-                // Inside WhatsApp chat composer, Enter adds a newline by default — tap verified Send instead!
+                // Inside WhatsApp or Telegram chat composer, Enter inserts a newline by default — tap verified Send instead!
                 if (isWhatsAppPackage(pkg) && (isWhatsAppChatComposer(focused, pkg) || !isWhatsAppSearchField(focused))) {
                     AccessibilityNodeInfo entry = findWhatsAppComposerEntry(root, pkg);
                     if (entry != null) {
                         try {
                             return clickWhatsAppSendButtonVerified(root, pkg, entry);
+                        } finally {
+                            safeRecycleIfNotRoot(entry, root);
+                        }
+                    }
+                }
+                if (isTelegramPackage(pkg) && (isTelegramChatComposer(focused, pkg) || !isTelegramSearchField(focused))) {
+                    AccessibilityNodeInfo entry = findTelegramComposerEntry(root, pkg);
+                    if (entry != null) {
+                        try {
+                            return clickTelegramSendButtonVerified(root, pkg, entry);
                         } finally {
                             safeRecycleIfNotRoot(entry, root);
                         }
@@ -4784,12 +6153,18 @@ private long screenshotStartedAtMs = 0L;
         if (isWhatsAppPackage(pkg) && isWhatsAppChatComposer(focused, pkg)) {
             return clickWhatsAppSendButtonVerified(root, pkg, focused);
         }
-        if (focused != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        if (isTelegramPackage(pkg) && isTelegramChatComposer(focused, pkg)) {
+            return clickTelegramSendButtonVerified(root, pkg, focused);
+        }
+        if (focused != null
+            && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+            && !isWhatsAppPackage(pkg)
+            && (!isTelegramPackage(pkg) || isTelegramSearchField(focused))) {
             if (focused.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.getId())) {
                 return true;
             }
         }
-        String[] submitKeywords = new String[]{"search", "send", "go", "submit", "done"};
+        String[] submitKeywords = new String[]{"send", "search", "go", "submit", "done"};
         for (String kw : submitKeywords) {
             AccessibilityNodeInfo btn = findNodeByExactOrDesc(root, new String[]{kw});
             if (btn != null) {
@@ -4986,6 +6361,7 @@ private long screenshotStartedAtMs = 0L;
     public boolean onUnbind(android.content.Intent intent) {
         whatsAppAutoSendArmed = false;
         whatsAppCallMode = "";
+        telegramAutoSendArmed = false;
         youTubeAutoPlayArmed = false;
         instagramAutoSendArmed = false;
         stopAccessibilityScreenStream();
@@ -5000,6 +6376,7 @@ private long screenshotStartedAtMs = 0L;
     public void onDestroy() {
         whatsAppAutoSendArmed = false;
         whatsAppCallMode = "";
+        telegramAutoSendArmed = false;
         youTubeAutoPlayArmed = false;
         instagramAutoSendArmed = false;
         stopAccessibilityScreenStream();

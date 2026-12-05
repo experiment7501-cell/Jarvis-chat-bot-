@@ -256,6 +256,77 @@ def win32_hotkey(keys: list[str]) -> bool:
     return True
 
 
+def win32_force_foreground(hwnd: int) -> bool:
+    """Reliably restores and focuses a target Win32 window even from a background HTTP server thread."""
+    if not IS_WINDOWS or not hwnd:
+        return False
+    user32 = ctypes.windll.user32
+    kernel32 = ctypes.windll.kernel32
+    fg_tid = 0
+    target_tid = 0
+    cur_tid = kernel32.GetCurrentThreadId()
+    attached_fg = False
+    attached_target = False
+    try:
+        try:
+            user32.AllowSetForegroundWindow(-1)  # ASFW_ANY
+        except Exception:
+            pass
+        if user32.IsIconic(hwnd):
+            user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+        else:
+            user32.ShowWindow(hwnd, 5)  # SW_SHOW
+        fg_hwnd = user32.GetForegroundWindow()
+        if int(fg_hwnd) == int(hwnd):
+            user32.BringWindowToTop(hwnd)
+            return True
+        if fg_hwnd:
+            fg_tid = user32.GetWindowThreadProcessId(fg_hwnd, None)
+        target_tid = user32.GetWindowThreadProcessId(hwnd, None)
+        if fg_tid and fg_tid != cur_tid:
+            attached_fg = bool(user32.AttachThreadInput(cur_tid, fg_tid, True))
+        if target_tid and target_tid != cur_tid and target_tid != fg_tid:
+            attached_target = bool(user32.AttachThreadInput(cur_tid, target_tid, True))
+        user32.BringWindowToTop(hwnd)
+        user32.SetForegroundWindow(hwnd)
+        try:
+            user32.SetActiveWindow(hwnd)
+        except Exception:
+            pass
+        return int(user32.GetForegroundWindow()) == int(hwnd)
+    except Exception:
+        return False
+    finally:
+        if attached_target and target_tid:
+            try:
+                user32.AttachThreadInput(cur_tid, target_tid, False)
+            except Exception:
+                pass
+        if attached_fg and fg_tid:
+            try:
+                user32.AttachThreadInput(cur_tid, fg_tid, False)
+            except Exception:
+                pass
+
+
+def _click_screen_point(x: int, y: int) -> None:
+    sw, sh = get_screen_size()
+    cx = max(2, min(sw - 3, int(x)))
+    cy = max(2, min(sh - 3, int(y)))
+    if pyautogui is not None:
+        pyautogui.moveTo(cx, cy, duration=0.05)
+        pyautogui.click(cx, cy)
+        return
+    if IS_WINDOWS:
+        user32 = ctypes.windll.user32
+        user32.SetCursorPos(cx, cy)
+        time.sleep(0.03)
+        user32.mouse_event(0x0002, 0, 0, 0, 0)
+        user32.mouse_event(0x0004, 0, 0, 0, 0)
+        return
+    raise RuntimeError("Install pyautogui (pip install pyautogui) for mouse click automation on this OS.")
+
+
 def win32_set_volume_percent(level: int) -> str:
     level = max(0, min(100, int(level)))
     try:
@@ -822,9 +893,7 @@ def control_pc_window(operation: str, title: str = "") -> tuple[str, dict]:
                 matched_title = match["title"]
 
         if cmd in ("focus", "activate", "bring_to_front"):
-            if user32.IsIconic(target_hwnd):
-                user32.ShowWindow(target_hwnd, 9)  # SW_RESTORE
-            user32.SetForegroundWindow(target_hwnd)
+            win32_force_foreground(target_hwnd)
             return f"Focused window '{matched_title or 'active window'}'.", {"title": matched_title}
         elif cmd == "minimize":
             user32.ShowWindow(target_hwnd, 6)  # SW_MINIMIZE
@@ -840,13 +909,13 @@ def control_pc_window(operation: str, title: str = "") -> tuple[str, dict]:
             return "Toggled Windows desktop (Win+D).", {}
         elif cmd == "snap_left":
             if matched_title:
-                user32.SetForegroundWindow(target_hwnd)
+                win32_force_foreground(target_hwnd)
                 time.sleep(0.08)
             win32_hotkey(["win", "left"])
             return "Snapped window to left half.", {"title": matched_title}
         elif cmd == "snap_right":
             if matched_title:
-                user32.SetForegroundWindow(target_hwnd)
+                win32_force_foreground(target_hwnd)
                 time.sleep(0.08)
             win32_hotkey(["win", "right"])
             return "Snapped window to right half.", {"title": matched_title}
@@ -1046,6 +1115,201 @@ def get_or_set_clipboard(operation: str, text: str = "") -> tuple[str, dict]:
             val = res.stdout or ""
             return f"Read macOS clipboard ({len(val)} chars).", {"clipboard": val}
         raise RuntimeError("Install pyperclip (pip install pyperclip) for clipboard read.")
+
+
+def paste_unicode_text(text: str, press_enter: bool = False) -> None:
+    """Pastes Unicode/Hinglish/multiline text via clipboard while preserving the prior clipboard."""
+    prev_clip = None
+    try:
+        _, prev_data = get_or_set_clipboard("get")
+        prev_clip = prev_data.get("clipboard")
+    except Exception:
+        prev_clip = None
+
+    get_or_set_clipboard("set", text)
+    time.sleep(0.06)
+    if pyautogui is not None:
+        pyautogui.hotkey("command" if IS_MAC else "ctrl", "v")
+        if press_enter:
+            time.sleep(0.08)
+            pyautogui.press("enter")
+    elif IS_WINDOWS:
+        win32_hotkey(["ctrl", "v"])
+        if press_enter:
+            time.sleep(0.08)
+            win32_press_vk(0x0D)
+    else:
+        raise RuntimeError("Install pyautogui (pip install pyautogui) to type text on this OS.")
+
+    if prev_clip is not None:
+        time.sleep(0.14)
+        try:
+            get_or_set_clipboard("set", prev_clip)
+        except Exception:
+            pass
+
+
+_TELEGRAM_BROWSER_TOKENS = ("chrome", "microsoft edge", "edge", "firefox", "brave", "opera", "safari")
+_TELEGRAM_NON_CLIENT_TOKENS = ("visual studio code", "cursor", "jarvis", ".py", ".ts", ".java", "powershell", "command prompt")
+
+
+def _score_telegram_window(win: dict) -> int:
+    title = (win.get("title") or "").strip().lower()
+    if "telegram" not in title:
+        return 0
+    if any(tok in title for tok in _TELEGRAM_NON_CLIENT_TOKENS):
+        return 0
+    if title == "telegram" or title == "telegram desktop" or title.startswith("telegram ("):
+        return 4
+    is_browser = any(b in title for b in _TELEGRAM_BROWSER_TOKENS)
+    if not is_browser and (title.endswith("– telegram") or title.endswith("- telegram") or "telegram desktop" in title):
+        return 3
+    if is_browser and ("telegram" in title):
+        return 2
+    return 1 if not is_browser else 0
+
+
+def _find_telegram_window() -> dict | None:
+    best: dict | None = None
+    best_score = 0
+    for w in list_visible_windows():
+        score = _score_telegram_window(w)
+        if score <= 0:
+            continue
+        effective = score * 10 + (1 if w.get("active") else 0)
+        if effective > best_score:
+            best_score = effective
+            best = w
+    return best
+
+
+def _launch_or_restore_pc_telegram() -> None:
+    if IS_WINDOWS:
+        candidates = [
+            os.path.expandvars(r"%AppData%\Telegram Desktop\Telegram.exe"),
+            os.path.expandvars(r"%LocalAppData%\Telegram Desktop\Telegram.exe"),
+            os.path.expandvars(r"%ProgramFiles%\Telegram Desktop\Telegram.exe"),
+        ]
+        for exe_path in candidates:
+            if exe_path and os.path.isfile(exe_path):
+                try:
+                    subprocess.Popen([exe_path])
+                    return
+                except Exception:
+                    pass
+    launch_pc_app("telegram")
+
+
+def _focus_telegram_window(win: dict) -> dict:
+    if IS_WINDOWS and "hwnd" in win:
+        win32_force_foreground(int(win["hwnd"]))
+        time.sleep(0.18)
+        refreshed = _find_telegram_window()
+        if refreshed:
+            return refreshed
+        return win
+    if gw is not None:
+        try:
+            title_lower = (win.get("title") or "").lower()
+            matches = [w for w in gw.getAllWindows() if (w.title or "").strip().lower() == title_lower]
+            if matches:
+                try:
+                    matches[0].restore()
+                except Exception:
+                    pass
+                try:
+                    matches[0].activate()
+                except Exception:
+                    pass
+                time.sleep(0.18)
+                refreshed = _find_telegram_window()
+                if refreshed:
+                    return refreshed
+        except Exception:
+            pass
+    return win
+
+
+def send_pc_telegram_message(params: dict) -> tuple[str, dict]:
+    message = str(params.get("message") or params.get("text") or params.get("reply") or "").strip()
+    if not message:
+        raise ValueError("Missing message text for send_telegram.")
+
+    recipient = str(
+        params.get("recipient")
+        or params.get("contact")
+        or params.get("contactName")
+        or params.get("contact_name")
+        or params.get("username")
+        or ""
+    ).strip()
+
+    win = _find_telegram_window()
+    if win is None:
+        _launch_or_restore_pc_telegram()
+        deadline = time.monotonic() + 5.0
+        while time.monotonic() < deadline:
+            time.sleep(0.25)
+            win = _find_telegram_window()
+            if win is not None:
+                break
+
+    if win is None:
+        raise RuntimeError(
+            "Telegram Desktop window could not be found on PC. Open Telegram Desktop or Telegram Web on your PC first."
+        )
+
+    win = _focus_telegram_window(win)
+    title_lower = (win.get("title") or "").lower()
+    is_web_client = any(b in title_lower for b in _TELEGRAM_BROWSER_TOKENS)
+
+    clean_recipient = recipient.lstrip("@").strip()
+    already_in_recipient_chat = bool(
+        clean_recipient and clean_recipient.lower() in title_lower and not title_lower.startswith("telegram")
+    )
+
+    if recipient and not already_in_recipient_chat:
+        if is_web_client:
+            # Click Telegram Web top-left Search field safely (avoid Chrome Ctrl+K address bar shortcut)
+            search_x = int(win["x"] + win["width"] * 0.14)
+            search_y = int(win["y"] + min(155, max(105, int(win["height"] * 0.14))))
+            _click_screen_point(search_x, search_y)
+            time.sleep(0.16)
+            if pyautogui is not None:
+                pyautogui.hotkey("command" if IS_MAC else "ctrl", "a")
+            elif IS_WINDOWS:
+                win32_hotkey(["ctrl", "a"])
+            time.sleep(0.05)
+        else:
+            if pyautogui is not None:
+                pyautogui.hotkey("command" if IS_MAC else "ctrl", "k")
+            elif IS_WINDOWS:
+                win32_hotkey(["ctrl", "k"])
+            time.sleep(0.24)
+
+        paste_unicode_text(recipient, press_enter=False)
+        time.sleep(0.65)
+        if pyautogui is not None:
+            pyautogui.press("enter")
+        elif IS_WINDOWS:
+            win32_press_vk(0x0D)
+        time.sleep(0.32)
+
+    # Focus the active chat message composer safely without pressing Escape (which closes Telegram Desktop chats)
+    # and stay left of the far-right mic/send icon
+    composer_x = int(win["x"] + win["width"] * 0.60)
+    composer_y = int(win["y"] + win["height"] - max(28, min(46, int(win["height"] * 0.045))))
+    _click_screen_point(composer_x, composer_y)
+    time.sleep(0.14)
+
+    paste_unicode_text(message, press_enter=True)
+    target_label = recipient if recipient else win.get("title", "Telegram")
+    return f"Sent Telegram message to {target_label} on PC.", {
+        "recipient": recipient,
+        "windowTitle": win.get("title", ""),
+        "sent": True,
+        "isWebClient": is_web_client,
+    }
 
 
 def resolve_user_path(raw_path: str) -> Path:
@@ -1451,42 +1715,18 @@ def dispatch_bridge_action(action: str, params: dict) -> tuple[str, dict, str | 
         if not text:
             raise ValueError("Missing text to type.")
 
-        # Preserve existing clipboard when using clipboard-paste for Unicode/Hinglish text
         if pyautogui is not None and all(32 <= ord(c) < 127 for c in text) and len(text) <= 80:
             pyautogui.write(text, interval=0.012)
             if press_enter:
                 pyautogui.press("enter")
             return f"Typed {len(text)} character(s) on PC.", {}, None
 
-        prev_clip = None
-        try:
-            _, prev_data = get_or_set_clipboard("get")
-            prev_clip = prev_data.get("clipboard")
-        except Exception:
-            prev_clip = None
-
-        get_or_set_clipboard("set", text)
-        time.sleep(0.04)
-        if pyautogui is not None:
-            pyautogui.hotkey("command" if IS_MAC else "ctrl", "v")
-            if press_enter:
-                time.sleep(0.04)
-                pyautogui.press("enter")
-        elif IS_WINDOWS:
-            win32_hotkey(["ctrl", "v"])
-            if press_enter:
-                time.sleep(0.04)
-                win32_press_vk(0x0D)
-        else:
-            raise RuntimeError("Install pyautogui (pip install pyautogui) to type text on this OS.")
-
-        if prev_clip is not None:
-            time.sleep(0.08)
-            try:
-                get_or_set_clipboard("set", prev_clip)
-            except Exception:
-                pass
+        paste_unicode_text(text, press_enter=press_enter)
         return f"Typed {len(text)} character(s) into active PC window.", {}, None
+
+    elif action == "send_telegram":
+        msg, data = send_pc_telegram_message(params)
+        return msg, data, None
 
     elif action == "press_hotkey":
         raw_keys = params.get("keys") or []
@@ -1703,6 +1943,19 @@ MCP_TOOLS = [
         "description": "Read PC CPU, RAM, disk, uptime, battery, resolution, and active window telemetry.",
         "inputSchema": {"type": "object", "properties": {}},
     },
+    {
+        "name": "send_telegram",
+        "description": "Focus Telegram Desktop or Telegram Web on PC, optionally open a recipient via search, and paste & send a Telegram message immediately.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "message": {"type": "string"},
+                "recipient": {"type": "string"},
+                "mode": {"type": "string"},
+            },
+            "required": ["message"],
+        },
+    },
 ]
 
 
@@ -1764,6 +2017,7 @@ def get_bridge_capabilities() -> dict:
         "brightnessControl": bool(sbc or IS_WINDOWS or IS_MAC),
         "clipboard": bool(pyperclip or IS_WINDOWS or IS_MAC),
         "systemStats": bool(psutil is not None),
+        "telegramMessaging": True,
         "mcp": True,
     }
 

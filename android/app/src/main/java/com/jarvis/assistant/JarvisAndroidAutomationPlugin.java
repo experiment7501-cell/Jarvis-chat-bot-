@@ -140,6 +140,8 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
         KNOWN_PACKAGES.put("whatsapp", "com.whatsapp");
         KNOWN_PACKAGES.put("whatsapp business", "com.whatsapp.w4b");
         KNOWN_PACKAGES.put("telegram", "org.telegram.messenger");
+        KNOWN_PACKAGES.put("telegram x", "org.thunderdog.challegram");
+        KNOWN_PACKAGES.put("plus messenger", "org.telegram.plus");
         KNOWN_PACKAGES.put("instagram", "com.instagram.android");
         KNOWN_PACKAGES.put("facebook", "com.facebook.katana");
         KNOWN_PACKAGES.put("messenger", "com.facebook.orca");
@@ -2488,6 +2490,226 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
             resolveFailure(call, "Instagram is not installed on your Android device.");
         } catch (Exception e) {
             resolveFailure(call, "Instagram launch failed: " + e.getMessage());
+        }
+    }
+
+    @javax.annotation.Nullable
+    private String findInstalledTelegramPackage(PackageManager pm) {
+        String[] pkgs = new String[]{
+            "org.telegram.messenger",
+            "org.telegram.messenger.web",
+            "org.thunderdog.challegram",
+            "org.telegram.plus"
+        };
+        for (String pkg : pkgs) {
+            try {
+                if (pm.getLaunchIntentForPackage(pkg) != null) {
+                    return pkg;
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        return null;
+    }
+
+    @PluginMethod
+    public void sendTelegram(PluginCall call) {
+        String rawRecipient = call.getString("recipient", "").trim();
+        String cleanRecipient = rawRecipient.replaceAll("^@+", "").trim();
+        String text = call.getString("text", "").trim();
+        String rawMode = call.getString("mode", "auto");
+        String mode = rawMode != null ? rawMode.trim().toLowerCase(Locale.ROOT) : "auto";
+        Boolean autoSend = call.getBoolean("autoSend", true);
+
+        if (text.isEmpty()) {
+            resolveFailure(call, "Please provide the reply message to send on Telegram.");
+            return;
+        }
+
+        Context ctx = getContext();
+        PackageManager pm = ctx.getPackageManager();
+        String telegramPkg = findInstalledTelegramPackage(pm);
+        JarvisAccessibilityService acc = JarvisAccessibilityService.getInstance();
+
+        // Mode 1: Notification Reply (explicit notification mode OR hands-free reply when outside Telegram with no recipient)
+        boolean explicitNotificationMode = "notification".equals(mode);
+        boolean openChatAlreadyActive = JarvisAccessibilityService.isTelegramChatCurrentlyOpen();
+
+        if (explicitNotificationMode) {
+            if (acc == null) {
+                JSObject ret = new JSObject();
+                ret.put("success", false);
+                ret.put("requiresAccessibility", true);
+                ret.put("message", "Enable JARVIS Screen Control in Android Accessibility settings to reply to Telegram notifications hands-free.");
+                call.resolve(ret);
+                return;
+            }
+            bgExecutor.execute(() -> {
+                try {
+                    JarvisAccessibilityService.ActionOutcome outcome = acc.replyToTelegramNotification(cleanRecipient, text);
+                    JSObject ret = new JSObject();
+                    ret.put("success", outcome.success);
+                    ret.put("message", outcome.message);
+                    call.resolve(ret);
+                } catch (Exception e) {
+                    resolveFailure(call, "Telegram notification reply failed: " + e.getMessage());
+                }
+            });
+            return;
+        }
+
+        // Mode 2: Reply directly inside the currently open Telegram chat
+        boolean matchesActiveChat = openChatAlreadyActive
+            && (cleanRecipient.isEmpty() || JarvisAccessibilityService.isTelegramChatOpenForRecipient(cleanRecipient));
+
+        if ("open_chat".equals(mode) || (Boolean.TRUE.equals(autoSend) && matchesActiveChat)) {
+            if (acc == null) {
+                JSObject ret = new JSObject();
+                ret.put("success", false);
+                ret.put("requiresAccessibility", true);
+                ret.put("message", "Enable JARVIS Screen Control in Android Accessibility settings so JARVIS can type and send inside the open Telegram chat.");
+                call.resolve(ret);
+                return;
+            }
+            if (!openChatAlreadyActive) {
+                resolveFailure(call, "No open Telegram chat detected on screen right now.");
+                return;
+            }
+            bgExecutor.execute(() -> {
+                try {
+                    JarvisAccessibilityService.ActionOutcome outcome = acc.sendTelegramInOpenChat(text);
+                    JSObject ret = new JSObject();
+                    ret.put("success", outcome.success);
+                    ret.put("message", outcome.message);
+                    call.resolve(ret);
+                } catch (Exception e) {
+                    resolveFailure(call, "Telegram open-chat reply failed: " + e.getMessage());
+                }
+            });
+            return;
+        }
+
+        // Mode 3: No recipient & not currently inside Telegram -> check Notification Shade hands-free first, then paused open chat
+        if (cleanRecipient.isEmpty()) {
+            if (acc == null) {
+                JSObject ret = new JSObject();
+                ret.put("success", false);
+                ret.put("requiresAccessibility", true);
+                ret.put("message", "Enable JARVIS Screen Control in Android Accessibility settings so JARVIS can reply to Telegram notifications or open chats hands-free.");
+                call.resolve(ret);
+                return;
+            }
+            bgExecutor.execute(() -> {
+                try {
+                    JarvisAccessibilityService.ActionOutcome notifOutcome = acc.replyToTelegramNotification("", text);
+                    if (notifOutcome.success) {
+                        JSObject ret = new JSObject();
+                        ret.put("success", true);
+                        ret.put("message", notifOutcome.message);
+                        call.resolve(ret);
+                        return;
+                    }
+                    // No Telegram notification found: if Telegram is installed, bring it to front and check if a chat is open
+                    if (telegramPkg != null) {
+                        Intent launchTg = pm.getLaunchIntentForPackage(telegramPkg);
+                        if (launchTg != null) {
+                            launchTg.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                            ctx.startActivity(launchTg);
+                            try {
+                                Thread.sleep(850L);
+                            } catch (InterruptedException ie) {
+                                Thread.currentThread().interrupt();
+                            }
+                            if (JarvisAccessibilityService.isTelegramChatCurrentlyOpen()) {
+                                JarvisAccessibilityService.ActionOutcome chatOutcome = acc.sendTelegramInOpenChat(text);
+                                JSObject ret = new JSObject();
+                                ret.put("success", chatOutcome.success);
+                                ret.put("message", chatOutcome.message);
+                                call.resolve(ret);
+                                return;
+                            }
+                        }
+                    }
+                    resolveFailure(
+                        call,
+                        telegramPkg == null
+                            ? "Telegram is not installed on your Android device."
+                            : "No active Telegram notification or open Telegram chat found. Tell me who to message on Telegram."
+                    );
+                } catch (Exception e) {
+                    resolveFailure(call, "Telegram reply failed: " + e.getMessage());
+                }
+            });
+            return;
+        }
+
+        // Mode 4: Specific recipient (@username, phone number, or contact/chat name)
+        if (telegramPkg == null) {
+            resolveFailure(call, "Telegram is not installed on your Android device.");
+            return;
+        }
+
+        try {
+            boolean explicitUsernameHandle = rawRecipient.startsWith("@")
+                || (!rawRecipient.contains(" ") && rawRecipient.contains("_") && rawRecipient.length() >= 4);
+            String phoneDigits = rawRecipient.replaceAll("[^\\d]", "");
+            boolean looksLikePhone = !rawRecipient.matches(".*[a-zA-Z].*") && phoneDigits.length() >= 7;
+
+            if (explicitUsernameHandle) {
+                boolean armed = Boolean.TRUE.equals(autoSend)
+                    && JarvisAccessibilityService.armTelegramAutoSend(text, "");
+                Uri tgUri = Uri.parse("tg://resolve?domain=" + Uri.encode(cleanRecipient));
+                Intent tgIntent = new Intent(Intent.ACTION_VIEW, tgUri);
+                tgIntent.setPackage(telegramPkg);
+                tgIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                if (tgIntent.resolveActivity(pm) != null) {
+                    ctx.startActivity(tgIntent);
+                    resolveSuccess(
+                        call,
+                        armed
+                            ? "Sending Telegram message automatically to @" + cleanRecipient
+                            : "Opened Telegram chat for @" + cleanRecipient
+                    );
+                    return;
+                }
+            } else if (looksLikePhone) {
+                boolean armed = Boolean.TRUE.equals(autoSend)
+                    && JarvisAccessibilityService.armTelegramAutoSend(text, "");
+                Uri phoneUri = Uri.parse("tg://resolve?phone=" + Uri.encode(phoneDigits));
+                Intent phoneIntent = new Intent(Intent.ACTION_VIEW, phoneUri);
+                phoneIntent.setPackage(telegramPkg);
+                phoneIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                if (phoneIntent.resolveActivity(pm) != null) {
+                    ctx.startActivity(phoneIntent);
+                    resolveSuccess(
+                        call,
+                        armed
+                            ? "Sending Telegram message automatically to +" + phoneDigits
+                            : "Opened Telegram chat for +" + phoneDigits
+                    );
+                    return;
+                }
+            }
+
+            // Launch Telegram and use Accessibility in-app search to open the contact/group chat & send
+            Intent launchTg = pm.getLaunchIntentForPackage(telegramPkg);
+            if (launchTg != null) {
+                boolean armed = Boolean.TRUE.equals(autoSend)
+                    && JarvisAccessibilityService.armTelegramAutoSend(text, cleanRecipient);
+                launchTg.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(launchTg);
+                resolveSuccess(
+                    call,
+                    armed
+                        ? "Searching \"" + cleanRecipient + "\" on Telegram and sending message automatically"
+                        : "Opened Telegram for " + cleanRecipient
+                );
+                return;
+            }
+
+            resolveFailure(call, "Telegram could not be launched on this Android device.");
+        } catch (Exception e) {
+            resolveFailure(call, "Telegram launch failed: " + e.getMessage());
         }
     }
 

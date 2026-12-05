@@ -90,7 +90,7 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "revision": "1d857da3195e5ad308c5ac2d0fdd5a8e"
   }, {
     "url": "index.html",
-    "revision": "94685476a7a68fea6adce84f7695026e"
+    "revision": "d4cf5a52f1d32d3e0c7f46b8cab4dcae"
   }, {
     "url": "icon.svg",
     "revision": "7ec90d59071d0af944f32975f9986810"
@@ -110,10 +110,10 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "url": "apple-touch-icon.png",
     "revision": "ea924cee90603e6d4a4a61331e39434e"
   }, {
-    "url": "assets/web-CiZ8AWKY.js",
+    "url": "assets/web-QdSxTHf9.js",
     "revision": null
   }, {
-    "url": "assets/web-CKO5vD_g.js",
+    "url": "assets/web-BIdUie9R.js",
     "revision": null
   }, {
     "url": "assets/vendor-motion-DNzNwbgK.js",
@@ -131,34 +131,34 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "url": "assets/vendor-firebase-WEcXRABl.js",
     "revision": null
   }, {
-    "url": "assets/pcBridgeScript-o7jDmTZf.js",
+    "url": "assets/pcBridgeScript-DgM6Ivww.js",
     "revision": null
   }, {
     "url": "assets/ort.wasm.bundle.min-DHez3PoD.js",
     "revision": null
   }, {
-    "url": "assets/index-CvoOv9nJ.js",
+    "url": "assets/index-UUjNuxRo.js",
     "revision": null
   }, {
-    "url": "assets/index-BmmuebIA.css",
+    "url": "assets/index-BTzT52Ke.css",
     "revision": null
   }, {
-    "url": "assets/googleContacts-BYQZLxxp.js",
+    "url": "assets/googleContacts-BHDw7HcD.js",
     "revision": null
   }, {
     "url": "assets/contactMatcher-DhgVuWuZ.js",
     "revision": null
   }, {
-    "url": "assets/SettingsSheetContent-BgaxrGaq.js",
+    "url": "assets/SettingsSheetContent-NBBBW3f8.js",
     "revision": null
   }, {
-    "url": "assets/LiveVoiceMode-ChUyfdMG.js",
+    "url": "assets/LiveVoiceMode-BONgFgsw.js",
     "revision": null
   }, {
-    "url": "assets/LiveVisionMode-CJ26x8u-.js",
+    "url": "assets/LiveVisionMode-RAwioZK1.js",
     "revision": null
   }, {
-    "url": "assets/GoogleContactsSheet-B66vTzx8.js",
+    "url": "assets/GoogleContactsSheet-BdUgSfho.js",
     "revision": null
   }, {
     "url": "assets/aistudio/Screenshot_20261204-155557_Chrome_7980e221.png",
