@@ -31,6 +31,7 @@ import androidx.annotation.Nullable;
 import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -2936,7 +2937,7 @@ private long screenshotStartedAtMs = 0L;
                 }
             }
         }
-        return result;
+        return Collections.unmodifiableList(result);
     }
 
     private static String buildTelegramPhoneticKey(String raw) {
@@ -3275,7 +3276,7 @@ private long screenshotStartedAtMs = 0L;
         int depth
     ) {
         if (node == null || depth > 22) return;
-        if (node.isVisibleToUser() && !node.isEditable()) {
+        if (depth > 0 && node.isVisibleToUser() && !node.isEditable()) {
             Rect r = new Rect();
             node.getBoundsInScreen(r);
             if (r.top >= minTop && r.bottom <= maxBottom && r.height() >= 42 && r.width() >= (int) (sw * 0.35f)) {
@@ -3373,15 +3374,18 @@ private long screenshotStartedAtMs = 0L;
             int[] screenSize = getRealScreenSize();
             int sw = screenSize[0];
             int sh = screenSize[1];
+            final List<String> activeCandidates = telegramCandidateNames;
 
             // Stage 1: First check active chat header & visible Telegram chats/contacts list, then fall back to Search
             if (telegramSearchStage == 1 && !telegramFallbackContact.isEmpty()) {
                 AccessibilityNodeInfo searchEdit = findTelegramSearchInput(root);
                 if (searchEdit != null) {
                     try {
-                        String queryToType = (!telegramCandidateNames.isEmpty()
-                            && telegramCandidateSearchIdx < telegramCandidateNames.size())
-                            ? telegramCandidateNames.get(telegramCandidateSearchIdx)
+                        int idx = telegramCandidateSearchIdx;
+                        String queryToType = (!activeCandidates.isEmpty()
+                            && idx >= 0
+                            && idx < activeCandidates.size())
+                            ? activeCandidates.get(idx)
                             : telegramFallbackContact;
                         if (setTextOnNodeWithFallback(searchEdit, queryToType)) {
                             telegramSearchStage = 2;
@@ -3399,7 +3403,7 @@ private long screenshotStartedAtMs = 0L;
                 safeRecycleIfNotRoot(openComposer, root);
 
                 if (insideChat) {
-                    if (isTelegramChatHeaderMatching(root, telegramFallbackContact, telegramCandidateNames)) {
+                    if (isTelegramChatHeaderMatching(root, telegramFallbackContact, activeCandidates)) {
                         telegramSearchStage = 3;
                         telegramLastStepAtMs = now;
                         return false;
@@ -3429,7 +3433,7 @@ private long screenshotStartedAtMs = 0L;
                 AccessibilityNodeInfo visibleRow = findVisibleTelegramChatOrContactRow(
                     root,
                     needle,
-                    telegramCandidateNames,
+                    activeCandidates,
                     sw,
                     sh
                 );
@@ -3465,15 +3469,17 @@ private long screenshotStartedAtMs = 0L;
                     return false;
                 }
                 String needle = telegramFallbackContact.toLowerCase(Locale.ROOT).replaceAll("^@+", "").trim();
+                int nextIdx = telegramCandidateSearchIdx + 1;
                 boolean hasMorePhoneticAliases =
-                    !telegramCandidateNames.isEmpty()
-                    && (telegramCandidateSearchIdx + 1) < Math.min(3, telegramCandidateNames.size());
+                    !activeCandidates.isEmpty()
+                    && nextIdx >= 0
+                    && nextIdx < Math.min(3, activeCandidates.size());
 
                 // First look for a confident phonetic/fuzzy match before allowing a blind top-row fallback
                 AccessibilityNodeInfo row = findTelegramSearchResultRow(
                     root,
                     needle,
-                    telegramCandidateNames,
+                    activeCandidates,
                     !hasMorePhoneticAliases && (now - telegramLastStepAtMs) >= 1250L,
                     sw,
                     sh
@@ -3495,8 +3501,8 @@ private long screenshotStartedAtMs = 0L;
                     AccessibilityNodeInfo searchEdit = findTelegramSearchInput(root);
                     if (searchEdit != null) {
                         try {
-                            telegramCandidateSearchIdx++;
-                            String altQuery = telegramCandidateNames.get(telegramCandidateSearchIdx);
+                            telegramCandidateSearchIdx = nextIdx;
+                            String altQuery = activeCandidates.get(nextIdx);
                             if (setTextOnNodeWithFallback(searchEdit, altQuery)) {
                                 telegramLastStepAtMs = now;
                             }
@@ -3519,7 +3525,7 @@ private long screenshotStartedAtMs = 0L;
                     AccessibilityNodeInfo retryRow = findTelegramSearchResultRow(
                         root,
                         telegramFallbackContact.toLowerCase(Locale.ROOT).replaceAll("^@+", "").trim(),
-                        telegramCandidateNames,
+                        activeCandidates,
                         true,
                         sw,
                         sh

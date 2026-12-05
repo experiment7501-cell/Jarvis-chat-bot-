@@ -158,6 +158,9 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "url": "assets/GoogleContactsSheet-D3dK7e8r.js",
     "revision": null
   }, {
+    "url": "assets/aistudio/Screenshot_20261205-163705_Chrome_72e3ec4d.png",
+    "revision": null
+  }, {
     "url": "assets/aistudio/Screenshot_20261205-120054_Chrome_b0d26bc6.png",
     "revision": null
   }, {
