@@ -265,12 +265,14 @@ private long screenshotStartedAtMs = 0L;
         "org.telegram.plus"
     };
 
-    // Armed Telegram auto-send state (open chat, tg://resolve profile/chat, or in-app search)
+    // Armed Telegram auto-send state (open chat, tg://resolve profile/chat, visible chat/contact list, or in-app search)
     private volatile boolean telegramAutoSendArmed = false;
     private volatile long telegramAutoSendExpiresAt = 0L;
     private volatile String telegramExpectedMessage = "";
     private volatile String telegramFallbackContact = "";
-    private volatile int telegramSearchStage = 0; // 0 = direct/open chat, 1 = need search click, 2 = pick result, 3 = chat opened
+    private volatile List<String> telegramCandidateNames = Collections.emptyList();
+    private volatile int telegramCandidateSearchIdx = 0;
+    private volatile int telegramSearchStage = 0; // 0 = direct/open chat, 1 = check visible list then search, 2 = pick result, 3 = chat opened
     private volatile int telegramTypeAttemptCount = 0;
     private volatile int telegramSendAttemptCount = 0;
     private volatile long telegramTypedAtMs = 0L;
@@ -391,11 +393,20 @@ private long screenshotStartedAtMs = 0L;
     }
 
     public static boolean armTelegramAutoSend(String expectedMessage, String fallbackContactName) {
+        return armTelegramAutoSend(expectedMessage, fallbackContactName, null);
+    }
+
+    public static boolean armTelegramAutoSend(
+        String expectedMessage,
+        String fallbackContactName,
+        @Nullable List<String> candidateNames
+    ) {
         JarvisAccessibilityService svc = instance;
         if (svc == null) return false;
         svc.armTelegramAutoSendInternal(
             expectedMessage != null ? expectedMessage : "",
-            fallbackContactName != null ? fallbackContactName : ""
+            fallbackContactName != null ? fallbackContactName : "",
+            candidateNames
         );
         return true;
     }
@@ -458,18 +469,28 @@ private long screenshotStartedAtMs = 0L;
     }
 
     private void armTelegramAutoSendInternal(String expectedMessage, String fallbackContactName) {
+        armTelegramAutoSendInternal(expectedMessage, fallbackContactName, null);
+    }
+
+    private void armTelegramAutoSendInternal(
+        String expectedMessage,
+        String fallbackContactName,
+        @Nullable List<String> candidateNames
+    ) {
         telegramAutoSendArmed = true;
         telegramExpectedMessage = expectedMessage.trim();
         telegramFallbackContact = fallbackContactName.trim();
+        telegramCandidateNames = buildJavaTelegramCandidates(telegramFallbackContact, candidateNames);
+        telegramCandidateSearchIdx = 0;
         telegramTypeAttemptCount = 0;
         telegramSendAttemptCount = 0;
         telegramTypedAtMs = 0L;
         telegramSendClickedAtMs = 0L;
         telegramLastStepAtMs = 0L;
         telegramSearchStage = telegramFallbackContact.isEmpty() ? 0 : 1;
-        telegramAutoSendExpiresAt = System.currentTimeMillis() + (telegramFallbackContact.isEmpty() ? 12000L : 18500L);
+        telegramAutoSendExpiresAt = System.currentTimeMillis() + (telegramFallbackContact.isEmpty() ? 12000L : 21000L);
         mainHandler.removeCallbacks(telegramSendPollRunnable);
-        mainHandler.postDelayed(telegramSendPollRunnable, telegramFallbackContact.isEmpty() ? 420L : 780L);
+        mainHandler.postDelayed(telegramSendPollRunnable, telegramFallbackContact.isEmpty() ? 420L : 720L);
     }
 
     @Override
@@ -1917,6 +1938,13 @@ private long screenshotStartedAtMs = 0L;
     }
 
     public static boolean isTelegramChatOpenForRecipient(@Nullable String recipient) {
+        return isTelegramChatOpenForRecipient(recipient, null);
+    }
+
+    public static boolean isTelegramChatOpenForRecipient(
+        @Nullable String recipient,
+        @Nullable List<String> candidateNames
+    ) {
         JarvisAccessibilityService svc = instance;
         if (svc == null) return false;
         AccessibilityNodeInfo root = svc.getRootInActiveWindow();
@@ -1931,7 +1959,8 @@ private long screenshotStartedAtMs = 0L;
             if (recipient == null || recipient.trim().isEmpty()) {
                 return true;
             }
-            return svc.isTelegramChatHeaderMatching(root, recipient.trim());
+            List<String> candidates = buildJavaTelegramCandidates(recipient.trim(), candidateNames);
+            return svc.isTelegramChatHeaderMatching(root, recipient.trim(), candidates);
         } catch (Exception ignored) {
             return false;
         } finally {
@@ -2867,12 +2896,242 @@ private long screenshotStartedAtMs = 0L;
         }
     }
 
+    private static List<String> buildJavaTelegramCandidates(
+        String rawName,
+        @Nullable List<String> extraCandidates
+    ) {
+        List<String> result = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        if (rawName != null && !rawName.trim().isEmpty()) {
+            String clean = rawName.trim().replaceAll("^@+", "").trim();
+            if (!clean.isEmpty()) {
+                seen.add(clean.toLowerCase(Locale.ROOT));
+                result.add(clean);
+            }
+        }
+        if (extraCandidates != null) {
+            for (String c : extraCandidates) {
+                if (c == null) continue;
+                String clean = c.trim().replaceAll("^@+", "").trim();
+                if (!clean.isEmpty() && seen.add(clean.toLowerCase(Locale.ROOT))) {
+                    result.add(clean);
+                }
+            }
+        }
+        if (!result.isEmpty()) {
+            String base = result.get(0).toLowerCase(Locale.ROOT);
+            String[] variants = new String[]{
+                base.replace("abhat", "ovat").replace("abha", "ova"),
+                base.replace("bh", "v"),
+                base.replace("bh", "b"),
+                base.replace("v", "bh"),
+                base.replace("sh", "s"),
+                base.replace("oo", "u"),
+                base.replace("ee", "i")
+            };
+            for (String v : variants) {
+                String cleanV = v.trim();
+                if (cleanV.length() >= 3 && seen.add(cleanV)) {
+                    result.add(cleanV);
+                }
+            }
+        }
+        return result;
+    }
+
+    private static String buildTelegramPhoneticKey(String raw) {
+        if (raw == null) return "";
+        String s = raw.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
+        if (s.isEmpty()) return "";
+        s = s.replaceAll("chh?", "c")
+             .replaceAll("ksh", "ks")
+             .replaceAll("sh", "s")
+             .replaceAll("ph", "f")
+             .replaceAll("bh", "b")
+             .replaceAll("[vw]", "b")
+             .replaceAll("th", "t")
+             .replaceAll("dh", "d")
+             .replaceAll("kh", "k")
+             .replaceAll("gh", "g")
+             .replaceAll("ee+", "i")
+             .replaceAll("oo+", "u")
+             .replaceAll("[aou]+", "a")
+             .replaceAll("[eiy]+", "i");
+        StringBuilder sb = new StringBuilder(s.length());
+        char prev = 0;
+        for (int i = 0; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            if (ch != prev) {
+                sb.append(ch);
+                prev = ch;
+            }
+        }
+        return sb.toString();
+    }
+
+    private static int computeEditDistance(String a, String b) {
+        int m = a.length();
+        int n = b.length();
+        if (Math.abs(m - n) > 3) return 4;
+        int[] dp = new int[n + 1];
+        for (int j = 0; j <= n; j++) dp[j] = j;
+        for (int i = 1; i <= m; i++) {
+            int prev = dp[0];
+            dp[0] = i;
+            for (int j = 1; j <= n; j++) {
+                int temp = dp[j];
+                int cost = (a.charAt(i - 1) == b.charAt(j - 1)) ? 0 : 1;
+                dp[j] = Math.min(Math.min(dp[j] + 1, dp[j - 1] + 1), prev + cost);
+                prev = temp;
+            }
+        }
+        return dp[n];
+    }
+
+    private static String extractPrimaryTelegramRowTitle(String rawCombined) {
+        if (rawCombined == null) return "";
+        String trimmed = rawCombined.trim();
+        if (trimmed.isEmpty()) return "";
+        int newlineIdx = trimmed.indexOf('\n');
+        if (newlineIdx > 0) {
+            trimmed = trimmed.substring(0, newlineIdx).trim();
+        }
+        int commaIdx = trimmed.indexOf(',');
+        if (commaIdx > 0) {
+            trimmed = trimmed.substring(0, commaIdx).trim();
+        }
+        int bulletIdx = trimmed.indexOf('•');
+        if (bulletIdx > 0) {
+            trimmed = trimmed.substring(0, bulletIdx).trim();
+        }
+        // Strip trailing timestamp like "10:42 AM" or "Yesterday" if concatenated
+        trimmed = trimmed.replaceAll("\\s+\\d{1,2}:\\d{2}(\\s*[aApP][mM])?.*$", "").trim();
+        return trimmed;
+    }
+
+    private static int scoreTelegramContactMatch(
+        String rawRowText,
+        String primaryNeedle,
+        @Nullable List<String> candidates
+    ) {
+        String title = extractPrimaryTelegramRowTitle(rawRowText).toLowerCase(Locale.ROOT).trim();
+        if (title.isEmpty() || isTelegramSectionHeader(title)) return 0;
+        if (title.equals("saved messages") || title.equals("telegram") || title.equals("archived chats")) {
+            return 0;
+        }
+
+        List<String> pool = (candidates != null && !candidates.isEmpty())
+            ? candidates
+            : buildJavaTelegramCandidates(primaryNeedle, null);
+
+        String[] titleTokens = title.replaceAll("[^a-z0-9\\s]", " ").trim().split("\\s+");
+        String titlePhonetic = buildTelegramPhoneticKey(title);
+
+        int bestScore = 0;
+        for (int cIdx = 0; cIdx < pool.size(); cIdx++) {
+            String cand = pool.get(cIdx).toLowerCase(Locale.ROOT).replaceAll("^@+", "").trim();
+            if (cand.isEmpty()) continue;
+            int rankPenalty = Math.min(8, cIdx * 2);
+
+            if (title.equals(cand)) {
+                bestScore = Math.max(bestScore, 135 - rankPenalty);
+                continue;
+            }
+            if (title.startsWith(cand + " ")) {
+                bestScore = Math.max(bestScore, 124 - rankPenalty);
+            } else if (title.contains(" " + cand) || title.contains(cand)) {
+                bestScore = Math.max(bestScore, 106 - rankPenalty);
+            }
+
+            String candPhonetic = buildTelegramPhoneticKey(cand);
+            if (!candPhonetic.isEmpty() && !titlePhonetic.isEmpty()) {
+                if (titlePhonetic.equals(candPhonetic)) {
+                    bestScore = Math.max(bestScore, 120 - rankPenalty);
+                } else if (candPhonetic.length() >= 4 && computeEditDistance(titlePhonetic, candPhonetic) <= 1) {
+                    bestScore = Math.max(bestScore, 102 - rankPenalty);
+                }
+            }
+
+            String[] candTokens = cand.replaceAll("[^a-z0-9\\s]", " ").trim().split("\\s+");
+            if (candTokens.length > 0 && titleTokens.length > 0) {
+                String cFirst = candTokens[0];
+                String cFirstPhon = buildTelegramPhoneticKey(cFirst);
+                for (int tIdx = 0; tIdx < titleTokens.length; tIdx++) {
+                    String tTok = titleTokens[tIdx];
+                    if (tTok.isEmpty()) continue;
+                    int posBonus = (tIdx == 0) ? 6 : 0;
+                    if (tTok.equals(cFirst)) {
+                        bestScore = Math.max(bestScore, 114 + posBonus - rankPenalty);
+                    } else if (cFirst.length() >= 3 && tTok.startsWith(cFirst)) {
+                        bestScore = Math.max(bestScore, 100 + posBonus - rankPenalty);
+                    } else {
+                        String tPhon = buildTelegramPhoneticKey(tTok);
+                        if (!tPhon.isEmpty() && tPhon.equals(cFirstPhon)) {
+                            bestScore = Math.max(bestScore, 110 + posBonus - rankPenalty);
+                        } else if (cFirstPhon.length() >= 4 && tPhon.length() >= 4
+                                && computeEditDistance(tPhon, cFirstPhon) <= 1) {
+                            bestScore = Math.max(bestScore, 94 + posBonus - rankPenalty);
+                        } else if (cFirst.length() >= 4 && tTok.length() >= 4
+                                && computeEditDistance(tTok, cFirst) <= 1) {
+                            bestScore = Math.max(bestScore, 92 + posBonus - rankPenalty);
+                        }
+                    }
+                }
+            }
+        }
+        return bestScore;
+    }
+
     private boolean isTelegramChatHeaderMatching(AccessibilityNodeInfo root, String needleRaw) {
+        return isTelegramChatHeaderMatching(root, needleRaw, telegramCandidateNames);
+    }
+
+    private boolean isTelegramChatHeaderMatching(
+        AccessibilityNodeInfo root,
+        String needleRaw,
+        @Nullable List<String> candidates
+    ) {
         String needle = needleRaw.toLowerCase(Locale.ROOT).replaceAll("^@+", "").trim();
         if (needle.isEmpty()) return true;
         int[] size = getRealScreenSize();
         int maxHeaderY = (int) (size[1] * 0.18f);
-        return treeRegionContainsKeyword(root, new String[]{needle}, 0, maxHeaderY);
+        return treeRegionMatchesTelegramContact(root, needle, candidates, 0, maxHeaderY);
+    }
+
+    private boolean treeRegionMatchesTelegramContact(
+        AccessibilityNodeInfo node,
+        String needle,
+        @Nullable List<String> candidates,
+        int minTop,
+        int maxBottom
+    ) {
+        if (node == null) return false;
+        if (node.isVisibleToUser()) {
+            Rect r = new Rect();
+            node.getBoundsInScreen(r);
+            if (r.top >= minTop && r.bottom <= maxBottom) {
+                String txt = node.getText() != null ? node.getText().toString().trim() : "";
+                String desc = node.getContentDescription() != null
+                    ? node.getContentDescription().toString().trim()
+                    : "";
+                if (!txt.isEmpty() && scoreTelegramContactMatch(txt, needle, candidates) >= 88) {
+                    return true;
+                }
+                if (!desc.isEmpty() && scoreTelegramContactMatch(desc, needle, candidates) >= 88) {
+                    return true;
+                }
+            }
+        }
+        int childCount = node.getChildCount();
+        for (int i = 0; i < childCount; i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            if (child != null) {
+                boolean found = treeRegionMatchesTelegramContact(child, needle, candidates, minTop, maxBottom);
+                safeRecycle(child);
+                if (found) return true;
+            }
+        }
+        return false;
     }
 
     private boolean treeRegionContainsKeyword(
@@ -2918,7 +3177,36 @@ private long screenshotStartedAtMs = 0L;
             || lower.equals("messages")
             || lower.equals("search")
             || lower.equals("clear all")
-            || lower.equals("show more");
+            || lower.equals("show more")
+            || lower.equals("all chats")
+            || lower.equals("unread")
+            || lower.equals("personal");
+    }
+
+    /**
+     * Scans visible Telegram chat/contact rows on the main list BEFORE opening Search.
+     * Returns a matching row only when a confident contact/chat match (score >= 86) is visible on screen.
+     */
+    @Nullable
+    private AccessibilityNodeInfo findVisibleTelegramChatOrContactRow(
+        AccessibilityNodeInfo root,
+        String needleLower,
+        @Nullable List<String> candidates,
+        int sw,
+        int sh
+    ) {
+        if (root == null || needleLower.isEmpty()) return null;
+        int minTop = (int) (sh * 0.14f);
+        int maxBottom = (int) (sh * 0.90f);
+        BestMatch match = new BestMatch();
+        findTelegramRowRecursive(root, needleLower, candidates, sw, minTop, maxBottom, sh, sh, false, match, 0);
+        if (match.node != null && match.score >= 86) {
+            return match.node;
+        }
+        if (match.node != null) {
+            safeRecycleIfNotRoot(match.node, root);
+        }
+        return null;
     }
 
     @Nullable
@@ -2928,20 +3216,61 @@ private long screenshotStartedAtMs = 0L;
         int sw,
         int sh
     ) {
+        return findTelegramSearchResultRow(root, needleLower, telegramCandidateNames, true, sw, sh);
+    }
+
+    @Nullable
+    private AccessibilityNodeInfo findTelegramSearchResultRow(
+        AccessibilityNodeInfo root,
+        String needleLower,
+        @Nullable List<String> candidates,
+        boolean allowTopFallback,
+        int sw,
+        int sh
+    ) {
         if (root == null) return null;
         int minTop = (int) (sh * 0.16f);
         int maxBottom = (int) (sh * 0.88f);
+        int globalHeaderY = findSectionHeaderTopY(
+            root,
+            new String[]{"global search", "ग्लोबल सर्च", "গ্লোবাল সার্চ"},
+            sh
+        );
+        int messagesHeaderY = findSectionHeaderTopY(
+            root,
+            new String[]{"messages", "संदेश", "মেসেজ"},
+            sh
+        );
+        if (messagesHeaderY > minTop + 80 && messagesHeaderY < maxBottom) {
+            maxBottom = messagesHeaderY - 6;
+        }
         BestMatch match = new BestMatch();
-        findTelegramSearchResultRecursive(root, needleLower, sw, minTop, maxBottom, match, 0);
+        findTelegramRowRecursive(
+            root,
+            needleLower,
+            candidates,
+            sw,
+            minTop,
+            maxBottom,
+            globalHeaderY,
+            messagesHeaderY,
+            allowTopFallback,
+            match,
+            0
+        );
         return match.node;
     }
 
-    private void findTelegramSearchResultRecursive(
+    private void findTelegramRowRecursive(
         AccessibilityNodeInfo node,
         String needleLower,
+        @Nullable List<String> candidates,
         int sw,
         int minTop,
         int maxBottom,
+        int globalHeaderY,
+        int messagesHeaderY,
+        boolean allowTopFallback,
         BestMatch best,
         int depth
     ) {
@@ -2949,25 +3278,29 @@ private long screenshotStartedAtMs = 0L;
         if (node.isVisibleToUser() && !node.isEditable()) {
             Rect r = new Rect();
             node.getBoundsInScreen(r);
-            if (r.top >= minTop && r.bottom <= maxBottom && r.height() >= 40 && r.width() >= (int) (sw * 0.35f)) {
+            if (r.top >= minTop && r.bottom <= maxBottom && r.height() >= 42 && r.width() >= (int) (sw * 0.35f)) {
                 String txt = node.getText() != null ? node.getText().toString().trim() : "";
                 String desc = node.getContentDescription() != null ? node.getContentDescription().toString().trim() : "";
                 String combined = (!txt.isEmpty() ? txt : desc).trim();
+                if (combined.isEmpty() && node.isClickable() && r.height() >= 68) {
+                    combined = collectNodeCombinedLabel(node);
+                }
                 String lower = combined.toLowerCase(Locale.ROOT);
                 if (!lower.isEmpty() && !isTelegramSectionHeader(lower) && !lower.equals(needleLower + " ")) {
+                    int contactScore = scoreTelegramContactMatch(combined, needleLower, candidates);
                     int score = 0;
-                    if (!needleLower.isEmpty()) {
-                        if (lower.equals(needleLower) || lower.startsWith(needleLower + ",") || lower.startsWith(needleLower + "\n")) {
-                            score = 120;
-                        } else if (lower.contains(needleLower) || needleLower.contains(lower)) {
-                            score = 90;
-                        }
-                    }
-                    if (score == 0 && (node.isClickable() || r.height() >= 75)) {
-                        // Top chat/search result candidate under search bar
+                    if (contactScore >= 82) {
+                        // Boost personal Chats & Contacts results above Global Search results
+                        boolean isPersonalSection = r.top < globalHeaderY;
+                        score = contactScore + (isPersonalSection ? 18 : 0);
+                    } else if (allowTopFallback && (node.isClickable() || r.height() >= 75) && r.top < messagesHeaderY) {
+                        // Top chat/contact search result candidate under search bar when all phonetic variants ran
                         score = Math.max(10, 45 - (r.top / 40));
                     }
                     if (score > best.score) {
+                        if (best.node != null && best.node != node) {
+                            safeRecycle(best.node);
+                        }
                         best.score = score;
                         best.node = node;
                         best.bounds = r;
@@ -2980,7 +3313,19 @@ private long screenshotStartedAtMs = 0L;
         for (int i = 0; i < childCount; i++) {
             AccessibilityNodeInfo child = node.getChild(i);
             if (child != null) {
-                findTelegramSearchResultRecursive(child, needleLower, sw, minTop, maxBottom, best, depth + 1);
+                findTelegramRowRecursive(
+                    child,
+                    needleLower,
+                    candidates,
+                    sw,
+                    minTop,
+                    maxBottom,
+                    globalHeaderY,
+                    messagesHeaderY,
+                    allowTopFallback,
+                    best,
+                    depth + 1
+                );
                 if (best.node != child) {
                     safeRecycle(child);
                 }
@@ -3029,12 +3374,16 @@ private long screenshotStartedAtMs = 0L;
             int sw = screenSize[0];
             int sh = screenSize[1];
 
-            // Stage 1: In-app contact/chat search when recipient name was given
+            // Stage 1: First check active chat header & visible Telegram chats/contacts list, then fall back to Search
             if (telegramSearchStage == 1 && !telegramFallbackContact.isEmpty()) {
                 AccessibilityNodeInfo searchEdit = findTelegramSearchInput(root);
                 if (searchEdit != null) {
                     try {
-                        if (setTextOnNodeWithFallback(searchEdit, telegramFallbackContact)) {
+                        String queryToType = (!telegramCandidateNames.isEmpty()
+                            && telegramCandidateSearchIdx < telegramCandidateNames.size())
+                            ? telegramCandidateNames.get(telegramCandidateSearchIdx)
+                            : telegramFallbackContact;
+                        if (setTextOnNodeWithFallback(searchEdit, queryToType)) {
                             telegramSearchStage = 2;
                             telegramLastStepAtMs = now;
                         }
@@ -3044,13 +3393,13 @@ private long screenshotStartedAtMs = 0L;
                     return false;
                 }
 
-                // If currently already inside an open Telegram chat:
+                // Step 1A: If currently already inside an open Telegram chat, check if the chat header matches phonetically
                 AccessibilityNodeInfo openComposer = findTelegramComposerEntry(root, pkg);
                 boolean insideChat = openComposer != null;
                 safeRecycleIfNotRoot(openComposer, root);
 
                 if (insideChat) {
-                    if (isTelegramChatHeaderMatching(root, telegramFallbackContact)) {
+                    if (isTelegramChatHeaderMatching(root, telegramFallbackContact, telegramCandidateNames)) {
                         telegramSearchStage = 3;
                         telegramLastStepAtMs = now;
                         return false;
@@ -3075,6 +3424,28 @@ private long screenshotStartedAtMs = 0L;
                     return false;
                 }
 
+                // Step 1B: Check visible Telegram chats & contacts list FIRST before opening Search!
+                String needle = telegramFallbackContact.toLowerCase(Locale.ROOT).replaceAll("^@+", "").trim();
+                AccessibilityNodeInfo visibleRow = findVisibleTelegramChatOrContactRow(
+                    root,
+                    needle,
+                    telegramCandidateNames,
+                    sw,
+                    sh
+                );
+                if (visibleRow != null) {
+                    try {
+                        if (clickTelegramRowSafely(visibleRow)) {
+                            telegramSearchStage = 3;
+                            telegramLastStepAtMs = now;
+                            return false;
+                        }
+                    } finally {
+                        safeRecycleIfNotRoot(visibleRow, root);
+                    }
+                }
+
+                // Step 1C: Not in visible chat/contact list -> open Telegram Search
                 AccessibilityNodeInfo searchBtn = findSearchTriggerNode(root);
                 if (searchBtn != null) {
                     try {
@@ -3088,13 +3459,25 @@ private long screenshotStartedAtMs = 0L;
                 return false;
             }
 
-            // Stage 2: Pick matching chat/contact from Telegram search results
+            // Stage 2: Pick matching personal chat/contact from Telegram search results (with phonetic candidate retry)
             if (telegramSearchStage == 2 && !telegramFallbackContact.isEmpty()) {
                 if ((now - telegramLastStepAtMs) < 520L) {
                     return false;
                 }
                 String needle = telegramFallbackContact.toLowerCase(Locale.ROOT).replaceAll("^@+", "").trim();
-                AccessibilityNodeInfo row = findTelegramSearchResultRow(root, needle, sw, sh);
+                boolean hasMorePhoneticAliases =
+                    !telegramCandidateNames.isEmpty()
+                    && (telegramCandidateSearchIdx + 1) < Math.min(3, telegramCandidateNames.size());
+
+                // First look for a confident phonetic/fuzzy match before allowing a blind top-row fallback
+                AccessibilityNodeInfo row = findTelegramSearchResultRow(
+                    root,
+                    needle,
+                    telegramCandidateNames,
+                    !hasMorePhoneticAliases && (now - telegramLastStepAtMs) >= 1250L,
+                    sw,
+                    sh
+                );
                 if (row != null) {
                     try {
                         if (clickTelegramRowSafely(row)) {
@@ -3103,6 +3486,23 @@ private long screenshotStartedAtMs = 0L;
                         }
                     } finally {
                         safeRecycleIfNotRoot(row, root);
+                    }
+                    return false;
+                }
+
+                // If primary spelling returned no strong match in Telegram search, try the next phonetic spelling variant
+                if (hasMorePhoneticAliases && (now - telegramLastStepAtMs) >= 920L) {
+                    AccessibilityNodeInfo searchEdit = findTelegramSearchInput(root);
+                    if (searchEdit != null) {
+                        try {
+                            telegramCandidateSearchIdx++;
+                            String altQuery = telegramCandidateNames.get(telegramCandidateSearchIdx);
+                            if (setTextOnNodeWithFallback(searchEdit, altQuery)) {
+                                telegramLastStepAtMs = now;
+                            }
+                        } finally {
+                            safeRecycleIfNotRoot(searchEdit, root);
+                        }
                     }
                 }
                 return false;
@@ -3119,6 +3519,8 @@ private long screenshotStartedAtMs = 0L;
                     AccessibilityNodeInfo retryRow = findTelegramSearchResultRow(
                         root,
                         telegramFallbackContact.toLowerCase(Locale.ROOT).replaceAll("^@+", "").trim(),
+                        telegramCandidateNames,
+                        true,
                         sw,
                         sh
                     );

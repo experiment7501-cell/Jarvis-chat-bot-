@@ -16,7 +16,6 @@ import {
   IconMicMono,
   IconMicMutedMono,
   IconHistoryClock,
-  IconContactsBook,
   IconSettingsSliders,
   IconSidebarDock,
   type DesktopIconProps,
@@ -39,7 +38,6 @@ export interface DesktopSidebarProps {
   onToggleBackgroundMute: () => void;
   onCycleLanguage: (nextLang: AssistantLanguage) => void;
   onOpenHistory: () => void;
-  onOpenContacts: () => void;
   onToggleTheme: () => void;
   onOpenSettings: () => void;
 }
@@ -91,7 +89,6 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(
     onToggleBackgroundMute,
     onCycleLanguage,
     onOpenHistory,
-    onOpenContacts,
     onToggleTheme,
     onOpenSettings,
   }) => {
@@ -312,8 +309,8 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(
             )}
           </div>
 
-          {/* Utility Shortcuts Row: History, Persona/Language, Contacts, Theme, Settings */}
-          <div className={`grid gap-1 ${collapsed ? 'grid-cols-1' : 'grid-cols-5'}`}>
+          {/* Utility Shortcuts Row: History, Persona/Language, Theme, Settings */}
+          <div className={`grid gap-1 ${collapsed ? 'grid-cols-1' : 'grid-cols-4'}`}>
             <button
               type="button"
               onClick={() => {
@@ -340,19 +337,6 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = React.memo(
                   {language === 'hinglish' ? 'HI' : language === 'benglish' ? 'BN' : 'EN'}
                 </span>
               )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                haptics.light();
-                onOpenContacts();
-              }}
-              title="Contacts Directory"
-              aria-label="Contacts Directory"
-              className="min-h-[34px] rounded-lg border border-transparent hover:border-[#1F1B18]/[0.08] dark:hover:border-white/[0.08] hover:bg-[#1F1B18]/[0.04] dark:hover:bg-white/[0.05] flex items-center justify-center text-[#5A5148] hover:text-[#1F1B18] dark:text-[#B8ADA0] dark:hover:text-[#F4EEE6] transition-colors"
-            >
-              <IconContactsBook size={15} />
             </button>
 
             <button

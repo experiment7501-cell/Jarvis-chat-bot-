@@ -2522,6 +2522,20 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
         String mode = rawMode != null ? rawMode.trim().toLowerCase(Locale.ROOT) : "auto";
         Boolean autoSend = call.getBoolean("autoSend", true);
 
+        List<String> candidateNames = new ArrayList<>();
+        try {
+            com.getcapacitor.JSArray candArr = call.getArray("candidateNames");
+            if (candArr != null) {
+                for (int i = 0; i < candArr.length(); i++) {
+                    String val = candArr.optString(i, "").trim();
+                    if (!val.isEmpty()) {
+                        candidateNames.add(val);
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+
         if (text.isEmpty()) {
             resolveFailure(call, "Please provide the reply message to send on Telegram.");
             return;
@@ -2559,9 +2573,9 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
             return;
         }
 
-        // Mode 2: Reply directly inside the currently open Telegram chat
+        // Mode 2: Reply directly inside the currently open Telegram chat (supports phonetic contact header match)
         boolean matchesActiveChat = openChatAlreadyActive
-            && (cleanRecipient.isEmpty() || JarvisAccessibilityService.isTelegramChatOpenForRecipient(cleanRecipient));
+            && (cleanRecipient.isEmpty() || JarvisAccessibilityService.isTelegramChatOpenForRecipient(cleanRecipient, candidateNames));
 
         if ("open_chat".equals(mode) || (Boolean.TRUE.equals(autoSend) && matchesActiveChat)) {
             if (acc == null) {
@@ -2658,7 +2672,7 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
 
             if (explicitUsernameHandle) {
                 boolean armed = Boolean.TRUE.equals(autoSend)
-                    && JarvisAccessibilityService.armTelegramAutoSend(text, "");
+                    && JarvisAccessibilityService.armTelegramAutoSend(text, "", candidateNames);
                 Uri tgUri = Uri.parse("tg://resolve?domain=" + Uri.encode(cleanRecipient));
                 Intent tgIntent = new Intent(Intent.ACTION_VIEW, tgUri);
                 tgIntent.setPackage(telegramPkg);
@@ -2675,7 +2689,7 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                 }
             } else if (looksLikePhone) {
                 boolean armed = Boolean.TRUE.equals(autoSend)
-                    && JarvisAccessibilityService.armTelegramAutoSend(text, "");
+                    && JarvisAccessibilityService.armTelegramAutoSend(text, "", candidateNames);
                 Uri phoneUri = Uri.parse("tg://resolve?phone=" + Uri.encode(phoneDigits));
                 Intent phoneIntent = new Intent(Intent.ACTION_VIEW, phoneUri);
                 phoneIntent.setPackage(telegramPkg);
@@ -2692,17 +2706,17 @@ public class JarvisAndroidAutomationPlugin extends Plugin {
                 }
             }
 
-            // Launch Telegram and use Accessibility in-app search to open the contact/group chat & send
+            // Launch Telegram: first checks visible Telegram chats/contacts list, then falls back to Telegram Search
             Intent launchTg = pm.getLaunchIntentForPackage(telegramPkg);
             if (launchTg != null) {
                 boolean armed = Boolean.TRUE.equals(autoSend)
-                    && JarvisAccessibilityService.armTelegramAutoSend(text, cleanRecipient);
+                    && JarvisAccessibilityService.armTelegramAutoSend(text, cleanRecipient, candidateNames);
                 launchTg.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 ctx.startActivity(launchTg);
                 resolveSuccess(
                     call,
                     armed
-                        ? "Searching \"" + cleanRecipient + "\" on Telegram and sending message automatically"
+                        ? "Checking Telegram contacts and chats for \"" + cleanRecipient + "\" (with automatic Search fallback) and sending message"
                         : "Opened Telegram for " + cleanRecipient
                 );
                 return;

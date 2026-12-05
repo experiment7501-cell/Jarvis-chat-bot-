@@ -555,7 +555,9 @@ const ChatMessageItem: React.FC<ChatMessageItemProps> = React.memo(
                             </div>
                           </div>
 
-                          {log.launchAction && isInAppAction && (
+                          {log.launchAction &&
+                            isInAppAction &&
+                            (actionType !== 'open_contacts' || Boolean(onOpenContacts)) && (
                             <div className="pt-1">
                               <button
                                 type="button"

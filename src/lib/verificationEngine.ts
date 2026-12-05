@@ -5,6 +5,7 @@ import type {
   VerificationReport,
   VerificationState,
 } from '../types';
+import { buildTelegramCandidateNames } from './contactMatcher';
 
 export const STORAGE_VERIFICATION_MODE_KEY = 'jarvis_action_verification_mode_v1';
 const STORAGE_SETTINGS_KEY = 'jarvis_settings_v5';
@@ -246,12 +247,14 @@ async function runPreActionCheck(
           (pkg.includes('telegram') || pkg.includes('challegram')) &&
           Array.isArray(snap.elements)
         ) {
-          const needle = normalizeRecipientToken(recipient);
+          const candidateNeedles = buildTelegramCandidateNames(recipient)
+            .map((c) => normalizeRecipientToken(c))
+            .filter((n) => n.length >= 2);
           const headerMatched = snap.elements
             .filter((el) => el.cy < 340)
             .some((el) => {
               const combined = `${el.text || ''} ${el.desc || ''}`.toLowerCase();
-              return needle.length >= 2 && combined.includes(needle);
+              return candidateNeedles.some((needle) => combined.includes(needle));
             });
           if (!headerMatched && replyMode === 'open_chat') {
             // Switch from open_chat to auto contact search so we never send to the wrong open Telegram chat

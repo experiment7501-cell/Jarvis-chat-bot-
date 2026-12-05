@@ -22,6 +22,10 @@ import {
   runWithClosedLoopVerification,
   setActionVerificationMode,
 } from './verificationEngine';
+import {
+  buildTelegramCandidateNames,
+  rankContactsForQuery,
+} from './contactMatcher';
 
 export {
   clearLastRetryableAction,
@@ -280,6 +284,7 @@ export interface AndroidAutomationPluginInterface {
   sendInstagram(options: { username?: string; text: string; autoSend?: boolean }): Promise<NativeAndroidResult>;
   sendTelegram(options: {
     recipient?: string;
+    candidateNames?: string[];
     text: string;
     mode?: string;
     autoSend?: boolean;
@@ -3805,9 +3810,30 @@ async function executeAutomationActionInternal(
         };
       }
 
+      // Generate phonetic & transliteration candidate names for the spoken recipient
+      // and optionally enrich with any locally saved alias (never requires or blocks on phonebook sync).
+      const candidateNames = buildTelegramCandidateNames(recipient);
+      if (recipient && !recipient.startsWith('@')) {
+        try {
+          const { getLocalContacts } = await import('./googleContacts');
+          const localRanked = rankContactsForQuery(getLocalContacts(), recipient, 74);
+          for (const match of localRanked.slice(0, 2)) {
+            if (
+              match.displayName &&
+              !candidateNames.some((c) => c.toLowerCase() === match.displayName.toLowerCase())
+            ) {
+              candidateNames.push(match.displayName);
+            }
+          }
+        } catch {
+          // ignore local contact lookup errors
+        }
+      }
+
       if (routeToPc) {
         return await executeBridgeCommand('send_telegram', {
           recipient,
+          candidateNames,
           message: text,
           mode,
         });
@@ -3817,6 +3843,7 @@ async function executeAutomationActionInternal(
         try {
           const res = await AndroidAutomation.sendTelegram({
             recipient,
+            candidateNames,
             text,
             mode,
             autoSend: true,
@@ -3830,6 +3857,7 @@ async function executeAutomationActionInternal(
                 status: 'success',
                 app: 'Telegram',
                 recipient: recipient || undefined,
+                candidateNames,
                 mode,
                 text,
                 native: true,
@@ -3884,12 +3912,13 @@ async function executeAutomationActionInternal(
           ok: true,
           tier: 'android',
           summary,
-          response: { status: 'success', recipient, text, nativeIntent: true },
+          response: { status: 'success', recipient, candidateNames, text, nativeIntent: true },
         };
       }
 
       return await executeBridgeCommand('send_telegram', {
         recipient,
+        candidateNames,
         message: text,
         mode,
       });

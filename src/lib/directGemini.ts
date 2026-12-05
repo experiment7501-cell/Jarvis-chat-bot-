@@ -129,7 +129,7 @@ const automationToolDeclarations: FunctionDeclaration[] = [
   {
     name: 'send_telegram',
     description:
-      'Replies to or sends a Telegram message immediately with ZERO confirmation on BOTH Android Telegram and PC Telegram (Desktop/Web). Supports: (1) replying inside the currently open Telegram chat (`mode: "open_chat"` or omit recipient), (2) replying hands-free to incoming Android Telegram notifications (`mode: "notification"` or omit recipient outside Telegram), and (3) messaging/replying to a specific contact name, `@username`, or phone number (`recipient`). Set `target: "pc"` when replying on PC/computer/laptop Telegram.',
+      'Replies to or sends a Telegram message immediately with ZERO confirmation on BOTH Android Telegram and PC Telegram (Desktop/Web) without needing phonebook contacts (`search_contacts` is NOT required). When `recipient` is provided, JARVIS automatically checks the active Telegram chat and visible Telegram contacts/chats list first (using phonetic & spelling-tolerant matching like "Prabhat" -> "Provat"); if not found in the visible list, it automatically searches inside Telegram Search, selects the closest matching personal contact/chat, and sends immediately. Also supports replying in the currently open Telegram chat (`mode: "open_chat"` or omit `recipient`) and replying hands-free to incoming Android Telegram notifications (`mode: "notification"`). Set `target: "pc"` when messaging/replying on PC/computer/laptop Telegram.',
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -140,7 +140,7 @@ const automationToolDeclarations: FunctionDeclaration[] = [
         recipient: {
           type: Type.STRING,
           description:
-            'Optional Telegram contact display name, @username, or phone number. Omit when replying to the currently open Telegram chat or latest incoming Telegram notification.',
+            'Optional Telegram contact display name (matched phonetically against visible Telegram contacts/chats first, then Telegram Search), @username, or phone number. Omit when replying to the currently open Telegram chat or latest incoming Telegram notification.',
         },
         mode: {
           type: Type.STRING,

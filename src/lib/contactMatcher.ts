@@ -741,3 +741,104 @@ export function evaluateContactResolution<T extends MatchableContact>(
     candidates: closeCandidates.length > 0 ? closeCandidates : pool.slice(0, 5),
   };
 }
+
+/**
+ * Generates ordered phonetic & transliteration spelling candidates for a spoken Telegram recipient name
+ * (e.g., "Prabhat" -> ["Prabhat", "Provat", "Pravat"], "Rupam" -> ["Rupam", "Roopam"],
+ * "Bikash" -> ["Bikash", "Vikash", "Vikas"], "Suman" -> ["Suman", "Sumon"])
+ * so Telegram chat-list matching and fallback Search work even when spoken spelling differs from saved Telegram name.
+ */
+export function buildTelegramCandidateNames(rawRecipient: string): string[] {
+  const clean = String(rawRecipient || '').trim();
+  if (!clean) return [];
+  if (clean.startsWith('@') || (!/[a-zA-Z]/.test(clean) && clean.replace(/[^\d]/g, '').length >= 7)) {
+    return [clean.replace(/^@+/, '')];
+  }
+
+  const seen = new Set<string>();
+  const candidates: string[] = [];
+  const pushCandidate = (val: string) => {
+    const trimmed = val.replace(/\s+/g, ' ').trim();
+    if (!trimmed) return;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    candidates.push(trimmed);
+  };
+
+  pushCandidate(clean);
+
+  // Check if user has a learned spoken alias for this name
+  const learned = findLearnedContactAlias(clean);
+  if (learned?.targetDisplayName) {
+    pushCandidate(learned.targetDisplayName);
+  }
+
+  const tokens = tokenizeContactName(clean);
+  const coreTokens = stripNoiseTokens(tokens);
+  if (coreTokens.length > 0 && coreTokens.join(' ').toLowerCase() !== clean.toLowerCase()) {
+    pushCandidate(coreTokens.join(' '));
+  }
+
+  const generateWordVariants = (word: string): string[] => {
+    const w = word.toLowerCase();
+    if (w.length < 3) return [w];
+    const out = new Set<string>([w]);
+
+    // Indic / Bengali / Hindi common phonetic transliteration swaps
+    if (w.includes('bh')) {
+      out.add(w.replace(/bh/g, 'v'));
+      out.add(w.replace(/bh/g, 'b'));
+      out.add(w.replace(/abhat/g, 'ovat').replace(/abha/g, 'ova'));
+    }
+    if (w.includes('v')) {
+      out.add(w.replace(/v/g, 'bh'));
+      out.add(w.replace(/v/g, 'b'));
+      out.add(w.replace(/ovat/g, 'abhat'));
+    }
+    if (w.startsWith('b') && !w.startsWith('bh')) {
+      out.add('v' + w.slice(1));
+    }
+    if (w.startsWith('v')) {
+      out.add('b' + w.slice(1));
+    }
+    if (w.includes('sh')) {
+      out.add(w.replace(/sh/g, 's'));
+    } else if (w.includes('s')) {
+      out.add(w.replace(/s/g, 'sh'));
+    }
+    if (w.includes('oo')) {
+      out.add(w.replace(/oo/g, 'u'));
+    } else if (w.includes('u')) {
+      out.add(w.replace(/u/, 'oo'));
+    }
+    if (w.includes('ee')) {
+      out.add(w.replace(/ee/g, 'i'));
+    } else if (w.includes('i')) {
+      out.add(w.replace(/i/, 'ee'));
+    }
+    if (w.includes('a')) {
+      out.add(w.replace(/a([^a]+)$/, 'o$1'));
+      out.add(w.replace(/pra/, 'pro'));
+      out.add(w.replace(/subh/, 'shuv').replace(/shubh/, 'shuv'));
+    }
+    if (w.includes('o')) {
+      out.add(w.replace(/o/g, 'a'));
+    }
+    return Array.from(out).slice(0, 5);
+  };
+
+  if (coreTokens.length >= 1) {
+    const firstWordVariants = generateWordVariants(coreTokens[0]);
+    const rest = coreTokens.slice(1).join(' ');
+    for (const v of firstWordVariants) {
+      pushCandidate(rest ? `${v} ${rest}` : v);
+      if (rest) {
+        pushCandidate(v);
+      }
+    }
+  }
+
+  return candidates.slice(0, 6);
+}
+

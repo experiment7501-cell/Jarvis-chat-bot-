@@ -109,7 +109,7 @@ export interface SettingsSheetContentProps {
   ) => void;
   onDeleteNavigationGuide: (id: string) => void;
   onClearNavigationGuides: () => void;
-  onOpenContacts: () => void;
+  onOpenContacts?: () => void;
 }
 
 const SettingsSheetContent: React.FC<SettingsSheetContentProps> = ({
@@ -198,35 +198,37 @@ const SettingsSheetContent: React.FC<SettingsSheetContentProps> = ({
     <div className="space-y-5 pb-2">
       <PWAInstallButton variant="card" />
 
-      {/* Contacts */}
-      <section className="space-y-2">
-        <SectionLabel>Directory</SectionLabel>
-        <div className="rounded-3xl clay-card overflow-hidden">
-          <button
-            type="button"
-            onClick={() => {
-              haptics.light();
-              onOpenContacts();
-            }}
-            className="w-full min-h-[58px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#1F1B18]/[0.025] dark:hover:bg-[#F4EEE6]/[0.045] transition-colors"
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-9 h-9 rounded-2xl clay-inset flex items-center justify-center text-[#2C6769] dark:text-[#63BEB9] shrink-0">
-                <Users size={17} />
+      {/* Contacts (Mobile & Android only — omitted on PC version) */}
+      {!isDesktopPc && onOpenContacts && (
+        <section className="space-y-2">
+          <SectionLabel>Directory</SectionLabel>
+          <div className="rounded-3xl clay-card overflow-hidden">
+            <button
+              type="button"
+              onClick={() => {
+                haptics.light();
+                onOpenContacts();
+              }}
+              className="w-full min-h-[58px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#1F1B18]/[0.025] dark:hover:bg-[#F4EEE6]/[0.045] transition-colors"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-2xl clay-inset flex items-center justify-center text-[#2C6769] dark:text-[#63BEB9] shrink-0">
+                  <Users size={17} />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate">
+                    Contacts
+                  </p>
+                  <p className="text-xs text-[#6B6259] dark:text-[#A89C8E] truncate">
+                    Sync, resync, or unsync phone contacts for calls &amp; WhatsApp
+                  </p>
+                </div>
               </div>
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-[#1F1B18] dark:text-[#F4EEE6] truncate">
-                  Contacts
-                </p>
-                <p className="text-xs text-[#6B6259] dark:text-[#A89C8E] truncate">
-                  Sync, resync, or unsync phone contacts for calls &amp; WhatsApp
-                </p>
-              </div>
-            </div>
-            <ChevronRight size={16} className="text-[#8A8075] dark:text-[#8E8275] shrink-0" />
-          </button>
-        </div>
-      </section>
+              <ChevronRight size={16} className="text-[#8A8075] dark:text-[#8E8275] shrink-0" />
+            </button>
+          </div>
+        </section>
+      )}
 
       {/* Core Preferences */}
       <section className="space-y-2">

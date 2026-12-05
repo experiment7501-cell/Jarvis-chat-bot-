@@ -1151,6 +1151,349 @@ def paste_unicode_text(text: str, press_enter: bool = False) -> None:
 
 _TELEGRAM_BROWSER_TOKENS = ("chrome", "microsoft edge", "edge", "firefox", "brave", "opera", "safari")
 _TELEGRAM_NON_CLIENT_TOKENS = ("visual studio code", "cursor", "jarvis", ".py", ".ts", ".java", "powershell", "command prompt")
+_TELEGRAM_UI_IGNORE_LABELS = {
+    "telegram", "telegram desktop", "telegram web", "search", "chats", "contacts",
+    "all chats", "unread", "personal", "archived chats", "saved messages",
+    "global search", "messages", "chats and contacts", "recent", "clear", "close",
+    "menu", "open navigation", "new message", "type a message", "write a message...",
+    "broadcast", "channel", "group",
+}
+
+
+def _build_telegram_phonetic_key(raw: str) -> str:
+    s = "".join(ch for ch in (raw or "").strip().lower() if ch.isalnum() or ch.isspace()).strip()
+    if not s:
+        return ""
+    for src, dst in (
+        ("abhat", "ovat"),
+        ("bhat", "vat"),
+        ("bh", "v"),
+        ("ph", "f"),
+        ("sh", "s"),
+        ("chh", "ch"),
+        ("th", "t"),
+        ("dh", "d"),
+        ("kh", "k"),
+        ("gh", "g"),
+        ("jh", "j"),
+        ("oo", "u"),
+        ("ee", "i"),
+        ("aa", "a"),
+        ("ou", "o"),
+        ("au", "o"),
+        ("w", "v"),
+        ("y", "i"),
+        ("z", "j"),
+        ("o", "a"),
+        ("b", "v"),
+    ):
+        s = s.replace(src, dst)
+    out: list[str] = []
+    for ch in s:
+        if not out or out[-1] != ch:
+            out.append(ch)
+    return "".join(out)
+
+
+def _compute_edit_distance(a: str, b: str) -> int:
+    if a == b:
+        return 0
+    la, lb = len(a), len(b)
+    if la == 0:
+        return lb
+    if lb == 0:
+        return la
+    prev = list(range(lb + 1))
+    for i, ca in enumerate(a, start=1):
+        curr = [i] + [0] * lb
+        for j, cb in enumerate(b, start=1):
+            cost = 0 if ca == cb else 1
+            curr[j] = min(curr[j - 1] + 1, prev[j] + 1, prev[j - 1] + cost)
+        prev = curr
+    return prev[lb]
+
+
+def _build_telegram_candidate_names(raw_name: str, extra: list | None = None) -> list[str]:
+    seen: set[str] = set()
+    ordered: list[str] = []
+
+    def _add(val: str) -> None:
+        clean = " ".join((val or "").lstrip("@").strip().split())
+        if len(clean) < 2:
+            return
+        k = clean.lower()
+        if k not in seen:
+            seen.add(k)
+            ordered.append(clean)
+
+    _add(raw_name)
+    if isinstance(extra, list):
+        for item in extra:
+            if isinstance(item, str):
+                _add(item)
+
+    base = " ".join((raw_name or "").lstrip("@").strip().split())
+    lower = base.lower()
+    if len(lower) >= 2:
+        rules = (
+            ("prabhat", "provat"),
+            ("prabhat", "pravat"),
+            ("provat", "prabhat"),
+            ("pravat", "prabhat"),
+            ("abhat", "ovat"),
+            ("bhat", "vat"),
+            ("pra", "pro"),
+            ("pro", "pra"),
+            ("bh", "v"),
+            ("bh", "b"),
+            ("v", "bh"),
+            ("b", "bh"),
+            ("sh", "s"),
+            ("s", "sh"),
+            ("ph", "f"),
+            ("f", "ph"),
+            ("oo", "u"),
+            ("ee", "i"),
+            ("aa", "a"),
+        )
+        seed_pool = [lower]
+        for src, dst in rules:
+            if src in lower:
+                v = lower.replace(src, dst)
+                _add(v.title())
+                if len(seed_pool) < 8 and v not in seed_pool:
+                    seed_pool.append(v)
+        for seed in list(seed_pool):
+            for src, dst in rules[:10]:
+                if src in seed:
+                    _add(seed.replace(src, dst).title())
+                    if len(ordered) >= 12:
+                        break
+            if len(ordered) >= 12:
+                break
+
+    return ordered[:12]
+
+
+def _extract_primary_telegram_title(raw_text: str) -> str:
+    if not raw_text:
+        return ""
+    first_line = raw_text.splitlines()[0].strip()
+    for sep in (" • ", " | ", " — ", " - "):
+        idx = first_line.find(sep)
+        if idx > 1:
+            first_line = first_line[:idx].strip()
+    # Strip trailing timestamp patterns like "12:45 PM" or "Yesterday"
+    tokens = first_line.split()
+    if len(tokens) >= 2 and tokens[-1].upper() in ("AM", "PM", "YESTERDAY"):
+        tokens = tokens[:-2] if tokens[-1].upper() in ("AM", "PM") and len(tokens) >= 3 else tokens[:-1]
+        first_line = " ".join(tokens)
+    return first_line.strip()
+
+
+def _score_telegram_name_match(title: str, primary: str, candidates: list[str]) -> int:
+    clean_title = _extract_primary_telegram_title(title)
+    if not clean_title:
+        return 0
+    norm_title = "".join(ch for ch in clean_title.lower() if ch.isalnum() or ch.isspace()).strip()
+    if not norm_title or norm_title in _TELEGRAM_UI_IGNORE_LABELS:
+        return 0
+    if norm_title.startswith("no results") or norm_title.startswith("nothing found"):
+        return 0
+
+    title_tokens = [t for t in norm_title.split() if t]
+    title_first = title_tokens[0] if title_tokens else norm_title
+    title_phon = _build_telegram_phonetic_key(norm_title)
+    title_first_phon = _build_telegram_phonetic_key(title_first)
+
+    pool = candidates if candidates else ([primary] if primary else [])
+    best = 0
+    for idx, cand in enumerate(pool):
+        norm_c = "".join(ch for ch in (cand or "").lstrip("@").lower() if ch.isalnum() or ch.isspace()).strip()
+        if not norm_c:
+            continue
+        penalty = min(4, idx)
+        cand_tokens = [t for t in norm_c.split() if t]
+        cand_first = cand_tokens[0] if cand_tokens else norm_c
+        cand_phon = _build_telegram_phonetic_key(norm_c)
+        cand_first_phon = _build_telegram_phonetic_key(cand_first)
+
+        score = 0
+        if norm_title == norm_c:
+            score = 100 - penalty
+        elif title_phon and title_phon == cand_phon:
+            score = 95 - penalty
+        elif len(cand_tokens) == 1 and title_first == cand_first:
+            score = 94 - penalty
+        elif len(cand_tokens) == 1 and title_first_phon and title_first_phon == cand_first_phon:
+            score = 91 - penalty
+        elif norm_title.startswith(norm_c + " ") or norm_title.startswith(norm_c):
+            score = 90 - penalty
+        elif f" {norm_c} " in f" {norm_title} ":
+            score = 86 - penalty
+        else:
+            if len(title_first) >= 3 and len(cand_first) >= 3:
+                ed = _compute_edit_distance(title_first, cand_first)
+                if ed == 1:
+                    score = max(score, 87 - penalty)
+                elif ed == 2 and max(len(title_first), len(cand_first)) >= 5:
+                    score = max(score, 80 - penalty)
+            if len(title_first_phon) >= 3 and len(cand_first_phon) >= 3:
+                ped = _compute_edit_distance(title_first_phon, cand_first_phon)
+                if ped == 1:
+                    score = max(score, 86 - penalty)
+            if len(norm_title) >= 4 and len(norm_c) >= 4:
+                fed = _compute_edit_distance(norm_title, norm_c)
+                if fed <= 1:
+                    score = max(score, 88 - penalty)
+                elif fed == 2 and max(len(norm_title), len(norm_c)) >= 6:
+                    score = max(score, 79 - penalty)
+
+        if score > best:
+            best = score
+    return best
+
+
+def _extract_telegram_window_chat_title(win_title: str) -> str:
+    raw = (win_title or "").strip()
+    if not raw:
+        return ""
+    # Strip leading unread count like "(2) Provat - Telegram"
+    if raw.startswith("(") and ")" in raw[:8]:
+        raw = raw.split(")", 1)[1].strip()
+    for suffix in (
+        " - Google Chrome", " - Microsoft Edge", " - Brave", " - Mozilla Firefox",
+        " - Opera", " – Telegram", " - Telegram", " - Telegram Web", " – Telegram Web",
+    ):
+        if raw.lower().endswith(suffix.lower()):
+            raw = raw[: -len(suffix)].strip()
+    # Strip trailing unread count like "Provat (3)"
+    if raw.endswith(")") and " (" in raw:
+        base_part, tail = raw.rsplit(" (", 1)
+        if tail[:-1].isdigit():
+            raw = base_part.strip()
+    if raw.lower() in ("telegram", "telegram desktop", "telegram web"):
+        return ""
+    return raw
+
+
+def _find_telegram_ui_contact_row(
+    win: dict,
+    primary: str,
+    candidates: list[str],
+    search_mode: bool = False,
+) -> tuple[dict | None, bool]:
+    """
+    Scans the left chat/contact pane of the Telegram window via Windows UI Automation.
+    Returns (best_matching_row_dict_or_None, explicit_no_results_detected).
+    """
+    if not IS_WINDOWS or "hwnd" not in win:
+        return None, False
+
+    hwnd = int(win["hwnd"])
+    wx = int(win.get("x", 0))
+    wy = int(win.get("y", 0))
+    ww = max(300, int(win.get("width", 1000)))
+    wh = max(300, int(win.get("height", 700)))
+    left_pane_max_x = wx + int(ww * 0.48)
+    min_y = wy + 62
+    max_y = wy + wh - 24
+
+    ps_script = f"""
+Add-Type -AssemblyName UIAutomationClient
+Add-Type -AssemblyName UIAutomationTypes
+$root = [System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]{hwnd})
+if (-not $root) {{ Write-Output '[]'; exit }}
+$all = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
+$out = @()
+$limit = [Math]::Min($all.Count, 220)
+for ($i = 0; $i -lt $limit; $i++) {{
+    try {{
+        $el = $all.Item($i)
+        $c = $el.Current
+        if ($c.IsOffscreen) {{ continue }}
+        $name = [string]$c.Name
+        if ([string]::IsNullOrWhiteSpace($name)) {{ continue }}
+        $r = $c.BoundingRectangle
+        if ($r.Width -lt 36 -or $r.Height -lt 14 -or $r.Height -gt 130) {{ continue }}
+        $cx = [int]($r.X + ($r.Width / 2))
+        $cy = [int]($r.Y + ($r.Height / 2))
+        if ($cx -lt {wx} -or $cx -gt {left_pane_max_x} -or $cy -lt {min_y} -or $cy -gt {max_y}) {{ continue }}
+        $out += @{{
+            name = $name
+            cx = $cx
+            cy = $cy
+            y = [int]$r.Y
+            h = [int]$r.Height
+            type = [string]$c.ControlType.ProgrammaticName
+        }}
+    }} catch {{}}
+}}
+ConvertTo-Json -InputObject $out -Compress
+"""
+    try:
+        res = run_powershell(ps_script, timeout=2)
+        raw_out = (res.stdout or "").strip()
+        if not raw_out:
+            return None, False
+        parsed = json.loads(raw_out)
+        if isinstance(parsed, dict):
+            items = [parsed]
+        elif isinstance(parsed, list):
+            items = parsed
+        else:
+            return None, False
+    except Exception:
+        return None, False
+
+    global_header_y = 999999
+    messages_header_y = 999999
+    no_results = False
+
+    for item in items:
+        nm = str(item.get("name") or "").strip().lower()
+        iy = int(item.get("y") or 0)
+        if "no results" in nm or "nothing found" in nm or "no contacts" in nm:
+            no_results = True
+        if nm == "global search" or nm.startswith("global search"):
+            global_header_y = min(global_header_y, iy)
+        elif nm == "messages" or nm.startswith("messages ("):
+            messages_header_y = min(messages_header_y, iy)
+
+    best_row: dict | None = None
+    best_effective_score = -1
+    min_required = 74 if search_mode else 86
+
+    for item in items:
+        raw_name = str(item.get("name") or "").strip()
+        cy = int(item.get("cy") or 0)
+        cx = int(item.get("cx") or 0)
+        if search_mode and cy > messages_header_y + 10:
+            # Skip message text search matches below "Messages" section header
+            continue
+
+        raw_score = _score_telegram_name_match(raw_name, primary, candidates)
+        if raw_score < min_required:
+            continue
+
+        effective = raw_score
+        if search_mode:
+            if cy < global_header_y:
+                effective += 18  # Personal Chats & Contacts priority boost
+            else:
+                effective += 4
+
+        if effective > best_effective_score:
+            best_effective_score = effective
+            best_row = {
+                "title": _extract_primary_telegram_title(raw_name),
+                "centerX": cx,
+                "centerY": cy,
+                "score": raw_score,
+                "effectiveScore": effective,
+            }
+
+    return best_row, no_results
 
 
 def _score_telegram_window(win: dict) -> int:
@@ -1230,6 +1573,18 @@ def _focus_telegram_window(win: dict) -> dict:
     return win
 
 
+def _clear_focused_search_input() -> None:
+    if pyautogui is not None:
+        pyautogui.hotkey("command" if IS_MAC else "ctrl", "a")
+        time.sleep(0.04)
+        pyautogui.press("backspace")
+    elif IS_WINDOWS:
+        win32_hotkey(["ctrl", "a"])
+        time.sleep(0.04)
+        win32_press_vk(0x08)
+    time.sleep(0.05)
+
+
 def send_pc_telegram_message(params: dict) -> tuple[str, dict]:
     message = str(params.get("message") or params.get("text") or params.get("reply") or "").strip()
     if not message:
@@ -1264,38 +1619,101 @@ def send_pc_telegram_message(params: dict) -> tuple[str, dict]:
     is_web_client = any(b in title_lower for b in _TELEGRAM_BROWSER_TOKENS)
 
     clean_recipient = recipient.lstrip("@").strip()
-    already_in_recipient_chat = bool(
-        clean_recipient and clean_recipient.lower() in title_lower and not title_lower.startswith("telegram")
+    candidate_names = _build_telegram_candidate_names(clean_recipient, params.get("candidateNames"))
+    match_stage = "current_open_chat"
+    matched_contact = clean_recipient
+
+    # 1. Check if the currently active Telegram chat header already matches the recipient phonetically
+    active_chat_title = _extract_telegram_window_chat_title(win.get("title") or "")
+    active_chat_score = (
+        _score_telegram_name_match(active_chat_title, clean_recipient, candidate_names)
+        if (clean_recipient and active_chat_title)
+        else 0
     )
+    already_in_recipient_chat = bool(
+        clean_recipient and (
+            active_chat_score >= 86
+            or (clean_recipient.lower() in title_lower and not title_lower.startswith("telegram"))
+        )
+    )
+    if already_in_recipient_chat and active_chat_title:
+        matched_contact = active_chat_title
+        match_stage = "active_chat_header"
 
-    if recipient and not already_in_recipient_chat:
-        if is_web_client:
-            # Click Telegram Web top-left Search field safely (avoid Chrome Ctrl+K address bar shortcut)
-            search_x = int(win["x"] + win["width"] * 0.14)
-            search_y = int(win["y"] + min(155, max(105, int(win["height"] * 0.14))))
-            _click_screen_point(search_x, search_y)
-            time.sleep(0.16)
-            if pyautogui is not None:
-                pyautogui.hotkey("command" if IS_MAC else "ctrl", "a")
-            elif IS_WINDOWS:
-                win32_hotkey(["ctrl", "a"])
-            time.sleep(0.05)
+    # 2. Check visible Telegram chats & contacts list FIRST before opening Search
+    if clean_recipient and not already_in_recipient_chat:
+        visible_row, _ = _find_telegram_ui_contact_row(
+            win, clean_recipient, candidate_names, search_mode=False
+        )
+        if visible_row is not None:
+            _click_screen_point(visible_row["centerX"], visible_row["centerY"])
+            time.sleep(0.28)
+            matched_contact = visible_row["title"] or clean_recipient
+            match_stage = "visible_contact_list"
         else:
-            if pyautogui is not None:
-                pyautogui.hotkey("command" if IS_MAC else "ctrl", "k")
-            elif IS_WINDOWS:
-                win32_hotkey(["ctrl", "k"])
-            time.sleep(0.24)
+            # 3. Fallback to Telegram Search and match contact phonetically
+            if is_web_client:
+                # Click Telegram Web top-left Search field safely (avoid Chrome Ctrl+K address bar shortcut)
+                search_x = int(win["x"] + win["width"] * 0.14)
+                search_y = int(win["y"] + min(155, max(105, int(win["height"] * 0.14))))
+                _click_screen_point(search_x, search_y)
+                time.sleep(0.16)
+                _clear_focused_search_input()
+            else:
+                if pyautogui is not None:
+                    pyautogui.hotkey("command" if IS_MAC else "ctrl", "k")
+                elif IS_WINDOWS:
+                    win32_hotkey(["ctrl", "k"])
+                time.sleep(0.22)
+                _clear_focused_search_input()
 
-        paste_unicode_text(recipient, press_enter=False)
-        time.sleep(0.65)
-        if pyautogui is not None:
-            pyautogui.press("enter")
-        elif IS_WINDOWS:
-            win32_press_vk(0x0D)
-        time.sleep(0.32)
+            search_queries: list[str] = [clean_recipient]
+            for cand in candidate_names[1:]:
+                if cand.lower() != clean_recipient.lower() and cand not in search_queries:
+                    search_queries.append(cand)
+                    if len(search_queries) >= 2:
+                        break
 
-    # Focus the active chat message composer safely without pressing Escape (which closes Telegram Desktop chats)
+            paste_unicode_text(search_queries[0], press_enter=False)
+            time.sleep(0.62)
+
+            search_row, no_results = _find_telegram_ui_contact_row(
+                win, clean_recipient, candidate_names, search_mode=True
+            )
+            if search_row is not None:
+                _click_screen_point(search_row["centerX"], search_row["centerY"])
+                time.sleep(0.30)
+                matched_contact = search_row["title"] or clean_recipient
+                match_stage = "telegram_search_contact_match"
+            elif no_results and len(search_queries) > 1:
+                _clear_focused_search_input()
+                paste_unicode_text(search_queries[1], press_enter=False)
+                time.sleep(0.58)
+                retry_row, _ = _find_telegram_ui_contact_row(
+                    win, clean_recipient, candidate_names, search_mode=True
+                )
+                if retry_row is not None:
+                    _click_screen_point(retry_row["centerX"], retry_row["centerY"])
+                    time.sleep(0.30)
+                    matched_contact = retry_row["title"] or search_queries[1]
+                    match_stage = "telegram_search_phonetic_match"
+                else:
+                    if pyautogui is not None:
+                        pyautogui.press("enter")
+                    elif IS_WINDOWS:
+                        win32_press_vk(0x0D)
+                    time.sleep(0.32)
+                    matched_contact = search_queries[1]
+                    match_stage = "telegram_search_phonetic_top_select"
+            else:
+                if pyautogui is not None:
+                    pyautogui.press("enter")
+                elif IS_WINDOWS:
+                    win32_press_vk(0x0D)
+                time.sleep(0.32)
+                match_stage = "telegram_search_top_select"
+
+    # 4. Focus the active chat message composer safely without pressing Escape
     # and stay left of the far-right mic/send icon
     composer_x = int(win["x"] + win["width"] * 0.60)
     composer_y = int(win["y"] + win["height"] - max(28, min(46, int(win["height"] * 0.045))))
@@ -1303,9 +1721,12 @@ def send_pc_telegram_message(params: dict) -> tuple[str, dict]:
     time.sleep(0.14)
 
     paste_unicode_text(message, press_enter=True)
-    target_label = recipient if recipient else win.get("title", "Telegram")
-    return f"Sent Telegram message to {target_label} on PC.", {
+    target_label = matched_contact or recipient or win.get("title", "Telegram")
+    return f"Sent Telegram message to {target_label} on PC ({match_stage}).", {
         "recipient": recipient,
+        "matchedContact": matched_contact,
+        "matchStage": match_stage,
+        "candidateNames": candidate_names[:6],
         "windowTitle": win.get("title", ""),
         "sent": True,
         "isWebClient": is_web_client,
@@ -1962,12 +2383,13 @@ MCP_TOOLS = [
     },
     {
         "name": "send_telegram",
-        "description": "Focus Telegram Desktop or Telegram Web on PC, optionally open a recipient via search, and paste & send a Telegram message immediately.",
+        "description": "Focus Telegram Desktop or Telegram Web on PC, check the active chat and visible Telegram contacts/chats list first, fall back to Telegram Search with phonetic contact matching if not visible, and paste & send the Telegram message or reply immediately.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "message": {"type": "string"},
                 "recipient": {"type": "string"},
+                "candidateNames": {"type": "array", "items": {"type": "string"}},
                 "mode": {"type": "string"},
             },
             "required": ["message"],

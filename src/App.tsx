@@ -724,10 +724,14 @@ function JarvisShell() {
     setActiveTimers((prev) => prev.filter((item) => item.id !== id));
   }, []);
 
-  const handleOpenContacts = useCallback((query?: string) => {
-    setContactsInitialQuery(query || '');
-    setOverlay('contacts');
-  }, []);
+  const handleOpenContacts = useCallback(
+    (query?: string) => {
+      if (viewport.isCommandCenterShell) return;
+      setContactsInitialQuery(query || '');
+      setOverlay('contacts');
+    },
+    [viewport.isCommandCenterShell]
+  );
 
   const handleAddMemory = useCallback(
     (category: MemoryCategory, content: string, importance: number) => {
@@ -2424,7 +2428,6 @@ function JarvisShell() {
             isDark={isDark}
             onToggleTheme={toggleTheme}
             onOpenHistory={handleOpenHistory}
-            onOpenContacts={handleOpenContactsBlank}
             onOpenSettings={handleOpenSettings}
             messageCount={messages.filter((m) => m.role !== 'system').length}
           />
@@ -2775,7 +2778,7 @@ function JarvisShell() {
                   onRemoveAttachment={handleRemoveAttachment}
                   onDismissAttachmentNotice={handleDismissAttachmentNotice}
                   onOpenSettings={handleOpenSettings}
-                  onOpenContacts={handleOpenContacts}
+                  onOpenContacts={viewport.isCommandCenterShell ? undefined : handleOpenContacts}
                   onEditUserMessage={handleEditUserMessage}
                   onRetryAiMessage={handleRetryAiMessage}
                   onConfirmAutomation={handleConfirmAutomation}
@@ -2807,7 +2810,7 @@ function JarvisShell() {
                   onStatusSnapshot={handleBackgroundVoiceSnapshot}
                   onScheduleTimer={handleScheduleTimer}
                   onOpenSettings={handleOpenSettings}
-                  onOpenContacts={handleOpenContacts}
+                  onOpenContacts={viewport.isCommandCenterShell ? undefined : handleOpenContacts}
                   onClose={closeOverlay}
                   onEndCall={handleEndLiveVoice}
                   onSwitchToCamera={handleSwitchVoiceToCamera}
@@ -2915,13 +2918,13 @@ function JarvisShell() {
             onUpdateNavigationGuide={handleUpdateNavigationGuide}
             onDeleteNavigationGuide={handleDeleteNavigationGuide}
             onClearNavigationGuides={handleClearNavigationGuides}
-            onOpenContacts={handleOpenContactsBlank}
+            onOpenContacts={viewport.isCommandCenterShell ? undefined : handleOpenContactsBlank}
           />
         </Suspense>
       </MobileBottomSheet>
 
-      {/* Lazy-Loaded Google Contacts Sheet (People API) */}
-      {overlay === 'contacts' && (
+      {/* Lazy-Loaded Google Contacts Sheet (Mobile only) */}
+      {!viewport.isCommandCenterShell && overlay === 'contacts' && (
         <Suspense fallback={null}>
           <LazyGoogleContactsSheet
             isOpen={overlay === 'contacts'}

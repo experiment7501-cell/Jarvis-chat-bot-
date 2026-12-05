@@ -2568,7 +2568,7 @@ export const LiveVoiceMode: React.FC<LiveVoiceModeProps> = ({
               <AnimatePresence>
                 {pendingLaunchAction &&
                   (pendingLaunchAction.actionType === 'open_settings' ||
-                  pendingLaunchAction.actionType === 'open_contacts' ? (
+                  (pendingLaunchAction.actionType === 'open_contacts' && Boolean(onOpenContacts)) ? (
                     <motion.button
                       key={pendingLaunchAction.uri}
                       type="button"
